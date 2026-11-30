@@ -1,6 +1,6 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261130001000`). Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261130001100`). Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
 
 ## Regras gerais
 
@@ -17,7 +17,7 @@ Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migratio
 
 | Tipo | Valores |
 | --- | --- |
-| nivel_suporte | N1, N2, N3 |
+| nivel_suporte | N1, N2, N3 (para o usuário: Básico, Intermediário e Avançado; veja `docs/arquitetura.md`) |
 | status_ticket | novo, em_atendimento, aguardando_cliente, resolvido, fechado |
 | prioridade_ticket | baixa, normal, alta, urgente |
 | perfil_usuario | cliente, atendente, gestor |
@@ -136,8 +136,8 @@ Uma linha por conta (PK `conta_id`, FK `contas`).
 | --- | --- | --- |
 | id | uuid | PK |
 | conta_id | uuid | FK `contas` |
-| nome | text | Único por conta |
-| nivel | nivel_suporte | |
+| nome | text | Único por conta. Nome padrão das contas novas: Básico, Intermediário e Avançado |
+| nivel | nivel_suporte | Código do nível (N1, N2 ou N3) |
 | ativa | boolean | Padrão `true` |
 
 Únicos: `(conta_id, nome)`, `(conta_id, id)`.
@@ -403,7 +403,9 @@ O job `tickets-enviar-emails` roda a cada minuto e chama `disparar_envio_emails`
 
 As duas primeiras funções de apoio à API são `security definer`, com `search_path` vazio. Existem porque, antes de saber a conta, o RLS esconde tudo. Devolvem só o mínimo para autenticar.
 
-`criar_conta` exige token e segredo com 32 ou mais caracteres. Guarda só o hash do token, põe o segredo no Vault (`sso_<slug>`) e cria: linha em `configuracoes_conta`, calendário padrão "Horário comercial" com turnos seg–sex 9h–18h, filas N1, N2 e N3 e políticas de SLA de 1440, 2880 e 4320 minutos (alerta em 80%).
+A migration `20261130001100_nomes_dos_niveis.sql` renomeou as filas que ainda tinham os nomes padrão antigos ("N1 – Uso", "N2 – Integrações" e "N3 – Engenharia"), recriou a `criar_conta` com os nomes novos e criou `tickets.nome_nivel(p_nivel)` (N1 vira Básico, N2 Intermediário e N3 Avançado; executável pela API). Nenhum outro código usa a `nome_nivel` ainda. O enum e as colunas não mudaram. Filas com outros nomes não são alteradas.
+
+`criar_conta` exige token e segredo com 32 ou mais caracteres. Guarda só o hash do token, põe o segredo no Vault (`sso_<slug>`) e cria: linha em `configuracoes_conta`, calendário padrão "Horário comercial" com turnos seg–sex 9h–18h, filas Básico (N1), Intermediário (N2) e Avançado (N3) e políticas de SLA de 1440, 2880 e 4320 minutos (alerta em 80%).
 
 ## Storage
 

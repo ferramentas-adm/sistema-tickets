@@ -7,7 +7,7 @@ import type { Nivel, Pagina, Prioridade, RespostaPadrao, Ticket, TicketDetalhe, 
 import { Aviso, Cabecalho, Carregando, EtiquetaSla, EtiquetaStatus, MensagemErro } from "../../componentes/comuns";
 import { CaixaResposta, Conversa } from "../../componentes/conversa";
 import { useCarregar, useSuporte } from "../../contexto";
-import { dataHora, previsao, STATUS_TEXTO, tempoRestante } from "../../util/formato";
+import { dataHora, NIVEIS, NIVEL_TEXTO, nomeNivel, previsao, STATUS_TEXTO, tempoRestante } from "../../util/formato";
 
 const EVENTO_TEXTO: Record<string, string> = {
   criado: "Chamado aberto", status: "Status", nivel: "Nível", responsavel: "Responsável", prioridade: "Prioridade",
@@ -16,6 +16,16 @@ const EVENTO_TEXTO: Record<string, string> = {
 };
 
 type Painel = null | "escalar" | "resolver" | "encerrar";
+
+/** Valores do histórico em português (nível e status). */
+function fmtValor(tipo: string, v: string | null): string {
+  if (!v) return "—";
+  if (tipo === "nivel") return nomeNivel(v);
+  if ((tipo === "status" || tipo === "criado" || tipo === "reaberto") && v in STATUS_TEXTO) {
+    return STATUS_TEXTO[v as keyof typeof STATUS_TEXTO];
+  }
+  return v;
+}
 
 export function DetalheTime({ id }: { id: string }) {
   const { api, me, fuso, ir, voltar } = useSuporte();
@@ -72,7 +82,10 @@ export function DetalheTime({ id }: { id: string }) {
       <section className="cabecalho-chamado bloco" aria-label="Resumo do chamado">
         <div><span className="rotulo">Empresa</span>{c.empresa_cliente.nome}</div>
         <div><span className="rotulo">Status</span><EtiquetaStatus status={c.status} /></div>
-        <div><span className="rotulo">Nível</span>{c.nivel} · {c.fila.nome}</div>
+        <div>
+          <span className="rotulo">Nível</span>
+          {nomeNivel(c.nivel)}{c.fila.nome !== nomeNivel(c.nivel) && <span className="discreto"> · fila {c.fila.nome}</span>}
+        </div>
         <div>
           <span className="rotulo">Prioridade</span>
           <select aria-label="Prioridade" value={c.prioridade} disabled={!aberto || ocupado}
@@ -101,7 +114,10 @@ export function DetalheTime({ id }: { id: string }) {
           <button type="button" className="botao-principal" disabled={ocupado} onClick={() => acao(() => api.post(`/tickets/${id}/assumir`))}>Assumir</button>
         )}
         {(c.status === "novo" || c.status === "em_atendimento") && (
-          <button type="button" className="botao-secundario" onClick={() => setPainel(painel === "escalar" ? null : "escalar")}>Escalar</button>
+          <button type="button" className="botao-secundario" onClick={() => {
+            setNivel(NIVEIS.find((n) => n !== c.nivel) ?? "N2");
+            setPainel(painel === "escalar" ? null : "escalar");
+          }}>Escalar</button>
         )}
         {c.status === "em_atendimento" && (
           <button type="button" className="botao-secundario" onClick={() => setPainel(painel === "resolver" ? null : "resolver")}>Resolver</button>
@@ -115,7 +131,7 @@ export function DetalheTime({ id }: { id: string }) {
         <form className="bloco painel-acao" onSubmit={(e) => { e.preventDefault(); acao(() => api.post(`/tickets/${id}/escalar`, { nivel, motivo: texto })); }}>
           <label className="campo-linha"><span>Novo nível</span>
             <select value={nivel} onChange={(e) => setNivel(e.target.value as Nivel)}>
-              {(["N1", "N2", "N3"] as Nivel[]).filter((n) => n !== c.nivel).map((n) => <option key={n} value={n}>{n}</option>)}
+              {NIVEIS.filter((n) => n !== c.nivel).map((n) => <option key={n} value={n}>{NIVEL_TEXTO[n]}</option>)}
             </select>
           </label>
           <label className="campo"><span>Motivo (vira nota interna)</span><textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={3} required /></label>
@@ -173,7 +189,7 @@ export function DetalheTime({ id }: { id: string }) {
                 <li key={e.id}>
                   <span>{EVENTO_TEXTO[e.tipo] ?? e.tipo}</span>
                   {(e.de || e.para) && e.tipo !== "sla_recalculado" && e.tipo !== "responsavel" && (
-                    <span className="discreto"> {e.de ?? "—"} → {e.para ?? "—"}</span>
+                    <span className="discreto"> {fmtValor(e.tipo, e.de)} → {fmtValor(e.tipo, e.para)}</span>
                   )}
                   {e.tipo === "sla_recalculado" && e.para && <span className="discreto"> novo prazo {dataHora(e.para, fuso)}</span>}
                   {typeof e.dados.motivo === "string" && <span className="discreto"> · {e.dados.motivo}</span>}

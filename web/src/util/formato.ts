@@ -1,5 +1,5 @@
 // Formatação em português do Brasil, no fuso da conta (datas da API vêm em UTC).
-import type { Status, Ticket } from "../api/tipos";
+import type { Nivel, Status, Ticket } from "../api/tipos";
 
 export function dataHora(iso: string | null, fuso: string): string {
   if (!iso) return "—";
@@ -42,6 +42,11 @@ export function tamanho(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
+
+/** Nome dos níveis nas telas. Por dentro (banco e API) continuam N1, N2 e N3. */
+export const NIVEL_TEXTO: Record<Nivel, string> = { N1: "Básico", N2: "Intermediário", N3: "Avançado" };
+export const NIVEIS: Nivel[] = ["N1", "N2", "N3"];
+export const nomeNivel = (n: string | null | undefined) => (n && n in NIVEL_TEXTO ? NIVEL_TEXTO[n as Nivel] : n ?? "—");
 
 export const STATUS_TEXTO: Record<Status, string> = {
   novo: "Novo",

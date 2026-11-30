@@ -1,12 +1,14 @@
 # SLA
 
-> Implementado no banco (etapa 3), em PL/pgSQL, no schema `tickets`. Os prazos abaixo são os do seed local. Cada conta define os seus em `politicas_sla`. Ainda não há endpoint da API que use o motor (etapa 4).
+> Implementado no banco (etapa 3), em PL/pgSQL, no schema `tickets`. Os prazos abaixo são os do seed local. Cada conta define os seus em `politicas_sla`. A API usa o motor (etapa 4).
+
+Nome do nível e código: Básico (N1), Intermediário (N2) e Avançado (N3). Veja `docs/arquitetura.md`.
 
 | Nível | O que entra | Prazo de resolução |
 | --- | --- | --- |
-| N1 | Dúvida de uso | 24 horas úteis |
-| N2 | Integração e automação | 48 horas úteis |
-| N3 | Engenharia | 72 horas úteis |
+| Básico (N1) | Dúvida de uso | 24 horas úteis |
+| Intermediário (N2) | Integração e automação | 48 horas úteis |
+| Avançado (N3) | Engenharia | 72 horas úteis |
 
 ## Regras
 
@@ -111,7 +113,7 @@ Em `configuracoes_conta`: `dias_encerramento_auto` (padrão 5, dias úteis) e `d
 
 ## Exemplo
 
-Turno de 9h às 18h: chamado N1 aberto na sexta às 16h vence na quarta às 13h (2h na sexta, 9h na segunda, 9h na terça, 4h na quarta). Exemplo validado por teste.
+Turno de 9h às 18h: chamado Básico (N1) aberto na sexta às 16h vence na quarta às 13h (2h na sexta, 9h na segunda, 9h na terça, 4h na quarta). Exemplo validado por teste.
 
 ## Testes
 

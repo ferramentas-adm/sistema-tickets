@@ -1,0 +1,24 @@
+/* Barra da demonstração (fora do componente do suporte). */
+body { margin: 0; }
+.demo-barra {
+  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem 1rem; background: #1c2430; color: #fff; font: 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.demo-selo { background: #e8c547; color: #1c2430; font-weight: 700; border-radius: 999px; padding: .1rem .6rem; font-size: .8rem; }
+.demo-texto { opacity: .85; }
+.demo-usuarios { display: flex; gap: .3rem; flex-wrap: wrap; }
+.demo-usuarios button {
+  font: inherit; cursor: pointer; background: transparent; color: #fff; border: 1px solid #5b6573; border-radius: 6px; padding: .25rem .6rem;
+}
+.demo-usuarios button.ativo { background: #fff; color: #1c2430; border-color: #fff; font-weight: 600; }
+.demo-usuarios small { opacity: .75; }
+.demo-espaco { flex: 1; }
+.demo-link { font: inherit; cursor: pointer; background: none; border: 0; color: #c9d7ff; text-decoration: underline; }
+.demo-barra :focus-visible { outline: 3px solid #e8c547; outline-offset: 2px; }
+.demo-ajuda {
+  background: #fff7db; border-bottom: 1px solid #e8c547; padding: .6rem 1rem; color: #3b3200;
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.demo-ajuda ol { margin: .3rem 0; padding-left: 1.3rem; }
+.demo-ajuda p { margin: .3rem 0; }
+@media (max-width: 640px) { .demo-texto { display: none; } }

@@ -59,11 +59,11 @@ from (values
   ('2027-03-26', 'Sexta-feira Santa', false)
 ) as f (d, n, r);
 
--- Filas: uma por nível no MVP
+-- Filas: uma por nível no MVP. Nomes nas telas: Básico (N1), Intermediário (N2), Avançado (N3).
 insert into tickets.filas (id, conta_id, nome, nivel) values
-  ('00000000-0000-4000-8000-0000000000f1', '00000000-0000-4000-8000-000000000001', 'N1 – Uso', 'N1'),
-  ('00000000-0000-4000-8000-0000000000f2', '00000000-0000-4000-8000-000000000001', 'N2 – Integrações', 'N2'),
-  ('00000000-0000-4000-8000-0000000000f3', '00000000-0000-4000-8000-000000000001', 'N3 – Engenharia', 'N3');
+  ('00000000-0000-4000-8000-0000000000f1', '00000000-0000-4000-8000-000000000001', 'Básico', 'N1'),
+  ('00000000-0000-4000-8000-0000000000f2', '00000000-0000-4000-8000-000000000001', 'Intermediário', 'N2'),
+  ('00000000-0000-4000-8000-0000000000f3', '00000000-0000-4000-8000-000000000001', 'Avançado', 'N3');
 
 -- Políticas de SLA: 24/48/72 horas úteis, alerta em 80% (decisões pendentes 1 e 4)
 insert into tickets.politicas_sla (conta_id, nivel, prazo_resolucao_min, alerta_percentual, calendario_id)

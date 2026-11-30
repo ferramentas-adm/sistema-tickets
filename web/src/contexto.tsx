@@ -2,7 +2,7 @@
 // A navegação é por estado (sem rotas de URL) para o componente poder ser embutido
 // em outra plataforma sem brigar com o roteador dela.
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import type { ApiTickets } from "./api/cliente";
+import type { ClienteApi } from "./api/cliente";
 import type { Me } from "./api/tipos";
 
 export type Tela =
@@ -14,7 +14,7 @@ export type Tela =
   | { nome: "configuracoes" };
 
 type Contexto = {
-  api: ApiTickets;
+  api: ClienteApi;
   me: Me;
   fuso: string;
   tela: Tela;
@@ -25,7 +25,7 @@ type Contexto = {
 const Ctx = createContext<Contexto | null>(null);
 
 type PropsProvedor = {
-  api: ApiTickets;
+  api: ClienteApi;
   me: Me;
   inicial: Tela[];
   /** Avisa a plataforma a cada troca de tela (ex.: para atualizar a URL dela). */

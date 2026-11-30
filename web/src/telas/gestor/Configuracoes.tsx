@@ -4,13 +4,13 @@ import { useState } from "react";
 import type { Artigo, CampoExtra, Categoria, Fila, Nivel, Pagina, RespostaPadrao, Usuario } from "../../api/tipos";
 import { Aviso, Cabecalho, Carregando, MensagemErro } from "../../componentes/comuns";
 import { useCarregar, useSuporte } from "../../contexto";
+import { NIVEIS, NIVEL_TEXTO } from "../../util/formato";
 
 type Aba = "geral" | "categorias" | "filas" | "sla" | "calendarios" | "respostas";
 const ABAS: [Aba, string][] = [
   ["geral", "Geral"], ["categorias", "Categorias"], ["filas", "Filas e membros"],
   ["sla", "Prazos (SLA)"], ["calendarios", "Horário e feriados"], ["respostas", "Respostas padrão"],
 ];
-const NIVEIS: Nivel[] = ["N1", "N2", "N3"];
 const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
 /** Executa uma ação, mostra erro ou "Salvo." e recarrega. */
@@ -130,7 +130,7 @@ function Categorias() {
             <tbody>
               {dados.dados.categorias.map((c) => (
                 <tr key={c.id}>
-                  <td>{c.ordem}</td><td>{c.nome}</td><td>{c.nivel_padrao}</td>
+                  <td>{c.ordem}</td><td>{c.nome}</td><td>{NIVEL_TEXTO[c.nivel_padrao]}</td>
                   <td>{filas.find((f) => f.id === c.fila_padrao_id)?.nome}</td>
                   <td>{c.campos_extras_schema.length}</td><td>{c.artigos_sugeridos.length}</td><td>{c.ativa ? "Sim" : "Não"}</td>
                   <td><button type="button" className="botao-link" onClick={() => setEditando({ ...c, descricao: c.descricao ?? "" })}>Editar</button></td>
@@ -147,7 +147,7 @@ function Categorias() {
           <div className="linha-campos">
             <label className="campo"><span>Nível padrão</span>
               <select value={editando.nivel_padrao} onChange={(e) => setEditando({ ...editando, nivel_padrao: e.target.value as Nivel })}>
-                {NIVEIS.map((n) => <option key={n}>{n}</option>)}</select></label>
+                {NIVEIS.map((n) => <option key={n} value={n}>{NIVEL_TEXTO[n]}</option>)}</select></label>
             <label className="campo"><span>Fila padrão</span>
               <select value={editando.fila_padrao_id} required onChange={(e) => setEditando({ ...editando, fila_padrao_id: e.target.value })}>
                 <option value="">Escolha…</option>
@@ -215,7 +215,7 @@ function Filas() {
         <tbody>
           {filas.dados.dados.map((f) => (
             <tr key={f.id} className={selecionada === f.id ? "selecionada" : ""}>
-              <td>{f.nome}</td><td>{f.nivel}</td>
+              <td>{f.nome}</td><td>{NIVEL_TEXTO[f.nivel]}</td>
               <td><label className="campo-check"><input type="checkbox" checked={f.ativa} disabled={ocupado}
                 onChange={(e) => rodar(() => api.patch(`/filas/${f.id}`, { ativa: e.target.checked }))} /> {f.ativa ? "Sim" : "Não"}</label></td>
               <td><button type="button" className="botao-link" onClick={() => setSelecionada(f.id)}>Membros</button></td>
@@ -225,7 +225,7 @@ function Filas() {
       </table>
       <form className="linha-campos" onSubmit={(e) => { e.preventDefault(); rodar(() => api.post("/filas", nova), "Fila criada."); setNova({ nome: "", nivel: "N1" }); }}>
         <input aria-label="Nome da fila" placeholder="Nova fila" value={nova.nome} required onChange={(e) => setNova({ ...nova, nome: e.target.value })} />
-        <select aria-label="Nível" value={nova.nivel} onChange={(e) => setNova({ ...nova, nivel: e.target.value as Nivel })}>{NIVEIS.map((n) => <option key={n}>{n}</option>)}</select>
+        <select aria-label="Nível" value={nova.nivel} onChange={(e) => setNova({ ...nova, nivel: e.target.value as Nivel })}>{NIVEIS.map((n) => <option key={n} value={n}>{NIVEL_TEXTO[n]}</option>)}</select>
         <button type="submit" className="botao-secundario" disabled={ocupado}>Criar fila</button>
       </form>
 
@@ -273,10 +273,10 @@ function Politicas() {
         <tbody>
           {pol.dados.dados.map((p) => (
             <tr key={p.id}>
-              <td>{p.nivel}</td><td>{p.prioridade ?? "Todas"}</td>
-              <td><input type="number" min={1} aria-label={`Prazo ${p.nivel}`} value={horas[p.id] ?? p.prazo_resolucao_min / 60}
+              <td>{NIVEL_TEXTO[p.nivel]}</td><td>{p.prioridade ?? "Todas"}</td>
+              <td><input type="number" min={1} aria-label={`Prazo ${NIVEL_TEXTO[p.nivel]}`} value={horas[p.id] ?? p.prazo_resolucao_min / 60}
                 onChange={(e) => setHoras({ ...horas, [p.id]: Number(e.target.value) })} /></td>
-              <td><input type="number" min={1} max={100} aria-label={`Alerta ${p.nivel}`} value={alerta[p.id] ?? p.alerta_percentual}
+              <td><input type="number" min={1} max={100} aria-label={`Alerta ${NIVEL_TEXTO[p.nivel]}`} value={alerta[p.id] ?? p.alerta_percentual}
                 onChange={(e) => setAlerta({ ...alerta, [p.id]: Number(e.target.value) })} /></td>
               <td>{p.ativa ? "Sim" : "Não"}</td>
               <td><button type="button" className="botao-link" disabled={ocupado}

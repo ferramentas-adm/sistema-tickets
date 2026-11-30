@@ -36,7 +36,7 @@ Regras:
 
 > Divergência do planejado: o gestor também encerra manualmente chamados Resolvidos. O escopo falava só em chamados abertos.
 
-Escalar de nível não muda o status: o chamado continua no status atual (Novo ou Em atendimento), na fila do novo nível.
+Escalar de nível (ex.: de Básico para Intermediário) não muda o status: o chamado continua no status atual (Novo ou Em atendimento), na fila do novo nível.
 
 ## Transições automáticas (job de SLA)
 

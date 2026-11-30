@@ -6,7 +6,7 @@
 // A plataforma de origem gera o JWT SSO no servidor dela (nunca no navegador) e o entrega aqui.
 // O componente decide as telas pelo perfil do usuário: cliente ou time (atendente/gestor).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiTickets } from "./api/cliente";
+import { ApiTickets, type ClienteApi } from "./api/cliente";
 import type { Me } from "./api/tipos";
 import { Carregando, MensagemErro } from "./componentes/comuns";
 import { Sino } from "./componentes/notificacoes";
@@ -22,20 +22,25 @@ import "./estilos.css";
 
 export type PropsSuporte = {
   /** Base da API, terminando em /api/v1. */
-  apiUrl: string;
+  apiUrl?: string;
   /** Devolve o JWT SSO atual (pode buscar um novo no servidor da plataforma). */
-  obterTokenSso: () => string | Promise<string>;
+  obterTokenSso?: () => string | Promise<string>;
+  /** Alternativa a apiUrl/obterTokenSso: um cliente pronto (usado pela demonstração em memória). */
+  api?: ClienteApi;
   /** Abre direto num chamado (ex.: link do e-mail: /suporte/chamados/{id}). */
   chamadoInicial?: string;
   /** Chamado a cada troca de tela, para a plataforma sincronizar a URL dela, se quiser. */
   aoMudarTela?: (tela: Tela) => void;
 };
 
-export function SuporteTickets({ apiUrl, obterTokenSso, chamadoInicial, aoMudarTela }: PropsSuporte) {
+export function SuporteTickets({ apiUrl, obterTokenSso, api: apiPronta, chamadoInicial, aoMudarTela }: PropsSuporte) {
   // A função pode mudar a cada render da plataforma; guardamos a última sem recriar a API.
   const obter = useRef(obterTokenSso);
   obter.current = obterTokenSso;
-  const api = useMemo(() => new ApiTickets(apiUrl, () => obter.current()), [apiUrl]);
+  const api = useMemo<ClienteApi>(
+    () => apiPronta ?? new ApiTickets(apiUrl ?? "", () => (obter.current ? obter.current() : "")),
+    [apiUrl, apiPronta],
+  );
   const [me, setMe] = useState<Me | null>(null);
   const [erro, setErro] = useState<Error | null>(null);
 

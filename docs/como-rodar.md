@@ -67,6 +67,18 @@ O `web:sso` usa o token da conta e o segredo SSO de TESTE do `seed.sql`. Só val
 
 Variáveis (opcionais): `VITE_API_URL` troca a API que a página de desenvolvimento usa (padrão `http://127.0.0.1:54321/functions/v1/api/v1`). No `web:sso`, `API_URL` e `WEB_URL` mudam a API e o endereço das telas.
 
+### Demonstração sem servidor
+
+Para mostrar as telas a alguém sem subir nada:
+
+1. `npm run web:install` (uma vez).
+2. `npm --prefix web run build:demo`.
+3. Abra `web/dist-demo/sistema-tickets-demonstracao.html` no navegador (dois cliques). Funciona sem servidor e sem internet. O arquivo único tem cerca de 317 KB e pode ser enviado por e-mail.
+
+Use a barra do topo para trocar de perfil (Carla, Bruno, André e Gabriela), "Como testar" para o roteiro e "Recomeçar" para limpar os dados. Os dados ficam no navegador.
+
+> Atenção: a demonstração não substitui a homologação. Ela imita as regras principais com dados fictícios. O job de SLA real (encerramento automático, lembrete, alertas) e os e-mails não são simulados. Detalhes em `docs/telas.md`.
+
 Porta das telas: 5173. Portas locais (padrão do `config.jsonc`): API 54321, banco 54322, Studio 54323, e-mail de teste (Mailpit) 54324.
 
 ### Ver os e-mails locais
@@ -89,6 +101,8 @@ Scripts disponíveis:
 | `npm run web:dev` | Sobe as telas em http://localhost:5173 |
 | `npm run test:desempenho` | Mede `GET /tickets` com 10 mil chamados na "Conta de Teste" local (veja Testes) |
 | `npm --prefix web run build:lib` | Gera a biblioteca das telas em `web/dist-lib/` (veja `docs/telas.md`) |
+| `npm --prefix web run build:demo` | Gera a demonstração sem servidor em `web/dist-demo/sistema-tickets-demonstracao.html` (veja abaixo) |
+| `npm --prefix web run dev:demo` | Sobe a demonstração em modo de desenvolvimento |
 | `npm run web:build` | Confere os tipos e gera o build das telas em `web/dist/` |
 | `npm run web:sso -- <perfil>` | Imprime o link de acesso local (`cliente`, `atendente` ou `gestor`) |
 | `npm run homolog:link` | Liga o repositório ao projeto de homologação |
@@ -97,7 +111,7 @@ Scripts disponíveis:
 
 ## Banco e migrations
 
-- As migrations ficam em `supabase/migrations/`, em ordem: `base`, `contas_e_pessoas`, `configuracao`, `tickets`, `rls`, `motor_sla`, `jobs_pg_cron`, `api_autenticacao_e_anexos` e `emails`. A `jobs_pg_cron` agenda o job de SLA no `pg_cron` (a cada minuto), que passa a rodar assim que o banco local sobe. A última cria as funções de autenticação da API, a `criar_conta` e o bucket `ticket-anexos`.
+- As migrations ficam em `supabase/migrations/`, em ordem: `base`, `contas_e_pessoas`, `configuracao`, `tickets`, `rls`, `motor_sla`, `jobs_pg_cron`, `api_autenticacao_e_anexos`, `emails`, `lgpd_limite_saude` e `nomes_dos_niveis`. A `jobs_pg_cron` agenda o job de SLA no `pg_cron` (a cada minuto), que passa a rodar assim que o banco local sobe. A última cria as funções de autenticação da API, a `criar_conta` e o bucket `ticket-anexos`.
 - `npm run db:reset` recria o banco local, aplica as migrations e roda o `supabase/seed.sql`.
 - Os seeds só rodam localmente. Em homologação e produção não rodam.
 
@@ -109,7 +123,7 @@ O `seed.sql` cria:
 - "Conta de Teste" (`slug` `conta-teste`), criada com `tickets.criar_conta`. Serve para os testes de isolamento entre contas da API.
 - Calendário "Horário comercial", segunda a sexta, 9h às 18h.
 - 9 feriados nacionais recorrentes e a Sexta-feira Santa de 2026 e 2027. Carnaval e Corpus Christi não estão cadastrados (> A confirmar: [A DEFINIR]).
-- Filas N1, N2 e N3.
+- Filas Básico (N1), Intermediário (N2) e Avançado (N3).
 - Políticas de SLA de 24, 48 e 72 horas, com alerta em 80%.
 - As 8 categorias iniciais. Campos extras todos não obrigatórios. Artigos sugeridos vazios.
 - Configurações padrão: 5 dias para encerramento automático, 7 para reabertura, anexo de até 20 MB.
@@ -140,7 +154,7 @@ O script roda `supabase test db`. Hoje são 45 testes em 3 arquivos. Cada arquiv
 
 `02_motor_sla.test.sql` (23 testes) cobre os casos 1 a 9, 15 e 16 da seção 15 do escopo:
 
-- Vencimento em horas úteis: fim de semana, feriado e pausa de almoço. Exemplo: N1 aberto na sexta 16h vence na quarta 13h.
+- Vencimento em horas úteis: fim de semana, feriado e pausa de almoço. Exemplo: Básico (N1) aberto na sexta 16h vence na quarta 13h.
 - Pausa e retomada em "Aguardando cliente".
 - Escalação e reabertura, com o evento `sla_recalculado`.
 - Alerta e vencimento pelo job, sem duplicar ao rodar duas vezes.
@@ -212,7 +226,7 @@ O seed não roda na nuvem. Para criar a conta, abra o SQL Editor do projeto de h
 select tickets.criar_conta('Nome da empresa', 'slug-da-empresa', '<token da conta, 32+ caracteres>', '<segredo do SSO, 32+ caracteres>');
 ```
 
-A função cria a conta, as configurações padrão, o calendário seg–sex 9h–18h, as filas N1/N2/N3 e as políticas de 24/48/72 horas. O token é guardado só como hash e o segredo do SSO vai para o Vault. Gere valores aleatórios e guarde-os em um cofre de senhas, nunca em documentos ou no Git. A API não executa essa função. Também é preciso definir `TICKETS_SESSAO_SEGREDO` com `npx supabase secrets set TICKETS_SESSAO_SEGREDO=<valor> --project-ref <ref>`.
+A função cria a conta, as configurações padrão, o calendário seg–sex 9h–18h, as filas Básico, Intermediário e Avançado e as políticas de 24/48/72 horas. O token é guardado só como hash e o segredo do SSO vai para o Vault. Gere valores aleatórios e guarde-os em um cofre de senhas, nunca em documentos ou no Git. A API não executa essa função. Também é preciso definir `TICKETS_SESSAO_SEGREDO` com `npx supabase secrets set TICKETS_SESSAO_SEGREDO=<valor> --project-ref <ref>`.
 
 ### E-mails em homologação
 

@@ -19,6 +19,18 @@ Outras plataformas (futuro) ────┘         │
 6. Integração por eventos (webhooks).
 7. Telas de central de ajuda e abertura de chamado reaproveitáveis em outras plataformas.
 
+## Nomes dos níveis
+
+Para quem usa o sistema (telas, e-mails e documentação) os níveis têm nome. Por dentro (código, banco e API) continuam N1, N2 e N3. Decisão em `docs/decisoes/0008-nomes-dos-niveis.md`.
+
+| Código (banco e API) | Nome para o usuário |
+| --- | --- |
+| N1 | Básico |
+| N2 | Intermediário |
+| N3 | Avançado |
+
+Os outros documentos usam o nome e mostram o código entre parênteses quando precisam. `docs/ESCOPO_Sistema_de_Tickets.md` é o escopo original aprovado e continua com N1/N2/N3.
+
 ## Stack
 
 Decisão registrada em `docs/decisoes/0002-stack-supabase.md`.
@@ -62,6 +74,7 @@ web/                      Telas (React): componente embutível SuporteTickets
   src/api/                Cliente HTTP e tipos da API
   src/telas/              cliente/, time/ e gestor/
   src/componentes/        Conversa, sininho e peças comuns
+  src/demo/               Demonstração sem servidor (API em memória, veja docs/telas.md)
 scripts/sso-local.mjs     Link de acesso local às telas (só ambiente local)
 tests/
   unit/                   Testes unitários (npm run test:unit)

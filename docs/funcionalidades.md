@@ -8,7 +8,7 @@ Status: **Planejado**, **Em desenvolvimento** ou **Pronto**. O documentador atua
 | --- | --- |
 | Abertura de chamado no Silva Connect (categoria, assunto, descrição, anexos, campos por categoria) | Pronto: API e telas (falta embutir no Silva Connect) |
 | Sugestão de FAQ e tutoriais antes de abrir o chamado | Em desenvolvimento (parcial: tela com busca nos títulos dos `artigos_sugeridos` das categorias e mensagem de deflexão; não há API de busca do FAQ nem métrica de deflexão) |
-| Níveis N1, N2 e N3 com filas próprias | Em desenvolvimento (API pronta, tela pendente) |
+| Níveis Básico (N1), Intermediário (N2) e Avançado (N3) com filas próprias | Em desenvolvimento (API pronta, tela pendente) |
 | SLA em horas úteis com turnos e feriados | Pronto no back-end (motor no banco desde a etapa 3; tela pendente) |
 | Pausa do SLA em "Aguardando cliente" | Em desenvolvimento (API pronta, tela pendente) |
 | Escalonamento de nível e alertas de prazo | Em desenvolvimento (API pronta, tela pendente). Escalonamento na API; alertas pelo job de SLA |

@@ -15,6 +15,9 @@ type Linha = Record<string, any>;
 
 const ABERTOS = ["novo", "em_atendimento", "aguardando_cliente"];
 
+/** Nome dos níveis em textos visíveis (o código continua N1/N2/N3). */
+const NOME_NIVEL: Record<string, string> = { N1: "Básico", N2: "Intermediário", N3: "Avançado" };
+
 function ticketSaida(t: Linha) {
   return {
     id: t.id,
@@ -301,7 +304,7 @@ async function escalar(tx: Tx, c: Contexto, t: Linha, nivel: string, motivoBruto
   }
   if (nivel === t.nivel) throw invalido("nivel", "O chamado já está neste nível.");
   const [fila] = await tx`select id from tickets.filas where nivel = ${nivel} and ativa order by nome limit 1`;
-  if (!fila) throw new ErroApi(409, "configuracao_incompleta", `Não há fila ativa para o nível ${nivel}.`);
+  if (!fila) throw new ErroApi(409, "configuracao_incompleta", `Não há fila ativa para o nível ${NOME_NIVEL[nivel]}.`);
 
   const avisos = { mascarado: false };
   const motivo = mascarar(motivoBruto, avisos);
@@ -312,7 +315,7 @@ async function escalar(tx: Tx, c: Contexto, t: Linha, nivel: string, motivoBruto
   await tx`
     insert into tickets.ticket_mensagens (conta_id, ticket_id, autor_id, tipo, corpo, corpo_mascarado)
     values (${t.conta_id}, ${t.id}, ${autorId(c)}, 'nota_interna',
-            ${`Escalado de ${nivelAnterior} para ${nivel}. Motivo: ${motivo}`}, ${avisos.mascarado})`;
+            ${`Escalado de ${NOME_NIVEL[nivelAnterior]} para ${NOME_NIVEL[nivel]}. Motivo: ${motivo}`}, ${avisos.mascarado})`;
   await evento(tx, c, t, "nivel", nivelAnterior, nivel, { motivo });
   if (t.responsavel_id) await evento(tx, c, t, "responsavel", t.responsavel_id, null, { motivo: "escalacao" });
   t.nivel = nivel;

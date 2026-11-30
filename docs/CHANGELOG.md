@@ -2,6 +2,18 @@
 
 ## [Não publicado]
 
+- Nomes dos níveis e demonstração sem servidor.
+  - Nomes dos níveis (pedido do Felipe em 30/11/2026): nas telas, e-mails e documentação, N1 = Básico, N2 = Intermediário e N3 = Avançado. Código, banco e API continuam N1/N2/N3, sem mudar o contrato da API. Mapeamento em `docs/arquitetura.md`. Decisão em `docs/decisoes/0008-nomes-dos-niveis.md`.
+  - Migration `20261130001100_nomes_dos_niveis.sql`: renomeia as filas com os nomes padrão antigos, cria `tickets.nome_nivel` e recria `criar_conta` com as filas Básico, Intermediário e Avançado. `seed.sql` com as filas renomeadas. A nota interna de escalação e o erro "sem fila ativa" (`rotas/tickets.ts`) usam os nomes. Telas (`util/formato.ts`: `NIVEL_TEXTO`, `NIVEIS`, `nomeNivel`): detalhe do time e configurações mostram os nomes; o histórico traduz nível e status; o cabeçalho não repete o nome quando a fila tem o mesmo nome do nível.
+  - Demonstração sem servidor: API em memória (`web/src/demo/apiDemo.ts`, dados em `dados.ts`), página `web/src/demo/main.tsx` com barra de perfis, "Como testar" e "Recomeçar", `web/demo.html`, `web/vite.demo.config.ts` e `web/scripts/inline-demo.mjs`. `npm --prefix web run build:demo` gera `web/dist-demo/sistema-tickets-demonstracao.html` (um arquivo de cerca de 317 KB, abre sem servidor nem internet); `dev:demo` para desenvolvimento. `web/dist-demo/` no `.gitignore`.
+  - `SuporteTickets` ganhou a prop opcional `api` (interface `ClienteApi` em `api/cliente.ts`), alternativa a `apiUrl` e `obterTokenSso`. O contexto usa `ClienteApi`. `tsconfig` com `allowImportingTsExtensions`, porque a demo importa `supabase/functions/_shared/mascarar.ts`.
+  - Verificado no navegador, abrindo o arquivo local: fila do André com as abas Básico, Intermediário e Avançado; escalar gerou a nota "Escalado de Básico para Intermediário" e o histórico "Nível Básico → Intermediário"; a Carla abriu o chamado #6 com previsão de 48 h úteis e o aviso de senha mascarada. 45 testes pgTAP passando com a migration nova.
+  - Documentados `docs/funcionalidades.md`, `docs/sla.md`, `docs/telas.md`, `docs/ciclo-de-vida.md`, `docs/arquitetura.md`, `docs/modelo-de-dados.md`, `docs/api.md` e `docs/como-rodar.md`. Em `docs/sla.md` corrigi também a frase antiga de que a API ainda não usava o motor.
+  - > Divergência do planejado: o escopo aprovado (`docs/ESCOPO_Sistema_de_Tickets.md`, não editado) usa N1/N2/N3. Os outros documentos usam os nomes.
+  - > Atenção: a demonstração não substitui a homologação. As regras do job (encerramento automático, lembrete, alertas) e os e-mails não são simulados. Não há banco, SSO, limite de requisições nem LGPD.
+  - > A confirmar: a `apiDemo.ts` é uma segunda implementação das regras e pode ficar diferente da API real se a API mudar.
+  - > A confirmar: `tickets.nome_nivel` ainda não é usada por nenhum texto gerado pelo banco.
+
 - Fechamento do MVP: LGPD, limite de requisições, saúde e entrega das telas.
   - Migration `20261130001000_lgpd_limite_saude.sql`: `grant update (para)` em `email_envios`, coluna `configuracoes_conta.limite_requisicoes_min` (padrão 600), tabela `limite_requisicoes` (com `conta_id`, RLS ligada), funções `consumir_requisicao`, `saude_jobs` e `saude_emails` e o job `tickets-limpar-limites` (de hora em hora).
   - LGPD (`rotas/lgpd.ts`): `GET /usuarios/{id}/exportacao` e `POST /usuarios/{id}/anonimizar`, só para gestor ou sistema. A anonimização troca nome, e-mail e `id_externo`, desativa o usuário e troca o destinatário em `email_envios`. O texto das mensagens não muda. `409` se já anonimizado. O log registra conta, usuário e quem pediu, sem dados pessoais.

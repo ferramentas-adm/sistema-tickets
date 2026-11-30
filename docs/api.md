@@ -48,6 +48,10 @@ Vale para `GET /tickets`, `GET /notificacoes` e `GET /usuarios`. Parâmetros: `p
 
 As demais listas (filas, categorias, etc.) respondem `{ "dados": [...] }` sem paginação.
 
+### Nomes dos níveis
+
+Os valores da API continuam `N1`, `N2` e `N3` (filtro `nivel`, campo `nivel`, `nivel_padrao`, `POST .../escalar`). Para o usuário final: N1 = Básico, N2 = Intermediário, N3 = Avançado. Quem monta telas ou e-mails deve mostrar o nome. O contrato da API não mudou. Dois textos gerados pela API já usam o nome: a nota interna de escalação ("Escalado de Básico para Intermediário. Motivo: ...") e o erro `409 configuracao_incompleta` sem fila ativa ("Não há fila ativa para o nível Intermediário."). Veja `docs/arquitetura.md`.
+
 ### Ordenação
 
 Só `GET /tickets`: parâmetro `ordenar`. Valores: `sla_vence_em` (padrão), `criado_em`, `atualizado_em`, `numero`, `prioridade`. Prefixo `-` inverte (ex.: `-criado_em`). Nulos vão por último. Empate: prioridade maior primeiro, depois número. Outro valor responde `400 validacao`.
@@ -104,7 +108,7 @@ Usado nas respostas de chamado (`GET /tickets`, `GET /tickets/{id}` e ações):
   "status": "em_atendimento",
   "prioridade": "normal",
   "nivel": "N1",
-  "fila": { "id": "…", "nome": "N1 – Uso" },
+  "fila": { "id": "…", "nome": "Básico" },
   "categoria": { "id": "…", "nome": "Relatórios" },
   "empresa_cliente": { "id": "…", "nome": "Empresa Exemplo" },
   "aberto_por_id": "…",
@@ -234,7 +238,7 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
 - Resposta `201`:
   ```json
   { "id": "…", "numero": 12, "status": "novo", "nivel": "N1", "prioridade": "normal",
-    "fila": { "id": "…", "nome": "N1 – Uso" }, "sla_vence_em": "2026-12-03T16:00:00Z", "criado_em": "2026-12-01T12:00:00Z" }
+    "fila": { "id": "…", "nome": "Básico" }, "sla_vence_em": "2026-12-03T16:00:00Z", "criado_em": "2026-12-01T12:00:00Z" }
   ```
 - Efeitos: inicia o SLA, grava o evento `criado` e notifica os membros da fila e o cliente que abriu (`chamado_aberto`).
 - Erros: `400 validacao` (campos, categoria, empresa), `409 configuracao_incompleta` (sem política de SLA do nível).

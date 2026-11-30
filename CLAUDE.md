@@ -13,8 +13,8 @@ Módulo de chamados de suporte. Começa dentro do Silva Connect, mas é constru�
 
 ## Regras de negócio principais
 
-- Níveis: N1 (uso), N2 (integração e automação), N3 (engenharia).
-- SLA de resolução: N1 24h, N2 48h, N3 72h, contando só horas do horário comercial e pulando feriados.
+- Níveis: N1 (uso), N2 (integração e automação), N3 (engenharia). Nas telas, e-mails e documentação para o usuário, os nomes são **Básico** (N1), **Intermediário** (N2) e **Avançado** (N3); no código, banco e API continuam N1/N2/N3.
+- SLA de resolução: Básico 24h, Intermediário 48h, Avançado 72h, contando só horas do horário comercial e pulando feriados.
 - Em "Aguardando cliente" o relógio do SLA pausa.
 - Status: Novo → Em atendimento ⇄ Aguardando cliente → Resolvido → Fechado. Resolvido pode ser reaberto.
 - Nota interna nunca aparece para o cliente, nem na tela nem na API.

@@ -10,7 +10,16 @@ export class ErroApi extends Error {
 
 export type AvisoSegredo = { aviso?: string };
 
-export class ApiTickets {
+/** O que as telas usam da API. A ApiTickets fala com o servidor; a demonstração usa uma versão em memória. */
+export interface ClienteApi {
+  get<T>(caminho: string): Promise<T>;
+  post<T>(caminho: string, corpo?: unknown): Promise<T>;
+  patch<T>(caminho: string, corpo: unknown): Promise<T>;
+  put<T>(caminho: string, corpo: unknown): Promise<T>;
+  apagar<T>(caminho: string): Promise<T>;
+}
+
+export class ApiTickets implements ClienteApi {
   private sessao: string | null = null;
   private renovando: Promise<void> | null = null;
 
