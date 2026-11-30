@@ -35,8 +35,9 @@ Decisão registrada em `docs/decisoes/0002-stack-supabase.md`.
 ```
 supabase/
   config.jsonc            Configuração do Supabase (JSONC, não config.toml)
-  migrations/             Vazia. As tabelas entram na etapa 2
-  seed.sql                Só um comentário por enquanto
+  migrations/             Schema tickets: base, contas e pessoas, configuração, chamados e RLS
+  seed.sql                Dados de teste locais (conta Grupo Silva e configuração)
+  tests/database/         Testes pgTAP (npm run test:db)
   functions/
     .env.example          Modelo dos segredos das functions
     _shared/http.ts       Respostas JSON, erro padrão e CORS
@@ -76,6 +77,20 @@ Requisições `OPTIONS` respondem `204` com os cabeçalhos de CORS. O CORS está
 
 Os detalhes de cada endpoint ficam em `docs/api.md`.
 
+## Banco e isolamento por conta
+
+Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`. Tabelas em `docs/modelo-de-dados.md`.
+
+- **Schema próprio `tickets`.** Não está em `api.schemas` do `config.jsonc`, então o PostgREST não o expõe. Testado: o PostgREST responde `Invalid schema: tickets`. Os papéis `anon` e `authenticated` não têm acesso ao schema.
+- **Papel `tickets_api`.** Papel sem login e sem herança, usado só pela API. Não ignora o RLS. O usuário `postgres` recebe esse papel para poder trocar para ele.
+- **Conexão da API.** A API conecta direto no Postgres (`SUPABASE_DB_URL`). Em cada transação ela roda `set local role tickets_api` e `set_config('app.conta_id', <conta>, true)`. O valor vem do token, nunca do corpo da requisição.
+- **Como o RLS funciona.** Toda tabela tem RLS ativa e a política `isolamento_conta` para `tickets_api`. A função `tickets.conta_atual()` lê `app.conta_id`. A linha só é visível e gravável se `conta_id = tickets.conta_atual()`. Em `contas` a comparação é com `id`. Sem `app.conta_id`, a função devolve nulo e nenhuma linha aparece.
+- **Dono das tabelas.** O `postgres` (migrations, seeds e jobs do `pg_cron`) não é afetado, porque o RLS não é forçado (`FORCE ROW LEVEL SECURITY` não é usado). Jobs precisam filtrar por `conta_id` por conta própria.
+- **Chaves estrangeiras compostas.** As referências são `(conta_id, x_id)`, apoiadas em `unique (conta_id, id)`. O banco recusa referência entre contas.
+- **Permissões mínimas.** `tickets_api` não apaga chamados, mensagens e anexos. Em `ticket_eventos` só lê e insere. Em `contas` só lê e altera nome, marca e fuso.
+
+> Divergência do planejado: a autenticação e o `set local role` ainda não estão no código da API. Estão previstos para a etapa 4. Hoje só o banco e os testes usam o papel `tickets_api`.
+
 ## Serviços externos
 
 - Envio de e-mail das notificações: [A DEFINIR]
@@ -89,4 +104,5 @@ Os detalhes de cada endpoint ficam em `docs/api.md`.
 
 ## Pendências de arquitetura
 
-- Etapa 2: há uma sugestão de usar um schema próprio (`tickets`), não exposto pelo PostgREST, para garantir o "API primeiro". Ainda não foi decidido. Hoje o `config.jsonc` expõe `public` e `graphql_public` no PostgREST (padrão do Supabase).
+- Seeds só rodam localmente. Para homologação será preciso outro caminho para criar a conta e a configuração inicial.
+- O `homolog:deploy` ainda não envia migrations para a nuvem.

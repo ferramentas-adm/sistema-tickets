@@ -9,6 +9,7 @@
     "db:status": "supabase status",
     "db:reset": "supabase db reset",
     "functions:serve": "supabase functions serve",
+    "test:db": "supabase test db",
     "homolog:link": "node scripts/homolog.mjs link",
     "homolog:deploy": "node scripts/homolog.mjs deploy"
   },

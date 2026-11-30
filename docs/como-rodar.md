@@ -37,7 +37,7 @@ Em homologação, os segredos das functions são enviados com `npx supabase secr
    ```
    npm run db:start
    ```
-   O `db:start` já serve as Edge Functions. O aviso "Skipping migration .gitkeep" é esperado.
+   O `db:start` já serve as Edge Functions e aplica as migrations.
 3. Teste a saúde da API:
    ```
    curl http://127.0.0.1:54321/functions/v1/api/v1/saude
@@ -54,19 +54,50 @@ Scripts disponíveis:
 | `npm run db:stop` | Para o Supabase local |
 | `npm run db:status` | Mostra o estado e as URLs locais |
 | `npm run db:reset` | Recria o banco local, aplica as migrations e o `seed.sql` |
+| `npm run test:db` | Roda os testes do banco (pgTAP) com `supabase test db` |
 | `npm run functions:serve` | Serve as Edge Functions em primeiro plano, com os logs no terminal (opcional: o `db:start` já as serve) |
 | `npm run homolog:link` | Liga o repositório ao projeto de homologação |
 | `npm run homolog:deploy` | Publica a função `api` em homologação |
 
 ## Banco e migrations
 
-- As migrations ficam em `supabase/migrations/`. A pasta está vazia: as tabelas entram na etapa 2.
-- `supabase/seed.sql` só tem um comentário.
-- `npm run db:reset` aplica as migrations e o seed no banco local.
+- As migrations ficam em `supabase/migrations/`, em ordem: `base`, `contas_e_pessoas`, `configuracao`, `tickets` e `rls`.
+- `npm run db:reset` recria o banco local, aplica as migrations e roda o `supabase/seed.sql`.
+- Os seeds só rodam localmente. Em homologação e produção não rodam.
+
+### Dados de seed locais
+
+O `seed.sql` cria:
+
+- Conta Grupo Silva (`slug` `grupo-silva`).
+- Calendário "Horário comercial", segunda a sexta, 9h às 18h.
+- 9 feriados nacionais recorrentes e a Sexta-feira Santa de 2026 e 2027. Carnaval e Corpus Christi não estão cadastrados (> A confirmar: [A DEFINIR]).
+- Filas N1, N2 e N3.
+- Políticas de SLA de 24, 48 e 72 horas, com alerta em 80%.
+- As 8 categorias iniciais. Campos extras todos não obrigatórios. Artigos sugeridos vazios.
+- Configurações padrão: 5 dias para encerramento automático, 7 para reabertura, anexo de até 20 MB.
+
+O token da conta e o segredo do SSO do seed são valores de teste. Estão no `seed.sql` e servem só para o ambiente local. Nunca use esses valores fora dele.
+
+O seed não cria empresas clientes nem usuários.
 
 ## Testes
 
-Ainda não há testes automatizados.
+Testes do banco, com pgTAP, em `supabase/tests/database/`. Com o Supabase local rodando:
+
+```
+npm run test:db
+```
+
+O script roda `supabase test db`. O arquivo `01_multiempresa.test.sql` tem 12 testes e roda dentro de uma transação que é desfeita no fim. Ele confere:
+
+- Referência entre contas é recusada (chave estrangeira composta).
+- Usuário cliente sem empresa é recusado.
+- Isolamento de leitura, gravação e alteração entre contas.
+- Numeração dos chamados: 1 e 2 na conta A, 1 na conta B.
+- Eventos imutáveis (nem a API nem o dono alteram ou apagam).
+
+Não há testes automatizados da API.
 
 ## Deploy em homologação
 
@@ -88,7 +119,7 @@ O projeto de homologação no Supabase ainda não foi ligado a este repositório
 
 Nunca coloque token, senha ou Reference ID real em documentos ou no Git.
 
-> A confirmar: o script `homolog:deploy` ainda não envia migrations para a nuvem. Hoje não há migrations. Como elas serão publicadas fica para a etapa 2.
+> A confirmar: o script `homolog:deploy` ainda não envia migrations para a nuvem. Já existem migrations (etapa 2), mas o caminho para publicá-las, e para criar a conta inicial sem o seed local, ainda não foi definido.
 
 ## Deploy em produção
 

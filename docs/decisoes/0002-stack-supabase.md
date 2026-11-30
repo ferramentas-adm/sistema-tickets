@@ -19,7 +19,7 @@ A decisão nº 8 fica parcialmente fechada. Continuam [A DEFINIR]: o serviço de
 
 ## Pendente (não decidido)
 
-- Etapa 2: usar um schema próprio (`tickets`), não exposto pelo PostgREST, para garantir o princípio "API primeiro". Hoje o `config.jsonc` expõe `public` e `graphql_public`.
+- Schema próprio (`tickets`): decidido na etapa 2. Veja `docs/decisoes/0003-schema-tickets-e-rls.md`.
 
 ## Consequências
 
