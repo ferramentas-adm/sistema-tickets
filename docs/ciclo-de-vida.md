@@ -1,6 +1,6 @@
 # Ciclo de vida do chamado
 
-> Planejado. Só as transições automáticas abaixo estão no código (job de SLA, etapa 3). As transições feitas por pessoas ainda não estão implementadas (etapa 4).
+As transições manuais estão na API (etapa 4) e as automáticas no job de SLA (etapa 3). Rotas em `docs/api.md`.
 
 | De | Para | Quando |
 | --- | --- | --- |
@@ -12,7 +12,31 @@
 | Resolvido | Fechado | Cliente confirma ou acaba o prazo de reabertura |
 | Resolvido | Em atendimento | Cliente reabre |
 
-Escalar de nível não muda o status: o chamado continua "Em atendimento" na fila do novo nível.
+## Transições manuais (API)
+
+| De | Para | Quem | Como |
+| --- | --- | --- | --- |
+| Novo | Em atendimento | Time | `PATCH /tickets/{id}` com `status`, ou `POST .../assumir` (atendente membro da fila ou gestor) |
+| Novo | Em atendimento | Time | Primeira resposta pública do time (gatilho `primeira_resposta`) |
+| Em atendimento | Aguardando cliente | Time | `PATCH` com `status`, ou mensagem pública com `aguardar_cliente: true`. O SLA pausa |
+| Aguardando cliente | Em atendimento | Cliente | Cliente responde em `POST .../mensagens` (gatilho `mensagem_cliente`). O SLA retoma |
+| Em atendimento | Resolvido | Time | `POST .../resolver` com a mensagem de solução |
+| Resolvido | Fechado | Cliente | `POST .../confirmar` (motivo `confirmado_pelo_cliente`) |
+| Resolvido | Em atendimento | Cliente | `POST .../reabrir`, dentro de `dias_reabertura`. O SLA reinicia (motivo `reabertura`) |
+| Novo, Em atendimento, Aguardando cliente ou Resolvido | Fechado | Gestor ou sistema | `PATCH` com `status: "fechado"` e `motivo` obrigatório |
+
+Regras:
+
+- `PATCH` só aceita as transições Novo para Em atendimento, Em atendimento para Aguardando cliente e o fechamento pelo gestor. Qualquer outra responde `409 transicao_invalida`.
+- Cliente que envia `status` no `PATCH` recebe `409 transicao_invalida`. Ele só confirma ou reabre pelas rotas próprias.
+- Resolver só vale a partir de Em atendimento.
+- Chamado Fechado não recebe mensagem nem anexo (`409`). Cliente não responde em chamado Resolvido: precisa reabrir ou confirmar.
+- Escalar (`POST .../escalar` ou `PATCH` com `nivel`) só vale em Novo e Em atendimento e exige motivo.
+- Cada mudança grava o evento `status` com o gatilho nos dados, quando houver.
+
+> Divergência do planejado: o gestor também encerra manualmente chamados Resolvidos. O escopo falava só em chamados abertos.
+
+Escalar de nível não muda o status: o chamado continua no status atual (Novo ou Em atendimento), na fila do novo nível.
 
 ## Transições automáticas (job de SLA)
 

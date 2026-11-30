@@ -25,7 +25,8 @@ Decisão registrada em `docs/decisoes/0002-stack-supabase.md`.
 
 - Banco: PostgreSQL (Supabase), versão 17 no ambiente local.
 - API: Supabase Edge Functions (Deno 2, TypeScript).
-- Armazenamento de anexos: Supabase Storage.
+- Armazenamento de anexos: Supabase Storage (bucket privado `ticket-anexos`).
+- Bibliotecas da API (`deno.json`): `postgres` (postgres.js 3.4.5, conexão direta) e `jose` (JWT, 5.9.6).
 - Jobs agendados (SLA, alertas): `pg_cron`. Veja "Jobs agendados" abaixo.
 - Ferramenta de linha de comando: Supabase CLI 3.4.0, instalada como dependência do projeto (`devDependencies`) e chamada com `npx supabase`.
 - Front-end: [A DEFINIR]
@@ -36,14 +37,28 @@ Decisão registrada em `docs/decisoes/0002-stack-supabase.md`.
 supabase/
   config.jsonc            Configuração do Supabase (JSONC, não config.toml)
   migrations/             Schema tickets: base, contas e pessoas, configuração, chamados, RLS, motor de SLA e job do pg_cron
-  seed.sql                Dados de teste locais (conta Grupo Silva e configuração)
+  seed.sql                Dados de teste locais (conta Grupo Silva, "Conta de Teste" e configuração)
   tests/database/         Testes pgTAP (npm run test:db)
   functions/
     .env.example          Modelo dos segredos das functions
-    _shared/http.ts       Respostas JSON, erro padrão e CORS
+    _shared/http.ts       Respostas JSON, erro padrão, CORS e tradução de erros do banco
+    _shared/mascarar.ts   Mascara senhas e chaves em textos (sem dependências)
     api/
-      index.ts            Função única da API, com roteador interno
+      index.ts            Função única da API: roteador e lista de rotas
+      auth.ts             Token da conta, SSO e sessão
+      db.ts               Conexão com o Postgres e transações por conta
+      permissoes.ts       Perfis e visibilidade de chamados
+      eventos.ts          Eventos de auditoria e notificações
+      util.ts             Leitura e validação de entrada, paginação
+      rotas/tickets.ts    Chamados, mensagens, resolver, confirmar, reabrir
+      rotas/anexos.ts     Envio e URL assinada de anexos
+      rotas/gerais.ts     /me, categorias, notificações, configurações, sincronização
+      rotas/admin.ts      Configurações do gestor (filas, SLA, calendários, etc.)
+      rotas/emails.ts     Rota interna que envia os e-mails da fila (chamada pelo pg_cron)
       deno.json           Importações da função
+tests/
+  unit/                   Testes unitários (npm run test:unit)
+  api/                    Testes de integração da API (npm run test:api)
 scripts/homolog.mjs       Liga e publica no projeto de homologação
 .env.example              Modelo das variáveis do CLI
 ```
@@ -57,13 +72,9 @@ Existe uma única Edge Function, chamada `api`. Ela tem um roteador interno, ver
 - URL local: `http://127.0.0.1:54321/functions/v1/api/v1/<rota>`
 - URL em nuvem: `https://<projeto>.supabase.co/functions/v1/api/v1/<rota>`
 
-Rotas existentes hoje:
+Todas as rotas implementadas estão em `docs/api.md`. Há rotas públicas (`GET /saude`, `POST /auth/sso`) e as demais exigem token.
 
-| Método e rota | Resposta |
-| --- | --- |
-| `GET /api/v1/saude` | `200` com `{"status":"ok","versao":"v1"}` |
-
-Outras rotas, ou caminhos fora de `/v1`, respondem `404` com:
+Rotas que não existem, ou caminhos fora de `/v1`, respondem `404` com:
 
 ```json
 { "erro": { "codigo": "nao_encontrado", "mensagem": "Rota não encontrada." } }
@@ -73,7 +84,32 @@ Erro não tratado responde `500` com o código `erro_interno`. O log guarda só 
 
 Requisições `OPTIONS` respondem `204` com os cabeçalhos de CORS. O CORS está aberto (`Access-Control-Allow-Origin: *`).
 
-> Divergência do planejado: a autenticação ainda não existe. O `verify_jwt` do Supabase está desligado de propósito, porque a autenticação será da própria API (token da conta e SSO), na etapa 4. Hoje a rota `/saude` é pública e não há filtro por `conta_id`, pois ainda não há dados.
+### Autenticação
+
+O `verify_jwt` do Supabase está desligado de propósito: a autenticação é da própria API (`auth.ts`). Dois tipos de token: token da conta (guardado como hash SHA-256; função `tickets.autenticar_token_conta`) e sessão de usuário (JWT HS256 de 60 minutos, emitido em `POST /auth/sso`). O JWT do SSO é validado com o segredo da conta no Vault (`tickets.sso_da_conta`, chave `iss` = slug). Veja `docs/decisoes/0005-autenticacao-da-api.md`.
+
+### Variáveis de ambiente da função
+
+| Variável | Uso |
+| --- | --- |
+| `TICKETS_SESSAO_SEGREDO` | Obrigatória. Assina os tokens de sessão (mínimo 32 caracteres) |
+| `TICKETS_URL_PUBLICA` | Opcional. URL pública do projeto nos links assinados de anexos |
+| `TICKETS_DB_URL` | Opcional. Troca a `SUPABASE_DB_URL`; necessária só no ambiente local (host `db`) |
+| `TICKETS_CRON_SEGREDO` | Segredo da rota interna de e-mails (mínimo 32 caracteres). Igual ao `tickets_cron_segredo` do Vault |
+| `EMAIL_PROVEDOR` | `desligado` (padrão), `mailpit` ou `resend` |
+| `EMAIL_REMETENTE` | Endereço do remetente. O nome exibido é o da conta |
+| `EMAIL_API_KEY` | Chave do provedor (só `resend`) |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` | Injetadas pelo Supabase. A chave de serviço só fala com o Storage |
+
+### Anexos
+
+Bucket privado `ticket-anexos` (limite de 50 MB no bucket; o limite por arquivo vem da conta, padrão 20 MB). Não há política de acesso: só a API grava, com a chave de serviço, no caminho `<conta_id>/<ticket_id>/<uuid>-<nome>`. O download é por URL assinada de 5 minutos.
+
+### Respostas e registros
+
+Erros do Postgres (`23505`, `23503`, `23514`, `22P02`, `P0002`...) viram erros da API sem expor detalhes. Nenhum token, segredo ou corpo de requisição vai para o log da função.
+
+> Divergência do planejado: o limite de 600 requisições por minuto por token não está implementado.
 
 Os detalhes de cada endpoint ficam em `docs/api.md`.
 
@@ -83,13 +119,13 @@ Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`. Tabelas em `docs/model
 
 - **Schema próprio `tickets`.** Não está em `api.schemas` do `config.jsonc`, então o PostgREST não o expõe. Testado: o PostgREST responde `Invalid schema: tickets`. Os papéis `anon` e `authenticated` não têm acesso ao schema.
 - **Papel `tickets_api`.** Papel sem login e sem herança, usado só pela API. Não ignora o RLS. O usuário `postgres` recebe esse papel para poder trocar para ele.
-- **Conexão da API.** A API conecta direto no Postgres (`SUPABASE_DB_URL`). Em cada transação ela roda `set local role tickets_api` e `set_config('app.conta_id', <conta>, true)`. O valor vem do token, nunca do corpo da requisição.
+- **Conexão da API.** A API conecta direto no Postgres (`SUPABASE_DB_URL`, com postgres.js; no local, `TICKETS_DB_URL`). Em cada transação ela roda `set local role tickets_api` e `set_config('app.conta_id', <conta>, true)`. O valor vem do token, nunca do corpo da requisição.
 - **Como o RLS funciona.** Toda tabela tem RLS ativa e a política `isolamento_conta` para `tickets_api`. A função `tickets.conta_atual()` lê `app.conta_id`. A linha só é visível e gravável se `conta_id = tickets.conta_atual()`. Em `contas` a comparação é com `id`. Sem `app.conta_id`, a função devolve nulo e nenhuma linha aparece.
 - **Dono das tabelas.** O `postgres` (migrations, seeds e jobs do `pg_cron`) não é afetado, porque o RLS não é forçado (`FORCE ROW LEVEL SECURITY` não é usado). Jobs precisam filtrar por `conta_id` por conta própria.
 - **Chaves estrangeiras compostas.** As referências são `(conta_id, x_id)`, apoiadas em `unique (conta_id, id)`. O banco recusa referência entre contas.
 - **Permissões mínimas.** `tickets_api` não apaga chamados, mensagens e anexos. Em `ticket_eventos` só lê e insere. Em `contas` só lê e altera nome, marca e fuso.
 
-> Divergência do planejado: a autenticação e o `set local role` ainda não estão no código da API. Estão previstos para a etapa 4. Hoje só o banco e os testes usam o papel `tickets_api`.
+A API usa esse papel em todas as consultas de negócio (`db.ts`: `comConta` e `semConta`). `semConta` só chama as funções de autenticação, que rodam como dono (`security definer`).
 
 ## Jobs agendados
 
@@ -104,10 +140,40 @@ Decisão em `docs/decisoes/0004-motor-sla-no-postgres.md`. Regras em `docs/sla.m
 
 > Divergência do planejado: não há alerta se o job parar de rodar (escopo, seção 12). Hoje só dá para conferir em `cron.job_run_details`.
 
+## E-mails
+
+Decisão em `docs/decisoes/0006-emails-por-fila.md`. Tabela em `docs/modelo-de-dados.md`.
+
+Fluxo:
+
+```
+notificação gravada (tickets.notificacoes)
+  └─► gatilho enfileirar_email ─► tickets.email_envios (status pendente)
+         pg_cron "tickets-enviar-emails" (a cada 1 minuto)
+           └─► disparar_envio_emails ─► pg_net (URL e segredo lidos do Vault)
+                 └─► POST /api/v1/interno/emails (cabeçalho X-Tickets-Cron)
+                       └─► reservar_emails ─► provedor ─► registrar_envio_email
+```
+
+- O gatilho `notificacoes_enfileirar_email` roda a cada notificação com chamado. `montar_email` devolve o texto por tipo. Para tipo sem e-mail ou usuário inativo, não enfileira nada.
+- Vão por e-mail: `chamado_aberto`, `mensagem_publica`, `aguardando_cliente`, `lembrete_resposta`, `sla_alerta`, `sla_vencido`, `resolvido` e `fechado_automaticamente`. Não vão (só na plataforma): `mensagem_cliente` (escopo: [A DEFINIR]), `escalado`, `atribuido`, `reaberto`, `confirmado` e `fechado` (manual).
+- O e-mail nunca leva o conteúdo de mensagem nem de nota interna. Leva o aviso, o assunto do chamado, a previsão do SLA no fuso da conta e o link montado a partir de `configuracoes_conta.url_chamado_modelo`. O texto é puro, sem marca nem logo. O nome do remetente é o nome da conta.
+- O job só chama a API se houver e-mail pendente. A URL da API (`tickets_api_url`) e o segredo do cron (`tickets_cron_segredo`) ficam no Vault. Sem eles, o job não faz nada.
+- A rota interna confere o cabeçalho com `TICKETS_CRON_SEGREDO` em tempo constante. Sem o segredo correto, responde `401`.
+- Reenvio: cada falha espera 1, 5, 30 e 120 minutos. Na 5ª tentativa o status vira `falhou`. E-mail preso em `enviando` há mais de 10 minutos volta para a fila na próxima reserva.
+- Provedor (`EMAIL_PROVEDOR`): `desligado` (padrão: nada é enviado e a fila acumula), `mailpit` (local) e `resend` (sugestão do escopo).
+- Verificado localmente: chamado aberto, e-mail enfileirado, o `pg_cron` disparou sozinho em cerca de 30 segundos (HTTP 200) e o e-mail apareceu como enviado no Mailpit.
+
+> A confirmar: o serviço de e-mail em produção continua [A DEFINIR].
+
+> Divergência do planejado: não há alerta se e-mails ficarem como `falhou`. Hoje só dá para ver na tabela.
+
+O job dispara quando há e-mail `pendente` vencido ou preso em `enviando` há mais de 10 minutos.
+
 ## Serviços externos
 
-- Envio de e-mail das notificações: [A DEFINIR]
-- Armazenamento de anexos: Supabase Storage (ainda não configurado no código).
+- Envio de e-mail das notificações: provedor [A DEFINIR] (código pronto para `resend`; `mailpit` no ambiente local).
+- Armazenamento de anexos: Supabase Storage (bucket `ticket-anexos`).
 
 ## Ambientes
 

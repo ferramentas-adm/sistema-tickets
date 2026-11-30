@@ -26,7 +26,14 @@ Há dois modelos. Copie cada um e preencha. Os arquivos `.env` nunca vão para o
    - `SUPABASE_PROJECT_REF_HOMOLOG`: Reference ID do projeto de homologação.
    - `SUPABASE_ACCESS_TOKEN`: token pessoal de acesso. Opcional, se você rodar `npx supabase login`.
    - `SUPABASE_DB_PASSWORD`: senha do banco de homologação, usada pelo `link`.
-2. `supabase/functions/.env.example` para `supabase/functions/.env`. Segredos das functions, lidos por `supabase functions serve`. Hoje a API não usa nenhum segredo. As variáveis `SUPABASE_*` são injetadas pelo Supabase.
+2. `supabase/functions/.env.example` para `supabase/functions/.env`. Segredos das functions, lidos por `npm run functions:serve`. As variáveis `SUPABASE_*` são injetadas pelo Supabase. Preencha:
+   - `TICKETS_SESSAO_SEGREDO`: obrigatória. Assina os tokens de sessão (mínimo 32 caracteres). Gere com `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+   - `TICKETS_URL_PUBLICA`: opcional. Local: `http://127.0.0.1:54321` (para os links assinados de anexos abrirem no navegador).
+   - `TICKETS_DB_URL`: só local. O host injetado tem "_" e o Deno não resolve. Use `postgresql://postgres:postgres@db:5432/postgres`.
+   - `TICKETS_CRON_SEGREDO`: segredo da rota interna de e-mails (mínimo 32 caracteres). Precisa ser igual ao segredo `tickets_cron_segredo` do Vault. Local: copie o valor de teste que está no `supabase/seed.sql`.
+   - `EMAIL_PROVEDOR`: `desligado` (padrão: nada é enviado e os e-mails ficam na fila), `mailpit` (local) ou `resend`. Local: `mailpit`.
+   - `EMAIL_REMETENTE`: endereço do remetente (ex.: `suporte@seudominio.com.br`). O nome exibido é o nome da conta.
+   - `EMAIL_API_KEY`: chave do provedor, só para `resend`.
 
 Em homologação, os segredos das functions são enviados com `npx supabase secrets set NOME=valor --project-ref <ref>`.
 
@@ -37,14 +44,21 @@ Em homologação, os segredos das functions são enviados com `npx supabase secr
    ```
    npm run db:start
    ```
-   O `db:start` já serve as Edge Functions e aplica as migrations.
+   O `db:start` aplica as migrations, mas **não carrega** o `supabase/functions/.env`. Para usar a API localmente, serve as functions com o `.env` (deixe este terminal aberto):
+   ```
+   npm run functions:serve
+   ```
 3. Teste a saúde da API:
    ```
    curl http://127.0.0.1:54321/functions/v1/api/v1/saude
    ```
    Resposta esperada: `{"status":"ok","versao":"v1"}`.
 
-Portas locais (padrão do `config.jsonc`): API 54321, banco 54322, Studio 54323, e-mail de teste 54324.
+Portas locais (padrão do `config.jsonc`): API 54321, banco 54322, Studio 54323, e-mail de teste (Mailpit) 54324.
+
+### Ver os e-mails locais
+
+Com `EMAIL_PROVEDOR=mailpit` e o `functions:serve` rodando, os e-mails das notificações aparecem no Mailpit, em http://127.0.0.1:54324. O `pg_cron` dispara o envio a cada minuto (em testes, cerca de 30 segundos depois do chamado aberto). O link do chamado vem de `url_chamado_modelo` (no seed: um endereço local fictício). Se nada chegar, confira se `TICKETS_CRON_SEGREDO` é igual ao do seed e consulte `select status, ultimo_erro from tickets.email_envios`.
 
 Scripts disponíveis:
 
@@ -55,13 +69,15 @@ Scripts disponíveis:
 | `npm run db:status` | Mostra o estado e as URLs locais |
 | `npm run db:reset` | Recria o banco local, aplica as migrations e o `seed.sql` |
 | `npm run test:db` | Roda os testes do banco (pgTAP) com `supabase test db` |
-| `npm run functions:serve` | Serve as Edge Functions em primeiro plano, com os logs no terminal (opcional: o `db:start` já as serve) |
+| `npm run functions:serve` | Serve as Edge Functions com o `supabase/functions/.env`, com os logs no terminal. Necessário para usar a API |
+| `npm run test:unit` | Testes unitários (`tests/unit`, Node) |
+| `npm run test:api` | Testes de integração da API (`tests/api`). Exige `db:start` e `functions:serve` rodando |
 | `npm run homolog:link` | Liga o repositório ao projeto de homologação |
 | `npm run homolog:deploy` | Publica a função `api` em homologação |
 
 ## Banco e migrations
 
-- As migrations ficam em `supabase/migrations/`, em ordem: `base`, `contas_e_pessoas`, `configuracao`, `tickets`, `rls`, `motor_sla` e `jobs_pg_cron`. A última agenda o job de SLA no `pg_cron` (a cada minuto), que passa a rodar assim que o banco local sobe.
+- As migrations ficam em `supabase/migrations/`, em ordem: `base`, `contas_e_pessoas`, `configuracao`, `tickets`, `rls`, `motor_sla`, `jobs_pg_cron`, `api_autenticacao_e_anexos` e `emails`. A `jobs_pg_cron` agenda o job de SLA no `pg_cron` (a cada minuto), que passa a rodar assim que o banco local sobe. A última cria as funções de autenticação da API, a `criar_conta` e o bucket `ticket-anexos`.
 - `npm run db:reset` recria o banco local, aplica as migrations e roda o `supabase/seed.sql`.
 - Os seeds só rodam localmente. Em homologação e produção não rodam.
 
@@ -70,6 +86,7 @@ Scripts disponíveis:
 O `seed.sql` cria:
 
 - Conta Grupo Silva (`slug` `grupo-silva`).
+- "Conta de Teste" (`slug` `conta-teste`), criada com `tickets.criar_conta`. Serve para os testes de isolamento entre contas da API.
 - Calendário "Horário comercial", segunda a sexta, 9h às 18h.
 - 9 feriados nacionais recorrentes e a Sexta-feira Santa de 2026 e 2027. Carnaval e Corpus Christi não estão cadastrados (> A confirmar: [A DEFINIR]).
 - Filas N1, N2 e N3.
@@ -77,7 +94,7 @@ O `seed.sql` cria:
 - As 8 categorias iniciais. Campos extras todos não obrigatórios. Artigos sugeridos vazios.
 - Configurações padrão: 5 dias para encerramento automático, 7 para reabertura, anexo de até 20 MB.
 
-O token da conta e o segredo do SSO do seed são valores de teste. Estão no `seed.sql` e servem só para o ambiente local. Nunca use esses valores fora dele.
+O token e o segredo do SSO das duas contas do seed são valores de teste. Estão no `seed.sql` e servem só para o ambiente local. Nunca use esses valores fora dele.
 
 O seed não cria empresas clientes nem usuários.
 
@@ -89,7 +106,7 @@ Testes do banco, com pgTAP, em `supabase/tests/database/`. Com o Supabase local 
 npm run test:db
 ```
 
-O script roda `supabase test db`. Hoje são 35 testes em 2 arquivos. Cada arquivo roda dentro de uma transação que é desfeita no fim.
+O script roda `supabase test db`. Hoje são 45 testes em 3 arquivos. Cada arquivo roda dentro de uma transação que é desfeita no fim.
 
 `01_multiempresa.test.sql` (12 testes) confere:
 
@@ -98,6 +115,8 @@ O script roda `supabase test db`. Hoje são 35 testes em 2 arquivos. Cada arquiv
 - Isolamento de leitura, gravação e alteração entre contas.
 - Numeração dos chamados: 1 e 2 na conta A, 1 na conta B.
 - Eventos imutáveis (nem a API nem o dono alteram ou apagam).
+
+`03_emails.test.sql` (10 testes) cobre a fila de e-mails: quais tipos enfileiram, usuário inativo, texto (previsão no fuso da conta, link e remetente), reenvio com espera, status `falhou` na 5ª tentativa e `enviado`.
 
 `02_motor_sla.test.sql` (23 testes) cobre os casos 1 a 9, 15 e 16 da seção 15 do escopo:
 
@@ -109,7 +128,15 @@ O script roda `supabase test db`. Hoje são 35 testes em 2 arquivos. Cada arquiv
 
 Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depender do relógio.
 
-Não há testes automatizados da API.
+### Testes unitários
+
+`npm run test:unit` roda 4 testes de `tests/unit/mascarar.test.ts` (mascaramento de chaves e senhas em textos). Não precisam do Supabase.
+
+### Testes da API
+
+`npm run test:api` roda 11 testes de integração em `tests/api/api.test.mjs`. Antes, deixe rodando `npm run db:start` e `npm run functions:serve` (com o `.env` preenchido). Eles usam os tokens de teste do `seed.sql` (só local) e, se preciso, `API_URL` para apontar para outra base. Cobrem os casos 10, 11, 12, 13, 14, 17 e 18 da seção 15 do escopo, mais o fluxo completo do chamado, permissões e ordenação da fila. O teste de e-mails exige o Mailpit local (`MAILPIT_URL` muda o endereço) e confere que a rota interna recusa segredo errado e entrega o e-mail.
+
+Total hoje: 4 unitários, 11 de integração e 45 do banco (pgTAP).
 
 ## Deploy em homologação
 
@@ -132,6 +159,35 @@ O projeto de homologação no Supabase ainda não foi ligado a este repositório
 Nunca coloque token, senha ou Reference ID real em documentos ou no Git.
 
 > A confirmar: o script `homolog:deploy` ainda não envia migrations para a nuvem. Já existem migrations (etapa 2), mas o caminho para publicá-las, e para criar a conta inicial sem o seed local, ainda não foi definido.
+
+## Criar uma conta em homologação
+
+O seed não roda na nuvem. Para criar a conta, abra o SQL Editor do projeto de homologação e rode:
+
+```sql
+select tickets.criar_conta('Nome da empresa', 'slug-da-empresa', '<token da conta, 32+ caracteres>', '<segredo do SSO, 32+ caracteres>');
+```
+
+A função cria a conta, as configurações padrão, o calendário seg–sex 9h–18h, as filas N1/N2/N3 e as políticas de 24/48/72 horas. O token é guardado só como hash e o segredo do SSO vai para o Vault. Gere valores aleatórios e guarde-os em um cofre de senhas, nunca em documentos ou no Git. A API não executa essa função. Também é preciso definir `TICKETS_SESSAO_SEGREDO` com `npx supabase secrets set TICKETS_SESSAO_SEGREDO=<valor> --project-ref <ref>`.
+
+### E-mails em homologação
+
+O seed não roda na nuvem, então os dois segredos do disparo precisam ser criados à mão. No SQL Editor do projeto:
+
+```sql
+select vault.create_secret('https://<ref>.supabase.co/functions/v1/api', 'tickets_api_url');
+select vault.create_secret('<segredo do cron, 32+ caracteres>', 'tickets_cron_segredo');
+```
+
+Depois:
+
+1. Defina o mesmo segredo na function: `npx supabase secrets set TICKETS_CRON_SEGREDO=<segredo> --project-ref <ref>`.
+2. Configure o provedor: `EMAIL_PROVEDOR`, `EMAIL_REMETENTE` e, para `resend`, `EMAIL_API_KEY`, também com `secrets set`. Sem `EMAIL_PROVEDOR`, nada é enviado e a fila acumula.
+3. Preencha `configuracoes_conta.url_chamado_modelo` da conta (com `{id}`) para o e-mail levar o link. Hoje isso é feito direto no banco.
+
+Gere o segredo com valores aleatórios e guarde-o em um cofre de senhas. Nunca coloque segredo ou chave de API em documentos ou no Git.
+
+> A confirmar: o serviço de e-mail de homologação e produção ainda é [A DEFINIR].
 
 ## Deploy em produção
 

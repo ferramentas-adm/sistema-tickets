@@ -1,6 +1,6 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261130000500`). Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261130000900`). Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
 
 ## Regras gerais
 
@@ -92,6 +92,7 @@ Uma linha por conta (PK `conta_id`, FK `contas`).
 | dias_reabertura | integer | 7 | Maior que 0. Dias corridos para reabrir "Resolvido" |
 | tamanho_max_anexo_mb | integer | 20 | Entre 1 e 50 |
 | mensagem_deflexao | text | Texto padrão ("Você já olhou o nosso tutorial?...") | Mensagem de deflexão |
+| url_chamado_modelo | text | Nulo | Modelo do link do chamado nos e-mails. Precisa conter `{id}`, trocado pelo id do chamado (ex.: `https://app.exemplo.com/suporte/chamados/{id}`). Sem ele, o e-mail sai sem link |
 
 ### calendarios
 
@@ -272,7 +273,7 @@ Tabela central.
 
 Único: `(conta_id, id)`. Índice: `ticket_mensagens_ticket_idx (conta_id, ticket_id, criado_em)`.
 
-Nota interna nunca vai para o cliente. O banco guarda as notas na mesma tabela. O filtro é responsabilidade da API (ainda não implementada).
+Nota interna nunca vai para o cliente. O banco guarda as notas na mesma tabela. O filtro é responsabilidade da API (implementado: `docs/permissoes.md`).
 
 ### ticket_anexos
 
@@ -323,6 +324,67 @@ O gatilho `ticket_eventos_imutavel` recusa `UPDATE` e `DELETE`, e `ticket_evento
 Índice: `notificacoes_usuario_idx (conta_id, usuario_id, lida, criado_em desc)`.
 
 > Divergência do planejado: tabela não listada na versão anterior deste documento.
+
+### email_envios
+
+Fila de e-mails das notificações. Migration `20261130000900_emails.sql`. Fluxo em `docs/arquitetura.md`. A API (`tickets_api`) só lê e insere.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK `contas` |
+| notificacao_id | uuid | FK `notificacoes`. Opcional |
+| usuario_id | uuid | FK composta para `usuarios` |
+| ticket_id | uuid | FK composta para `tickets`. Opcional |
+| para | text | E-mail do usuário no momento do enfileiramento |
+| remetente_nome | text | Nome da conta |
+| assunto, corpo | text | Texto pronto. Sem conteúdo de mensagem nem de nota interna |
+| status | text | `pendente` (padrão), `enviando`, `enviado` ou `falhou` |
+| tentativas | integer | Padrão 0. Soma a cada reserva para envio |
+| proxima_tentativa_em | timestamptz | Padrão agora. Só envia quando já passou |
+| ultimo_erro | text | Até 500 caracteres. Só a mensagem do erro |
+| enviado_em | timestamptz | Preenchido ao enviar |
+| criado_em, atualizado_em | timestamptz | |
+
+Índice: `email_envios_fila_idx (status, proxima_tentativa_em)`. RLS com a política `isolamento_conta`.
+
+> Atenção: o índice `email_envios_fila_idx` não começa por `conta_id`. É de propósito: o job de envio lê a fila de todas as contas.
+
+> Divergência do planejado: tabela não prevista na versão anterior deste documento. Também não há chave composta `(conta_id, id)` única nem FK composta para `notificacoes` (a FK é só por `notificacao_id`).
+
+## Funções de apoio à API
+
+Migration `20261130000800_api_autenticacao_e_anexos.sql`. As funções do motor de SLA estão em `docs/sla.md`.
+
+| Função | Quem executa | O que faz |
+| --- | --- | --- |
+| `tickets.autenticar_token_conta(p_hash text)` | `tickets_api` | Recebe o hash SHA-256 (hex) do token e devolve o `conta_id` da conta ativa, ou nada |
+| `tickets.sso_da_conta(p_slug text)` | `tickets_api` | Devolve `conta_id` e o segredo HS256 do SSO (lido do Vault) da conta ativa com esse `slug` |
+| `tickets.criar_conta(p_nome, p_slug, p_token, p_segredo_sso)` | Só o dono (SQL Editor). A API não executa | Cria a conta e a configuração inicial. Devolve o `conta_id` |
+
+Funções de e-mail (migration `20261130000900_emails.sql`):
+
+| Função | Quem executa | O que faz |
+| --- | --- | --- |
+| `tickets.montar_email(p_tipo, p_usuario, p_ticket)` | `tickets_api` | Devolve assunto e corpo para o tipo de notificação. Nada para tipos que não vão por e-mail |
+| `tickets.enfileirar_email()` | Gatilho `notificacoes_enfileirar_email` | Depois de cada notificação com chamado, grava em `email_envios` se o usuário estiver ativo e o tipo pedir e-mail |
+| `tickets.reservar_emails(p_limite)` | `tickets_api` (`security definer`) | Marca até 50 e-mails vencidos como `enviando`, de todas as contas, e devolve as linhas. Recupera os presos em `enviando` há mais de 10 minutos |
+| `tickets.registrar_envio_email(p_id, p_ok, p_erro)` | `tickets_api` (`security definer`) | Marca `enviado`, ou agenda nova tentativa em 1, 5, 30 e 120 minutos. Na 5ª tentativa, `falhou` |
+| `tickets.disparar_envio_emails()` | Só o dono (pg_cron) | Se há e-mail pendente, chama a rota interna da API por `pg_net`. URL e segredo vêm do Vault (`tickets_api_url`, `tickets_cron_segredo`) |
+
+O job `tickets-enviar-emails` roda a cada minuto e chama `disparar_envio_emails`. A migration liga a extensão `pg_net`.
+
+> Atenção: `reservar_emails` e `registrar_envio_email` rodam como dono e não filtram por `conta_id`. Só a rota interna os chama.
+
+As duas primeiras funções de apoio à API são `security definer`, com `search_path` vazio. Existem porque, antes de saber a conta, o RLS esconde tudo. Devolvem só o mínimo para autenticar.
+
+`criar_conta` exige token e segredo com 32 ou mais caracteres. Guarda só o hash do token, põe o segredo no Vault (`sso_<slug>`) e cria: linha em `configuracoes_conta`, calendário padrão "Horário comercial" com turnos seg–sex 9h–18h, filas N1, N2 e N3 e políticas de SLA de 1440, 2880 e 4320 minutos (alerta em 80%).
+
+## Storage
+
+Bucket `ticket-anexos`, criado pela mesma migration. É privado (`public = false`), com limite de 50 MB por arquivo e sem políticas de acesso. Só a API grava, com a chave de serviço, no caminho `<conta_id>/<ticket_id>/<uuid>-<nome>` (guardado em `ticket_anexos.chave_storage`). O download é por URL assinada de 5 minutos.
+
+> Atenção: `storage.buckets` é do Supabase e não tem `conta_id`. O isolamento por conta vem do caminho do arquivo e da API, que só assina URL de anexo que o RLS deixa ler.
 
 ## Pendentes de fases futuras
 

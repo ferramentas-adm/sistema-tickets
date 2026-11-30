@@ -1,0 +1,82 @@
+-- Etapa 5 · Fila de e-mails: quais notificações geram e-mail, conteúdo e reenvio.
+begin;
+create extension if not exists pgtap with schema extensions;
+set search_path = extensions, public;
+
+select plan(10);
+
+insert into tickets.contas (id, nome, slug) values ('e0000000-0000-4000-8000-000000000000', 'Conta E-mail', 'conta-email');
+insert into tickets.configuracoes_conta (conta_id, url_chamado_modelo)
+values ('e0000000-0000-4000-8000-000000000000', 'https://app.exemplo.com/chamados/{id}');
+insert into tickets.calendarios (id, conta_id, nome, padrao) values
+  ('e0000000-0000-4000-8000-0000000000c1', 'e0000000-0000-4000-8000-000000000000', 'c', true);
+insert into tickets.calendario_turnos (conta_id, calendario_id, dia_semana, inicio, fim)
+select 'e0000000-0000-4000-8000-000000000000', 'e0000000-0000-4000-8000-0000000000c1', d, '09:00', '18:00'
+from generate_series(1, 5) d;
+insert into tickets.filas (id, conta_id, nome, nivel) values
+  ('e0000000-0000-4000-8000-0000000000f1', 'e0000000-0000-4000-8000-000000000000', 'N1', 'N1');
+insert into tickets.politicas_sla (conta_id, nivel, prazo_resolucao_min, calendario_id)
+values ('e0000000-0000-4000-8000-000000000000', 'N1', 1440, 'e0000000-0000-4000-8000-0000000000c1');
+insert into tickets.categorias (id, conta_id, nome, nivel_padrao, fila_padrao_id) values
+  ('e0000000-0000-4000-8000-0000000000ca', 'e0000000-0000-4000-8000-000000000000', 'Cat', 'N1', 'e0000000-0000-4000-8000-0000000000f1');
+insert into tickets.empresas_clientes (id, conta_id, id_externo, nome) values
+  ('e0000000-0000-4000-8000-0000000000e1', 'e0000000-0000-4000-8000-000000000000', 'emp', 'Empresa');
+insert into tickets.usuarios (id, conta_id, id_externo, empresa_cliente_id, nome, email, perfil, ativo) values
+  ('e0000000-0000-4000-8000-0000000000a1', 'e0000000-0000-4000-8000-000000000000', 'cli', 'e0000000-0000-4000-8000-0000000000e1', 'Cliente', 'cliente@exemplo.com', 'cliente', true),
+  ('e0000000-0000-4000-8000-0000000000a2', 'e0000000-0000-4000-8000-000000000000', 'ate', null, 'Atendente', 'atendente@exemplo.com', 'atendente', true),
+  ('e0000000-0000-4000-8000-0000000000a3', 'e0000000-0000-4000-8000-000000000000', 'ina', null, 'Inativo', 'inativo@exemplo.com', 'atendente', false);
+insert into tickets.tickets (id, conta_id, empresa_cliente_id, aberto_por_id, assunto, descricao, categoria_id, nivel, fila_id)
+values ('e0000000-0000-4000-8000-000000000101', 'e0000000-0000-4000-8000-000000000000', 'e0000000-0000-4000-8000-0000000000e1',
+        'e0000000-0000-4000-8000-0000000000a1', 'WhatsApp desconectou', 'Desde hoje cedo está desconectado.',
+        'e0000000-0000-4000-8000-0000000000ca', 'N1', 'e0000000-0000-4000-8000-0000000000f1');
+select tickets.sla_iniciar('e0000000-0000-4000-8000-000000000101', '2026-12-07 09:00-03');
+
+-- Notificações: duas que vão por e-mail, uma que não vai (escalado) e uma para usuário inativo.
+select tickets.notificar('e0000000-0000-4000-8000-000000000000', 'e0000000-0000-4000-8000-0000000000a1',
+                         'e0000000-0000-4000-8000-000000000101', 'chamado_aberto');
+select tickets.notificar('e0000000-0000-4000-8000-000000000000', 'e0000000-0000-4000-8000-0000000000a2',
+                         'e0000000-0000-4000-8000-000000000101', 'sla_alerta');
+select tickets.notificar('e0000000-0000-4000-8000-000000000000', 'e0000000-0000-4000-8000-0000000000a2',
+                         'e0000000-0000-4000-8000-000000000101', 'escalado');
+select tickets.notificar('e0000000-0000-4000-8000-000000000000', 'e0000000-0000-4000-8000-0000000000a3',
+                         'e0000000-0000-4000-8000-000000000101', 'sla_alerta');
+
+select is((select count(*)::int from tickets.email_envios where conta_id = 'e0000000-0000-4000-8000-000000000000'),
+          2, 'só chamado_aberto e sla_alerta para usuários ativos viram e-mail');
+
+select ok((select assunto like 'Chamado #1 aberto: WhatsApp desconectou' from tickets.email_envios
+           where usuario_id = 'e0000000-0000-4000-8000-0000000000a1'), 'assunto com número e assunto do chamado');
+select ok((select corpo like '%Previsão de retorno até 09/12/2026 às 15:00%' from tickets.email_envios
+           where usuario_id = 'e0000000-0000-4000-8000-0000000000a1'), 'cliente recebe a previsão no fuso da conta');
+select ok((select corpo like '%https://app.exemplo.com/chamados/e0000000-0000-4000-8000-000000000101%' from tickets.email_envios
+           where usuario_id = 'e0000000-0000-4000-8000-0000000000a1'), 'e-mail traz o link direto para o chamado');
+select ok((select remetente_nome = 'Conta E-mail' and para = 'cliente@exemplo.com' from tickets.email_envios
+           where usuario_id = 'e0000000-0000-4000-8000-0000000000a1'), 'remetente com o nome da conta e destinatário certo');
+
+-- Reenvio: reservar, falhar (espera) e enviar.
+select ok(exists (select 1 from tickets.reservar_emails(1000) r
+                  where r.usuario_id = 'e0000000-0000-4000-8000-0000000000a1' and r.status = 'enviando' and r.tentativas = 1),
+          'reservar_emails marca como enviando e conta a tentativa');
+select tickets.registrar_envio_email(id, false, 'provedor respondeu 500')
+from tickets.email_envios where usuario_id = 'e0000000-0000-4000-8000-0000000000a1';
+select ok((select status = 'pendente' and proxima_tentativa_em > now() and ultimo_erro is not null
+           from tickets.email_envios where usuario_id = 'e0000000-0000-4000-8000-0000000000a1'),
+          'falha volta para a fila com espera');
+select is((select count(*)::int from tickets.reservar_emails(1000) r
+           where r.usuario_id = 'e0000000-0000-4000-8000-0000000000a1'),
+          0, 'não é reservado de novo antes da espera');
+
+update tickets.email_envios set status = 'enviando', tentativas = 5
+where usuario_id = 'e0000000-0000-4000-8000-0000000000a1';
+select tickets.registrar_envio_email(id, false, 'erro')
+from tickets.email_envios where usuario_id = 'e0000000-0000-4000-8000-0000000000a1';
+select is((select status from tickets.email_envios where usuario_id = 'e0000000-0000-4000-8000-0000000000a1'),
+          'falhou', 'na 5ª tentativa o e-mail fica como falhou');
+
+select tickets.registrar_envio_email(id, true)
+from tickets.email_envios where usuario_id = 'e0000000-0000-4000-8000-0000000000a2';
+select ok((select status = 'enviado' and enviado_em is not null from tickets.email_envios
+           where usuario_id = 'e0000000-0000-4000-8000-0000000000a2'), 'envio com sucesso fica como enviado');
+
+select * from finish();
+rollback;

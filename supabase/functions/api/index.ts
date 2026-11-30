@@ -2,16 +2,75 @@
 // URL pública: <projeto>/functions/v1/api/v1/<rota>
 //
 // A verificação de JWT do Supabase está desligada para esta função
-// (config.jsonc > functions.api.verify_jwt = false): a autenticação é
-// da própria API (token da conta e SSO), a partir da etapa 4.
+// (config.jsonc > functions.api.verify_jwt = false): a autenticação é da própria API
+// (token da conta e SSO), em auth.ts.
 import "@supabase/functions-js/edge-runtime.d.ts";
-import { cabecalhosCors, respostaErro, respostaJson } from "../_shared/http.ts";
+import { cabecalhosCors, ErroApi, erroDoBanco, respostaErro, respostaJson } from "../_shared/http.ts";
+import { autenticar, type Contexto, trocarSso } from "./auth.ts";
+import * as admin from "./rotas/admin.ts";
+import { enviarAnexos, urlDoAnexo } from "./rotas/anexos.ts";
+import { processarEmails } from "./rotas/emails.ts";
+import * as gerais from "./rotas/gerais.ts";
+import * as tickets from "./rotas/tickets.ts";
+import { lerJson, UUID } from "./util.ts";
 
-type Rota = (req: Request) => Response | Promise<Response>;
+type Entrada = { req: Request; url: URL; p: Record<string, string>; c: Contexto };
+type Manipulador = (e: Entrada) => Promise<unknown>;
+type Rota = { metodo: string; partes: string[]; publica: boolean; fn: Manipulador };
 
-const rotas: Record<string, Rota> = {
-  "GET /saude": () => respostaJson({ status: "ok", versao: "v1" }),
-};
+const rotas: Rota[] = [];
+function rota(metodo: string, caminho: string, fn: Manipulador, publica = false) {
+  rotas.push({ metodo, partes: caminho.split("/").filter(Boolean), publica, fn });
+}
+
+// Públicas
+rota("GET", "/saude", async () => ({ status: "ok", versao: "v1" }), true);
+rota("POST", "/auth/sso", async ({ req }) => trocarSso(await lerJson(req)), true);
+// Interna: chamada pelo pg_cron com o segredo do cron (ver rotas/emails.ts).
+rota("POST", "/interno/emails", ({ req }) => processarEmails(req), true);
+
+// Usuário e categorias
+rota("GET", "/me", ({ c }) => gerais.me(c));
+rota("GET", "/categorias", ({ c, url }) => gerais.listarCategorias(c, url));
+
+// Chamados
+rota("POST", "/tickets", async ({ c, req }) => tickets.criarTicket(c, await lerJson(req)));
+rota("GET", "/tickets", ({ c, url }) => tickets.listarTickets(c, url));
+rota("GET", "/tickets/:id", ({ c, p }) => tickets.detalharTicket(c, p.id));
+rota("PATCH", "/tickets/:id", async ({ c, p, req }) => tickets.alterarTicket(c, p.id, await lerJson(req)));
+rota("POST", "/tickets/:id/assumir", ({ c, p }) => tickets.assumirTicket(c, p.id));
+rota("POST", "/tickets/:id/escalar", async ({ c, p, req }) => tickets.escalarTicket(c, p.id, await lerJson(req)));
+rota("POST", "/tickets/:id/mensagens", async ({ c, p, req }) => tickets.criarMensagem(c, p.id, await lerJson(req)));
+rota("POST", "/tickets/:id/anexos", ({ c, p, req }) => enviarAnexos(c, p.id, req));
+rota("POST", "/tickets/:id/resolver", async ({ c, p, req }) => tickets.resolverTicket(c, p.id, await lerJson(req)));
+rota("POST", "/tickets/:id/confirmar", ({ c, p }) => tickets.confirmarTicket(c, p.id));
+rota("POST", "/tickets/:id/reabrir", async ({ c, p, req }) => tickets.reabrirTicket(c, p.id, await lerJson(req)));
+rota("GET", "/anexos/:id", ({ c, p }) => urlDoAnexo(c, p.id));
+
+// Notificações
+rota("GET", "/notificacoes", ({ c, url }) => gerais.listarNotificacoes(c, url));
+rota("POST", "/notificacoes/:id/lida", ({ c, p }) => gerais.marcarLida(c, p.id));
+
+// Configurações do gestor
+for (const nome of Object.keys(admin.RECURSOS)) {
+  if (nome !== "categorias") rota("GET", `/${nome}`, ({ c, url }) => admin.listarRecurso(c, nome, url));
+  rota("POST", `/${nome}`, async ({ c, req }) => admin.criarRecurso(c, nome, await lerJson(req)));
+  rota("PATCH", `/${nome}/:id`, async ({ c, p, req }) => admin.alterarRecurso(c, nome, p.id, await lerJson(req)));
+  if (admin.RECURSOS[nome].podeApagar) rota("DELETE", `/${nome}/:id`, ({ c, p }) => admin.apagarRecurso(c, nome, p.id));
+}
+rota("GET", "/filas/:id/membros", ({ c, p }) => admin.listarMembros(c, p.id));
+rota("POST", "/filas/:id/membros", async ({ c, p, req }) => admin.adicionarMembro(c, p.id, await lerJson(req)));
+rota("DELETE", "/filas/:id/membros/:usuario_id", ({ c, p }) => admin.removerMembro(c, p.id, p.usuario_id));
+rota("GET", "/calendarios/:id/turnos", ({ c, p }) => admin.listarTurnos(c, p.id));
+rota("POST", "/calendarios/:id/turnos", async ({ c, p, req }) => admin.criarTurno(c, p.id, await lerJson(req)));
+rota("DELETE", "/calendarios/:id/turnos/:turno_id", ({ c, p }) => admin.apagarTurno(c, p.id, p.turno_id));
+rota("GET", "/configuracoes", ({ c }) => gerais.lerConfiguracoes(c));
+rota("PUT", "/configuracoes", async ({ c, req }) => gerais.salvarConfiguracoes(c, await lerJson(req)));
+
+// Sincronização com a plataforma de origem (token da conta)
+rota("POST", "/empresas-clientes", async ({ c, req }) => gerais.sincronizarEmpresas(c, await lerJson(req)));
+rota("POST", "/usuarios", async ({ c, req }) => gerais.sincronizarUsuarios(c, await lerJson(req)));
+rota("GET", "/usuarios", ({ c, url }) => gerais.listarUsuarios(c, url));
 
 /** Tira o prefixo "/api/v1" do caminho. Retorna null se não for v1. */
 function caminhoV1(url: URL): string | null {
@@ -20,20 +79,49 @@ function caminhoV1(url: URL): string | null {
   return caminho.slice(3) || "/";
 }
 
+function encontrar(metodo: string, caminho: string): { rota: Rota; p: Record<string, string> } | null {
+  const partes = caminho.split("/").filter(Boolean);
+  for (const r of rotas) {
+    if (r.metodo !== metodo || r.partes.length !== partes.length) continue;
+    const p: Record<string, string> = {};
+    let ok = true;
+    for (let i = 0; i < partes.length && ok; i++) {
+      const esperado = r.partes[i];
+      if (esperado.startsWith(":")) {
+        // Ids malformados respondem 404, como um id inexistente.
+        if (!UUID.test(partes[i])) ok = false;
+        else p[esperado.slice(1)] = partes[i];
+      } else if (esperado !== partes[i]) ok = false;
+    }
+    if (ok) return { rota: r, p };
+  }
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: cabecalhosCors });
   }
 
-  const caminho = caminhoV1(new URL(req.url));
-  const rota = caminho === null ? undefined : rotas[`${req.method} ${caminho}`];
-  if (!rota) {
+  const url = new URL(req.url);
+  const caminho = caminhoV1(url);
+  const achada = caminho === null ? null : encontrar(req.method, caminho);
+  if (!achada) {
     return respostaErro(404, "nao_encontrado", "Rota não encontrada.");
   }
 
   try {
-    return await rota(req);
+    const c = achada.rota.publica ? (null as unknown as Contexto) : await autenticar(req);
+    const resultado = await achada.rota.fn({ req, url, p: achada.p, c });
+    if (resultado && typeof resultado === "object" && "status" in resultado && "corpo" in resultado) {
+      const r = resultado as { status: number; corpo: unknown };
+      return respostaJson(r.corpo, r.status);
+    }
+    return respostaJson(resultado);
   } catch (erro) {
+    if (erro instanceof ErroApi) return respostaErro(erro.status, erro.codigo, erro.message, erro.campo);
+    const doBanco = erroDoBanco(erro);
+    if (doBanco) return respostaErro(doBanco.status, doBanco.codigo, doBanco.message, doBanco.campo);
     // Nunca registrar corpo da requisição nem cabeçalhos (podem ter segredos).
     console.error("erro_interno", erro instanceof Error ? erro.message : String(erro));
     return respostaErro(500, "erro_interno", "Erro interno. Tente novamente.");

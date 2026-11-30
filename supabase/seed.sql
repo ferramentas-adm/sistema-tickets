@@ -17,6 +17,21 @@ values (
 insert into tickets.configuracoes_conta (conta_id)
 values ('00000000-0000-4000-8000-000000000001');
 
+-- Link do chamado nos e-mails (local: exemplo fictício).
+update tickets.configuracoes_conta
+set url_chamado_modelo = 'http://localhost:3000/suporte/chamados/{id}'
+where conta_id = '00000000-0000-4000-8000-000000000001';
+
+-- Disparo dos e-mails pelo pg_cron (só local): URL da API vista de dentro do Docker e
+-- segredo de TESTE, que precisa ser igual a TICKETS_CRON_SEGREDO em supabase/functions/.env.
+select vault.create_secret('http://kong:8000/functions/v1/api', 'tickets_api_url', 'URL da API (local)');
+select vault.create_secret('cron_local_teste_0123456789abcdef0123', 'tickets_cron_segredo', 'Segredo do cron (local, teste)');
+
+-- Segunda conta (só local), para os testes de isolamento entre contas da API.
+select tickets.criar_conta('Conta de Teste', 'conta-teste',
+                           'tk_local_teste_outra_conta_0123456789abcdef',
+                           'sso_local_teste_outra_conta_0123456789abcdef');
+
 -- Calendário padrão: seg–sex 9h–18h (decisão pendente 3)
 insert into tickets.calendarios (id, conta_id, nome, fuso, padrao)
 values ('00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-000000000001',

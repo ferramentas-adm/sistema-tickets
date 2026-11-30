@@ -1,36 +1,477 @@
 # API
 
-> Planejado. O documentador completa cada endpoint com parâmetros, exemplos e erros reais.
+A API da etapa 4 está implementada em `supabase/functions/api/`. Webhooks ainda não existem (fase 2).
 
-Autenticação: token da conta + login do usuário pela plataforma de origem (SSO via JWT). Toda consulta é filtrada por `conta_id`; o cliente só vê chamados da própria empresa.
+Base: `<projeto>/functions/v1/api/v1`. Local: `http://127.0.0.1:54321/functions/v1/api/v1`. Todos os exemplos abaixo usam dados fictícios e `$BASE` para a base.
 
-## Implementado
+## Autenticação
 
-Base: `<projeto>/functions/v1/api/v1`. Erros sempre no formato `{ "erro": { "codigo", "mensagem", "campo"? } }`.
+Toda rota exige o cabeçalho `Authorization: Bearer <token>`, menos `GET /saude` e `POST /auth/sso`. Há dois tipos de token. A API decide pelo formato: três partes separadas por ponto é sessão de usuário; qualquer outro valor é token da conta.
 
-### GET /api/v1/saude
+1. **Token da conta (perfil "sistema").** Servidor a servidor. A conta guarda só o hash SHA-256 do token. Cria e atualiza empresas e usuários, e tem acesso de gestor. Não tem usuário: não recebe notificações e, ao abrir chamado, o autor fica vazio e a origem é `api`.
+2. **Sessão de usuário.** O usuário faz login na plataforma de origem. A plataforma gera um JWT SSO e a tela troca por um token de sessão em `POST /auth/sso`. A sessão dura 60 minutos, é assinada com `TICKETS_SESSAO_SEGREDO` e traz a conta e o usuário. A cada chamada a API confere se o usuário e a conta continuam ativos.
 
-- Perfis: público (sem autenticação). Serve para conferir se a API está no ar.
+A conta (`conta_id`) vem sempre do token, nunca do corpo. Dado de outra conta não aparece: responde 404.
+
+### JWT do SSO
+
+Algoritmo HS256, assinado com o segredo SSO da conta (guardado no Vault). Claims:
+
+| Claim | Obrigatória | Descrição |
+| --- | --- | --- |
+| `iss` | Sim | Slug da conta (ex.: `grupo-silva`). Identifica a conta e o segredo |
+| `sub` | Sim | `id_externo` do usuário na plataforma de origem |
+| `nome` | Sim | Nome do usuário |
+| `email` | Sim | E-mail do usuário |
+| `perfil` | Sim | `cliente`, `atendente` ou `gestor` |
+| `empresa_id_externo` | Só cliente | `id_externo` da empresa cliente (já sincronizada) |
+| `exp` | Sim | Expiração (segundos Unix) |
+
+No login o usuário é criado ou atualizado pelo `id_externo` (nome, e-mail, perfil e empresa seguem o token).
+
+> Divergência do planejado: o escopo não dizia como identificar a conta no SSO. Foi adicionada a claim `iss` com o slug da conta. Veja `docs/decisoes/0005-autenticacao-da-api.md`.
+
+## Convenções
+
+- Corpo e resposta em JSON (UTF-8), exceto o envio de anexo (`multipart/form-data`). Datas em ISO 8601, UTC.
+- Ids são UUID. Id malformado na URL responde `404 nao_encontrado`, como um id que não existe.
+- `OPTIONS` responde `204` com CORS aberto.
+- Rota ou método inexistente responde `404 nao_encontrado`.
+
+### Paginação
+
+Vale para `GET /tickets`, `GET /notificacoes` e `GET /usuarios`. Parâmetros: `pagina` (padrão 1) e `por_pagina` (padrão 25, máximo 100). Valor inválido volta ao padrão. Resposta:
+
+```json
+{ "dados": [], "pagina": 1, "por_pagina": 25, "total": 0 }
+```
+
+As demais listas (filas, categorias, etc.) respondem `{ "dados": [...] }` sem paginação.
+
+### Ordenação
+
+Só `GET /tickets`: parâmetro `ordenar`. Valores: `sla_vence_em` (padrão), `criado_em`, `atualizado_em`, `numero`, `prioridade`. Prefixo `-` inverte (ex.: `-criado_em`). Nulos vão por último. Empate: prioridade maior primeiro, depois número. Outro valor responde `400 validacao`.
+
+### Formato de erro
+
+```json
+{ "erro": { "codigo": "validacao", "mensagem": "O campo assunto é obrigatório.", "campo": "assunto" } }
+```
+
+`campo` só aparece quando o erro é de um campo.
+
+### Códigos HTTP
+
+| Status | Código | Quando |
+| --- | --- | --- |
+| 200 | | Sucesso |
+| 201 | | Criado |
+| 204 | | Apagado, sem corpo |
+| 400 | `validacao` | Campo ausente ou inválido, ou valor recusado pelo banco |
+| 400 | `json_invalido` | Corpo não é um objeto JSON |
+| 400 | `referencia_invalida` | Referência a registro que não existe |
+| 400 | `empresa_nao_sincronizada` | Empresa do usuário ainda não foi enviada em `POST /empresas-clientes` |
+| 401 | `nao_autenticado` | Token ausente, inválido ou expirado; usuário ou conta inativos |
+| 403 | `sem_permissao` | Perfil sem permissão para a ação |
+| 403 | `usuario_inativo` | Usuário desativado (no SSO) |
+| 404 | `nao_encontrado` | Não existe, é de outra conta ou o perfil não pode ver |
+| 409 | `transicao_invalida` | Status não permite a ação |
+| 409 | `conflito` | Registro duplicado |
+| 409 | `prazo_reabertura_expirado` | Passou `dias_reabertura` |
+| 409 | `configuracao_incompleta` | Falta política de SLA ou fila ativa do nível |
+| 413 | `anexo_grande_demais` | Arquivo acima do limite da conta |
+| 500 | `erro_interno` | Erro não tratado (o log não guarda corpo nem cabeçalhos) |
+| 500 | `configuracao_ausente` | Falta variável de ambiente (ex.: `TICKETS_SESSAO_SEGREDO`) |
+| 502 | `erro_storage` | Falha no armazenamento de anexos |
+
+> Divergência do planejado: o limite de 600 requisições por minuto (escopo, seção 9) não está implementado. Nenhuma resposta devolve `429`.
+
+Nos endpoints abaixo, os erros 401 e 404 de rota/id valem para todos e só aparecem quando há algo específico. "Perfis": cliente, atendente, gestor, sistema (token da conta). Em chamados, "time" é atendente, gestor ou sistema.
+
+## Objeto chamado
+
+Usado nas respostas de chamado (`GET /tickets`, `GET /tickets/{id}` e ações):
+
+```json
+{
+  "id": "6f1c0a52-0000-4000-8000-000000000001",
+  "numero": 12,
+  "assunto": "Não consigo ver o relatório",
+  "descricao": "Desde ontem o relatório semanal não aparece.",
+  "status": "em_atendimento",
+  "prioridade": "normal",
+  "nivel": "N1",
+  "fila": { "id": "…", "nome": "N1 – Uso" },
+  "categoria": { "id": "…", "nome": "Relatórios" },
+  "empresa_cliente": { "id": "…", "nome": "Empresa Exemplo" },
+  "aberto_por_id": "…",
+  "responsavel": { "id": "…", "nome": "Ana Atendente" },
+  "campos_extras": {},
+  "origem": "tela",
+  "sla": { "vence_em": "2026-12-03T16:00:00Z", "pausado": false, "alerta": false, "vencido": false },
+  "primeira_resposta_em": null,
+  "resolvido_em": null,
+  "fechado_em": null,
+  "motivo_fechamento": null,
+  "reaberto_qtd": 0,
+  "criado_em": "2026-12-01T12:00:00Z",
+  "atualizado_em": "2026-12-01T12:05:00Z"
+}
+```
+
+`responsavel` é `null` sem responsável. `origem` é `tela` (usuário) ou `api` (token da conta). Status: `novo`, `em_atendimento`, `aguardando_cliente`, `resolvido`, `fechado`.
+
+Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: ...`, sequências longas), grava o texto mascarado e acrescenta `"aviso": "Não envie senhas ou chaves por aqui."` à resposta. Vale para abertura, mensagens, resolver, reabrir e escalar.
+
+## Públicos
+
+### GET /saude
+
+- Perfis: público.
 - Parâmetros: nenhum.
-- Exemplo: `curl http://127.0.0.1:54321/functions/v1/api/v1/saude`
+- Requisição: `curl $BASE/saude`
 - Resposta `200`: `{ "status": "ok", "versao": "v1" }`
-- Erros: `404 nao_encontrado` (rota ou versão inexistente), `500 erro_interno`.
+- Erros: `404`, `500`.
 
-## Endpoints
+### POST /auth/sso
 
-| Método | Rota | O que faz | Perfis |
+- Perfis: público (a segurança é a assinatura do JWT).
+- Corpo: `token` (obrigatório): o JWT SSO.
+- Requisição:
+  ```
+  curl -X POST $BASE/auth/sso -H "Content-Type: application/json" \
+    -d '{ "token": "<jwt-sso-assinado-pela-plataforma>" }'
+  ```
+- Resposta `200`:
+  ```json
+  {
+    "token_sessao": "<jwt-de-sessao>",
+    "expira_em": "2026-12-01T13:00:00.000Z",
+    "usuario": { "id": "…", "nome": "Maria Cliente", "email": "maria@exemplo.com", "perfil": "cliente", "empresa_cliente_id": "…" }
+  }
+  ```
+- Erros: `400 validacao` (`token` ausente, `perfil` inválido, cliente sem `empresa_id_externo`), `400 empresa_nao_sincronizada`, `401 nao_autenticado` (JWT malformado, sem `iss`, conta sem SSO, assinatura ou `exp` inválidos), `403 usuario_inativo`, `500 configuracao_ausente`.
+
+> Divergência do planejado: cliente cuja empresa não foi sincronizada recebe `400 empresa_nao_sincronizada`. A API não cria a empresa sozinha.
+
+## Usuário e categorias
+
+### GET /me
+
+- Perfis: todos.
+- Parâmetros: nenhum.
+- Requisição: `curl $BASE/me -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  {
+    "conta": { "id": "…", "nome": "Grupo Exemplo", "slug": "grupo-exemplo", "marca_logo_url": null, "marca_cor": null, "fuso_padrao": "America/Sao_Paulo" },
+    "perfil": "atendente",
+    "usuario": { "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "empresa_cliente_id": null },
+    "permissoes": { "abrir_chamado": true, "ver_notas_internas": true, "assumir": true, "escalar": true, "mudar_prioridade": true, "configurar": false, "reabrir_e_confirmar": false }
+  }
+  ```
+  Com token da conta, `perfil` é `sistema` e `usuario` é `null`.
+- Erros: `401`.
+
+### GET /categorias
+
+- Perfis: todos.
+- Parâmetros: `incluir_inativas=true` (só gestor e sistema; para os outros é ignorado).
+- Requisição: `curl $BASE/categorias -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  {
+    "dados": [{
+      "id": "…", "nome": "Relatórios", "descricao": null, "nivel_padrao": "N1", "fila_padrao_id": "…",
+      "campos_extras_schema": [{ "chave": "modulo", "rotulo": "Módulo", "obrigatorio": false }],
+      "artigos_sugeridos": [{ "titulo": "Como exportar um relatório", "url": "https://exemplo.com/ajuda/1" }],
+      "ordem": 1, "ativa": true
+    }],
+    "mensagem_deflexao": "Isto resolveu seu problema?"
+  }
+  ```
+- Erros: `401`.
+
+> Divergência do planejado: a sugestão de artigos (M2) é parcial. A API devolve `artigos_sugeridos` por categoria e a `mensagem_deflexao` da conta. Não há busca de artigos.
+
+## Chamados
+
+### POST /tickets
+
+- Perfis: cliente, atendente, gestor, sistema.
+- Corpo:
+
+| Campo | Obrigatório | Regra |
+| --- | --- | --- |
+| `categoria_id` | Sim | Categoria ativa. Define nível, fila e SLA |
+| `assunto` | Sim | 5 a 150 caracteres |
+| `descricao` | Sim | 10 a 20000 caracteres |
+| `prioridade` | Não | `baixa`, `normal`, `alta`, `urgente`. Padrão `normal`. Ignorada para cliente |
+| `campos_extras` | Não | Objeto. Só chaves do `campos_extras_schema` da categoria; as obrigatórias precisam vir |
+| `empresa_cliente_id` | Só time | Cliente usa a própria empresa. Time precisa informar |
+
+- Requisição:
+  ```
+  curl -X POST $BASE/tickets -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{ "categoria_id": "…", "assunto": "Não consigo ver o relatório", "descricao": "Desde ontem o relatório semanal não aparece." }'
+  ```
+- Resposta `201`:
+  ```json
+  { "id": "…", "numero": 12, "status": "novo", "nivel": "N1", "prioridade": "normal",
+    "fila": { "id": "…", "nome": "N1 – Uso" }, "sla_vence_em": "2026-12-03T16:00:00Z", "criado_em": "2026-12-01T12:00:00Z" }
+  ```
+- Efeitos: inicia o SLA, grava o evento `criado` e notifica os membros da fila e o cliente que abriu (`chamado_aberto`).
+- Erros: `400 validacao` (campos, categoria, empresa), `409 configuracao_incompleta` (sem política de SLA do nível).
+
+> Divergência do planejado: o cliente não escolhe prioridade. Todo chamado dele nasce `normal`.
+
+### GET /tickets
+
+- Perfis: cliente (só da própria empresa), atendente (filas de que é membro e atribuídos a ele), gestor e sistema (todos). Veja `docs/permissoes.md`.
+- Parâmetros (todos opcionais): `status`, `nivel` (N1, N2, N3), `prioridade`, `sla` (`no_prazo`, `alerta`, `vencido`), `fila_id`, `responsavel_id`, `empresa_cliente_id`, `criado_de` e `criado_ate` (data ISO 8601), `busca` (trecho do assunto ou número, com ou sem `#`), `ordenar`, `pagina`, `por_pagina`.
+- Requisição: `curl "$BASE/tickets?status=novo&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "dados": [<objeto chamado>], "pagina": 1, "por_pagina": 25, "total": 1 }`
+- Erros: `400 validacao` (filtro, data ou `ordenar` inválidos).
+
+### GET /tickets/{id}
+
+- Perfis: os mesmos da lista. Chamado que o perfil não vê responde 404.
+- Parâmetros: `id` na rota.
+- Requisição: `curl $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001 -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: o objeto chamado mais:
+  - `mensagens`: `[{ "id", "tipo" ("publica" ou "nota_interna"), "corpo", "corpo_mascarado", "autor_id", "autor_nome", "autor_perfil", "criado_em" }]`
+  - `anexos`: `[{ "id", "mensagem_id", "nome_arquivo", "tamanho_bytes", "tipo_mime", "criado_em" }]`
+  - `eventos` (só para o time): `[{ "id", "tipo", "de", "para", "dados", "autor_id", "autor_nome", "criado_em" }]`
+- O cliente nunca recebe notas internas, nem os anexos delas, nem `eventos`. Do cliente, só vê anexos ligados a mensagens e os que ele mesmo enviou e ainda não ligou.
+- Erros: `404`.
+
+> Divergência do planejado: o escopo mostra eventos no detalhe. A API só os devolve ao time. O cliente vê mensagens públicas e os anexos delas.
+
+### PATCH /tickets/{id}
+
+- Perfis: atendente, gestor, sistema. Cliente: `409 transicao_invalida` se enviar `status`; `403` nos demais casos.
+- Corpo (todos opcionais, pode combinar):
+
+| Campo | Regra |
+| --- | --- |
+| `status` | Só `em_atendimento` (de Novo), `aguardando_cliente` (de Em atendimento) ou `fechado` (de aberto ou Resolvido; só gestor e sistema; exige `motivo`) |
+| `nivel` | Escala o chamado. Exige `motivo`. Mesmas regras de `POST /tickets/{id}/escalar` |
+| `prioridade` | Só ordena a fila; não muda o prazo |
+| `responsavel_id` | Atendente ou gestor ativo, ou `null` para tirar. Atendente só atribui a si ou a membro da fila do chamado |
+| `motivo` | Até 2000 caracteres |
+
+- Requisição: `curl -X PATCH $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "status": "aguardando_cliente" }'`
+- Resposta `200`: objeto chamado. Passar para `aguardando_cliente` pausa o SLA e notifica o cliente. Fechar notifica o cliente (`fechado`).
+- Erros: `400 validacao` (campo, `motivo` ausente, responsável inválido, nível igual ao atual), `403 sem_permissao` (atendente fora da fila ou fechando), `404`, `409 transicao_invalida`, `409 configuracao_incompleta`.
+
+Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `docs/ciclo-de-vida.md`.
+
+### POST /tickets/{id}/assumir
+
+- Perfis: atendente (membro da fila) e gestor. Token da conta não pode (precisa de usuário): `403`.
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/assumir -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: objeto chamado, com o usuário como responsável. Se estava Novo, vai para Em atendimento.
+- Erros: `403 sem_permissao`, `404`, `409 transicao_invalida` (chamado resolvido ou fechado).
+
+### POST /tickets/{id}/escalar
+
+- Perfis: atendente, gestor, sistema.
+- Corpo: `nivel` (`N1`, `N2` ou `N3`, obrigatório), `motivo` (obrigatório, até 2000).
+- Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/escalar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nivel": "N2", "motivo": "Depende de ajuste na integração" }'`
+- Resposta `200`: objeto chamado.
+- Efeitos: só em Novo ou Em atendimento. Vai para a primeira fila ativa do nível (ordem de nome), limpa o responsável, reinicia o SLA com o prazo do novo nível, grava uma nota interna com o motivo, o evento `nivel` e notifica a fila (`escalado`). O status não muda.
+- Erros: `400 validacao` (sem motivo, mesmo nível), `404`, `409 transicao_invalida`, `409 configuracao_incompleta` (sem fila ativa do nível).
+
+### POST /tickets/{id}/mensagens
+
+- Perfis: cliente (só pública), atendente, gestor, sistema.
+- Corpo: `corpo` (obrigatório, 1 a 20000), `tipo` (`publica` padrão, ou `nota_interna`; só time), `aguardar_cliente` (booleano; só resposta pública do time), `anexo_ids` (lista de até 10 ids de anexos já enviados).
+- Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/mensagens -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "corpo": "Pode me enviar uma captura de tela?", "aguardar_cliente": true }'`
+- Resposta `201`: `{ "mensagem": { "id", "tipo", "corpo", "corpo_mascarado", "autor_id", "criado_em" }, "status_ticket": "aguardando_cliente" }`
+- Efeitos:
+  - Cliente respondendo em Aguardando cliente: volta a Em atendimento e o SLA retoma. Notifica responsável (ou fila): `mensagem_cliente`.
+  - Time, resposta pública: grava `primeira_resposta_em` (só com usuário), passa Novo para Em atendimento e notifica o cliente (`mensagem_publica`). Com `aguardar_cliente` o chamado vai para Aguardando cliente, o SLA pausa e o cliente recebe `aguardando_cliente`.
+  - Nota interna não notifica ninguém e não muda status.
+- Erros: `400 validacao` (campos, `anexo_ids` inválidos ou já usados), `403 sem_permissao` (cliente com nota interna), `404`, `409 transicao_invalida` (chamado fechado; cliente em chamado resolvido; `aguardar_cliente` fora de Em atendimento).
+
+### POST /tickets/{id}/anexos
+
+- Perfis: cliente, atendente, gestor, sistema (quem vê o chamado).
+- Corpo: `multipart/form-data`, campo `arquivo` (de 1 a 10 arquivos).
+- Limites: tamanho máximo por arquivo em `tamanho_max_anexo_mb` da conta (padrão 20 MB). Aceitos: imagens, vídeos, PDF, texto e CSV, documentos Office (`.doc`, `.xls`, `.ppt`, `openxmlformats`) e OpenDocument. Extensões bloqueadas: exe, bat, cmd, com, msi, scr, dll, ps1, vbs, js, jar, sh, apk, app, reg, lnk.
+- Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/anexos -H "Authorization: Bearer $TOKEN" -F "arquivo=@captura.png"`
+- Resposta `201`: `{ "dados": [{ "id": "…", "nome_arquivo": "captura.png", "tamanho_bytes": 20480, "tipo_mime": "image/png", "criado_em": "…" }] }`
+- O anexo fica solto até ser ligado a uma mensagem com `anexo_ids` em `POST /tickets/{id}/mensagens`. Só quem enviou liga o anexo.
+- Erros: `400 validacao` (sem arquivo, mais de 10, tipo não aceito), `404`, `409 transicao_invalida` (chamado fechado), `413 anexo_grande_demais`, `502 erro_storage`.
+
+> Divergência do planejado: o escopo previa o arquivo junto da mensagem. O envio é separado e depois ligado por `anexo_ids`.
+
+### GET /anexos/{id}
+
+- Perfis: quem pode ver o chamado. Cliente não acessa anexo de nota interna nem anexo solto de outra pessoa.
+- Requisição: `curl $BASE/anexos/9a2b3c4d-0000-4000-8000-000000000009 -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "url": "http://127.0.0.1:54321/storage/v1/object/sign/ticket-anexos/…?token=<assinatura>", "expira_em": "2026-12-01T12:05:00.000Z", "nome_arquivo": "captura.png" }`. A URL vale 5 minutos.
+- Erros: `404`, `502 erro_storage`.
+
+### POST /tickets/{id}/resolver
+
+- Perfis: atendente, gestor, sistema.
+- Corpo: `mensagem` (obrigatório, 1 a 20000): solução, gravada como mensagem pública.
+- Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/resolver -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "mensagem": "Relatório liberado. Pode conferir?" }'`
+- Resposta `200`: objeto chamado com `status: "resolvido"` e `resolvido_em`. Notifica o cliente (`resolvido`).
+- Erros: `400 validacao`, `403`, `404`, `409 transicao_invalida` (só de Em atendimento).
+
+### POST /tickets/{id}/confirmar
+
+- Perfis: cliente.
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/confirmar -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: objeto chamado com `status: "fechado"` e `motivo_fechamento: "confirmado_pelo_cliente"`. Notifica responsável ou fila (`confirmado`).
+- Erros: `403 sem_permissao`, `404`, `409 transicao_invalida` (só de Resolvido).
+
+### POST /tickets/{id}/reabrir
+
+- Perfis: cliente.
+- Corpo: `motivo` (obrigatório, 1 a 5000): gravado como mensagem pública.
+- Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/reabrir -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "motivo": "O erro voltou hoje de manhã." }'`
+- Resposta `200`: objeto chamado em `em_atendimento`, com `reaberto_qtd` +1. O SLA reinicia. Notifica responsável ou fila (`reaberto`).
+- Erros: `400 validacao`, `403`, `404`, `409 transicao_invalida` (só de Resolvido), `409 prazo_reabertura_expirado`.
+
+> Divergência do planejado: a tabela inicial previa reabertura por atendente e gestor. No código só o cliente reabre.
+
+## Notificações
+
+A API lista as notificações da plataforma. Parte dos tipos também vai por e-mail, enviado em segundo plano (veja `docs/arquitetura.md`, seção E-mails).
+
+### GET /notificacoes
+
+- Perfis: cliente, atendente, gestor. Token da conta: `403`.
+- Parâmetros: `lida` (`true` ou `false`), `pagina`, `por_pagina`. Mais recentes primeiro.
+- Requisição: `curl "$BASE/notificacoes?lida=false" -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  { "dados": [{ "id": "…", "tipo": "mensagem_publica", "lida": false, "ticket_id": "…", "ticket_numero": 12, "ticket_assunto": "Não consigo ver o relatório", "criado_em": "…" }],
+    "pagina": 1, "por_pagina": 25, "total": 1 }
+  ```
+- Tipos gravados pela API: `chamado_aberto`, `mensagem_cliente`, `mensagem_publica`, `aguardando_cliente`, `atribuido`, `escalado`, `resolvido`, `confirmado`, `reaberto`, `fechado`. O job de SLA grava `sla_alerta`, `sla_vencido`, `lembrete_resposta` e `fechado_automaticamente`. Quem fez a ação não é notificado.
+- Erros: `403 sem_permissao`.
+
+### POST /notificacoes/{id}/lida
+
+- Perfis: cliente, atendente, gestor (só as próprias).
+- Requisição: `curl -X POST $BASE/notificacoes/3d4e5f60-0000-4000-8000-000000000003/lida -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "id": "…", "lida": true }`
+- Erros: `403 sem_permissao`, `404`.
+
+## Sincronização com a plataforma de origem
+
+Só com o token da conta. Aceitam um objeto ou `{ "dados": [ ... ] }` com 1 a 500 itens. Criam ou atualizam pelo `id_externo`.
+
+### POST /empresas-clientes
+
+- Perfis: sistema.
+- Corpo, por item: `id_externo` (obrigatório), `nome` (obrigatório), `ativa` (padrão `true`).
+- Requisição: `curl -X POST $BASE/empresas-clientes -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" -d '{ "dados": [{ "id_externo": "emp-001", "nome": "Empresa Exemplo" }] }'`
+- Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "emp-001", "nome": "Empresa Exemplo", "ativa": true }] }`
+- Erros: `400 validacao`, `403 sem_permissao`.
+
+### POST /usuarios
+
+- Perfis: sistema.
+- Corpo, por item: `id_externo`, `nome`, `email`, `perfil` (`cliente`, `atendente`, `gestor`), `empresa_id_externo` (obrigatório para cliente; a empresa já precisa estar sincronizada), `ativo` (padrão `true`).
+- Requisição: `curl -X POST $BASE/usuarios -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" -d '{ "id_externo": "u-100", "nome": "Maria Cliente", "email": "maria@exemplo.com", "perfil": "cliente", "empresa_id_externo": "emp-001" }'`
+- Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "u-100", "nome": "Maria Cliente", "email": "maria@exemplo.com", "perfil": "cliente", "empresa_cliente_id": "…", "ativo": true }] }`
+- Erros: `400 validacao`, `400 empresa_nao_sincronizada`, `403 sem_permissao`.
+
+### GET /usuarios
+
+- Perfis: atendente, gestor, sistema.
+- Parâmetros: `perfil`, `pagina`, `por_pagina`. Ordenado por nome.
+- Requisição: `curl "$BASE/usuarios?perfil=atendente" -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "dados": [{ "id", "id_externo", "nome", "email", "perfil", "empresa_cliente_id", "ativo", "ultimo_acesso_em" }], "pagina": 1, "por_pagina": 25, "total": 1 }`
+- Erros: `400 validacao`, `403 sem_permissao`.
+
+> Divergência do planejado: `GET /usuarios` não estava no escopo. Foi criado para o time escolher o responsável.
+
+## Configuração
+
+Escrita só para gestor e sistema. Leitura: veja a coluna "Lê". Desativar é `PATCH` com `"ativa": false`. `DELETE` só existe onde indicado e responde `204`.
+
+| Recurso | Lê | Campos (obrigatórios em negrito na criação) | DELETE |
 | --- | --- | --- | --- |
-| POST | /tickets | Abre chamado | Cliente, sistema |
-| GET | /tickets | Lista com filtros | Cliente (só os dele), atendente |
-| GET | /tickets/{id} | Detalhe com mensagens e eventos | Cliente, atendente |
-| PATCH | /tickets/{id} | Muda status, nível, responsável, prioridade | Atendente, gestor |
-| POST | /tickets/{id}/mensagens | Responde ou adiciona nota interna | Cliente (só pública), atendente |
-| POST | /tickets/{id}/anexos | Envia arquivo | Cliente, atendente |
-| POST | /tickets/{id}/reabrir | Reabre dentro do prazo | Cliente |
-| GET | /categorias | Categorias, campos extras e artigos sugeridos | Tela de abertura |
-| CRUD | /filas, /politicas-sla, /calendarios, /feriados, /respostas-padrao | Configuração | Gestor |
+| `/filas` | time | **nome**, **nivel**, ativa | Não |
+| `/categorias` | todos (`GET` em "Usuário e categorias") | **nome**, descricao, **nivel_padrao**, **fila_padrao_id**, campos_extras_schema (lista), artigos_sugeridos (lista), ordem, ativa | Não |
+| `/politicas-sla` | time | **nivel**, prioridade (ou `null`), **prazo_resolucao_min**, prazo_primeira_resposta_min, alerta_percentual, **calendario_id**, ativa | Não |
+| `/calendarios` | gestor | **nome**, fuso (ex.: `America/Sao_Paulo`), padrao | Não |
+| `/feriados` | gestor (filtro `calendario_id`) | **calendario_id**, **data** (AAAA-MM-DD), **descricao**, recorrente_anual | Sim |
+| `/respostas-padrao` | time | **titulo**, **corpo**, categoria_id, ativa | Sim |
+
+Cada recurso tem: `GET /recurso` (lista, `{ "dados": [...] }`), `POST /recurso` (`201`, devolve a linha), `PATCH /recurso/{id}` (`200`, devolve a linha; envie só o que muda) e, quando indicado, `DELETE /recurso/{id}`. Marcar um calendário como `padrao` desmarca o anterior.
+
+- Requisição: `curl -X POST $BASE/feriados -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "calendario_id": "…", "data": "2026-12-24", "descricao": "Recesso", "recorrente_anual": false }'`
+- Resposta `201`: `{ "id": "…", "conta_id": "…", "calendario_id": "…", "data": "2026-12-24", "descricao": "Recesso", "recorrente_anual": false, "criado_em": "…", "atualizado_em": "…" }`
+- Erros: `400 validacao` (tipo ou valor inválido, nada para alterar), `400 referencia_invalida`, `403 sem_permissao`, `404`, `409 conflito`.
+
+> Divergência do planejado: o escopo dizia CRUD para todos. Filas, categorias, políticas e calendários só desativam. Apagar quebraria o histórico de chamados.
+
+> Divergência do planejado: respostas padrão só têm CRUD. Não há ainda inserção da resposta na mensagem.
+
+### GET /filas/{id}/membros, POST /filas/{id}/membros, DELETE /filas/{id}/membros/{usuario_id}
+
+- Perfis: GET time; POST e DELETE gestor e sistema.
+- Corpo do POST: `usuario_id` (atendente ou gestor ativo). Se já foi membro, reativa.
+- Requisição: `curl -X POST $BASE/filas/<fila_id>/membros -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "usuario_id": "…" }'`
+- Respostas: GET `200 { "dados": [{ "id", "nome", "email", "perfil", "ativo" }] }`; POST `201 { "fila_id", "usuario_id", "ativo": true }`; DELETE `204`.
+- Erros: `400 validacao`, `403 sem_permissao`, `404` (fila ou membro).
+
+### GET /calendarios/{id}/turnos, POST /calendarios/{id}/turnos, DELETE /calendarios/{id}/turnos/{turno_id}
+
+- Perfis: gestor e sistema.
+- Corpo do POST: `dia_semana` (0 domingo a 6 sábado), `inicio` e `fim` (`hh:mm`; `fim` depois de `inicio`).
+- Requisição: `curl -X POST $BASE/calendarios/<id>/turnos -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "dia_semana": 6, "inicio": "09:00", "fim": "13:00" }'`
+- Respostas: GET `200 { "dados": [{ "id", "dia_semana", "inicio", "fim" }] }`; POST `201 { "id", "dia_semana": 6, "inicio": "09:00", "fim": "13:00" }`; DELETE `204`.
+- Erros: `400 validacao`, `403 sem_permissao`, `404`.
+
+### GET /configuracoes
+
+- Perfis: gestor e sistema.
+- Requisição: `curl $BASE/configuracoes -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "dias_encerramento_auto": 5, "dias_reabertura": 7, "tamanho_max_anexo_mb": 20, "mensagem_deflexao": null, "atualizado_em": "…" }`
+- Erros: `403 sem_permissao`.
+
+### PUT /configuracoes
+
+- Perfis: gestor e sistema.
+- Corpo (envie só o que muda, ao menos um): `dias_encerramento_auto`, `dias_reabertura`, `tamanho_max_anexo_mb` (inteiros positivos), `mensagem_deflexao` (1 a 1000 caracteres).
+- Requisição: `curl -X PUT $BASE/configuracoes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "dias_reabertura": 10 }'`
+- Resposta `200`: as configurações atualizadas, como no GET.
+- Erros: `400 validacao`, `403 sem_permissao`.
+
+## Rotas internas
+
+> Não é para as telas nem para integrações. Esta rota é chamada só pelo `pg_cron` do banco. Não use token de usuário nem da conta.
+
+### POST /interno/emails
+
+- Perfis: nenhum perfil de usuário. Autenticação própria: cabeçalho `X-Tickets-Cron` com o valor de `TICKETS_CRON_SEGREDO` (comparado em tempo constante; o segredo precisa ter 32 ou mais caracteres).
+- Parâmetros: nenhum (corpo `{}`).
+- Requisição (feita pelo banco):
+  ```
+  curl -X POST $BASE/interno/emails -H "X-Tickets-Cron: <segredo-do-cron>" -H "Content-Type: application/json" -d '{}'
+  ```
+- O que faz: reserva até 50 e-mails vencidos de `email_envios` (de todas as contas), envia pelo provedor de `EMAIL_PROVEDOR` e registra o resultado. Com o provedor `desligado` (padrão), não envia nada e a fila acumula.
+- Resposta `200`: `{ "enviados": 3, "falhas": 0, "provedor": "mailpit" }`
+- Erros: `401 nao_autenticado` (cabeçalho ausente ou errado, ou `TICKETS_CRON_SEGREDO` não definido ou curto), `500 erro_interno`.
+- Falha de envio não derruba a rota: conta em `falhas` e agenda nova tentativa. O log guarda só o id e a mensagem do erro.
+
+Os tipos de notificação que viram e-mail estão em `docs/arquitetura.md` (seção E-mails).
+
+`url_chamado_modelo` (opcional): link do chamado nos e-mails, uma URL http(s) com `{id}` no lugar do id do chamado (ex.: `https://app.exemplo.com/suporte/chamados/{id}`). `null` remove. Sem ele, o e-mail vai sem link. Erro: `400 validacao` se a URL não for http(s) ou não tiver `{id}`.
 
 ## Webhooks (fase 2)
+
+> Não implementado. A tabela é o planejado.
 
 | Evento | Quando dispara |
 | --- | --- |
