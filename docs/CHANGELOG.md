@@ -2,6 +2,17 @@
 
 ## [Não publicado]
 
+- Etapa 3: motor de SLA e jobs.
+  - Migration `20261130000600_motor_sla.sql`: funções `eh_feriado`, `eh_dia_util`, `calcular_vencimento`, `minutos_uteis_entre`, `somar_dias_uteis`, `politica_vigente`, `minutos_alerta`, `sla_iniciar`, `sla_pausar`, `sla_retomar`, `notificar`, `notificar_gestores` e `processar_sla`. `processar_sla` não é executável pela API; as outras são.
+  - Migration `20261130000700_jobs_pg_cron.sql`: liga o `pg_cron` e agenda `tickets-processar-sla` a cada 1 minuto, como dono.
+  - Job: alerta no percentual da política, marcação de vencido, lembrete e encerramento automático em "Aguardando cliente" (dias úteis), fechamento de "Resolvido" após `dias_reabertura` dias corridos. Notificações `sla_alerta`, `sla_vencido`, `lembrete_resposta` e `fechado_automaticamente` (só na plataforma; e-mail na etapa 5).
+  - Testes pgTAP em `supabase/tests/database/02_motor_sla.test.sql` (23 testes, casos 1–9, 15 e 16 do escopo). Total: 35 testes em 2 arquivos.
+  - Documentados `docs/sla.md`, `docs/ciclo-de-vida.md`, `docs/arquitetura.md` e `docs/como-rodar.md`. Decisão em `docs/decisoes/0004-motor-sla-no-postgres.md`.
+  - > Divergência do planejado: `sla_inicio_em` é o início do trecho de contagem atual e `sla_minutos_consumidos` são os minutos úteis antes desse trecho. O escopo não define isso.
+  - > A confirmar: "metade" do prazo de encerramento automático arredonda para baixo (mínimo 1 dia útil; 5 dias dão lembrete em 2). Deve arredondar para cima?
+  - > A confirmar: não há alerta se o job `tickets-processar-sla` parar de rodar (escopo, seção 12).
+  - > A confirmar: as transições manuais de status e o uso do SLA pela API ainda não estão implementados (etapa 4).
+
 - Etapa 2: banco de dados e configuração.
   - Migrations `20261130000100` a `20261130000500` (base, contas e pessoas, configuração, chamados e RLS) no schema `tickets`. Removido `supabase/migrations/.gitkeep`.
   - 7 enums: `nivel_suporte`, `status_ticket`, `prioridade_ticket`, `perfil_usuario`, `tipo_mensagem`, `origem_ticket`, `tipo_evento`. `dia_semana`: 0 = domingo.

@@ -26,7 +26,7 @@ Decisão registrada em `docs/decisoes/0002-stack-supabase.md`.
 - Banco: PostgreSQL (Supabase), versão 17 no ambiente local.
 - API: Supabase Edge Functions (Deno 2, TypeScript).
 - Armazenamento de anexos: Supabase Storage.
-- Jobs agendados (SLA, alertas): `pg_cron`. Ainda não usado no código.
+- Jobs agendados (SLA, alertas): `pg_cron`. Veja "Jobs agendados" abaixo.
 - Ferramenta de linha de comando: Supabase CLI 3.4.0, instalada como dependência do projeto (`devDependencies`) e chamada com `npx supabase`.
 - Front-end: [A DEFINIR]
 
@@ -35,7 +35,7 @@ Decisão registrada em `docs/decisoes/0002-stack-supabase.md`.
 ```
 supabase/
   config.jsonc            Configuração do Supabase (JSONC, não config.toml)
-  migrations/             Schema tickets: base, contas e pessoas, configuração, chamados e RLS
+  migrations/             Schema tickets: base, contas e pessoas, configuração, chamados, RLS, motor de SLA e job do pg_cron
   seed.sql                Dados de teste locais (conta Grupo Silva e configuração)
   tests/database/         Testes pgTAP (npm run test:db)
   functions/
@@ -90,6 +90,19 @@ Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`. Tabelas em `docs/model
 - **Permissões mínimas.** `tickets_api` não apaga chamados, mensagens e anexos. Em `ticket_eventos` só lê e insere. Em `contas` só lê e altera nome, marca e fuso.
 
 > Divergência do planejado: a autenticação e o `set local role` ainda não estão no código da API. Estão previstos para a etapa 4. Hoje só o banco e os testes usam o papel `tickets_api`.
+
+## Jobs agendados
+
+Decisão em `docs/decisoes/0004-motor-sla-no-postgres.md`. Regras em `docs/sla.md`.
+
+- A migration `20261130000700_jobs_pg_cron.sql` liga a extensão `pg_cron` e agenda o job `tickets-processar-sla`.
+- Agenda: `* * * * *` (a cada 1 minuto). Comando: `select tickets.processar_sla()`.
+- Roda como dono (`postgres`), então ignora o RLS. A função usa o `conta_id` de cada chamado. A API (`tickets_api`) não pode executá-la.
+- Não roda em paralelo (trava consultiva) e é idempotente.
+- Rodar a migration de novo substitui o agendamento do mesmo nome.
+- Verificado localmente: `cron.job_run_details` mostra execuções com status `succeeded`.
+
+> Divergência do planejado: não há alerta se o job parar de rodar (escopo, seção 12). Hoje só dá para conferir em `cron.job_run_details`.
 
 ## Serviços externos
 

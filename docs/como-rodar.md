@@ -61,7 +61,7 @@ Scripts disponíveis:
 
 ## Banco e migrations
 
-- As migrations ficam em `supabase/migrations/`, em ordem: `base`, `contas_e_pessoas`, `configuracao`, `tickets` e `rls`.
+- As migrations ficam em `supabase/migrations/`, em ordem: `base`, `contas_e_pessoas`, `configuracao`, `tickets`, `rls`, `motor_sla` e `jobs_pg_cron`. A última agenda o job de SLA no `pg_cron` (a cada minuto), que passa a rodar assim que o banco local sobe.
 - `npm run db:reset` recria o banco local, aplica as migrations e roda o `supabase/seed.sql`.
 - Os seeds só rodam localmente. Em homologação e produção não rodam.
 
@@ -89,13 +89,25 @@ Testes do banco, com pgTAP, em `supabase/tests/database/`. Com o Supabase local 
 npm run test:db
 ```
 
-O script roda `supabase test db`. O arquivo `01_multiempresa.test.sql` tem 12 testes e roda dentro de uma transação que é desfeita no fim. Ele confere:
+O script roda `supabase test db`. Hoje são 35 testes em 2 arquivos. Cada arquivo roda dentro de uma transação que é desfeita no fim.
+
+`01_multiempresa.test.sql` (12 testes) confere:
 
 - Referência entre contas é recusada (chave estrangeira composta).
 - Usuário cliente sem empresa é recusado.
 - Isolamento de leitura, gravação e alteração entre contas.
 - Numeração dos chamados: 1 e 2 na conta A, 1 na conta B.
 - Eventos imutáveis (nem a API nem o dono alteram ou apagam).
+
+`02_motor_sla.test.sql` (23 testes) cobre os casos 1 a 9, 15 e 16 da seção 15 do escopo:
+
+- Vencimento em horas úteis: fim de semana, feriado e pausa de almoço. Exemplo: N1 aberto na sexta 16h vence na quarta 13h.
+- Pausa e retomada em "Aguardando cliente".
+- Escalação e reabertura, com o evento `sla_recalculado`.
+- Alerta e vencimento pelo job, sem duplicar ao rodar duas vezes.
+- Lembrete e encerramento automático após 5 dias úteis, e fechamento de "Resolvido" após 7 dias corridos.
+
+Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depender do relógio.
 
 Não há testes automatizados da API.
 
