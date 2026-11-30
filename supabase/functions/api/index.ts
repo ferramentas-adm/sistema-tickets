@@ -69,6 +69,7 @@ rota("PUT", "/configuracoes", async ({ c, req }) => gerais.salvarConfiguracoes(c
 
 // Sincronização com a plataforma de origem (token da conta)
 rota("POST", "/empresas-clientes", async ({ c, req }) => gerais.sincronizarEmpresas(c, await lerJson(req)));
+rota("GET", "/empresas-clientes", ({ c }) => gerais.listarEmpresas(c));
 rota("POST", "/usuarios", async ({ c, req }) => gerais.sincronizarUsuarios(c, await lerJson(req)));
 rota("GET", "/usuarios", ({ c, url }) => gerais.listarUsuarios(c, url));
 

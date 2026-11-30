@@ -54,7 +54,20 @@ Em homologação, os segredos das functions são enviados com `npx supabase secr
    ```
    Resposta esperada: `{"status":"ok","versao":"v1"}`.
 
-Portas locais (padrão do `config.jsonc`): API 54321, banco 54322, Studio 54323, e-mail de teste (Mailpit) 54324.
+### Telas locais
+
+Com a API no ar (`db:start` e `functions:serve`):
+
+1. Instale as dependências das telas (uma vez): `npm run web:install`.
+2. Suba as telas: `npm run web:dev`. Abre em http://localhost:5173.
+3. Gere um link de acesso para um usuário de teste, em outro terminal: `npm run web:sso -- cliente` (ou `atendente`, `gestor`). O script cria a empresa e o usuário de demonstração pela API (o atendente entra em todas as filas ativas) e imprime um link válido por 8 horas. Abra o link no navegador.
+4. Para trocar de usuário, use "trocar usuário" no rodapé e gere outro link.
+
+O `web:sso` usa o token da conta e o segredo SSO de TESTE do `seed.sql`. Só vale no ambiente local. Em produção, o servidor do Silva Connect gera o JWT SSO (veja `docs/telas.md`).
+
+Variáveis (opcionais): `VITE_API_URL` troca a API que a página de desenvolvimento usa (padrão `http://127.0.0.1:54321/functions/v1/api/v1`). No `web:sso`, `API_URL` e `WEB_URL` mudam a API e o endereço das telas.
+
+Porta das telas: 5173. Portas locais (padrão do `config.jsonc`): API 54321, banco 54322, Studio 54323, e-mail de teste (Mailpit) 54324.
 
 ### Ver os e-mails locais
 
@@ -72,6 +85,10 @@ Scripts disponíveis:
 | `npm run functions:serve` | Serve as Edge Functions com o `supabase/functions/.env`, com os logs no terminal. Necessário para usar a API |
 | `npm run test:unit` | Testes unitários (`tests/unit`, Node) |
 | `npm run test:api` | Testes de integração da API (`tests/api`). Exige `db:start` e `functions:serve` rodando |
+| `npm run web:install` | Instala as dependências das telas (`web/`) |
+| `npm run web:dev` | Sobe as telas em http://localhost:5173 |
+| `npm run web:build` | Confere os tipos e gera o build das telas em `web/dist/` |
+| `npm run web:sso -- <perfil>` | Imprime o link de acesso local (`cliente`, `atendente` ou `gestor`) |
 | `npm run homolog:link` | Liga o repositório ao projeto de homologação |
 | `npm run homolog:deploy` | Publica a função `api` em homologação |
 
@@ -183,7 +200,7 @@ Depois:
 
 1. Defina o mesmo segredo na function: `npx supabase secrets set TICKETS_CRON_SEGREDO=<segredo> --project-ref <ref>`.
 2. Configure o provedor: `EMAIL_PROVEDOR`, `EMAIL_REMETENTE` e, para `resend`, `EMAIL_API_KEY`, também com `secrets set`. Sem `EMAIL_PROVEDOR`, nada é enviado e a fila acumula.
-3. Preencha `configuracoes_conta.url_chamado_modelo` da conta (com `{id}`) para o e-mail levar o link. Hoje isso é feito direto no banco.
+3. Preencha `configuracoes_conta.url_chamado_modelo` da conta (com `{id}`) para o e-mail levar o link. O gestor também pode fazer isso na tela Configurações, aba Geral, ou por `PUT /configuracoes`.
 
 Gere o segredo com valores aleatórios e guarde-o em um cofre de senhas. Nunca coloque segredo ou chave de API em documentos ou no Git.
 

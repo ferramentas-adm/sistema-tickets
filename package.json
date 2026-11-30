@@ -12,6 +12,10 @@
     "test:db": "supabase test db",
     "test:unit": "node --test \"tests/unit/*.test.ts\"",
     "test:api": "node --test \"tests/api/*.test.mjs\"",
+    "web:install": "npm --prefix web install",
+    "web:dev": "npm --prefix web run dev",
+    "web:build": "npm --prefix web run build",
+    "web:sso": "node scripts/sso-local.mjs",
     "homolog:link": "node scripts/homolog.mjs link",
     "homolog:deploy": "node scripts/homolog.mjs deploy"
   },

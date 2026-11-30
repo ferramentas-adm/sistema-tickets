@@ -105,6 +105,7 @@ Usado nas respostas de chamado (`GET /tickets`, `GET /tickets/{id}` e ações):
   "categoria": { "id": "…", "nome": "Relatórios" },
   "empresa_cliente": { "id": "…", "nome": "Empresa Exemplo" },
   "aberto_por_id": "…",
+  "aberto_por": { "id": "…", "nome": "Maria Cliente" },
   "responsavel": { "id": "…", "nome": "Ana Atendente" },
   "campos_extras": {},
   "origem": "tela",
@@ -228,10 +229,12 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
 ### GET /tickets
 
 - Perfis: cliente (só da própria empresa), atendente (filas de que é membro e atribuídos a ele), gestor e sistema (todos). Veja `docs/permissoes.md`.
-- Parâmetros (todos opcionais): `status`, `nivel` (N1, N2, N3), `prioridade`, `sla` (`no_prazo`, `alerta`, `vencido`), `fila_id`, `responsavel_id`, `empresa_cliente_id`, `criado_de` e `criado_ate` (data ISO 8601), `busca` (trecho do assunto ou número, com ou sem `#`), `ordenar`, `pagina`, `por_pagina`.
+- Parâmetros (todos opcionais): `status`, `nivel` (N1, N2, N3), `prioridade`, `sla` (`no_prazo`, `alerta`, `vencido`), `fila_id`, `responsavel_id`, `empresa_cliente_id`, `categoria_id`, `situacao` (`abertos`: tudo que não está Fechado, inclusive Resolvido; `fechados`: só Fechado), `criado_de` e `criado_ate` (data ISO 8601), `busca` (trecho do assunto ou número, com ou sem `#`), `ordenar`, `pagina`, `por_pagina`.
 - Requisição: `curl "$BASE/tickets?status=novo&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "dados": [<objeto chamado>], "pagina": 1, "por_pagina": 25, "total": 1 }`
 - Erros: `400 validacao` (filtro, data ou `ordenar` inválidos).
+
+> Se `status` e `situacao` vierem juntos, os dois filtros valem.
 
 ### GET /tickets/{id}
 
@@ -366,7 +369,7 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
 
 ## Sincronização com a plataforma de origem
 
-Só com o token da conta. Aceitam um objeto ou `{ "dados": [ ... ] }` com 1 a 500 itens. Criam ou atualizam pelo `id_externo`.
+`POST` só com o token da conta. Aceitam um objeto ou `{ "dados": [ ... ] }` com 1 a 500 itens. Criam ou atualizam pelo `id_externo`.
 
 ### POST /empresas-clientes
 
@@ -375,6 +378,16 @@ Só com o token da conta. Aceitam um objeto ou `{ "dados": [ ... ] }` com 1 a 50
 - Requisição: `curl -X POST $BASE/empresas-clientes -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" -d '{ "dados": [{ "id_externo": "emp-001", "nome": "Empresa Exemplo" }] }'`
 - Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "emp-001", "nome": "Empresa Exemplo", "ativa": true }] }`
 - Erros: `400 validacao`, `403 sem_permissao`.
+
+### GET /empresas-clientes
+
+- Perfis: atendente, gestor, sistema.
+- Parâmetros: nenhum. Lista todas as empresas da conta, ordenadas por nome (sem paginação).
+- Requisição: `curl $BASE/empresas-clientes -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "emp-001", "nome": "Empresa Exemplo", "ativa": true }] }`
+- Erros: `403 sem_permissao` (cliente).
+
+> Divergência do planejado: rota não prevista no escopo. Criada para o filtro de empresa da fila de atendimento.
 
 ### POST /usuarios
 

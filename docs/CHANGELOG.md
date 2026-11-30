@@ -2,6 +2,23 @@
 
 ## [Não publicado]
 
+- Etapas 6 e 7: telas (cliente, atendente e gestor).
+  - Pasta `web/`: React 19, TypeScript 7 e Vite 8. Componente embutível `<SuporteTickets apiUrl obterTokenSso>` (`src/SuporteTickets.tsx`, exportado em `src/index.ts`), navegação por estado (`contexto.tsx`) e página de desenvolvimento (`main.tsx`). As telas só falam com a API (`api/cliente.ts`).
+  - Cliente: central de ajuda, abrir chamado em 3 passos, meus chamados e detalhe (confirmar e reabrir). Time: fila com abas e filtros, e detalhe com assumir, escalar, resolver, encerrar (gestor), nota interna, respostas padrão e histórico. Gestor: configurações (geral, categorias, filas e membros, SLA, calendários, turnos e feriados, respostas padrão). Sininho de notificações para todos. Detalhes em `docs/telas.md`.
+  - `scripts/sso-local.mjs`: gera um link de acesso local com os valores de TESTE do seed (`npm run web:sso -- cliente|atendente|gestor`). Scripts novos na raiz: `web:install`, `web:dev`, `web:build` e `web:sso`. `.gitignore` ignora `web/dist/`. `.claude/launch.json` com a configuração "telas".
+  - API: o objeto chamado ganhou `aberto_por { id, nome }` (mantém `aberto_por_id`). `GET /tickets` ganhou os filtros `categoria_id` e `situacao` (`abertos` ou `fechados`). Nova rota `GET /empresas-clientes` para o time.
+  - Correção: em `rotas/gerais.ts` a codificação estava quebrada e os acentos das mensagens de erro saíam errados no commit anterior. Corrigido.
+  - Verificado no navegador, em ambiente local: login SSO como cliente; central com categorias; abertura em 3 passos com campo extra, deflexão acima do botão e confirmação com a previsão e o aviso de chave mascarada; atendente com fila, detalhe, assumir, nota interna, resposta com "aguardar cliente" (status e SLA pausado) e histórico; cliente sem ver a nota interna e com o status "Aguardando sua resposta"; gestor com configurações e SLA 24/48/72 h com alerta em 80%. Sem erros no console. `tsc` e build do Vite ok. 11 testes de API e 4 unitários passando.
+  - Documentados `docs/telas.md`, `docs/api.md`, `docs/arquitetura.md`, `docs/como-rodar.md` e `docs/funcionalidades.md`. Decisão em `docs/decisoes/0007-telas-react-embutiveis.md`.
+  - > Divergência do planejado: o visual "padrão do Silva Connect" não foi aplicado. Estilo próprio, com a cor da marca em `contas.marca_cor`.
+  - > Divergência do planejado: o botão flutuante ou item de menu (decisão 10) fica a cargo do Silva Connect. O componente é a página do suporte.
+  - > Divergência do planejado: a busca de artigos olha só os títulos dos `artigos_sugeridos` das categorias, pois não há API de busca do FAQ (decisão 14). A métrica de deflexão (fase 2) não existe.
+  - > Divergência do planejado: o "tempo restante" na fila é em horas corridas, como aproximação. O vencimento é em horas úteis.
+  - > Divergência do planejado: sem rotas de URL, então não há link direto para um chamado.
+  - > A confirmar: como publicar o pacote `web` para o Silva Connect (pacote npm, build como biblioteca ou iframe).
+  - > A confirmar: a lista de responsáveis usa `GET /usuarios?por_pagina=100` e não escala para mais de 100 usuários.
+  - > A confirmar: não há testes automatizados de componentes. A verificação foi manual.
+
 - Etapa 5: notificações por e-mail.
   - Migration `20261130000900_emails.sql`: extensão `pg_net`, coluna `configuracoes_conta.url_chamado_modelo`, tabela `email_envios` (com `conta_id` e RLS) e funções `montar_email`, `enfileirar_email` (gatilho em `notificacoes`), `reservar_emails`, `registrar_envio_email` e `disparar_envio_emails`. Job `tickets-enviar-emails` no `pg_cron`, a cada minuto.
   - Rota interna `POST /interno/emails` (`rotas/emails.ts`), só para o `pg_cron`, com cabeçalho `X-Tickets-Cron`. Não é para as telas.

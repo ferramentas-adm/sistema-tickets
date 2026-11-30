@@ -29,7 +29,7 @@ Decisão registrada em `docs/decisoes/0002-stack-supabase.md`.
 - Bibliotecas da API (`deno.json`): `postgres` (postgres.js 3.4.5, conexão direta) e `jose` (JWT, 5.9.6).
 - Jobs agendados (SLA, alertas): `pg_cron`. Veja "Jobs agendados" abaixo.
 - Ferramenta de linha de comando: Supabase CLI 3.4.0, instalada como dependência do projeto (`devDependencies`) e chamada com `npx supabase`.
-- Front-end: [A DEFINIR]
+- Front-end: React 19, TypeScript e Vite, na pasta `web/` (decisão em `docs/decisoes/0007-telas-react-embutiveis.md`).
 
 ## Estrutura do projeto
 
@@ -56,6 +56,13 @@ supabase/
       rotas/admin.ts      Configurações do gestor (filas, SLA, calendários, etc.)
       rotas/emails.ts     Rota interna que envia os e-mails da fila (chamada pelo pg_cron)
       deno.json           Importações da função
+web/                      Telas (React): componente embutível SuporteTickets
+  src/SuporteTickets.tsx  Componente raiz
+  src/contexto.tsx        API, usuário logado e navegação por estado
+  src/api/                Cliente HTTP e tipos da API
+  src/telas/              cliente/, time/ e gestor/
+  src/componentes/        Conversa, sininho e peças comuns
+scripts/sso-local.mjs     Link de acesso local às telas (só ambiente local)
 tests/
   unit/                   Testes unitários (npm run test:unit)
   api/                    Testes de integração da API (npm run test:api)
@@ -112,6 +119,18 @@ Erros do Postgres (`23505`, `23503`, `23514`, `22P02`, `P0002`...) viram erros d
 > Divergência do planejado: o limite de 600 requisições por minuto por token não está implementado.
 
 Os detalhes de cada endpoint ficam em `docs/api.md`.
+
+## Telas
+
+Detalhes em `docs/telas.md`.
+
+- A pasta `web/` é um projeto próprio (React 19, TypeScript 7 e Vite 8), com o `package.json` dele. Só fala com a API: o princípio 1 vale para as telas.
+- O produto é o componente `<SuporteTickets apiUrl obterTokenSso>`, que a plataforma de origem embute. O `main.tsx` é só uma página de desenvolvimento.
+- A navegação é por estado (pilha de telas no contexto), sem rotas de URL, para não brigar com o roteador do host.
+- O JWT SSO é gerado no servidor da plataforma. O componente o troca por uma sessão em `POST /auth/sso` e renova sozinho.
+- O CORS da API está aberto, então a plataforma pode chamar a API de qualquer origem.
+
+> A confirmar: a forma de publicar o pacote `web` para o Silva Connect (pacote npm, build como biblioteca ou iframe) ainda não foi definida.
 
 ## Banco e isolamento por conta
 

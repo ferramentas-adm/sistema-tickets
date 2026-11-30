@@ -1,4 +1,4 @@
-// /me, /categorias, /notificacoes, /configuracoes e sincronizaÃ§Ã£o (/empresas-clientes, /usuarios).
+// /me, /categorias, /notificacoes, /configuracoes e sincronização (/empresas-clientes, /usuarios).
 import { ErroApi, invalido, naoEncontrado } from "../../_shared/http.ts";
 import type { Contexto } from "../auth.ts";
 import { comConta } from "../db.ts";
@@ -43,10 +43,10 @@ export async function listarCategorias(c: Contexto, url: URL) {
   });
 }
 
-// ---------------------------------------------------------------- notificaÃ§Ãµes
+// ---------------------------------------------------------------- notificações
 
 export async function listarNotificacoes(c: Contexto, url: URL) {
-  exigir(!!c.usuario, "NotificaÃ§Ãµes sÃ£o de usuÃ¡rios; o token da conta nÃ£o tem notificaÃ§Ãµes.");
+  exigir(!!c.usuario, "Notificações são de usuários; o token da conta não tem notificações.");
   const { pagina, porPagina, offset } = paginacao(url);
   const lida = url.searchParams.get("lida");
   return await comConta(c.contaId, async (tx) => {
@@ -64,18 +64,18 @@ export async function listarNotificacoes(c: Contexto, url: URL) {
 }
 
 export async function marcarLida(c: Contexto, id: string) {
-  exigir(!!c.usuario, "NotificaÃ§Ãµes sÃ£o de usuÃ¡rios.");
+  exigir(!!c.usuario, "Notificações são de usuários.");
   return await comConta(c.contaId, async (tx) => {
     const [n] = await tx`
       update tickets.notificacoes set lida = true
       where id = ${id} and usuario_id = ${c.usuario!.id}
       returning id, lida`;
-    if (!n) throw naoEncontrado("NotificaÃ§Ã£o nÃ£o encontrada.");
+    if (!n) throw naoEncontrado("Notificação não encontrada.");
     return n;
   });
 }
 
-// ---------------------------------------------------------------- configuraÃ§Ãµes
+// ---------------------------------------------------------------- configurações
 
 const CAMPOS_CONFIG = ["dias_encerramento_auto", "dias_reabertura", "tamanho_max_anexo_mb"] as const;
 
@@ -110,7 +110,7 @@ export async function salvarConfiguracoes(c: Contexto, corpo: Linha) {
       dados.url_chamado_modelo = url;
     }
   }
-  if (Object.keys(dados).length === 0) throw invalido("corpo", "Nenhum campo de configuraÃ§Ã£o enviado.");
+  if (Object.keys(dados).length === 0) throw invalido("corpo", "Nenhum campo de configuração enviado.");
 
   return await comConta(c.contaId, async (tx) => {
     await tx`insert into tickets.configuracoes_conta (conta_id) values (${c.contaId}) on conflict (conta_id) do nothing`;
@@ -121,7 +121,7 @@ export async function salvarConfiguracoes(c: Contexto, corpo: Linha) {
   });
 }
 
-// ---------------------------------------------------------------- sincronizaÃ§Ã£o (token da conta)
+// ---------------------------------------------------------------- sincronização (token da conta)
 
 function lista(corpo: Linha): Linha[] {
   const itens = Array.isArray(corpo.dados) ? corpo.dados : [corpo];
@@ -129,9 +129,9 @@ function lista(corpo: Linha): Linha[] {
   return itens;
 }
 
-/** POST /empresas-clientes â€” cria ou atualiza empresas clientes pelo id_externo. */
+/** POST /empresas-clientes — cria ou atualiza empresas clientes pelo id_externo. */
 export async function sincronizarEmpresas(c: Contexto, corpo: Linha) {
-  exigir(c.sistema, "SincronizaÃ§Ã£o sÃ³ com o token da conta.");
+  exigir(c.sistema, "Sincronização só com o token da conta.");
   const itens = lista(corpo).map((i, n) => ({
     id_externo: texto(i, "id_externo", { obrigatorio: true, max: 200 }) ?? `#${n}`,
     nome: texto(i, "nome", { obrigatorio: true, max: 300 })!,
@@ -151,9 +151,9 @@ export async function sincronizarEmpresas(c: Contexto, corpo: Linha) {
   });
 }
 
-/** POST /usuarios â€” cria ou atualiza usuÃ¡rios pelo id_externo. */
+/** POST /usuarios — cria ou atualiza usuários pelo id_externo. */
 export async function sincronizarUsuarios(c: Contexto, corpo: Linha) {
-  exigir(c.sistema, "SincronizaÃ§Ã£o sÃ³ com o token da conta.");
+  exigir(c.sistema, "Sincronização só com o token da conta.");
   const itens = lista(corpo).map((i) => {
     const perfil = i.perfil;
     if (!PERFIS.includes(perfil)) throw invalido("perfil", `perfil precisa ser: ${PERFIS.join(", ")}.`);
@@ -174,7 +174,7 @@ export async function sincronizarUsuarios(c: Contexto, corpo: Linha) {
       let empresaId: string | null = null;
       if (i.empresa) {
         const [e] = await tx`select id from tickets.empresas_clientes where id_externo = ${i.empresa}`;
-        if (!e) throw new ErroApi(400, "empresa_nao_sincronizada", `Empresa ${i.empresa} nÃ£o sincronizada.`, "empresa_id_externo");
+        if (!e) throw new ErroApi(400, "empresa_nao_sincronizada", `Empresa ${i.empresa} não sincronizada.`, "empresa_id_externo");
         empresaId = e.id;
       }
       const [u] = await tx`
@@ -190,11 +190,19 @@ export async function sincronizarUsuarios(c: Contexto, corpo: Linha) {
   });
 }
 
-/** GET /usuarios â€” lista para o time (ex.: escolher responsÃ¡vel). */
+/** GET /empresas-clientes — lista para o time (ex.: filtro da fila). */
+export async function listarEmpresas(c: Contexto) {
+  exigir(ehTime(c));
+  return await comConta(c.contaId, async (tx) => ({
+    dados: await tx`select id, id_externo, nome, ativa from tickets.empresas_clientes order by nome`,
+  }));
+}
+
+/** GET /usuarios — lista para o time (ex.: escolher responsável). */
 export async function listarUsuarios(c: Contexto, url: URL) {
   exigir(ehTime(c));
   const perfil = url.searchParams.get("perfil");
-  if (perfil && !PERFIS.includes(perfil as never)) throw invalido("perfil", "perfil invÃ¡lido.");
+  if (perfil && !PERFIS.includes(perfil as never)) throw invalido("perfil", "perfil inválido.");
   const { pagina, porPagina, offset } = paginacao(url);
   return await comConta(c.contaId, async (tx) => {
     const dados = await tx`

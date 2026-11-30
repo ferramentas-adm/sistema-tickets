@@ -13,3 +13,6 @@ supabase/.temp/
 # Sistema e editor
 .DS_Store
 Thumbs.db
+
+# Build das telas
+web/dist/

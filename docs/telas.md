@@ -1,14 +1,85 @@
 # Telas
 
-> Planejado.
+As telas das etapas 6 e 7 estão em `web/` (React 19, TypeScript e Vite). Elas só falam com a API (`docs/api.md`) e nunca com o banco. Decisão em `docs/decisoes/0007-telas-react-embutiveis.md`.
 
-| Tela | Perfil | O que mostra |
-| --- | --- | --- |
-| Central de ajuda | Cliente | Busca no FAQ e nos tutoriais, atalhos por categoria e botão "Abrir chamado" |
-| Abrir chamado | Cliente | Categoria, assunto, descrição, anexos, campos da categoria e artigos sugeridos |
-| Meus chamados | Cliente | Lista e detalhe com conversa, status e reabertura |
-| Fila de atendimento | Atendente | Chamados por nível, ordenados pelo SLA mais próximo de vencer |
-| Detalhe do chamado | Atendente | Conversa, notas internas, respostas padrão, histórico, ações e relógio do SLA |
-| Configurações | Gestor | Categorias, filas, SLA, horário comercial, feriados e respostas padrão |
+## Como as telas funcionam
 
-Acesso ao suporte no Silva Connect: [A DEFINIR] botão flutuante ou item fixo no menu lateral.
+- O componente raiz `SuporteTickets` escolhe as telas pelo perfil do usuário (`GET /me`): cliente vê a central de ajuda; atendente e gestor veem a fila. Só o gestor vê "Configurações".
+- A navegação é por estado, sem rotas de URL. Isso evita conflito com o roteador da plataforma que embute as telas. Consequência: o botão Voltar do navegador e links diretos para um chamado não funcionam; o "← Voltar" da própria tela volta uma tela.
+- O login vem da plataforma de origem. O componente troca o JWT SSO por uma sessão (`POST /auth/sso`) e renova a sessão sozinho quando ela expira, enquanto o JWT SSO ainda for válido.
+- A cor da marca vem de `contas.marca_cor` e o logo de `marca_logo_url` (`GET /me`).
+- Horários aparecem no fuso da conta. Mensagens de erro vêm da API em português; falha de rede mostra "Sem conexão com o suporte".
+- Quando a API mascara uma senha ou chave, a tela mostra o aviso devolvido (`aviso`).
+- A barra superior tem os atalhos do perfil, o nome do usuário e o sininho de notificações. O sininho busca as não lidas a cada 60 segundos; ao clicar, marca como lida e abre o chamado.
+
+## Telas do cliente
+
+| Tela | O que mostra |
+| --- | --- |
+| Central de ajuda | Busca nos artigos sugeridos, atalhos por categoria, até 3 chamados abertos mais recentes e botão "Abrir chamado" |
+| Abrir chamado | 3 passos: categoria (com artigos sugeridos), assunto e descrição (com artigos relacionados enquanto digita), campos extras e anexos (até 10). A mensagem de deflexão aparece acima de "Enviar chamado". A confirmação mostra o número e "Previsão de retorno até ..." |
+| Meus chamados | Lista com número, assunto, status e última atualização, com abas Abertos e Fechados, paginada (20 por página) |
+| Detalhe do chamado | Status, previsão, conversa com anexos, caixa de resposta. Em Resolvido: "Confirmar solução" e "Reabrir" (com motivo). Em Fechado: "Abrir novo chamado" |
+
+Regras vistas pelo cliente:
+
+- O status usa linguagem própria: "Aguardando cliente" aparece como "Aguardando sua resposta".
+- Nota interna, histórico e eventos nunca aparecem.
+- O cliente não escolhe prioridade.
+- Em Resolvido não há caixa de resposta: ele confirma ou reabre.
+
+## Telas do time (atendente e gestor)
+
+| Tela | O que mostra |
+| --- | --- |
+| Fila de atendimento | Abas "Meus chamados", uma por fila ativa e, só para o gestor, "Todos". Colunas: número, empresa, assunto, categoria, status, prioridade, responsável e SLA. Filtros: busca, status, prioridade, categoria, empresa, responsável (fora de "Meus chamados") e SLA. Ordenada pelo vencimento mais próximo, paginada (50) e atualizada a cada 60 segundos. Por padrão mostra só abertos |
+| Detalhe do chamado | Resumo (empresa, status, nível e fila, prioridade e responsável editáveis, SLA). Ações: Assumir, Escalar (nível e motivo), Resolver (mensagem de solução) e, só para o gestor, Encerrar (motivo). Conversa com abas "Resposta ao cliente" e "Nota interna", resposta padrão (com `{{cliente_nome}}` e `{{numero}}` substituídos), opção "Aguardar resposta do cliente" e anexos. Lateral: cliente, outros chamados da empresa e histórico de eventos |
+
+SLA na fila: a cor vem com ícone e texto (no prazo, perto de vencer, vencido ou pausado). O "tempo restante" é a diferença em horas corridas até o vencimento, como aproximação. O vencimento em si é calculado em horas úteis pelo banco.
+
+## Tela do gestor: Configurações
+
+Abas, todas pela API (veja "Configuração" em `docs/api.md`):
+
+| Aba | O que faz |
+| --- | --- |
+| Geral | Dias de encerramento automático e de reabertura, tamanho máximo de anexo, mensagem de deflexão e link do chamado nos e-mails (`url_chamado_modelo`) |
+| Categorias | Cria e edita categorias, nível e fila padrão, campos extras, artigos sugeridos e ativa/desativa |
+| Filas | Cria filas, ativa/desativa e gerencia membros |
+| SLA | Edita as políticas de SLA por nível |
+| Calendários | Turnos e feriados |
+| Respostas padrão | Cria, edita e apaga |
+
+## Como embutir no Silva Connect
+
+O componente é a página do suporte. O botão flutuante ou item de menu que leva até ela fica a cargo do Silva Connect.
+
+```tsx
+import { SuporteTickets } from "sistema-tickets-web"; // nome do pacote: ver a pendência abaixo
+
+<SuporteTickets
+  apiUrl="https://<projeto>.supabase.co/functions/v1/api/v1"
+  obterTokenSso={() => tokenSsoDoUsuario}
+/>
+```
+
+- `apiUrl`: base da API, terminando em `/api/v1`.
+- `obterTokenSso`: devolve o JWT SSO atual (texto ou promessa). É chamada no login e sempre que a sessão expira.
+- O **JWT SSO é gerado no servidor do Silva Connect**, com o segredo SSO da conta, e entregue ao navegador do usuário já assinado. Nunca gere o JWT no navegador: o segredo não pode sair do servidor. Formato do JWT em `docs/api.md` (seção Autenticação).
+- O componente importa o próprio CSS (`estilos.css`).
+- O `index.ts` também exporta `ApiTickets`, `ErroApi` e os tipos da API.
+
+## Ambiente de desenvolvimento
+
+`web/src/main.tsx` é uma página só para desenvolvimento local: lê o JWT SSO do parâmetro `?sso=` da URL (guarda em `sessionStorage` da aba e limpa a barra de endereço) ou de um campo para colar. Como gerar o link: `docs/como-rodar.md`. Em produção, quem renderiza o componente é a plataforma.
+
+## Pendências
+
+- O visual "padrão do Silva Connect" não foi aplicado. As telas têm estilo próprio, com a cor da marca da conta.
+- Busca de artigos só nos títulos dos `artigos_sugeridos` das categorias, porque não existe API de busca do FAQ.
+- Métrica de deflexão (fase 2) não implementada.
+- Não há testes automatizados de componentes. A verificação foi manual no navegador.
+- Falta definir como publicar o pacote `web` para o Silva Connect consumir (pacote npm, build como biblioteca ou iframe). Hoje não há build como biblioteca: `npm run web:build` gera só a página de desenvolvimento.
+- A lista de responsáveis e de membros usa `GET /usuarios?por_pagina=100`. Não escala para mais de 100 usuários.
+- Botão flutuante ou item de menu no Silva Connect: a cargo da plataforma.
+- Sem rotas de URL: não há link direto para um chamado.

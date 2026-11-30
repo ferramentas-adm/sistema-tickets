@@ -28,6 +28,7 @@ function ticketSaida(t: Linha) {
     categoria: { id: t.categoria_id, nome: t.categoria_nome },
     empresa_cliente: { id: t.empresa_cliente_id, nome: t.empresa_nome },
     aberto_por_id: t.aberto_por_id,
+    aberto_por: t.aberto_por_id ? { id: t.aberto_por_id, nome: t.aberto_por_nome } : null,
     responsavel: t.responsavel_id ? { id: t.responsavel_id, nome: t.responsavel_nome } : null,
     campos_extras: t.campos_extras,
     origem: t.origem,
@@ -49,12 +50,14 @@ function ticketSaida(t: Linha) {
 
 async function recarregar(tx: Tx, id: string): Promise<Linha> {
   const [t] = await tx`
-    select t.*, f.nome as fila_nome, cat.nome as categoria_nome, e.nome as empresa_nome, r.nome as responsavel_nome
+    select t.*, f.nome as fila_nome, cat.nome as categoria_nome, e.nome as empresa_nome, r.nome as responsavel_nome,
+           ab.nome as aberto_por_nome
     from tickets.tickets t
     join tickets.filas f on f.id = t.fila_id
     join tickets.categorias cat on cat.id = t.categoria_id
     join tickets.empresas_clientes e on e.id = t.empresa_cliente_id
     left join tickets.usuarios r on r.id = t.responsavel_id
+      left join tickets.usuarios ab on ab.id = t.aberto_por_id
     where t.id = ${id}`;
   return t;
 }
@@ -173,7 +176,8 @@ export async function listarTickets(c: Contexto, url: URL) {
   const nivel = p.nivel ? umDe(p, "nivel", NIVEIS) : undefined;
   const prioridade = p.prioridade ? umDe(p, "prioridade", PRIORIDADES) : undefined;
   const sla = p.sla ? umDe(p, "sla", ["no_prazo", "alerta", "vencido"] as const) : undefined;
-  for (const campo of ["fila_id", "responsavel_id", "empresa_cliente_id"]) {
+  const situacao = p.situacao ? umDe(p, "situacao", ["abertos", "fechados"] as const) : undefined;
+  for (const campo of ["fila_id", "responsavel_id", "empresa_cliente_id", "categoria_id"]) {
     if (p[campo] && !UUID.test(p[campo])) throw invalido(campo, `${campo} inválido.`);
   }
   for (const campo of ["criado_de", "criado_ate"]) {
@@ -199,18 +203,22 @@ export async function listarTickets(c: Contexto, url: URL) {
     const busca = p.busca?.trim();
     const linhas = await tx`
       select t.*, f.nome as fila_nome, cat.nome as categoria_nome, e.nome as empresa_nome,
-             r.nome as responsavel_nome, count(*) over () as total
+             r.nome as responsavel_nome, ab.nome as aberto_por_nome, count(*) over () as total
       from tickets.tickets t
       join tickets.filas f on f.id = t.fila_id
       join tickets.categorias cat on cat.id = t.categoria_id
       join tickets.empresas_clientes e on e.id = t.empresa_cliente_id
       left join tickets.usuarios r on r.id = t.responsavel_id
+      left join tickets.usuarios ab on ab.id = t.aberto_por_id
       where true
         ${filtroVisibilidade(tx, c)}
         ${status ? tx`and t.status = ${status}` : tx``}
+        ${situacao === "abertos" ? tx`and t.status <> 'fechado'` : tx``}
+        ${situacao === "fechados" ? tx`and t.status = 'fechado'` : tx``}
         ${nivel ? tx`and t.nivel = ${nivel}` : tx``}
         ${prioridade ? tx`and t.prioridade = ${prioridade}` : tx``}
         ${p.fila_id ? tx`and t.fila_id = ${p.fila_id}` : tx``}
+        ${p.categoria_id ? tx`and t.categoria_id = ${p.categoria_id}` : tx``}
         ${p.responsavel_id ? tx`and t.responsavel_id = ${p.responsavel_id}` : tx``}
         ${p.empresa_cliente_id ? tx`and t.empresa_cliente_id = ${p.empresa_cliente_id}` : tx``}
         ${p.criado_de ? tx`and t.criado_em >= ${p.criado_de}` : tx``}
