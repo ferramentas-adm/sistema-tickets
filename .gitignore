@@ -16,3 +16,4 @@ Thumbs.db
 
 # Build das telas
 web/dist/
+web/dist-lib/

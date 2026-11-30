@@ -17,7 +17,7 @@ Status: **Planejado**, **Em desenvolvimento** ou **Pronto**. O documentador atua
 | Painel do cliente: acompanhar, responder e reabrir | Pronto: API e telas (acompanhar, responder, confirmar e reabrir) (falta embutir no Silva Connect) |
 | Encerramento automático de chamado parado aguardando o cliente | Pronto no back-end (job de SLA desde a etapa 3) |
 | Notificações por e-mail e na plataforma | Em desenvolvimento (e-mail e API prontos; sininho na plataforma pronto nas telas. Pendente: e-mail de nova mensagem do cliente [A DEFINIR], modelos de texto por conta e marca no e-mail) |
-| API REST | Pronto (pendente: limite de 600 requisições por minuto) |
+| API REST | Pronto (inclui limite de requisições por conta, 600 por minuto por padrão) |
 | Perfis e permissões | Pronto: API e telas por perfil |
 | Multiempresa (`conta_id`) | Pronto |
 | Configurações do gestor (filas, categorias, SLA, calendários, feriados, membros) | Pronto: API e tela de Configurações |

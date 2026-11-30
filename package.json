@@ -11,12 +11,14 @@
     "functions:serve": "supabase functions serve",
     "test:db": "supabase test db",
     "test:unit": "node --test \"tests/unit/*.test.ts\"",
-    "test:api": "node --test \"tests/api/*.test.mjs\"",
+    "test:api": "node --test --test-concurrency=1 \"tests/api/*.test.mjs\"",
+    "test:desempenho": "node tests/desempenho/fila-10mil.mjs",
     "web:install": "npm --prefix web install",
     "web:dev": "npm --prefix web run dev",
     "web:build": "npm --prefix web run build",
     "web:sso": "node scripts/sso-local.mjs",
     "homolog:link": "node scripts/homolog.mjs link",
+    "homolog:migrations": "node scripts/homolog.mjs migrations",
     "homolog:deploy": "node scripts/homolog.mjs deploy"
   },
   "devDependencies": {

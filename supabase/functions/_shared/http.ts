@@ -19,8 +19,11 @@ export function respostaErro(
   codigo: string,
   mensagem: string,
   campo?: string,
+  cabecalhos: Record<string, string> = {},
 ): Response {
-  return respostaJson({ erro: { codigo, mensagem, ...(campo ? { campo } : {}) } }, status);
+  const r = respostaJson({ erro: { codigo, mensagem, ...(campo ? { campo } : {}) } }, status);
+  for (const [k, v] of Object.entries(cabecalhos)) r.headers.set(k, v);
+  return r;
 }
 
 /** Erro de negócio: a API responde com o status e o código informados. */
@@ -30,6 +33,7 @@ export class ErroApi extends Error {
     public codigo: string,
     mensagem: string,
     public campo?: string,
+    public cabecalhos: Record<string, string> = {},
   ) {
     super(mensagem);
   }

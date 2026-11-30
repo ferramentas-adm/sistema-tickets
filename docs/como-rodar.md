@@ -87,9 +87,12 @@ Scripts disponíveis:
 | `npm run test:api` | Testes de integração da API (`tests/api`). Exige `db:start` e `functions:serve` rodando |
 | `npm run web:install` | Instala as dependências das telas (`web/`) |
 | `npm run web:dev` | Sobe as telas em http://localhost:5173 |
+| `npm run test:desempenho` | Mede `GET /tickets` com 10 mil chamados na "Conta de Teste" local (veja Testes) |
+| `npm --prefix web run build:lib` | Gera a biblioteca das telas em `web/dist-lib/` (veja `docs/telas.md`) |
 | `npm run web:build` | Confere os tipos e gera o build das telas em `web/dist/` |
 | `npm run web:sso -- <perfil>` | Imprime o link de acesso local (`cliente`, `atendente` ou `gestor`) |
 | `npm run homolog:link` | Liga o repositório ao projeto de homologação |
+| `npm run homolog:migrations` | Envia as migrations pendentes ao projeto de homologação (`supabase db push --linked`) |
 | `npm run homolog:deploy` | Publica a função `api` em homologação |
 
 ## Banco e migrations
@@ -151,9 +154,28 @@ Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depende
 
 ### Testes da API
 
-`npm run test:api` roda 11 testes de integração em `tests/api/api.test.mjs`. Antes, deixe rodando `npm run db:start` e `npm run functions:serve` (com o `.env` preenchido). Eles usam os tokens de teste do `seed.sql` (só local) e, se preciso, `API_URL` para apontar para outra base. Cobrem os casos 10, 11, 12, 13, 14, 17 e 18 da seção 15 do escopo, mais o fluxo completo do chamado, permissões e ordenação da fila. O teste de e-mails exige o Mailpit local (`MAILPIT_URL` muda o endereço) e confere que a rota interna recusa segredo errado e entrega o e-mail.
+`npm run test:api` roda 14 testes de integração, em `tests/api/api.test.mjs` e `tests/api/limite.test.mjs`, um arquivo de cada vez (`--test-concurrency=1`). Antes, deixe rodando `npm run db:start` e `npm run functions:serve` (com o `.env` preenchido). Eles usam os tokens de teste do `seed.sql` (só local) e, se preciso, `API_URL` para apontar para outra base. Cobrem os casos 10, 11, 12, 13, 14, 17 e 18 da seção 15 do escopo, mais o fluxo completo do chamado, permissões e ordenação da fila. O teste de e-mails exige o Mailpit local (`MAILPIT_URL` muda o endereço) e confere que a rota interna recusa segredo errado e entrega o e-mail.
 
-Total hoje: 4 unitários, 11 de integração e 45 do banco (pgTAP).
+O teste `limite.test.mjs` coloca o limite de 10 requisições por minuto na "Conta de Teste", confere o `429` com `Retry-After`, espera a janela virar e devolve o limite para 600. Pode levar até 1 minuto. `api.test.mjs` também cobre a LGPD (exportar e anonimizar) e o `GET /saude`.
+
+Total hoje: 4 unitários, 14 de integração e 45 do banco (pgTAP).
+
+### Teste de desempenho
+
+`npm run test:desempenho` (só local, com `db:start` e `functions:serve` no ar) cria 10 mil chamados na "Conta de Teste" (só na primeira vez, direto pelo contêiner do banco, com o `docker exec`) e mede `GET /tickets`. O escopo (seção 12) pede menos de 1 segundo. Medianas da última medição: fila padrão 64 ms (máximo 106), filtro por status 65 ms, SLA vencido 52 ms, busca 43 ms e página de 100 itens 86 ms. A medição usou o token da conta; a visibilidade do atendente (subconsulta de filas) não foi medida. O nome do contêiner pode ser trocado com `DB_CONTAINER`.
+
+> A confirmar: o desempenho da fila vista por um atendente (com a subconsulta das filas de que ele é membro) não foi medido.
+
+### Memória do Docker local
+
+O Supabase local roda vários contêineres e consome muita memória. Em uma verificação final, o computador ficou sem memória e o edge runtime local não subiu de novo. Se acontecer: `npm run db:stop`, feche programas pesados e suba de novo. No Windows, limite a memória do WSL no arquivo `%UserProfile%\.wslconfig`, por exemplo:
+
+```
+[wsl2]
+memory=6GB
+```
+
+Depois rode `wsl --shutdown` e abra o Docker Desktop de novo.
 
 ## Deploy em homologação
 
@@ -166,16 +188,21 @@ O projeto de homologação no Supabase ainda não foi ligado a este repositório
    ```
    npm run homolog:link
    ```
-5. Publique a API:
+5. Envie as migrations (uma vez e a cada migration nova):
+   ```
+   npm run homolog:migrations
+   ```
+   O script roda `supabase db push --linked` no projeto ligado, usando a senha de `SUPABASE_DB_PASSWORD`. Rode antes de criar a conta e de publicar a API.
+6. Publique a API:
    ```
    npm run homolog:deploy
    ```
    O script roda `supabase functions deploy api --project-ref <ref>`. Ele para com erro se `SUPABASE_PROJECT_REF_HOMOLOG` faltar.
-6. Teste: `https://<ref>.supabase.co/functions/v1/api/v1/saude`.
+7. Teste: `https://<ref>.supabase.co/functions/v1/api/v1/saude`. Responde `200` com `"status": "ok"` quando o banco e o job de SLA estão bem. Ligue um monitor externo (UptimeRobot ou parecido) nessa URL: ela responde `503` se o job de SLA parar.
 
 Nunca coloque token, senha ou Reference ID real em documentos ou no Git.
 
-> A confirmar: o script `homolog:deploy` ainda não envia migrations para a nuvem. Já existem migrations (etapa 2), mas o caminho para publicá-las, e para criar a conta inicial sem o seed local, ainda não foi definido.
+> A confirmar: a ação `homolog:migrations` ainda não foi executada. Ela é para homologação, com as credenciais de quem publica. A conta inicial sem o seed local é criada com `tickets.criar_conta` (seção abaixo).
 
 ## Criar uma conta em homologação
 

@@ -24,12 +24,26 @@ type Contexto = {
 
 const Ctx = createContext<Contexto | null>(null);
 
-export function ProvedorSuporte({ api, me, inicial, children }: { api: ApiTickets; me: Me; inicial: Tela; children: React.ReactNode }) {
-  const [pilha, setPilha] = useState<Tela[]>([inicial]);
+type PropsProvedor = {
+  api: ApiTickets;
+  me: Me;
+  inicial: Tela[];
+  /** Avisa a plataforma a cada troca de tela (ex.: para atualizar a URL dela). */
+  aoMudarTela?: (t: Tela) => void;
+  children: React.ReactNode;
+};
+
+export function ProvedorSuporte({ api, me, inicial, aoMudarTela, children }: PropsProvedor) {
+  const [pilha, setPilha] = useState<Tela[]>(inicial);
   const ir = useCallback((t: Tela) => setPilha((p) => [...p, t]), []);
   const voltar = useCallback(() => setPilha((p) => (p.length > 1 ? p.slice(0, -1) : p)), []);
+  const tela = pilha[pilha.length - 1];
+  useEffect(() => {
+    aoMudarTela?.(tela);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tela]);
   return (
-    <Ctx.Provider value={{ api, me, fuso: me.conta.fuso_padrao, tela: pilha[pilha.length - 1], ir, voltar }}>
+    <Ctx.Provider value={{ api, me, fuso: me.conta.fuso_padrao, tela, ir, voltar }}>
       {children}
     </Ctx.Provider>
   );

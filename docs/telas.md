@@ -5,7 +5,7 @@ As telas das etapas 6 e 7 estão em `web/` (React 19, TypeScript e Vite). Elas s
 ## Como as telas funcionam
 
 - O componente raiz `SuporteTickets` escolhe as telas pelo perfil do usuário (`GET /me`): cliente vê a central de ajuda; atendente e gestor veem a fila. Só o gestor vê "Configurações".
-- A navegação é por estado, sem rotas de URL. Isso evita conflito com o roteador da plataforma que embute as telas. Consequência: o botão Voltar do navegador e links diretos para um chamado não funcionam; o "← Voltar" da própria tela volta uma tela.
+- A navegação é por estado, sem rotas de URL. Isso evita conflito com o roteador da plataforma que embute as telas. Consequência: o botão Voltar do navegador não navega entre as telas; o "← Voltar" da própria tela volta uma tela. Para link direto e URL, a plataforma usa `chamadoInicial` e `aoMudarTela` (veja "Como embutir").
 - O login vem da plataforma de origem. O componente troca o JWT SSO por uma sessão (`POST /auth/sso`) e renova a sessão sozinho quando ela expira, enquanto o JWT SSO ainda for válido.
 - A cor da marca vem de `contas.marca_cor` e o logo de `marca_logo_url` (`GET /me`).
 - Horários aparecem no fuso da conta. Mensagens de erro vêm da API em português; falha de rede mostra "Sem conexão com o suporte".
@@ -65,13 +65,21 @@ import { SuporteTickets } from "sistema-tickets-web"; // nome do pacote: ver a p
 
 - `apiUrl`: base da API, terminando em `/api/v1`.
 - `obterTokenSso`: devolve o JWT SSO atual (texto ou promessa). É chamada no login e sempre que a sessão expira.
+- `chamadoInicial` (opcional): id de um chamado. O componente abre direto no detalhe dele (ex.: o link do e-mail, montado de `url_chamado_modelo`). O "← Voltar" leva à tela inicial do perfil (central para o cliente, fila para o time).
+- `aoMudarTela(tela)` (opcional): chamada a cada troca de tela, com a tela atual (`{ nome: "detalhe", id }`, `{ nome: "fila" }` etc.). A plataforma pode usar para sincronizar a URL dela. O tipo `Tela` é exportado.
 - O **JWT SSO é gerado no servidor do Silva Connect**, com o segredo SSO da conta, e entregue ao navegador do usuário já assinado. Nunca gere o JWT no navegador: o segredo não pode sair do servidor. Formato do JWT em `docs/api.md` (seção Autenticação).
 - O componente importa o próprio CSS (`estilos.css`).
 - O `index.ts` também exporta `ApiTickets`, `ErroApi` e os tipos da API.
 
+## Build como biblioteca
+
+`npm --prefix web run build:lib` confere os tipos e gera, em `web/dist-lib/`, o `suporte-tickets.js` (ES module, cerca de 91 KB) e o CSS. O React e o `react-dom` ficam de fora: o Silva Connect fornece os dele. A configuração está em `web/vite.lib.config.ts` e a pasta `dist-lib/` está no `.gitignore`.
+
+> A confirmar: o formato de entrega ao Silva Connect (pacote npm privado, CDN interno etc.) ainda não foi definido.
+
 ## Ambiente de desenvolvimento
 
-`web/src/main.tsx` é uma página só para desenvolvimento local: lê o JWT SSO do parâmetro `?sso=` da URL (guarda em `sessionStorage` da aba e limpa a barra de endereço) ou de um campo para colar. Como gerar o link: `docs/como-rodar.md`. Em produção, quem renderiza o componente é a plataforma.
+`web/src/main.tsx` é uma página só para desenvolvimento local: lê o JWT SSO do parâmetro `?sso=` da URL (guarda em `sessionStorage` da aba e limpa a barra de endereço) ou de um campo para colar. O parâmetro `?chamado=<id>` abre direto num chamado. Como gerar o link: `docs/como-rodar.md`. Em produção, quem renderiza o componente é a plataforma.
 
 ## Pendências
 
@@ -79,7 +87,6 @@ import { SuporteTickets } from "sistema-tickets-web"; // nome do pacote: ver a p
 - Busca de artigos só nos títulos dos `artigos_sugeridos` das categorias, porque não existe API de busca do FAQ.
 - Métrica de deflexão (fase 2) não implementada.
 - Não há testes automatizados de componentes. A verificação foi manual no navegador.
-- Falta definir como publicar o pacote `web` para o Silva Connect consumir (pacote npm, build como biblioteca ou iframe). Hoje não há build como biblioteca: `npm run web:build` gera só a página de desenvolvimento.
+- Falta definir o formato de entrega do pacote ao Silva Connect (pacote npm privado, CDN interno etc.). O build como biblioteca já existe (`build:lib`).
 - A lista de responsáveis e de membros usa `GET /usuarios?por_pagina=100`. Não escala para mais de 100 usuários.
 - Botão flutuante ou item de menu no Silva Connect: a cargo da plataforma.
-- Sem rotas de URL: não há link direto para um chamado.

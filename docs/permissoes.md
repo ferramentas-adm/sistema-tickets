@@ -21,6 +21,7 @@ As regras abaixo estão em `supabase/functions/api/permissoes.ts` e nas rotas. H
 | Ler filas, políticas de SLA e respostas padrão | Não | Sim | Sim | Sim |
 | Configurar filas, categorias, SLA, calendários, feriados, turnos, membros, respostas padrão e configurações da conta | Não | Não | Sim | Sim |
 | Listar usuários (`GET /usuarios`) | Não | Sim | Sim | Sim |
+| Exportar e anonimizar dados de um usuário (LGPD) | Não | Não | Sim | Sim |
 | Sincronizar empresas e usuários | Não | Não | Não | Sim |
 | Notificações | Próprias | Próprias | Próprias | Não tem |
 | Listar categorias | Sim | Sim | Sim (e inativas) | Sim (e inativas) |
@@ -46,5 +47,7 @@ A API aplica a tabela acima. O banco garante o isolamento entre contas e os limi
 - Um usuário com perfil `cliente` precisa ter empresa cliente. Atendente e gestor não têm.
 - Em `contas`, a API só altera nome, marca e fuso.
 - As funções `autenticar_token_conta` e `sso_da_conta` são as únicas que a API chama sem conta definida. `criar_conta` não é executável pela API.
+
+Limite de requisições: vale por conta, igual para todos os perfis (`docs/api.md`).
 
 O banco não separa nota interna de mensagem pública por perfil. Esse filtro é da API.

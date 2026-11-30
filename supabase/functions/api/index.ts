@@ -11,6 +11,8 @@ import * as admin from "./rotas/admin.ts";
 import { enviarAnexos, urlDoAnexo } from "./rotas/anexos.ts";
 import { processarEmails } from "./rotas/emails.ts";
 import * as gerais from "./rotas/gerais.ts";
+import * as lgpd from "./rotas/lgpd.ts";
+import { saude } from "./rotas/saude.ts";
 import * as tickets from "./rotas/tickets.ts";
 import { lerJson, UUID } from "./util.ts";
 
@@ -24,7 +26,7 @@ function rota(metodo: string, caminho: string, fn: Manipulador, publica = false)
 }
 
 // Públicas
-rota("GET", "/saude", async () => ({ status: "ok", versao: "v1" }), true);
+rota("GET", "/saude", () => saude(), true);
 rota("POST", "/auth/sso", async ({ req }) => trocarSso(await lerJson(req)), true);
 // Interna: chamada pelo pg_cron com o segredo do cron (ver rotas/emails.ts).
 rota("POST", "/interno/emails", ({ req }) => processarEmails(req), true);
@@ -73,6 +75,10 @@ rota("GET", "/empresas-clientes", ({ c }) => gerais.listarEmpresas(c));
 rota("POST", "/usuarios", async ({ c, req }) => gerais.sincronizarUsuarios(c, await lerJson(req)));
 rota("GET", "/usuarios", ({ c, url }) => gerais.listarUsuarios(c, url));
 
+// LGPD
+rota("GET", "/usuarios/:id/exportacao", ({ c, p }) => lgpd.exportarUsuario(c, p.id));
+rota("POST", "/usuarios/:id/anonimizar", ({ c, p }) => lgpd.anonimizarUsuario(c, p.id));
+
 /** Tira o prefixo "/api/v1" do caminho. Retorna null se não for v1. */
 function caminhoV1(url: URL): string | null {
   const caminho = url.pathname.replace(/^\/api/, "").replace(/\/+$/, "");
@@ -120,7 +126,7 @@ Deno.serve(async (req) => {
     }
     return respostaJson(resultado);
   } catch (erro) {
-    if (erro instanceof ErroApi) return respostaErro(erro.status, erro.codigo, erro.message, erro.campo);
+    if (erro instanceof ErroApi) return respostaErro(erro.status, erro.codigo, erro.message, erro.campo, erro.cabecalhos);
     const doBanco = erroDoBanco(erro);
     if (doBanco) return respostaErro(doBanco.status, doBanco.codigo, doBanco.message, doBanco.campo);
     // Nunca registrar corpo da requisição nem cabeçalhos (podem ter segredos).

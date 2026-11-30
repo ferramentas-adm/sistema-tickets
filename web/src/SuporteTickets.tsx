@@ -10,7 +10,7 @@ import { ApiTickets } from "./api/cliente";
 import type { Me } from "./api/tipos";
 import { Carregando, MensagemErro } from "./componentes/comuns";
 import { Sino } from "./componentes/notificacoes";
-import { ProvedorSuporte, useSuporte } from "./contexto";
+import { ProvedorSuporte, type Tela, useSuporte } from "./contexto";
 import { AbrirChamado } from "./telas/cliente/AbrirChamado";
 import { CentralAjuda } from "./telas/cliente/CentralAjuda";
 import { DetalheCliente } from "./telas/cliente/DetalheCliente";
@@ -25,9 +25,13 @@ export type PropsSuporte = {
   apiUrl: string;
   /** Devolve o JWT SSO atual (pode buscar um novo no servidor da plataforma). */
   obterTokenSso: () => string | Promise<string>;
+  /** Abre direto num chamado (ex.: link do e-mail: /suporte/chamados/{id}). */
+  chamadoInicial?: string;
+  /** Chamado a cada troca de tela, para a plataforma sincronizar a URL dela, se quiser. */
+  aoMudarTela?: (tela: Tela) => void;
 };
 
-export function SuporteTickets({ apiUrl, obterTokenSso }: PropsSuporte) {
+export function SuporteTickets({ apiUrl, obterTokenSso, chamadoInicial, aoMudarTela }: PropsSuporte) {
   // A função pode mudar a cada render da plataforma; guardamos a última sem recriar a API.
   const obter = useRef(obterTokenSso);
   obter.current = obterTokenSso;
@@ -46,7 +50,15 @@ export function SuporteTickets({ apiUrl, obterTokenSso }: PropsSuporte) {
   const cor = me.conta.marca_cor ?? undefined;
   return (
     <div className="suporte" style={cor ? ({ "--cor-marca": cor } as React.CSSProperties) : undefined}>
-      <ProvedorSuporte api={api} me={me} inicial={cliente ? { nome: "central" } : { nome: "fila" }}>
+      <ProvedorSuporte
+        api={api}
+        me={me}
+        aoMudarTela={aoMudarTela}
+        inicial={[
+          cliente ? { nome: "central" } : { nome: "fila" },
+          ...(chamadoInicial ? [{ nome: "detalhe" as const, id: chamadoInicial }] : []),
+        ]}
+      >
         <BarraTopo />
         <main>{cliente ? <TelasCliente /> : <TelasTime />}</main>
       </ProvedorSuporte>

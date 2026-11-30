@@ -77,13 +77,13 @@ export async function marcarLida(c: Contexto, id: string) {
 
 // ---------------------------------------------------------------- configurações
 
-const CAMPOS_CONFIG = ["dias_encerramento_auto", "dias_reabertura", "tamanho_max_anexo_mb"] as const;
+const CAMPOS_CONFIG = ["dias_encerramento_auto", "dias_reabertura", "tamanho_max_anexo_mb", "limite_requisicoes_min"] as const;
 
 export async function lerConfiguracoes(c: Contexto) {
   exigir(ehGestor(c));
   return await comConta(c.contaId, async (tx) => {
     const [cfg] = await tx`
-      select dias_encerramento_auto, dias_reabertura, tamanho_max_anexo_mb, mensagem_deflexao, url_chamado_modelo, atualizado_em
+      select dias_encerramento_auto, dias_reabertura, tamanho_max_anexo_mb, limite_requisicoes_min, mensagem_deflexao, url_chamado_modelo, atualizado_em
       from tickets.configuracoes_conta`;
     return cfg ?? null;
   });
@@ -116,7 +116,7 @@ export async function salvarConfiguracoes(c: Contexto, corpo: Linha) {
     await tx`insert into tickets.configuracoes_conta (conta_id) values (${c.contaId}) on conflict (conta_id) do nothing`;
     const [cfg] = await tx`
       update tickets.configuracoes_conta set ${tx(dados)} where conta_id = ${c.contaId}
-      returning dias_encerramento_auto, dias_reabertura, tamanho_max_anexo_mb, mensagem_deflexao, url_chamado_modelo, atualizado_em`;
+      returning dias_encerramento_auto, dias_reabertura, tamanho_max_anexo_mb, limite_requisicoes_min, mensagem_deflexao, url_chamado_modelo, atualizado_em`;
     return cfg;
   });
 }

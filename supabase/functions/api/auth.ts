@@ -30,6 +30,11 @@ const DURACAO_SESSAO_MIN = 60;
 const naoAutenticado = (mensagem = "Token ausente ou inválido.") =>
   new ErroApi(401, "nao_autenticado", mensagem);
 
+// Decisão pendente 16: limite por conta (configuracoes_conta.limite_requisicoes_min, padrão 600/min).
+const limiteExcedido = (segundos: number) =>
+  new ErroApi(429, "limite_requisicoes", "Muitas requisições para esta conta. Tente de novo em instantes.",
+    undefined, { "Retry-After": String(segundos) });
+
 function segredoSessao(): Uint8Array {
   const s = Deno.env.get("TICKETS_SESSAO_SEGREDO");
   if (!s || s.length < 32) {
@@ -61,10 +66,12 @@ export async function autenticar(req: Request): Promise<Contexto> {
     const contaId = String(payload.conta ?? "");
     const usuarioId = String(payload.sub ?? "");
     const [u] = await comConta(contaId, (tx) => tx`
-      select u.id, u.perfil, u.empresa_cliente_id, u.nome, u.email
+      select u.id, u.perfil, u.empresa_cliente_id, u.nome, u.email,
+             tickets.consumir_requisicao(u.conta_id) as espera
       from tickets.usuarios u join tickets.contas c on c.id = u.conta_id
       where u.id = ${usuarioId} and u.ativo and c.ativa`);
     if (!u) throw naoAutenticado("Usuário inativo ou inexistente.");
+    if (u.espera !== null) throw limiteExcedido(u.espera);
     return {
       contaId,
       sistema: false,
@@ -74,8 +81,11 @@ export async function autenticar(req: Request): Promise<Contexto> {
 
   // Token da conta
   const hash = await sha256Hex(token);
-  const [linha] = await semConta((tx) => tx`select tickets.autenticar_token_conta(${hash}) as conta_id`);
+  const [linha] = await semConta((tx) => tx`
+    select conta_id, case when conta_id is null then null else tickets.consumir_requisicao(conta_id) end as espera
+    from (select tickets.autenticar_token_conta(${hash}) as conta_id) x`);
   if (!linha?.conta_id) throw naoAutenticado();
+  if (linha.espera !== null) throw limiteExcedido(linha.espera);
   return { contaId: linha.conta_id, sistema: true, usuario: null };
 }
 

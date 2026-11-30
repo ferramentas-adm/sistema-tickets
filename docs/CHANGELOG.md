@@ -2,6 +2,28 @@
 
 ## [Não publicado]
 
+- Fechamento do MVP: LGPD, limite de requisições, saúde e entrega das telas.
+  - Migration `20261130001000_lgpd_limite_saude.sql`: `grant update (para)` em `email_envios`, coluna `configuracoes_conta.limite_requisicoes_min` (padrão 600), tabela `limite_requisicoes` (com `conta_id`, RLS ligada), funções `consumir_requisicao`, `saude_jobs` e `saude_emails` e o job `tickets-limpar-limites` (de hora em hora).
+  - LGPD (`rotas/lgpd.ts`): `GET /usuarios/{id}/exportacao` e `POST /usuarios/{id}/anonimizar`, só para gestor ou sistema. A anonimização troca nome, e-mail e `id_externo`, desativa o usuário e troca o destinatário em `email_envios`. O texto das mensagens não muda. `409` se já anonimizado. O log registra conta, usuário e quem pediu, sem dados pessoais.
+  - Limite de requisições: por conta (todos os usuários e o token somados), 600 por minuto por padrão, editável em `GET/PUT /configuracoes`. `auth.ts` chama `consumir_requisicao` depois que a conta é conhecida. Ao passar do limite: `429 limite_requisicoes` com `Retry-After`. `ErroApi` e `respostaErro` aceitam cabeçalhos.
+  - `GET /saude` (`rotas/saude.ts`): `200 ok` ou `503 degradado` (banco fora do ar, ou job de SLA parado há mais de 3 minutos ou com falha). Traz `emails.atrasados` (pendentes há mais de 15 minutos) e `emails.falhas_24h`. É para um monitor externo.
+  - Telas: `SuporteTickets` ganhou `chamadoInicial` (link direto para um chamado) e `aoMudarTela(tela)`. A página de desenvolvimento aceita `?chamado=<id>`. Build como biblioteca com `npm --prefix web run build:lib` (`web/vite.lib.config.ts`; gera `web/dist-lib/suporte-tickets.js`, 91 KB, React externo, e o CSS). `web/dist-lib/` no `.gitignore`.
+  - `scripts/homolog.mjs` ganhou a ação `migrations` (`supabase db push --linked`) e o script `homolog:migrations`. Não foi executado: é para homologação, com as credenciais do usuário.
+  - Testes: LGPD e saúde em `tests/api/api.test.mjs`; novo `tests/api/limite.test.mjs`; `test:api` roda com `--test-concurrency=1`. Total: 14 de API, 4 unitários e 45 pgTAP passando. Novo `tests/desempenho/fila-10mil.mjs` (`npm run test:desempenho`): com 10 mil chamados, medianas de 64 ms (fila padrão, máximo 106), 65 ms (status), 52 ms (SLA vencido), 43 ms (busca) e 86 ms (página de 100). Todas abaixo de 1 segundo, como pede a seção 12. Medido com o token da conta.
+  - Verificado no navegador: o link direto abriu o chamado #6.
+  - Documentados `docs/api.md`, `docs/modelo-de-dados.md`, `docs/arquitetura.md`, `docs/como-rodar.md`, `docs/telas.md`, `docs/permissoes.md` e `docs/funcionalidades.md`.
+  - Resolvido: o limite de 600 requisições por minuto (pendência da etapa 4), o link direto para chamado e a ausência de build como biblioteca (pendências das etapas 6 e 7), e o alerta de job de SLA parado (agora via `GET /saude`).
+  - > Divergência do planejado: o limite é por conta, não por token (decisão pendente 16).
+  - > Divergência do planejado: `limite_requisicoes` não tem `criado_em` nem `atualizado_em` (é um contador).
+  - > A confirmar: a verificação final ficou incompleta. O computador ficou sem memória e o edge runtime local não subiu de novo. A última rodada completa dos testes de API (14 de 14) foi feita antes, com o mesmo código da API. Veja o aviso de memória em `docs/como-rodar.md`.
+  - > A confirmar: configurar um monitor externo no `/saude`.
+  - > A confirmar: não há registro de leitura ("quem acessou o quê"). Só as alterações ficam em `ticket_eventos`.
+  - > A confirmar: a anonimização não altera o texto das mensagens e dos chamados, que pode conter dados pessoais.
+  - > A confirmar: prazo de primeira resposta (decisão 2). Só o campo `primeira_resposta_em` existe.
+  - > A confirmar: backups [A DEFINIR].
+  - > A confirmar: formato de entrega do pacote `web` ao Silva Connect (pacote npm privado, CDN interno etc.).
+  - > A confirmar: o desempenho da fila para o atendente (subconsulta de filas) não foi medido.
+
 - Etapas 6 e 7: telas (cliente, atendente e gestor).
   - Pasta `web/`: React 19, TypeScript 7 e Vite 8. Componente embutível `<SuporteTickets apiUrl obterTokenSso>` (`src/SuporteTickets.tsx`, exportado em `src/index.ts`), navegação por estado (`contexto.tsx`) e página de desenvolvimento (`main.tsx`). As telas só falam com a API (`api/cliente.ts`).
   - Cliente: central de ajuda, abrir chamado em 3 passos, meus chamados e detalhe (confirmar e reabrir). Time: fila com abas e filtros, e detalhe com assumir, escalar, resolver, encerrar (gestor), nota interna, respostas padrão e histórico. Gestor: configurações (geral, categorias, filas e membros, SLA, calendários, turnos e feriados, respostas padrão). Sininho de notificações para todos. Detalhes em `docs/telas.md`.

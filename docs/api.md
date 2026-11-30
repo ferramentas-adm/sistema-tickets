@@ -79,12 +79,15 @@ Só `GET /tickets`: parâmetro `ordenar`. Valores: `sla_vence_em` (padrão), `cr
 | 409 | `conflito` | Registro duplicado |
 | 409 | `prazo_reabertura_expirado` | Passou `dias_reabertura` |
 | 409 | `configuracao_incompleta` | Falta política de SLA ou fila ativa do nível |
+| 429 | `limite_requisicoes` | Conta passou do limite de requisições por minuto. Vem com `Retry-After` |
 | 413 | `anexo_grande_demais` | Arquivo acima do limite da conta |
 | 500 | `erro_interno` | Erro não tratado (o log não guarda corpo nem cabeçalhos) |
 | 500 | `configuracao_ausente` | Falta variável de ambiente (ex.: `TICKETS_SESSAO_SEGREDO`) |
 | 502 | `erro_storage` | Falha no armazenamento de anexos |
 
-> Divergência do planejado: o limite de 600 requisições por minuto (escopo, seção 9) não está implementado. Nenhuma resposta devolve `429`.
+### Limite de requisições
+
+O limite vale por conta: todos os usuários e o token da conta somam na mesma contagem, por minuto corrido. O padrão é 600 por minuto e o gestor muda em `PUT /configuracoes` (`limite_requisicoes_min`). Ao passar do limite a API responde `429 limite_requisicoes` com o cabeçalho `Retry-After` (segundos até o próximo minuto). A contagem começa depois que a conta é conhecida pelo token; `GET /saude`, `POST /auth/sso` e tokens inválidos não contam.
 
 Nos endpoints abaixo, os erros 401 e 404 de rota/id valem para todos e só aparecem quando há algo específico. "Perfis": cliente, atendente, gestor, sistema (token da conta). Em chamados, "time" é atendente, gestor ou sistema.
 
@@ -131,8 +134,20 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
 - Perfis: público.
 - Parâmetros: nenhum.
 - Requisição: `curl $BASE/saude`
-- Resposta `200`: `{ "status": "ok", "versao": "v1" }`
-- Erros: `404`, `500`.
+- Serve para um monitor externo (ex.: UptimeRobot). Só devolve estados e números agregados, nada de dados de conta.
+- Resposta `200` (tudo bem):
+  ```json
+  { "status": "ok", "versao": "v1", "banco": true,
+    "job_sla": { "ok": true, "ultima_execucao": "2026-12-01T12:00:00+00:00" },
+    "emails": { "atrasados": 0, "falhas_24h": 0 } }
+  ```
+- Resposta `503` (degradado): mesmo formato, com `"status": "degradado"`. Acontece quando o job `tickets-processar-sla` não roda há mais de 3 minutos ou a última execução falhou. Se o banco não responde, o corpo é só `{ "status": "degradado", "versao": "v1", "banco": false }`.
+- `emails.atrasados`: e-mails pendentes há mais de 15 minutos (inclui o caso de provedor `desligado`). `emails.falhas_24h`: e-mails que viraram `falhou` nas últimas 24 horas. Esses dois números não mudam o status; só o job de SLA e o banco mudam.
+- Erros: `404`, `503`.
+
+> Divergência do planejado: o `/saude` só devolvia `ok`. Agora confere o banco e o job de SLA (escopo, seção 12).
+
+> A confirmar: o monitor externo ainda não está configurado.
 
 ### POST /auth/sso
 
@@ -397,6 +412,35 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
 - Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "u-100", "nome": "Maria Cliente", "email": "maria@exemplo.com", "perfil": "cliente", "empresa_cliente_id": "…", "ativo": true }] }`
 - Erros: `400 validacao`, `400 empresa_nao_sincronizada`, `403 sem_permissao`.
 
+### GET /usuarios/{id}/exportacao
+
+- Perfis: gestor e sistema (LGPD, escopo seção 12).
+- Parâmetros: `id` do usuário na rota.
+- Requisição: `curl $BASE/usuarios/2b7e1c3a-0000-4000-8000-000000000002/exportacao -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  { "gerado_em": "2026-12-01T12:00:00.000Z",
+    "usuario": { "id": "…", "id_externo": "u-100", "nome": "Maria Cliente", "email": "maria@exemplo.com", "perfil": "cliente", "ativo": true, "ultimo_acesso_em": null, "criado_em": "…", "empresa_cliente": "Empresa Exemplo" },
+    "chamados_abertos": [{ "id": "…", "numero": 12, "assunto": "…", "descricao": "…", "status": "novo", "campos_extras": {}, "criado_em": "…", "fechado_em": null }],
+    "mensagens_escritas": [{ "id": "…", "chamado": 12, "tipo": "publica", "corpo": "…", "criado_em": "…" }],
+    "anexos_enviados": [{ "id": "…", "chamado": 12, "nome_arquivo": "captura.png", "tamanho_bytes": 20480, "tipo_mime": "image/png", "criado_em": "…" }],
+    "notificacoes": [{ "tipo": "mensagem_publica", "lida": false, "criado_em": "…" }],
+    "emails": [{ "para": "maria@exemplo.com", "assunto": "…", "status": "enviado", "criado_em": "…", "enviado_em": "…" }],
+    "observacao": "Os arquivos anexados podem ser baixados pelo time em GET /anexos/{id}." }
+  ```
+- Erros: `403 sem_permissao`, `404`.
+
+### POST /usuarios/{id}/anonimizar
+
+- Perfis: gestor e sistema.
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/usuarios/2b7e1c3a-0000-4000-8000-000000000002/anonimizar -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "id": "…", "nome": "Usuário anonimizado 2b7e1c3a", "email": "anonimizado+2b7e1c3a@anonimizado.invalid", "ativo": false, "observacao": "…" }`
+- O que faz: troca nome, e-mail e `id_externo` e desativa o usuário. Troca também o destinatário (`para`) em `email_envios`. O texto das mensagens e dos chamados **não** muda, e os chamados continuam no histórico. O log registra só conta, usuário e quem pediu, sem dados pessoais.
+- Erros: `403 sem_permissao`, `404`, `409 transicao_invalida` (usuário já anonimizado).
+
+> A confirmar: o texto das mensagens e dos chamados do usuário pode conter dados pessoais, e a anonimização não os remove. Falta decidir se isso basta para a LGPD.
+
 ### GET /usuarios
 
 - Perfis: atendente, gestor, sistema.
@@ -450,13 +494,13 @@ Cada recurso tem: `GET /recurso` (lista, `{ "dados": [...] }`), `POST /recurso` 
 
 - Perfis: gestor e sistema.
 - Requisição: `curl $BASE/configuracoes -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: `{ "dias_encerramento_auto": 5, "dias_reabertura": 7, "tamanho_max_anexo_mb": 20, "mensagem_deflexao": null, "atualizado_em": "…" }`
+- Resposta `200`: `{ "dias_encerramento_auto": 5, "dias_reabertura": 7, "tamanho_max_anexo_mb": 20, "limite_requisicoes_min": 600, "mensagem_deflexao": null, "url_chamado_modelo": null, "atualizado_em": "…" }`
 - Erros: `403 sem_permissao`.
 
 ### PUT /configuracoes
 
 - Perfis: gestor e sistema.
-- Corpo (envie só o que muda, ao menos um): `dias_encerramento_auto`, `dias_reabertura`, `tamanho_max_anexo_mb` (inteiros positivos), `mensagem_deflexao` (1 a 1000 caracteres).
+- Corpo (envie só o que muda, ao menos um): `dias_encerramento_auto`, `dias_reabertura`, `tamanho_max_anexo_mb`, `limite_requisicoes_min` (inteiros positivos; o último é o limite de requisições por minuto da conta, padrão 600), `mensagem_deflexao` (1 a 1000 caracteres), `url_chamado_modelo` (URL http(s) com `{id}` no lugar do id do chamado, ou `null` para remover).
 - Requisição: `curl -X PUT $BASE/configuracoes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "dias_reabertura": 10 }'`
 - Resposta `200`: as configurações atualizadas, como no GET.
 - Erros: `400 validacao`, `403 sem_permissao`.

@@ -1,6 +1,6 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261130000900`). Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261130001000`). Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
 
 ## Regras gerais
 
@@ -92,6 +92,7 @@ Uma linha por conta (PK `conta_id`, FK `contas`).
 | dias_reabertura | integer | 7 | Maior que 0. Dias corridos para reabrir "Resolvido" |
 | tamanho_max_anexo_mb | integer | 20 | Entre 1 e 50 |
 | mensagem_deflexao | text | Texto padrão ("Você já olhou o nosso tutorial?...") | Mensagem de deflexão |
+| limite_requisicoes_min | integer | 600 | Maior que 0. Limite de requisições por minuto da conta (todos os usuários e o token somados) |
 | url_chamado_modelo | text | Nulo | Modelo do link do chamado nos e-mails. Precisa conter `{id}`, trocado pelo id do chamado (ex.: `https://app.exemplo.com/suporte/chamados/{id}`). Sem ele, o e-mail sai sem link |
 
 ### calendarios
@@ -327,7 +328,7 @@ O gatilho `ticket_eventos_imutavel` recusa `UPDATE` e `DELETE`, e `ticket_evento
 
 ### email_envios
 
-Fila de e-mails das notificações. Migration `20261130000900_emails.sql`. Fluxo em `docs/arquitetura.md`. A API (`tickets_api`) só lê e insere.
+Fila de e-mails das notificações. Migration `20261130000900_emails.sql`. Fluxo em `docs/arquitetura.md`. A API (`tickets_api`) lê, insere e altera só a coluna `para` (para a anonimização LGPD).
 
 | Coluna | Tipo | Observação |
 | --- | --- | --- |
@@ -352,6 +353,20 @@ Fila de e-mails das notificações. Migration `20261130000900_emails.sql`. Fluxo
 
 > Divergência do planejado: tabela não prevista na versão anterior deste documento. Também não há chave composta `(conta_id, id)` única nem FK composta para `notificacoes` (a FK é só por `notificacao_id`).
 
+### limite_requisicoes
+
+Contador do limite de requisições. Migration `20261130001000_lgpd_limite_saude.sql`.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| conta_id | uuid | FK `contas`. PK com `janela` |
+| janela | timestamptz | Início do minuto. PK com `conta_id` |
+| contagem | integer | Requisições da conta nessa janela. Padrão 0 |
+
+RLS ligada e sem política nem permissão para a API: só a função `consumir_requisicao` (`security definer`) mexe na tabela. O job `tickets-limpar-limites` apaga janelas com mais de 1 hora, de hora em hora (minuto 7).
+
+> Divergência do planejado: tabela sem `criado_em` e `atualizado_em`. É um contador, não um registro de negócio.
+
 ## Funções de apoio à API
 
 Migration `20261130000800_api_autenticacao_e_anexos.sql`. As funções do motor de SLA estão em `docs/sla.md`.
@@ -371,6 +386,16 @@ Funções de e-mail (migration `20261130000900_emails.sql`):
 | `tickets.reservar_emails(p_limite)` | `tickets_api` (`security definer`) | Marca até 50 e-mails vencidos como `enviando`, de todas as contas, e devolve as linhas. Recupera os presos em `enviando` há mais de 10 minutos |
 | `tickets.registrar_envio_email(p_id, p_ok, p_erro)` | `tickets_api` (`security definer`) | Marca `enviado`, ou agenda nova tentativa em 1, 5, 30 e 120 minutos. Na 5ª tentativa, `falhou` |
 | `tickets.disparar_envio_emails()` | Só o dono (pg_cron) | Se há e-mail pendente, chama a rota interna da API por `pg_net`. URL e segredo vêm do Vault (`tickets_api_url`, `tickets_cron_segredo`) |
+
+Funções do fechamento do MVP (migration `20261130001000_lgpd_limite_saude.sql`):
+
+| Função | Quem executa | O que faz |
+| --- | --- | --- |
+| `tickets.consumir_requisicao(p_conta)` | `tickets_api` (`security definer`) | Soma 1 na janela do minuto. Devolve os segundos até a próxima janela se a conta passou de `limite_requisicoes_min`, ou nulo. Chamada em `auth.ts` depois que a conta é conhecida |
+| `tickets.saude_jobs()` | `tickets_api` (`security definer`) | Última execução e último status dos jobs `tickets-processar-sla` e `tickets-enviar-emails` (lê `cron.job_run_details`) |
+| `tickets.saude_emails()` | `tickets_api` (`security definer`) | E-mails pendentes há mais de 15 minutos e e-mails `falhou` nas últimas 24 horas, de todas as contas |
+
+> Atenção: `saude_emails` e `saude_jobs` rodam como dono e não filtram por `conta_id`. Devolvem só números agregados e estados, para o `GET /saude` público.
 
 O job `tickets-enviar-emails` roda a cada minuto e chama `disparar_envio_emails`. A migration liga a extensão `pg_net`.
 

@@ -116,7 +116,15 @@ Bucket privado `ticket-anexos` (limite de 50 MB no bucket; o limite por arquivo 
 
 Erros do Postgres (`23505`, `23503`, `23514`, `22P02`, `P0002`...) viram erros da API sem expor detalhes. Nenhum token, segredo ou corpo de requisição vai para o log da função.
 
-> Divergência do planejado: o limite de 600 requisições por minuto por token não está implementado.
+### Limite de requisições
+
+Por conta, não por usuário. O `auth.ts` chama `tickets.consumir_requisicao` assim que sabe a conta (token da conta ou sessão). A contagem é por minuto corrido e fica em `tickets.limite_requisicoes`. O limite é `configuracoes_conta.limite_requisicoes_min` (padrão 600, editável em `PUT /configuracoes`). Ao passar, a API responde `429 limite_requisicoes` com `Retry-After`. O job `tickets-limpar-limites` limpa as janelas antigas a cada hora.
+
+### LGPD
+
+`GET /usuarios/{id}/exportacao` e `POST /usuarios/{id}/anonimizar`, só para gestor ou token da conta. A anonimização troca nome, e-mail e `id_externo`, desativa o usuário e troca o destinatário em `email_envios`. Chamados e mensagens ficam no histórico, com o texto original. O log da função registra conta, usuário e quem pediu, sem dados pessoais.
+
+> A confirmar: não há registro de leitura ("quem acessou o quê"). Só as alterações ficam em `ticket_eventos`; as leituras não são registradas.
 
 Os detalhes de cada endpoint ficam em `docs/api.md`.
 
@@ -130,7 +138,7 @@ Detalhes em `docs/telas.md`.
 - O JWT SSO é gerado no servidor da plataforma. O componente o troca por uma sessão em `POST /auth/sso` e renova sozinho.
 - O CORS da API está aberto, então a plataforma pode chamar a API de qualquer origem.
 
-> A confirmar: a forma de publicar o pacote `web` para o Silva Connect (pacote npm, build como biblioteca ou iframe) ainda não foi definida.
+O build como biblioteca existe (`npm --prefix web run build:lib`, gera `web/dist-lib/suporte-tickets.js` e o CSS). O formato de entrega ao Silva Connect (pacote npm privado, CDN interno etc.) ainda não foi definido.
 
 ## Banco e isolamento por conta
 
@@ -157,7 +165,11 @@ Decisão em `docs/decisoes/0004-motor-sla-no-postgres.md`. Regras em `docs/sla.m
 - Rodar a migration de novo substitui o agendamento do mesmo nome.
 - Verificado localmente: `cron.job_run_details` mostra execuções com status `succeeded`.
 
-> Divergência do planejado: não há alerta se o job parar de rodar (escopo, seção 12). Hoje só dá para conferir em `cron.job_run_details`.
+### Monitoramento
+
+`GET /saude` (público) responde `503 degradado` se o banco não responde ou se o job `tickets-processar-sla` não roda há mais de 3 minutos (ou a última execução falhou). Traz também `emails.atrasados` e `emails.falhas_24h`. Foi feito para um monitor externo (UptimeRobot ou parecido) avisar o time. Veja `docs/api.md`.
+
+> Divergência do planejado: o alerta depende de um monitor externo chamar `/saude`. O monitor ainda não está configurado (pendência).
 
 ## E-mails
 

@@ -264,6 +264,37 @@ test("e-mails: rota interna exige o segredo e entrega no Mailpit", async () => {
   assert.match(doCliente.Subject, new RegExp(`Chamado #${t.corpo.numero} aberto`));
 });
 
+test("LGPD: exportar e anonimizar usuário", async () => {
+  const outro = await login(`lgpd-${sufixo}`, "cliente", `empA-${sufixo}`);
+  await abrir(outro.token_sessao, { assunto: `Chamado LGPD ${sufixo}` });
+  const id = outro.usuario.id;
+
+  assert.equal((await api("GET", `/usuarios/${id}/exportacao`, s.atendente.token_sessao)).status, 403);
+  const exp = await api("GET", `/usuarios/${id}/exportacao`, s.gestor.token_sessao);
+  assert.equal(exp.status, 200, JSON.stringify(exp.corpo));
+  assert.equal(exp.corpo.usuario.email, `lgpd-${sufixo}@exemplo.com`);
+  assert.equal(exp.corpo.chamados_abertos.length, 1);
+  assert.ok(exp.corpo.emails.length >= 1, "e-mail de abertura deveria constar na exportação");
+
+  const anon = await api("POST", `/usuarios/${id}/anonimizar`, s.gestor.token_sessao);
+  assert.equal(anon.status, 200, JSON.stringify(anon.corpo));
+  assert.equal(anon.corpo.ativo, false);
+  const depois = await api("GET", `/usuarios/${id}/exportacao`, s.gestor.token_sessao);
+  assert.doesNotMatch(JSON.stringify(depois.corpo), new RegExp(`lgpd-${sufixo}`));
+  // Sessão do usuário anonimizado deixa de valer.
+  assert.equal((await api("GET", "/me", outro.token_sessao)).status, 401);
+  assert.equal((await api("POST", `/usuarios/${id}/anonimizar`, s.gestor.token_sessao)).status, 409);
+});
+
+test("saúde: banco e job de SLA", async () => {
+  const r = await fetch(`${BASE}/saude`);
+  const corpo = await r.json();
+  assert.ok([200, 503].includes(r.status));
+  assert.equal(corpo.banco, true);
+  assert.ok("job_sla" in corpo && "emails" in corpo);
+  if (corpo.job_sla.ultima_execucao) assert.equal(r.status, corpo.job_sla.ok ? 200 : 503);
+});
+
 test("lista do atendente: só filas dele, ordenada pelo vencimento", async () => {
   const r = await api("GET", "/tickets?status=novo&ordenar=sla_vence_em", s.atendente.token_sessao);
   assert.equal(r.status, 200);

@@ -9,6 +9,8 @@ import { SuporteTickets } from "./SuporteTickets";
 
 const API = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:54321/functions/v1/api/v1";
 const CHAVE = "suporte-dev-sso";
+// Link direto para um chamado: http://localhost:5173/?chamado=<id>
+const CHAMADO = new URLSearchParams(location.search).get("chamado");
 
 function lerToken(): string | null {
   const daUrl = new URLSearchParams(location.search).get("sso");
@@ -39,7 +41,7 @@ function Dev() {
   }
   return (
     <>
-      <SuporteTickets apiUrl={API} obterTokenSso={() => token} />
+      <SuporteTickets apiUrl={API} obterTokenSso={() => token} chamadoInicial={CHAMADO ?? undefined} />
       <p className="rodape-dev">
         Ambiente local · <button type="button" className="botao-link" onClick={() => { try { sessionStorage.removeItem(CHAVE); } catch { /* ignora */ } location.reload(); }}>trocar usuário</button>
       </p>
