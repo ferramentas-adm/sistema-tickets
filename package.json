@@ -1,0 +1,18 @@
+{
+  "name": "sistema-tickets",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sistema de Tickets do Grupo Silva: API (Supabase Edge Functions) e banco (Supabase PostgreSQL).",
+  "scripts": {
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:status": "supabase status",
+    "db:reset": "supabase db reset",
+    "functions:serve": "supabase functions serve",
+    "homolog:link": "node scripts/homolog.mjs link",
+    "homolog:deploy": "node scripts/homolog.mjs deploy"
+  },
+  "devDependencies": {
+    "supabase": "^3.4.0"
+  }
+}

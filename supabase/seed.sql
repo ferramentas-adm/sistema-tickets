@@ -1,0 +1,3 @@
+-- Seeds do ambiente local (rodam no `supabase db reset`).
+-- Etapa 2: conta Grupo Silva, filas N1/N2/N3, políticas 24/48/72,
+-- calendário, feriados nacionais e categorias iniciais.

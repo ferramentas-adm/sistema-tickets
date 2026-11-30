@@ -4,6 +4,18 @@
 
 Autenticação: token da conta + login do usuário pela plataforma de origem (SSO via JWT). Toda consulta é filtrada por `conta_id`; o cliente só vê chamados da própria empresa.
 
+## Implementado
+
+Base: `<projeto>/functions/v1/api/v1`. Erros sempre no formato `{ "erro": { "codigo", "mensagem", "campo"? } }`.
+
+### GET /api/v1/saude
+
+- Perfis: público (sem autenticação). Serve para conferir se a API está no ar.
+- Parâmetros: nenhum.
+- Exemplo: `curl http://127.0.0.1:54321/functions/v1/api/v1/saude`
+- Resposta `200`: `{ "status": "ok", "versao": "v1" }`
+- Erros: `404 nao_encontrado` (rota ou versão inexistente), `500 erro_interno`.
+
 ## Endpoints
 
 | Método | Rota | O que faz | Perfis |

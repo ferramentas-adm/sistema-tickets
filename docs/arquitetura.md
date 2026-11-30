@@ -1,7 +1,5 @@
 # Arquitetura
 
-> Planejado. O documentador completa com a stack, os serviços e o deploy reais.
-
 O sistema roda primeiro dentro do Silva Connect, mas é construído como produto separado: tudo passa pela API, para que outras empresas possam usar o mesmo sistema como contas próprias.
 
 ```
@@ -21,12 +19,74 @@ Outras plataformas (futuro) ────┘         │
 6. Integração por eventos (webhooks).
 7. Telas de central de ajuda e abertura de chamado reaproveitáveis em outras plataformas.
 
+## Stack
+
+Decisão registrada em `docs/decisoes/0002-stack-supabase.md`.
+
+- Banco: PostgreSQL (Supabase), versão 17 no ambiente local.
+- API: Supabase Edge Functions (Deno 2, TypeScript).
+- Armazenamento de anexos: Supabase Storage.
+- Jobs agendados (SLA, alertas): `pg_cron`. Ainda não usado no código.
+- Ferramenta de linha de comando: Supabase CLI 3.4.0, instalada como dependência do projeto (`devDependencies`) e chamada com `npx supabase`.
+- Front-end: [A DEFINIR]
+
+## Estrutura do projeto
+
+```
+supabase/
+  config.jsonc            Configuração do Supabase (JSONC, não config.toml)
+  migrations/             Vazia. As tabelas entram na etapa 2
+  seed.sql                Só um comentário por enquanto
+  functions/
+    .env.example          Modelo dos segredos das functions
+    _shared/http.ts       Respostas JSON, erro padrão e CORS
+    api/
+      index.ts            Função única da API, com roteador interno
+      deno.json           Importações da função
+scripts/homolog.mjs       Liga e publica no projeto de homologação
+.env.example              Modelo das variáveis do CLI
+```
+
+`supabase/config.jsonc` é a configuração padrão do `supabase init`, mais o bloco `functions.api` (entrypoint, `import_map` e `verify_jwt: false`).
+
+## API
+
+Existe uma única Edge Function, chamada `api`. Ela tem um roteador interno, versionado em `/api/v1`.
+
+- URL local: `http://127.0.0.1:54321/functions/v1/api/v1/<rota>`
+- URL em nuvem: `https://<projeto>.supabase.co/functions/v1/api/v1/<rota>`
+
+Rotas existentes hoje:
+
+| Método e rota | Resposta |
+| --- | --- |
+| `GET /api/v1/saude` | `200` com `{"status":"ok","versao":"v1"}` |
+
+Outras rotas, ou caminhos fora de `/v1`, respondem `404` com:
+
+```json
+{ "erro": { "codigo": "nao_encontrado", "mensagem": "Rota não encontrada." } }
+```
+
+Erro não tratado responde `500` com o código `erro_interno`. O log guarda só a mensagem do erro, nunca corpo nem cabeçalhos.
+
+Requisições `OPTIONS` respondem `204` com os cabeçalhos de CORS. O CORS está aberto (`Access-Control-Allow-Origin: *`).
+
+> Divergência do planejado: a autenticação ainda não existe. O `verify_jwt` do Supabase está desligado de propósito, porque a autenticação será da própria API (token da conta e SSO), na etapa 4. Hoje a rota `/saude` é pública e não há filtro por `conta_id`, pois ainda não há dados.
+
+Os detalhes de cada endpoint ficam em `docs/api.md`.
+
 ## Serviços externos
 
 - Envio de e-mail das notificações: [A DEFINIR]
-- Armazenamento de anexos: [A DEFINIR]
+- Armazenamento de anexos: Supabase Storage (ainda não configurado no código).
 
 ## Ambientes
 
-- Homologação: Cloud de homologação do Silva Connect.
+- Local: Supabase em Docker (`npm run db:start`). Veja `docs/como-rodar.md`.
+- Homologação: projeto Supabase de homologação. Ainda não foi ligado ao repositório.
 - Produção: [A DEFINIR]
+
+## Pendências de arquitetura
+
+- Etapa 2: há uma sugestão de usar um schema próprio (`tickets`), não exposto pelo PostgREST, para garantir o "API primeiro". Ainda não foi decidido. Hoje o `config.jsonc` expõe `public` e `graphql_public` no PostgREST (padrão do Supabase).

@@ -1,0 +1,15 @@
+# Segredos: nunca commitar
+.env
+.env.*
+!.env.example
+
+# Dependências
+node_modules/
+
+# Arquivos temporários do Supabase CLI
+supabase/.branches/
+supabase/.temp/
+
+# Sistema e editor
+.DS_Store
+Thumbs.db
