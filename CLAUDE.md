@@ -35,7 +35,7 @@ Módulo de chamados de suporte. Começa dentro do Silva Connect, mas é constru�
   - API: Supabase Edge Functions em TypeScript. As telas só falam com a API, nunca direto com as tabelas.
   - Anexos: Supabase Storage, em bucket privado, com URLs assinadas e expiráveis.
   - Jobs de SLA (alertas, vencidos, encerramento automático): pg_cron no Supabase, a cada 1 minuto.
-  - Front-end: TypeScript, com o mesmo framework do Silva Connect [CONFIRMAR COM O LUCAS].
+  - Front-end: React + TypeScript (mesmo framework do Silva Connect, confirmado em 30/11/2026), em `web/`, como componente embutível `<SuporteTickets>`.
   - E-mail transacional: [A DEFINIR, ex.: Resend].
 - Ambientes: projeto Supabase separado para homologação e para produção, independente do projeto do Silva Connect.
 - Fuso padrão: America/Sao_Paulo. Datas gravadas em UTC.
