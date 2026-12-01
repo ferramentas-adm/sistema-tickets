@@ -4,14 +4,14 @@ import { ErroApi, invalido, naoEncontrado } from "../../_shared/http.ts";
 import { TODAS_PERMISSOES } from "../../_shared/permissoes.ts";
 import type { Contexto } from "../auth.ts";
 import { comConta, type Tx } from "../db.ts";
-import { carregarTicket, ehCliente, ehTime, exigir, exigirPerm } from "../permissoes.ts";
+import { carregarTicket, ehCliente, ehTime, exigir, exigirPerm, tem } from "../permissoes.ts";
 import { UUID } from "../util.ts";
 
 // deno-lint-ignore no-explicit-any
 type Linha = Record<string, any>;
 
 /** Módulos que já existem no back-end real (as telas mostram só estes fora da demonstração). */
-export const MODULOS = ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots"];
+export const MODULOS = ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios"];
 
 // Valores padrão das configurações guardadas em JSON (mesmos da demonstração).
 export const POLITICAS_PADRAO: Linha = {
@@ -91,6 +91,55 @@ export async function statusEquipe(c: Contexto) {
       from tickets.usuarios u where u.perfil <> 'cliente' and u.ativo order by u.nome`,
     fila_espera: (await tx`select count(*)::int as n from tickets.chats where status = 'espera'`)[0].n,
   }));
+}
+
+/**
+ * Atividade de um atendente para o supervisor: chamados em aberto (com o último envio ao cliente),
+ * tratativas enviadas, conversas do chat e resumo. Supervisão vê qualquer um; o atendente, só a própria.
+ */
+export async function atividadeAtendente(c: Contexto, id: string) {
+  exigir(ehTime(c), "Só para o time.");
+  exigir(tem(c, "chamados.ver_todos") || tem(c, "chat.supervisionar") || c.usuario?.id === id, "Seu papel não pode ver a atividade de outros atendentes.");
+  return await comConta(c.contaId, async (tx) => {
+    const [u] = await tx`
+      select u.id, u.nome, u.email, u.status_atendimento as status, p.nome as papel
+      from tickets.usuarios u left join tickets.papeis p on p.id = u.papel_id
+      where u.id = ${id} and u.perfil <> 'cliente'`;
+    if (!u) throw naoEncontrado("Atendente não encontrado.");
+    const [resumo] = await tx`
+      select
+        (select count(*)::int from tickets.tickets where responsavel_id = ${id} and status in ('novo', 'em_atendimento', 'aguardando_cliente')) as abertos,
+        (select count(*)::int from tickets.tickets where responsavel_id = ${id} and status = 'aguardando_cliente') as aguardando_cliente,
+        (select count(*)::int from tickets.tickets where responsavel_id = ${id} and status in ('novo', 'em_atendimento', 'aguardando_cliente') and sla_vencido) as vencidos,
+        (select count(*)::int from tickets.tickets where responsavel_id = ${id} and resolvido_em >= now() - interval '30 days') as resolvidos_30d,
+        (select round((avg(extract(epoch from resolvido_em - criado_em)) / 3600)::numeric, 1)::float
+           from tickets.tickets where responsavel_id = ${id} and resolvido_em >= now() - interval '30 days') as tmr_horas,
+        (select round(avg(nota)::numeric, 1)::float from tickets.avaliacoes where atendente_id = ${id} and criado_em >= now() - interval '30 days') as nota_media,
+        (select count(*)::int from tickets.chats where atendente_id = ${id} and status = 'em_atendimento') as chats_ativos`;
+    const abertos = await tx`
+      select t.id, t.numero, t.assunto, t.status::text as status, t.prioridade::text as prioridade, e.nome as empresa, cli.nome as cliente, t.criado_em,
+             json_build_object('vence_em', t.sla_vence_em, 'vencido', t.sla_vencido, 'alerta', t.sla_alerta_enviado, 'pausado', t.sla_pausado_em is not null) as sla,
+             (select json_build_object('texto', m.corpo, 'em', m.criado_em) from tickets.ticket_mensagens m
+               where m.ticket_id = t.id and m.autor_id = ${id} and m.tipo = 'publica' order by m.criado_em desc limit 1) as ultimo_envio
+      from tickets.tickets t
+      join tickets.empresas_clientes e on e.id = t.empresa_cliente_id
+      left join tickets.usuarios cli on cli.id = t.aberto_por_id
+      where t.responsavel_id = ${id} and t.status in ('novo', 'em_atendimento', 'aguardando_cliente')
+      order by t.criado_em limit 200`;
+    const tratativas = await tx`
+      select m.ticket_id, t.numero, t.assunto, cli.nome as cliente, m.corpo as texto, m.criado_em as em
+      from tickets.ticket_mensagens m
+      join tickets.tickets t on t.id = m.ticket_id
+      left join tickets.usuarios cli on cli.id = t.aberto_por_id
+      where m.autor_id = ${id} and m.tipo = 'publica'
+      order by m.criado_em desc limit 30`;
+    const chats = await tx`
+      select ch.id, ch.numero, cli.nome as cliente, ch.status, ch.atendido_em, ch.encerrado_em
+      from tickets.chats ch join tickets.usuarios cli on cli.id = ch.cliente_id
+      where ch.atendente_id = ${id}
+      order by coalesce(ch.atendido_em, ch.criado_em) desc limit 10`;
+    return { usuario: u, resumo, chamados_abertos: abertos, tratativas, chats };
+  });
 }
 
 export async function listarPausas(c: Contexto) {

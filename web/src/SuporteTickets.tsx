@@ -19,6 +19,7 @@ import { Configuracoes } from "./telas/gestor/Configuracoes";
 import { DetalheTime } from "./telas/time/DetalheTime";
 import { Fila } from "./telas/time/Fila";
 import { Administracao } from "./sistema/Admin";
+import { AtividadeAtendente } from "./sistema/Atendente";
 import { ConsoleChat, EquipeChat, HistoricoChat, WidgetChat } from "./sistema/Chat";
 import { Clientes, Empresas, ImportarClientes } from "./sistema/Clientes";
 import { Kanban } from "./sistema/Kanban";
@@ -69,7 +70,7 @@ export function SuporteTickets({ apiUrl, obterTokenSso, api: apiPronta, chamadoI
         me={me}
         aoMudarTela={aoMudarTela}
         inicial={[
-          cliente ? { nome: "central" } : me.demonstracao ? { nome: "inicio" } : { nome: "fila" },
+          cliente ? { nome: "central" } : me.demonstracao || me.modulos?.includes("inicio") ? { nome: "inicio" } : { nome: "fila" },
           ...(chamadoInicial ? [{ nome: "detalhe" as const, id: chamadoInicial }] : []),
         ]}
       >
@@ -139,6 +140,9 @@ function TelasTime() {
     case "kanban": return <Kanban />;
     case "configuracoes": return me.perfil === "gestor" ? <div className="pagina"><Configuracoes /></div> : <Fila />;
     case "admin": return <Administracao secao={tela.secao ?? "dados"} />;
+    // Acompanhamento do atendente: supervisão vê qualquer um; o atendente vê só o próprio.
+    case "atendente": return pode("chamados.ver_todos") || pode("chat.supervisionar") || tela.id === me.usuario?.id
+      ? <AtividadeAtendente key={tela.id} id={tela.id!} /> : bloqueado;
   }
   if (!temModulo(MODULO_DA_TELA[tela.nome])) return <Fila />;
   switch (tela.nome) {

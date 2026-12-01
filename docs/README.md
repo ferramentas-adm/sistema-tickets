@@ -32,4 +32,4 @@ O que ainda não foi construído aparece como **Planejado**. Onde o código dife
 | [permissoes.md](permissoes.md) | Perfis e o que cada um pode fazer |
 | [como-rodar.md](como-rodar.md) | Ambiente local, variáveis, testes, demonstração e deploy em homologação |
 | [CHANGELOG.md](CHANGELOG.md) | Histórico de mudanças e pendências |
-| [decisoes/](decisoes/) | Registros de decisões (0001 a 0008) |
+| [decisoes/](decisoes/) | Registros de decisões (0001 a 0010) |

@@ -1,7 +1,8 @@
 // Componentes pequenos usados em várias telas.
+import { useEffect, useState } from "react";
 import type { Status, Ticket } from "../api/tipos";
 import {
-  estadoSla, SLA_TEXTO, STATUS_ICONE, STATUS_TEXTO, STATUS_TEXTO_CLIENTE,
+  duracao, estadoSla, SLA_TEXTO, STATUS_ICONE, STATUS_TEXTO, STATUS_TEXTO_CLIENTE,
 } from "../util/formato";
 
 export function Carregando({ texto = "Carregando…" }: { texto?: string }) {
@@ -50,4 +51,15 @@ export function Cabecalho({ titulo, aoVoltar, children }: { titulo: string; aoVo
       <div className="cabecalho-acoes">{children}</div>
     </header>
   );
+}
+
+/** Relógio que atualiza sozinho (a cada 30 s): tempo desde `desde` até agora (ou até `ate`, se encerrado). */
+export function TempoCorrendo({ desde, ate }: { desde: string; ate?: string | null }) {
+  const [agora, setAgora] = useState(Date.now());
+  useEffect(() => {
+    if (ate) return;
+    const t = setInterval(() => setAgora(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [ate]);
+  return <>{duracao((ate ? Date.parse(ate) : agora) - Date.parse(desde))}</>;
 }

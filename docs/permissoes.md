@@ -32,6 +32,11 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 | Políticas, dados da conta e segurança (`/admin/politicas`, `/admin/conta`, `/admin/seguranca`) | Não | Só com `admin.conta` | Só com `admin.conta` | Sim |
 | Chat e chamados inativos (`/admin/chat-config`, `/admin/inativos`) | Não | Só com `admin.estrutura` | Só com `admin.estrutura` | Sim |
 | Log de acessos e auditoria | Não | Só com `admin.logs` | Só com `admin.logs` | Sim |
+| Ver a atividade de um atendente (`GET /equipe/{id}/atividade`) | Não | Só a própria, a não ser que o papel tenha `chamados.ver_todos` ou `chat.supervisionar` | Igual ao atendente: vê qualquer um com `chamados.ver_todos` ou `chat.supervisionar` | Não (precisa de usuário) |
+| Início do time (`/inicio`, `/inicio/contadores`) | Não | Sim. Sem `chamados.ver_todos`, só os próprios números | Sim | Sim |
+| Painel, catálogo e relatórios (`/painel`, `/relatorios/*`, `/relatorios-personalizados/*`) | Não | Só com `relatorios.ver`. Relatórios `ace-*` pedem também `admin.logs` | Só com `relatorios.ver` (e `admin.logs` nos `ace-*`) | Sim |
+| Exportar dados (`/exportar/*`) | Não | Só com `relatorios.exportar` | Só com `relatorios.exportar` | Sim |
+| Backup da conta (`/exportar/backup`) | Não | Só com `relatorios.exportar` e `admin.conta` | Só com `relatorios.exportar` e `admin.conta` | Sim |
 | Ler filas, políticas de SLA e respostas padrão | Não | Sim | Sim | Sim |
 | Configurar filas, categorias, SLA, calendários, feriados, turnos, membros, respostas padrão e configurações da conta | Não | Não | Sim | Sim |
 | Listar usuários (`GET /usuarios`) | Não | Sim | Sim | Sim |
@@ -84,7 +89,15 @@ Papéis padrão de toda conta (`sistema = true`, não podem ser apagados; o nome
 
 > Atenção: as rotas antigas de configuração (filas, categorias, SLA, calendários, feriados, `GET/PUT /configuracoes`, LGPD) ainda checam o **perfil** (gestor), não as chaves `admin.*`. Só as rotas da fase 1 usam as permissões do papel.
 
-> A confirmar: as chaves `clientes.*`, `relatorios.*` e `artigos.editar` só existem na lista; ainda não protegem rota nenhuma, porque esses módulos não existem no back-end. Desde a fase 2, `chat.atender`, `chat.supervisionar` e `chatbot.editar` protegem as rotas do chat e dos chatbots.
+> A confirmar: as chaves `clientes.*` e `artigos.editar` só existem na lista; ainda não protegem rota nenhuma, porque esses módulos não existem no back-end. Desde a fase 2, `chat.atender`, `chat.supervisionar` e `chatbot.editar` protegem as rotas do chat e dos chatbots. Desde a fase 3, `relatorios.ver` e `relatorios.exportar` protegem indicadores, relatórios e exportação.
+
+Regras dos indicadores (fase 3):
+
+- Quem não tem `chamados.ver_todos` vê no Início só os próprios números (a API filtra por `atendente_id` do próprio usuário). O Painel, os relatórios e a exportação não têm esse filtro automático: quem tem `relatorios.ver` vê os dados da conta inteira.
+- Relatórios do log de acessos (`ace-equipe` e `ace-clientes`) pedem `relatorios.ver` e `admin.logs`.
+- O backup em JSON inclui notas internas dos chamados; por isso pede também `admin.conta`.
+- Na tela, o atendente (sem `chamados.ver_todos`) não vê no menu Resolvidos, Fechados, Perto de vencer, Urgente, Alta e Quadro (kanban). Isso é só menu: a visibilidade dos chamados na API continua como na seção "Visibilidade de chamados".
+- A tela "Acompanhamento do atendente" usa `GET /equipe/{id}/atividade`: a API só responde para quem tem `chamados.ver_todos` ou `chat.supervisionar`, ou para o próprio atendente.
 
 Regras do chat (fase 2):
 
@@ -111,6 +124,7 @@ A API aplica a tabela acima. O banco garante o isolamento entre contas e os limi
 - Um usuário com perfil `cliente` precisa ter empresa cliente. Atendente e gestor não têm.
 - Em `contas`, a API só altera nome, marca e fuso.
 - As funções `autenticar_token_conta` e `sso_da_conta` são as únicas que a API chama sem conta definida. `criar_conta` e `criar_papeis_padrao` não são executáveis pela API.
+- `relatorios_personalizados`: a API lê, grava e apaga (não altera). Com RLS por conta.
 - `papeis` e `avaliacoes`: a API lê, grava e apaga. `pausas`: lê, grava e altera. `log_acessos`: só lê (quem grava é `registrar_acesso`). Todas com RLS por conta.
 
 Limite de requisições: vale por conta, igual para todos os perfis (`docs/api.md`).

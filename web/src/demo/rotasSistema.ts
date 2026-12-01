@@ -155,18 +155,14 @@ export function rotearSistema(ctx: Ctx, metodo: string, partes: string[], q: URL
   if (a === "painel" && metodo === "GET") {
     exigir(ctx, "relatorios.ver");
     const fl = filtros(q);
-    const painel: Painel = {
-      kpis: M.kpis(base, fl), criados_resolvidos: M.serieDiaria(base, fl), sla_por_nivel: M.slaPorNivel(base, fl), backlog_idade: M.idadeBacklog(base, fl),
-      horario_pico: M.horarioPico(base, fl), satisfacao: M.distribuicaoNotas(base, fl), categorias: M.topCategorias(base, fl), equipe: M.equipe(base, fl),
-    };
-    return painel;
+    return M.painel(base, fl) as Painel;
   }
   if (a === "inicio" && metodo === "GET") {
     if (!time) throw ctx.erro(403, "sem_permissao", "Só para o time.");
     const fl = { dias: 7 };
     const meus = e.tickets.filter((t) => t.responsavel_id === u.id);
     return {
-      kpis: M.kpis(base, { ...fl, ...(permissoesDe(s, u).permissoes.includes("chamados.ver_todos") ? {} : { atendente_id: u.id }) }).filter((k) => ["criados", "resolvidos", "backlog", "sla", "tmpr", "csat"].includes(k.chave)),
+      kpis: M.kpis(base, { ...fl, ...(permissoesDe(s, u).permissoes.includes("chamados.ver_todos") ? {} : { atendente_id: u.id }) }),
       grafico: M.serieDiaria(base, { dias: 14 }),
       contadores: {
         meus_abertos: meus.filter((t) => ["novo", "em_atendimento"].includes(t.status)).length,
@@ -339,6 +335,48 @@ export function rotearSistema(ctx: Ctx, metodo: string, partes: string[], q: URL
       return { ticket_id: t.id, numero: t.numero };
     }
     void f;
+  }
+  if (a === "equipe" && b && d === "atividade" && metodo === "GET") {
+    const perms = permissoesDe(s, u).permissoes;
+    if (!(perms.includes("chamados.ver_todos") || perms.includes("chat.supervisionar") || b === u.id)) throw ctx.erro(403, "sem_permissao", "Seu papel não pode ver a atividade de outros atendentes.");
+    const alvo = e.usuarios.find((x) => x.id === b && x.perfil !== "cliente");
+    if (!alvo) throw ctx.erro(404, "nao_encontrado", "Atendente não encontrado.");
+    const ABERTOS = ["novo", "em_atendimento", "aguardando_cliente"];
+    const nomeDe = (id: string | null) => e.usuarios.find((x) => x.id === id)?.nome ?? null;
+    const empresaDe = (id: string) => e.empresas.find((x) => x.id === id)?.nome ?? "—";
+    const meus = e.tickets.filter((t) => t.responsavel_id === alvo.id);
+    const desde30 = Date.now() - 30 * DIA;
+    const resolvidos = meus.filter((t) => t.resolvido_em && Date.parse(t.resolvido_em) >= desde30);
+    const avs = s.avaliacoes.filter((x) => x.atendente_id === alvo.id && Date.parse(x.criado_em) >= desde30);
+    const enviados = e.mensagens.filter((m) => m.autor_id === alvo.id && m.tipo === "publica").sort((x, y) => y.criado_em.localeCompare(x.criado_em));
+    const r1 = (v: number | null) => (v === null ? null : Math.round(v * 10) / 10);
+    return {
+      usuario: { id: alvo.id, nome: alvo.nome, email: alvo.email, status: s.status[alvo.id] ?? "offline", papel: s.papeis.find((p) => p.id === s.papelDoUsuario[alvo.id])?.nome ?? null },
+      resumo: {
+        abertos: meus.filter((t) => ABERTOS.includes(t.status)).length,
+        aguardando_cliente: meus.filter((t) => t.status === "aguardando_cliente").length,
+        vencidos: meus.filter((t) => ABERTOS.includes(t.status) && t.sla_vencido).length,
+        resolvidos_30d: resolvidos.length,
+        tmr_horas: r1(resolvidos.length ? resolvidos.reduce((acc, t) => acc + (Date.parse(t.resolvido_em!) - Date.parse(t.criado_em)) / 3_600_000, 0) / resolvidos.length : null),
+        nota_media: r1(avs.length ? avs.reduce((acc, x) => acc + x.nota, 0) / avs.length : null),
+        chats_ativos: s.chats.filter((c) => c.atendente_id === alvo.id && c.status === "em_atendimento").length,
+      },
+      chamados_abertos: meus.filter((t) => ABERTOS.includes(t.status)).sort((x, y) => x.criado_em.localeCompare(y.criado_em)).map((t) => {
+        const ult = enviados.find((m) => m.ticket_id === t.id);
+        return {
+          id: t.id, numero: t.numero, assunto: t.assunto, status: t.status, prioridade: t.prioridade, empresa: empresaDe(t.empresa_cliente_id),
+          cliente: nomeDe(t.aberto_por_id), criado_em: t.criado_em,
+          sla: { vence_em: t.sla_vence_em, vencido: t.sla_vencido, alerta: t.sla_alerta_enviado, pausado: t.sla_pausado_em !== null },
+          ultimo_envio: ult ? { texto: ult.corpo, em: ult.criado_em } : null,
+        };
+      }),
+      tratativas: enviados.slice(0, 30).map((m) => {
+        const t = e.tickets.find((x) => x.id === m.ticket_id);
+        return { ticket_id: m.ticket_id, numero: t?.numero ?? 0, assunto: t?.assunto ?? "", cliente: nomeDe(t?.aberto_por_id ?? null), texto: m.corpo, em: m.criado_em };
+      }),
+      chats: s.chats.filter((c) => c.atendente_id === alvo.id).sort((x, y) => (y.atendido_em ?? y.criado_em).localeCompare(x.atendido_em ?? x.criado_em)).slice(0, 10)
+        .map((c) => ({ id: c.id, numero: c.numero, cliente: nomeDe(c.cliente_id) ?? "Cliente", status: c.status, atendido_em: c.atendido_em, encerrado_em: c.encerrado_em })),
+    };
   }
   if (a === "equipe" && b === "status") {
     if (!time) throw ctx.erro(403, "sem_permissao", "Só para o time.");

@@ -13,6 +13,7 @@ import * as chat from "./rotas/chat.ts";
 import { processarEmails } from "./rotas/emails.ts";
 import * as fase1 from "./rotas/fase1.ts";
 import * as gerais from "./rotas/gerais.ts";
+import * as indicadores from "./rotas/indicadores.ts";
 import * as lgpd from "./rotas/lgpd.ts";
 import { saude } from "./rotas/saude.ts";
 import * as tickets from "./rotas/tickets.ts";
@@ -80,6 +81,7 @@ rota("GET", "/usuarios", ({ c, url }) => gerais.listarUsuarios(c, url));
 // Sistema completo · fase 1
 rota("PUT", "/me/status", async ({ c, req }) => fase1.mudarStatus(c, await lerJson(req)));
 rota("GET", "/equipe/status", ({ c }) => fase1.statusEquipe(c));
+rota("GET", "/equipe/:id/atividade", ({ c, p }) => fase1.atividadeAtendente(c, p.id));
 rota("GET", "/pausas", ({ c }) => fase1.listarPausas(c));
 rota("GET", "/admin/papeis", ({ c }) => fase1.rotasPapeis(c, "GET", undefined, {}));
 rota("POST", "/admin/papeis", async ({ c, req }) => fase1.rotasPapeis(c, "POST", undefined, await lerJson(req)));
@@ -119,6 +121,19 @@ rota("PUT", "/chatbots/:id", async ({ c, p, req }) => chat.rotasChatbots(c, "PUT
 rota("DELETE", "/chatbots/:id", ({ c, p }) => chat.rotasChatbots(c, "DELETE", p.id, {}));
 rota("POST", "/chatbots/:id/simular", async ({ c, p, req }) => chat.simularChatbot(c, p.id, await lerJson(req)));
 
+// Sistema completo · fase 3: indicadores, relatórios e exportação
+rota("GET", "/painel", ({ c, url }) => indicadores.painel(c, url));
+rota("GET", "/inicio", ({ c }) => indicadores.inicio(c));
+rota("GET", "/inicio/contadores", ({ c }) => indicadores.contadoresMenu(c));
+rota("GET", "/relatorios/catalogo", ({ c }) => Promise.resolve(indicadores.catalogo(c)));
+rota("GET", "/relatorios/:chave", ({ c, p, url }) => indicadores.verRelatorio(c, p.chave, url));
+rota("GET", "/relatorios-personalizados", ({ c }) => indicadores.rotasPersonalizados(c, "GET", undefined, {}));
+rota("POST", "/relatorios-personalizados", async ({ c, req }) => indicadores.rotasPersonalizados(c, "POST", undefined, await lerJson(req)));
+rota("POST", "/relatorios-personalizados/previa", async ({ c, req }) => indicadores.previaPersonalizado(c, await lerJson(req)));
+rota("GET", "/relatorios-personalizados/:id/resultado", ({ c, p }) => indicadores.rotasPersonalizados(c, "GET", p.id, {}));
+rota("DELETE", "/relatorios-personalizados/:id", ({ c, p }) => indicadores.rotasPersonalizados(c, "DELETE", p.id, {}));
+rota("GET", "/exportar/:chave", ({ c, p }) => indicadores.exportar(c, p.chave));
+
 // LGPD
 rota("GET", "/usuarios/:id/exportacao", ({ c, p }) => lgpd.exportarUsuario(c, p.id));
 rota("POST", "/usuarios/:id/anonimizar", ({ c, p }) => lgpd.anonimizarUsuario(c, p.id));
@@ -138,7 +153,11 @@ function encontrar(metodo: string, caminho: string): { rota: Rota; p: Record<str
     let ok = true;
     for (let i = 0; i < partes.length && ok; i++) {
       const esperado = r.partes[i];
-      if (esperado.startsWith(":")) {
+      if (esperado === ":chave") {
+        // Chave textual (ex.: id de relatório do catálogo): letras minúsculas, números e "-".
+        if (!/^[a-z0-9-]{1,40}$/.test(partes[i])) ok = false;
+        else p.chave = partes[i];
+      } else if (esperado.startsWith(":")) {
         // Ids malformados respondem 404, como um id inexistente.
         if (!UUID.test(partes[i])) ok = false;
         else p[esperado.slice(1)] = partes[i];

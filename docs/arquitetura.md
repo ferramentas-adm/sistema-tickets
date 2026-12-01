@@ -56,6 +56,7 @@ supabase/
     _shared/http.ts       Respostas JSON, erro padrão, CORS e tradução de erros do banco
     _shared/mascarar.ts   Mascara senhas e chaves em textos (sem dependências)
     _shared/chatbot.ts    Motor do chatbot (funções puras), usado pela API e pela demonstração
+    _shared/metricas.ts   KPIs, gráficos, 30 relatórios, personalizados e CSV (funções puras), usado pela API e pela demonstração
     api/
       index.ts            Função única da API: roteador e lista de rotas
       auth.ts             Token da conta, SSO e sessão
@@ -69,6 +70,7 @@ supabase/
       rotas/admin.ts      Configurações do gestor (filas, SLA, calendários, etc.)
       rotas/fase1.ts      Papéis, equipe, status, pausas, políticas e avaliações
       rotas/chat.ts       Chat ao vivo (cliente e time) e chatbots
+      rotas/indicadores.ts Início, painel, relatórios, personalizados e exportação
       rotas/emails.ts     Rota interna que envia os e-mails da fila (chamada pelo pg_cron)
       deno.json           Importações da função
 web/                      Telas (React): componente embutível SuporteTickets
@@ -158,11 +160,11 @@ O build como biblioteca existe (`npm --prefix web run build:lib`, gera `web/dist
 
 ## Sistema completo (protótipo): KPIs e chat
 
-> Atenção: os KPIs e relatórios desta seção não existem no back-end real. O chat existe desde a fase 2 (seção "Fase 2 do back-end"). O resto é o que o protótipo mostra (`docs/telas.md`) e o que o back-end deve seguir (`docs/decisoes/0009-sistema-completo-prototipo.md`).
+> Atenção: os KPIs e relatórios existem no back-end real desde a fase 3 (seção "Fase 3 do back-end"). O chat existe desde a fase 2. O resto é o que o protótipo mostra (`docs/telas.md`) e o que o back-end deve seguir (`docs/decisoes/0009-sistema-completo-prototipo.md`).
 
 ### KPIs
 
-As definições estão em `web/src/demo/metricas.ts` e são as que o back-end deve seguir. Cada KPI compara o período com o anterior.
+As definições estão em `supabase/functions/_shared/metricas.ts` (o mesmo código da API e da demonstração; `web/src/demo/metricas.ts` é só o adaptador). Cada KPI compara o período com o anterior.
 
 | KPI | Definição |
 | --- | --- |
@@ -185,7 +187,7 @@ As definições estão em `web/src/demo/metricas.ts` e são as que o back-end de
 
 > Divergência do planejado: o TMR é em horas corridas, enquanto o prazo do SLA é em horas úteis. Isso vem da definição do protótipo.
 
-Os 30 relatórios e os gráficos do painel também estão em `metricas.ts`. No back-end real devem virar consultas SQL (pendência).
+Os 30 relatórios e os gráficos do painel também estão em `_shared/metricas.ts`. Na API, o SQL só carrega as linhas e as contas são feitas no módulo compartilhado (decisão 0010).
 
 ### Como o chat funciona
 
@@ -198,10 +200,9 @@ A fase 2 implementou o chat com consulta periódica (polling), sem Supabase Real
 
 ### Pendências do back-end real
 
-- tokens de API com escopos, webhooks e entregas, e-mails recebidos, artigos (papéis, avaliações, pausas e log de acessos: fase 1; chat e chatbots: fase 2);
+- tokens de API com escopos, webhooks e entregas, e-mails recebidos, artigos (papéis, avaliações, pausas e log de acessos: fase 1; chat e chatbots: fase 2; KPIs e relatórios: fase 3);
 - provedor de e-mail com webhook de entrada, para abrir e responder chamados por e-mail (a definir);
 - tempo real do chat (hoje é polling) e job que marque como abandonada a conversa esquecida na fila;
-- relatórios e KPIs em SQL;
 - aplicar as demais políticas da administração (hoje só 4 são aplicadas; as outras são salvas);
 - atribuição automática e cronômetros;
 - testes dos módulos que ainda faltam.
@@ -228,6 +229,23 @@ Migration `20261201000200_chat_chatbots.sql`, `supabase/functions/api/rotas/chat
 > Atenção: não há job que marque como `abandonado` uma conversa esquecida na fila. Só o cliente, ao sair, ou o time, ao encerrar, mudam o status. Conversa esquecida fica em `espera` e ocupa a posição da fila.
 
 > Atenção: as telas usam polling (consulta periódica). Não há Realtime.
+
+### Fase 3 do back-end (implementada)
+
+Migration `20261201000300_relatorios.sql`, `supabase/functions/api/rotas/indicadores.ts` e `supabase/functions/_shared/metricas.ts`. Tabela nova: `relatorios_personalizados`, com índices por período (`docs/modelo-de-dados.md`). Rotas: `docs/api.md` (seção "Indicadores e relatórios"). Decisão: `docs/decisoes/0010-metricas-na-api-com-modulo-compartilhado.md`.
+
+- **Como calcula.** `carregar` (em `indicadores.ts`) faz as consultas SQL dentro da conta (RLS) e traz as linhas do período, o dobro dele, para comparar com o período anterior. As contas (KPIs, gráficos, relatórios) são funções puras de `_shared/metricas.ts`. A demonstração monta os mesmos dados do estado em memória e chama o mesmo código.
+- **Fuso.** `offsetDoFuso` aplica o fuso da conta (`contas.fuso_padrao`) para agrupar por dia e hora. A demonstração usa fuso fixo de -03:00.
+- **Limites.** Período de 1 a 90 dias. O log de acessos entra com no máximo 5 mil linhas. A exportação tem limite de 50 mil linhas.
+- **Início.** `GET /inicio` devolve os 16 KPIs dos últimos 7 dias, o gráfico de 14 dias e os contadores. Sem `chamados.ver_todos`, só os números do próprio usuário. `GET /inicio/contadores` é a consulta leve que o menu repete a cada 10 segundos.
+- **CSV.** Separador `;`; valor que começa com `=`, `+`, `-` ou `@` ganha `'` na frente (evita fórmula no Excel).
+- **Roteador.** O parâmetro `:chave` aceita texto (letras minúsculas, números e `-`, até 40 caracteres); `:id` continua exigindo UUID.
+- **Desempenho.** Medido com 10 mil chamados: painel com cerca de 200 ms de mediana (`docs/como-rodar.md`).
+- **Princípios.** As telas só falam com a API. A tabela nova tem `conta_id` e RLS; as consultas dos KPIs não passam `conta_id` na mão: dependem do RLS da transação.
+
+> Atenção: o relatório `can-emails` vem vazio até a fase 5 (entrada de e-mail). Como a exportação do backup lê tudo em memória, ela recusa contas com 50 mil chamados ou mais (`413`).
+
+> Atenção: a carga traz todas as linhas do período a cada chamada (sem cache). Contas muito maiores que 10 mil chamados em 90 dias podem precisar de agregação no SQL.
 
 ## Banco e isolamento por conta
 

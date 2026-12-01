@@ -6,7 +6,7 @@ Status: **Planejado**, **Em desenvolvimento** ou **Pronto**. O documentador atua
 
 | Função | Status |
 | --- | --- |
-| Abertura de chamado no Silva Connect (categoria, assunto, descrição, anexos, campos por categoria) | Pronto: API e telas (falta embutir no Silva Connect) |
+| Abertura de chamado no Silva Connect (categoria, assunto, descrição, anexos, campos por categoria) | Pronto: API e telas (falta embutir no Silva Connect). A tela exige descrição de 200 caracteres e, do cliente, uma foto ou vídeo; a API ainda não cobra essa regra |
 | Sugestão de FAQ e tutoriais antes de abrir o chamado | Em desenvolvimento (parcial: tela com busca nos títulos dos `artigos_sugeridos` das categorias e mensagem de deflexão; não há API de busca do FAQ nem métrica de deflexão) |
 | Níveis Básico (N1), Intermediário (N2) e Avançado (N3) com filas próprias | Em desenvolvimento (API pronta, tela pendente) |
 | SLA em horas úteis com turnos e feriados | Pronto no back-end (motor no banco desde a etapa 3; tela pendente) |
@@ -44,7 +44,7 @@ Status: **Planejado**, **Em desenvolvimento** ou **Pronto**. O documentador atua
 
 ## Sistema completo (protótipo)
 
-Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no front-end e na API de demonstração em memória, com back-end real pendente. A **fase 1 do back-end** está pronta (status **Pronto (back-end, fase 1)**): papéis e permissões, status do atendente e pausas, políticas e dados da conta, avaliação do chamado, log de acessos e auditoria. A **fase 2** está pronta (status **Pronto (back-end, fase 2)**): chat ao vivo com fila, chatbots, avaliação do chat e abertura de chamado a partir do chat. Veja `docs/decisoes/0009-sistema-completo-prototipo.md` e `docs/telas.md`.
+Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no front-end e na API de demonstração em memória, com back-end real pendente. A **fase 1 do back-end** está pronta (status **Pronto (back-end, fase 1)**): papéis e permissões, status do atendente e pausas, políticas e dados da conta, avaliação do chamado, log de acessos e auditoria. A **fase 2** está pronta (status **Pronto (back-end, fase 2)**): chat ao vivo com fila, chatbots, avaliação do chat e abertura de chamado a partir do chat. A **fase 3** está pronta (status **Pronto (back-end, fase 3)**): indicadores, relatórios, relatórios personalizados e exportação. Veja `docs/decisoes/0009-sistema-completo-prototipo.md` e `docs/telas.md`.
 
 | Função | Status |
 | --- | --- |
@@ -53,8 +53,13 @@ Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no f
 | Avaliação do chamado (nota, NPS, comentário; CSAT, nota média e NPS em `GET /avaliacoes`) | Pronto (back-end, fase 1) |
 | Nota ao final de cada atendimento de chat | Pronto (back-end, fase 2). Respeita a política `avaliacao.chat_ao_finalizar` e `chat_config.avaliacao_ao_final` |
 | Abrir chamado a partir do chat (pelo consultor ou pelo chatbot) | Pronto (back-end, fase 2). O chamado nasce com origem `chat` |
-| KPIs (SLA, TMR, TMPR, FCR, CSAT, NPS, TME, TMA e outros 16 indicadores) | Protótipo (demonstração), back-end pendente |
-| Relatórios (30 relatórios, tabela e gráfico, personalizados, exportação) | Protótipo (demonstração), back-end pendente |
+| KPIs (16 indicadores: SLA, TMR, TMPR, FCR, CSAT, NPS, TME, TMA e outros), painel e início do time | Pronto (back-end, fase 3). Período de até 90 dias. Autoatendimento só conta conversas resolvidas pelo chatbot |
+| Início personalizável (atalhos, indicadores e blocos por pessoa) | Pronto (tela). Escolha salva no navegador |
+| Acompanhamento do atendente (resumo, chamados em aberto, tratativas e chats) | Pronto (back-end, fase 3, `GET /equipe/{id}/atividade`, e tela) |
+| Relatórios (30 relatórios, tabela e gráfico) | Pronto (back-end, fase 3). O relatório de e-mails recebidos vem vazio até a fase 5 |
+| Relatórios personalizados (fonte, agrupamento, métrica e período) | Pronto (back-end, fase 3) |
+| Exportação em CSV (clientes, chamados, chats, avaliações) e backup em JSON | Pronto (back-end, fase 3). Limite de 50 mil linhas; backup só com `admin.conta` |
+| WhatsApp | Planejado. Não há integração: as respostas saem pelo portal e por e-mail |
 | Kanban de chamados | Protótipo (demonstração). O quadro usa as regras da API; falta aplicar no modo real |
 | Integração por e-mail (abrir e responder chamados por e-mail, modelos, logs) | Protótipo (demonstração), back-end pendente. Notificações por e-mail já existem (M11) |
 | API: tokens com escopos | Protótipo (demonstração), back-end pendente. Hoje existe só o token da conta |

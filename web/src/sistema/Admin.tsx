@@ -35,7 +35,7 @@ function Chave({ rotulo, valor, onChange, ajuda }: { rotulo: string; valor: bool
 // ---------------------------------------------------------------- equipe
 
 export function Equipe() {
-  const { api, me } = useSuporte();
+  const { api, me, ir } = useSuporte();
   const lista = useCarregar(() => api.get<{ dados: UsuarioEquipe[] }>("/admin/equipe"), []);
   const papeis = useCarregar(() => api.get<{ dados: Papel[] }>("/admin/papeis"), []);
   const filas = useCarregar(() => api.get<{ dados: Fila[] }>("/filas"), []);
@@ -71,7 +71,7 @@ export function Equipe() {
           <thead><tr><th>Nome</th><th>Papel</th><th>Filas</th><th>Status</th><th className="num">Chamados</th><th className="num">Chats</th><th>Último acesso</th><th /></tr></thead>
           <tbody>{lista.dados?.dados.map((u) => (
             <tr key={u.id} className={u.ativo ? "" : "inativo"}>
-              <td><strong>{u.nome}</strong>{!u.ativo && <span className="etiqueta status-fechado">Desativado</span>}<br /><small className="discreto">{u.email}</small></td>
+              <td><strong><button type="button" className="botao-link" title="Ver chamados, tratativas e tempos" onClick={() => ir({ nome: "atendente", id: u.id })}>{u.nome}</button></strong>{!u.ativo && <span className="etiqueta status-fechado">Desativado</span>}<br /><small className="discreto">{u.email}</small></td>
               <td><select aria-label={`Papel de ${u.nome}`} value={u.papel_id} onChange={(e) => rodar(() => api.patch(`/admin/equipe/${u.id}`, { papel_id: e.target.value }), "Papel alterado.")}>{papeis.dados?.dados.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></td>
               <td className="discreto">{u.filas.map((id) => filas.dados?.dados.find((f) => f.id === id)?.nome).join(", ") || "—"}</td>
               <td><span className={`ponto-status st-${u.status}`} /> {ST[u.status]}</td>

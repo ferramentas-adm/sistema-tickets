@@ -5,6 +5,10 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
+  // Carimbo da versão na barra da demonstração (horário de Brasília).
+  define: {
+    __VERSAO_DEMO__: JSON.stringify(new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })),
+  },
   base: "./",
   server: { port: 5175, fs: { allow: [".."] } },
   build: {

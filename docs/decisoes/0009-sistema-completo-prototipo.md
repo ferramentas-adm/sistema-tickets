@@ -1,7 +1,7 @@
 # 0009 – Sistema completo: protótipo primeiro
 
 - Data: 2026-12-01
-- Status: Proposta (fases 1 e 2 do back-end implementadas em 01/12/2026)
+- Status: Proposta (fases 1, 2 e 3 do back-end implementadas em 01/12/2026)
 
 ## Contexto
 
@@ -61,14 +61,28 @@ Limitações da fase 2:
 - não há job que marque como abandonada uma conversa esquecida na fila;
 - o bloco `artigo` do chatbot não mostra o link do artigo, porque não há artigos no back-end.
 
-A decisão continua como **Proposta**: relatórios, clientes, artigos, e-mail recebido, tokens e webhooks ainda não têm back-end.
+**Fase 3 do back-end implementada (01/12/2026).** Migration `20261201000300_relatorios.sql`, `supabase/functions/api/rotas/indicadores.ts` e `supabase/functions/_shared/metricas.ts` (decisão 0010):
+
+- Início do time (`GET /inicio`, `GET /inicio/contadores`) e painel do gestor (`GET /painel`), com os 16 KPIs;
+- catálogo de 30 relatórios, relatórios personalizados salvos na conta e exportação em CSV e backup em JSON;
+- `GET /equipe/{id}/atividade`, para a tela "Acompanhamento do atendente";
+- `GET /me`: `modulos` com `inicio` e `relatorios`.
+
+Testes: 63 pgTAP, 12 unitários e 33 de API passando. Detalhes: `docs/api.md` (seção "Indicadores e relatórios"), `docs/modelo-de-dados.md` e `docs/permissoes.md`.
+
+Limitações da fase 3:
+
+- o relatório de e-mails recebidos vem vazio até a fase 5;
+- período máximo de 90 dias; o cálculo carrega as linhas do período a cada chamada;
+- a regra de descrição com 200 caracteres e foto ou vídeo ao abrir chamado é cobrada só na tela.
+
+A decisão continua como **Proposta**: clientes, artigos, e-mail recebido, tokens e webhooks ainda não têm back-end.
 
 Pendências para o back-end real:
 
-- tokens de API com escopos, webhooks e entregas, e-mails recebidos (avaliações, papéis, chat e chatbots: feitos nas fases 1 e 2);
+- tokens de API com escopos, webhooks e entregas, e-mails recebidos (avaliações, papéis, chat, chatbots, KPIs e relatórios: feitos nas fases 1, 2 e 3);
 - provedor de e-mail com webhook de entrada (a definir);
 - tempo real do chat (hoje é polling) e job de abandono da fila;
-- relatórios em SQL;
 - aplicar as demais políticas (hoje só 4 são aplicadas);
 - atribuição automática;
 - cronômetro;

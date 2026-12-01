@@ -195,7 +195,7 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
     "papel": "Atendente",
     "permissoes_sistema": ["chamados.atender", "chat.atender", "clientes.ver"],
     "status": "offline",
-    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots"],
+    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios"],
     "usuario": { "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "empresa_cliente_id": null },
     "permissoes": { "abrir_chamado": true, "ver_notas_internas": true, "assumir": true, "escalar": true, "mudar_prioridade": true, "configurar": false, "reabrir_e_confirmar": false }
   }
@@ -542,6 +542,24 @@ Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rot
 - Resposta `200`: `{ "dados": [{ "id": "…", "nome": "Ana Atendente", "status": "online", "motivo_pausa": null, "filas": ["Básico"], "chats_ativos": 1, "chamados_abertos": 3 }], "fila_espera": 2 }`. Lista os usuários ativos que não são clientes. `chats_ativos` conta as conversas em atendimento de cada um; `fila_espera` conta as conversas na fila de espera da conta.
 - Erros: `403 sem_permissao`.
 
+### GET /equipe/{id}/atividade
+
+- Perfis: time com usuário. Permissão `chamados.ver_todos` ou `chat.supervisionar` vê qualquer atendente; sem elas, o atendente vê só a própria atividade. Token da conta: `403`.
+- Requisição: `curl $BASE/equipe/0b1f0c52-0000-4000-8000-000000000001/atividade -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  {
+    "usuario": { "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "status": "online", "papel": "Atendente" },
+    "resumo": { "abertos": 4, "aguardando_cliente": 1, "vencidos": 0, "resolvidos_30d": 22, "tmr_horas": 18.4, "nota_media": 4.6, "chats_ativos": 1 },
+    "chamados_abertos": [{ "id": "…", "numero": 41, "assunto": "Erro ao emitir nota", "status": "em_atendimento", "prioridade": "alta", "empresa": "Empresa Exemplo", "cliente": "Carla Cliente", "criado_em": "…",
+      "sla": { "vence_em": "…", "vencido": false, "alerta": false, "pausado": false }, "ultimo_envio": { "texto": "Estamos verificando.", "em": "…" } }],
+    "tratativas": [{ "ticket_id": "…", "numero": 41, "assunto": "Erro ao emitir nota", "cliente": "Carla Cliente", "texto": "Estamos verificando.", "em": "…" }],
+    "chats": [{ "id": "…", "numero": 7, "cliente": "Carla Cliente", "status": "encerrado", "atendido_em": "…", "encerrado_em": "…" }]
+  }
+  ```
+- `chamados_abertos`: até 200, do mais antigo para o mais novo (só Novo, Em atendimento e Aguardando cliente). `ultimo_envio` é a última mensagem pública do atendente no chamado (nota interna não entra). `tratativas`: últimas 30 mensagens públicas enviadas. `chats`: últimas 10 conversas. `resumo` olha os últimos 30 dias em `resolvidos_30d`, `tmr_horas` (horas corridas) e `nota_media`.
+- Erros: `403 sem_permissao` (atendente sem permissão olhando outro, ou token da conta), `404` (id inexistente, de outra conta ou de cliente).
+
 ### GET /pausas
 
 - Perfis: permissão `chat.supervisionar`.
@@ -809,6 +827,119 @@ Quando a rota devolve "conversa e mensagens", o formato é `{ "chat": { conversa
 
 > Atenção: não há job que marque como `abandonado` uma conversa esquecida na fila. Ela fica em `espera` até o cliente sair ou o time encerrar.
 
+## Indicadores e relatórios
+
+Sistema completo, fase 3 (decisões 0009 e 0010). Código em `supabase/functions/api/rotas/indicadores.ts`; as contas dos indicadores ficam em `supabase/functions/_shared/metricas.ts`, o mesmo código da demonstração. Exemplos com dados fictícios.
+
+Como funciona: o SQL carrega as linhas da conta no período (o dobro dele, para comparar com o período anterior), sempre dentro da conta (RLS). Quem calcula é o módulo compartilhado. Os 16 KPIs e suas definições estão em `docs/arquitetura.md`.
+
+Filtros aceitos em `GET /painel` e `GET /relatorios/{chave}`:
+
+| Parâmetro | Regra |
+| --- | --- |
+| `dias` | Inteiro de 1 a 90. Padrão 30. Fora disso: `400 validacao` |
+| `fila_id`, `atendente_id`, `empresa_id`, `categoria_id` | UUID. Inválido: `400 validacao` |
+| `nivel` | `N1`, `N2` ou `N3`. Outro valor: `400 validacao` |
+
+Nas rotas com `{chave}` (texto), a chave tem letras minúsculas, números e `-` (até 40 caracteres). Chave fora desse formato responde `404`.
+
+> Atenção: o período máximo é 90 dias.
+
+> Atenção: o relatório `can-emails` (e-mails recebidos) vem vazio até a fase 5 (entrada de e-mail).
+
+### GET /painel
+
+- Perfis: permissão `relatorios.ver`.
+- Parâmetros: os filtros acima.
+- Requisição: `curl "$BASE/painel?dias=30&nivel=N1" -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "kpis": [{ "chave": "tmr", "rotulo": "TMR", "valor": 18.4, "formato": "horas", "anterior": 20.1, "maior_melhor": false, "definicao": "…" }], "criados_resolvidos": { "tipo": "linha", "categorias": ["01/12"], "series": [{ "nome": "Criados", "valores": [5] }] }, "sla_por_nivel": {…}, "backlog_idade": {…}, "horario_pico": { "tipo": "mapa_calor", "linhas": […], "colunas": […], "valores": [[…]] }, "satisfacao": {…}, "categorias": {…}, "equipe": […] }`. São 16 KPIs, 6 gráficos e a tabela da equipe.
+- Erros: `400 validacao`, `403 sem_permissao`.
+
+### GET /inicio
+
+- Perfis: time (atendente, gestor e token da conta). Cliente: `403`.
+- Requisição: `curl $BASE/inicio -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "kpis": […16 KPIs dos últimos 7 dias…], "grafico": { "tipo": "linha", … }, "contadores": { "meus_abertos": 3, "meus_aguardando": 1, "sem_responsavel": 5, "vencidos": 0, "chats_espera": 2 } }`. O gráfico cobre 14 dias.
+- Quem não tem `chamados.ver_todos` recebe em `kpis` e `grafico` só os números dos próprios chamados (filtro `atendente_id` = o próprio usuário). Nos `contadores`, só `meus_abertos` e `meus_aguardando` são pessoais; os outros são da conta.
+- Erros: `403 sem_permissao`.
+
+### GET /inicio/contadores
+
+- Perfis: time.
+- Consulta leve, só com os contadores. O menu chama a cada 10 segundos.
+- Requisição: `curl $BASE/inicio/contadores -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "contadores": { "meus_abertos": 3, "meus_aguardando": 1, "sem_responsavel": 5, "vencidos": 0, "chats_espera": 2 } }`
+- Erros: `403 sem_permissao`.
+
+### GET /relatorios/catalogo
+
+- Perfis: permissão `relatorios.ver`.
+- Requisição: `curl $BASE/relatorios/catalogo -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "dados": [{ "id": "op-criados", "grupo": "Chamados", "subgrupo": "Operação", "titulo": "Criados no período", "descricao": "…", "grafico": false }] }`. São 30 relatórios. `grafico: false` quando o relatório só tem tabela.
+- Erros: `403 sem_permissao`.
+
+### GET /relatorios/{chave}
+
+- Perfis: permissão `relatorios.ver`. Os relatórios `ace-equipe` e `ace-clientes` (log de acessos) pedem também `admin.logs`.
+- Parâmetros: `chave` (id do catálogo) e os filtros acima.
+- Requisição: `curl "$BASE/relatorios/op-atendentes?dias=30" -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "id": "op-atendentes", "titulo": "Por atendente", "descricao": "…", "colunas": [{ "chave": "grupo", "rotulo": "Atendente" }], "linhas": [{ "grupo": "Ana Atendente", "…": 12 }], "grafico": { "tipo": "barra", … }, "totais": { … } }`. `grafico` e `totais` podem faltar.
+- Erros: `400 validacao`, `403 sem_permissao`, `404` (chave que não está no catálogo).
+
+### Relatórios personalizados
+
+Combinações aceitas (`OPCOES_PERSONALIZADO`):
+
+| Fonte | `agrupar_por` | `metrica` |
+| --- | --- | --- |
+| `chamados` | `empresa`, `categoria`, `atendente`, `fila`, `nivel`, `prioridade`, `status`, `dia` | `quantidade`, `tmr_horas`, `tmpr_min`, `sla_pct` |
+| `chats` | `atendente`, `fila`, `dia` | `quantidade`, `tme_min`, `tma_min` |
+| `avaliacoes` | `atendente`, `empresa`, `fila`, `dia` | `quantidade`, `nota_media`, `csat_pct` |
+
+`periodo_dias` vai de 1 a 90 (padrão 30). Combinação inválida: `400 validacao` (campo `relatorio`) com a lista do que vale. Todas as rotas pedem `relatorios.ver`. Os relatórios salvos são da conta: quem tem a permissão vê todos.
+
+#### GET /relatorios-personalizados
+
+- Requisição: `curl $BASE/relatorios-personalizados -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "dados": [{ "id": "…", "nome": "Chamados por empresa", "fonte": "chamados", "agrupar_por": "empresa", "metrica": "quantidade", "periodo_dias": 30, "visualizacao": "grafico", "criado_em": "…" }] }`
+- Erros: `403 sem_permissao`.
+
+#### POST /relatorios-personalizados
+
+- Corpo: `nome` (obrigatório, até 100 caracteres), `fonte`, `agrupar_por`, `metrica`, `periodo_dias` e `visualizacao` (`grafico` ou `tabela`; padrão `grafico`).
+- Requisição: `curl -X POST $BASE/relatorios-personalizados -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nome": "Chamados por empresa", "fonte": "chamados", "agrupar_por": "empresa", "metrica": "quantidade", "periodo_dias": 30 }'`
+- Resposta `201`: o relatório salvo (mesmo formato da lista).
+- Erros: `400 validacao`, `403 sem_permissao`.
+
+#### POST /relatorios-personalizados/previa
+
+- Corpo: igual ao do `POST`, sem salvar (`nome` é opcional; padrão "Prévia").
+- Resposta `200`: resultado no formato de `GET /relatorios/{chave}` (`id` = `personalizado`; colunas `grupo` e `valor`; até 20 itens no gráfico).
+- Erros: `400 validacao`, `403 sem_permissao`.
+
+#### GET /relatorios-personalizados/{id}/resultado
+
+- Resposta `200`: resultado do relatório salvo, com o período dele (mesmo formato da prévia).
+- Erros: `403 sem_permissao`, `404` (id inexistente ou de outra conta).
+
+#### DELETE /relatorios-personalizados/{id}
+
+- Resposta `204`, sem corpo.
+- Erros: `403 sem_permissao`, `404`.
+
+### GET /exportar/{chave}
+
+- Perfis: permissão `relatorios.exportar`. A chave `backup` pede também `admin.conta`.
+- Chaves: `clientes`, `chamados`, `chats`, `avaliacoes` (CSV) e `backup` (JSON). Outra chave: `404`.
+- Requisição: `curl $BASE/exportar/chamados -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "nome_arquivo": "chamados-2026-12-01.csv", "tipo": "text/csv", "conteudo": "numero;assunto;…" }`. Quem chama grava o `conteudo` em arquivo. No backup, `tipo` é `application/json`.
+- CSV: separador `;`. Valor que começa com `=`, `+`, `-` ou `@` (ou tabulação) ganha `'` na frente, para o Excel não rodar como fórmula. Nos chamados, o nível sai como Básico, Intermediário ou Avançado.
+- Limite: 50 mil linhas por arquivo. No backup, se os chamados chegam ao limite, a resposta é `413 muito_grande`.
+- O backup tem conta, chamados, mensagens (inclui notas internas), empresas, usuários, chats, mensagens do chat e avaliações. Não tem tokens, segredos nem o conteúdo dos anexos.
+- Erros: `403 sem_permissao`, `404`, `413 muito_grande`.
+
+> Atenção: o backup inclui notas internas dos chamados. Por isso só quem tem `admin.conta` baixa.
+
 ## Rotas internas
 
 > Não é para as telas nem para integrações. Esta rota é chamada só pelo `pg_cron` do banco. Não use token de usuário nem da conta.
@@ -832,20 +963,20 @@ Os tipos de notificação que viram e-mail estão em `docs/arquitetura.md` (seç
 
 ## Contrato proposto (protótipo)
 
-> **Parte destas rotas já existe no back-end real (fase 1, seção "Papéis, equipe, políticas e avaliações"; fase 2, seção "Chat ao vivo e chatbots").** As demais existem só na API de demonstração em memória (`web/src/demo/rotasSistema.ts`) e são o contrato proposto para o back-end. Os formatos de resposta estão em `web/src/api/tiposSistema.ts`. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`.
+> **Parte destas rotas já existe no back-end real (fase 1, seção "Papéis, equipe, políticas e avaliações"; fase 2, seção "Chat ao vivo e chatbots"; fase 3, seção "Indicadores e relatórios").** As demais existem só na API de demonstração em memória (`web/src/demo/rotasSistema.ts`) e são o contrato proposto para o back-end. Os formatos de resposta estão em `web/src/api/tiposSistema.ts`. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`.
 
 A permissão exigida é uma das 16 chaves da matriz de papéis (ex.: `relatorios.ver`). Quando falta a permissão, a API responde `403 sem_permissao`.
 
-Já implementadas na fase 1: `GET /equipe/status`, `PUT /me/status`, `GET /pausas`, `GET /avaliacoes`, `POST /tickets/{id}/avaliar`, `GET /tickets/{id}/avaliacao`, `/admin/equipe`, `/admin/papeis`, `/admin/conta`, `/admin/politicas`, `/admin/seguranca`, `/admin/chat-config`, `/admin/inativos`, `/admin/auditoria` e `/admin/log-acessos`. As outras linhas da tabela continuam só no protótipo. Também já implementadas na fase 2 (seção "Chat ao vivo e chatbots"): todas as rotas de chat e de chatbots. As avaliações de chat entram em `GET /avaliacoes`.
+Já implementadas na fase 1: `GET /equipe/status`, `PUT /me/status`, `GET /pausas`, `GET /avaliacoes`, `POST /tickets/{id}/avaliar`, `GET /tickets/{id}/avaliacao`, `/admin/equipe`, `/admin/papeis`, `/admin/conta`, `/admin/politicas`, `/admin/seguranca`, `/admin/chat-config`, `/admin/inativos`, `/admin/auditoria` e `/admin/log-acessos`. As outras linhas da tabela continuam só no protótipo. Também já implementadas na fase 2 (seção "Chat ao vivo e chatbots"): todas as rotas de chat e de chatbots. As avaliações de chat entram em `GET /avaliacoes`. Já implementadas na fase 3 (seção "Indicadores e relatórios"): `/painel`, `/inicio`, `/inicio/contadores`, `/relatorios/*`, `/relatorios-personalizados/*`, `/exportar/{chave}` e `GET /equipe/{id}/atividade`.
 
 | Módulo | Rota | O que faz | Permissão |
 | --- | --- | --- | --- |
 | Painel | `GET /painel` | KPIs e gráficos do período (`dias`, filtros) | `relatorios.ver` |
-| Painel | `GET /inicio` | Atalhos, contadores (meus abertos, aguardando, sem responsável, vencidos, chats em espera) | Time |
+| Painel | `GET /inicio` | KPIs dos últimos 7 dias, gráfico de 14 dias e contadores (implementado) | Time |
 | Relatórios | `GET /relatorios/catalogo` | Lista dos 30 relatórios | `relatorios.ver` |
 | Relatórios | `GET /relatorios/{id}` | Resultado: colunas, linhas, gráfico e totais | `relatorios.ver` |
-| Relatórios | `GET`, `POST /relatorios-personalizados`, `POST .../previa`, `DELETE .../{id}` | Relatórios personalizados (fonte, agrupamento, métrica, período) | `relatorios.ver` |
-| Exportação | `GET /exportar/{tipo}` | Dados em CSV ou backup em JSON | `relatorios.exportar` |
+| Relatórios | `GET`, `POST /relatorios-personalizados`, `POST .../previa`, `GET .../{id}/resultado`, `DELETE .../{id}` | Relatórios personalizados (fonte, agrupamento, métrica, período) | `relatorios.ver` |
+| Exportação | `GET /exportar/{chave}` | Dados em CSV ou backup em JSON (implementado; backup também pede `admin.conta`) | `relatorios.exportar` |
 | Chat (cliente) | `GET /chat/config`, `GET /chat/ativo`, `POST /chat/iniciar`, `GET /chat/{id}`, `POST /chat/{id}/mensagens`, `POST /chat/{id}/encerrar`, `POST /chat/{id}/avaliar` | Widget: configuração, conversa, fila, mensagens e nota | Cliente |
 | Chat (consultor) | `GET /chats` (`situacao`: ativos, historico, em_atendimento; `busca`), `GET /chats/{id}`, `POST /chats/{id}/aceitar`, `/mensagens`, `/transferir`, `/converter` (abre chamado), `/encerrar` | Console do consultor | `chat.atender` |
 | Equipe | `GET /equipe/status`, `PUT /me/status` (online, pausa com motivo, offline), `GET /pausas` | Status e pausas dos atendentes | `chat.supervisionar` (equipe e pausas) |

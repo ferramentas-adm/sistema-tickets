@@ -1,6 +1,9 @@
 // Página da DEMONSTRAÇÃO: as telas reais do suporte com a API de demonstração (em memória).
 // Gera um único HTML que abre direto no navegador, sem servidor e sem internet.
 import { StrictMode, useMemo, useState } from "react";
+
+/** Data e hora do build (vite.demo.config.ts), para conferir se o arquivo aberto é o mais novo. */
+declare const __VERSAO_DEMO__: string;
 import { createRoot } from "react-dom/client";
 import { SuporteTickets } from "../SuporteTickets";
 import { apiDemo, recomecarDemonstracao, usuariosDemo } from "./apiDemo";
@@ -20,7 +23,8 @@ const DICA: Record<string, string> = {
 
 function Demo() {
   const [usuario, setUsuario] = useState<string>(() => {
-    try { return sessionStorage.getItem("demo-usuario") ?? U.carla; } catch { return U.carla; }
+    // Abre como administradora: o sistema completo aparece de cara (a Carla mostra o lado do cliente).
+    try { return sessionStorage.getItem("demo-usuario") ?? U.gabriela; } catch { return U.gabriela; }
   });
   const [versao, setVersao] = useState(0);
   const [ajuda, setAjuda] = useState(false);
@@ -34,7 +38,7 @@ function Demo() {
   return (
     <>
       <div className="demo-barra" role="region" aria-label="Demonstração">
-        <span className="demo-selo">Demonstração</span>
+        <span className="demo-selo" title="Data e hora em que este arquivo foi gerado">Versão de teste · {__VERSAO_DEMO__}</span>
         <span className="demo-texto">Entrar como:</span>
         <div className="demo-usuarios" role="radiogroup" aria-label="Usuário">
           {NA_BARRA.map(([id, papel]) => {

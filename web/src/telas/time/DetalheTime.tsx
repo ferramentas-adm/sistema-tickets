@@ -3,11 +3,11 @@
 // resolver, prioridade, responsável, encerrar) e lateral com cliente, outros chamados e histórico.
 import { useState } from "react";
 import type { AvisoSegredo } from "../../api/cliente";
-import type { Nivel, Pagina, Prioridade, RespostaPadrao, Ticket, TicketDetalhe, Usuario } from "../../api/tipos";
-import { Aviso, Cabecalho, Carregando, EtiquetaSla, EtiquetaStatus, MensagemErro } from "../../componentes/comuns";
+import type { Anexo, Nivel, Pagina, Prioridade, RespostaPadrao, Ticket, TicketDetalhe, Usuario } from "../../api/tipos";
+import { Aviso, Cabecalho, Carregando, EtiquetaSla, EtiquetaStatus, MensagemErro, TempoCorrendo } from "../../componentes/comuns";
 import { CaixaResposta, Conversa } from "../../componentes/conversa";
 import { useCarregar, useSuporte } from "../../contexto";
-import { dataHora, NIVEIS, NIVEL_TEXTO, nomeNivel, previsao, STATUS_TEXTO, tempoRestante } from "../../util/formato";
+import { dataHora, NIVEIS, NIVEL_TEXTO, nomeNivel, previsao, relativo, STATUS_TEXTO, tamanho, tempoRestante } from "../../util/formato";
 
 const EVENTO_TEXTO: Record<string, string> = {
   criado: "Chamado aberto", status: "Status", nivel: "Nível", responsavel: "Responsável", prioridade: "Prioridade",
@@ -16,6 +16,64 @@ const EVENTO_TEXTO: Record<string, string> = {
 };
 
 type Painel = null | "escalar" | "resolver" | "encerrar";
+
+/**
+ * Topo do chamado: a solicitação do cliente inteira (quem pediu, empresa, assunto, explicação e
+ * provas), o tempo que o chamado está correndo e a última resposta enviada ao cliente.
+ * Fica acima de tudo para o atendente entender o pedido sem rolar a conversa.
+ */
+function SolicitacaoCliente({ c }: { c: TicketDetalhe }) {
+  const { api, fuso } = useSuporte();
+  const [erro, setErro] = useState<Error | null>(null);
+  const encerradoEm = c.status === "fechado" ? c.fechado_em : c.status === "resolvido" ? c.resolvido_em : null;
+  // Provas: anexos enviados pelo cliente (na abertura ou nas respostas dele).
+  const doCliente = new Set(c.mensagens.filter((m) => m.autor_perfil === "cliente" || (c.aberto_por && m.autor_id === c.aberto_por.id)).map((m) => m.id));
+  const provas = c.anexos.filter((a) => !a.mensagem_id || doCliente.has(a.mensagem_id));
+  const ultimaAoCliente = [...c.mensagens].reverse().find((m) => m.tipo === "publica" && m.autor_perfil !== "cliente");
+  async function abrir(a: Anexo) {
+    try { window.open((await api.get<{ url: string }>(`/anexos/${a.id}`)).url, "_blank", "noopener"); } catch (e) { setErro(e as Error); }
+  }
+  const icone = (a: Anexo) => (a.tipo_mime.startsWith("image/") ? "🖼️" : a.tipo_mime.startsWith("video/") ? "🎬" : "📎");
+  return (
+    <section className="bloco solicitacao" aria-label="Solicitação do cliente">
+      <div className="solicitacao-topo">
+        <div>
+          <span className="rotulo">Solicitação do cliente</span>
+          <h2>{c.assunto}</h2>
+          <p className="discreto">
+            <strong>{c.aberto_por?.nome ?? "Sistema (API)"}</strong> · {c.empresa_cliente.nome} · {c.categoria.nome} · aberto em {dataHora(c.criado_em, fuso)}
+          </p>
+        </div>
+        <div className={`relogio ${encerradoEm ? "" : c.sla.vencido ? "critico" : c.sla.alerta ? "atencao" : ""}`} title="Tempo desde a abertura do chamado">
+          <span className="rotulo">{encerradoEm ? "Tempo total" : "Em aberto há"}</span>
+          <strong><TempoCorrendo desde={c.criado_em} ate={encerradoEm} /></strong>
+        </div>
+      </div>
+      <p className="solicitacao-texto">{c.descricao}</p>
+      {Object.keys(c.campos_extras).length > 0 && (
+        <dl className="campos-extras">
+          {Object.entries(c.campos_extras).map(([k, v]) => <div key={k}><dt>{k.replaceAll("_", " ")}</dt><dd>{v}</dd></div>)}
+        </dl>
+      )}
+      <div className="solicitacao-provas">
+        <span className="rotulo">Prints e provas ({provas.length})</span>
+        {provas.length ? (
+          <ul className="lista-anexos">
+            {provas.map((a) => (
+              <li key={a.id}><button type="button" className="botao-link" onClick={() => abrir(a)}>{icone(a)} {a.nome_arquivo} <span className="discreto">({tamanho(a.tamanho_bytes)})</span></button></li>
+            ))}
+          </ul>
+        ) : <p className="discreto">O cliente não anexou prints nem vídeos.</p>}
+      </div>
+      <p className="discreto solicitacao-ultima">
+        {ultimaAoCliente
+          ? <>Última resposta ao cliente: <strong>{ultimaAoCliente.autor_nome}</strong>, {relativo(ultimaAoCliente.criado_em)} (portal e e-mail)</>
+          : <>Ainda sem resposta ao cliente.</>}
+      </p>
+      <MensagemErro erro={erro} />
+    </section>
+  );
+}
 
 /** Valores do histórico em português (nível e status). */
 function fmtValor(tipo: string, v: string | null): string {
@@ -78,6 +136,7 @@ export function DetalheTime({ id }: { id: string }) {
   return (
     <div className="tela tela-larga">
       <Cabecalho titulo={`#${c.numero} · ${c.assunto}`} aoVoltar={voltar} />
+      <SolicitacaoCliente c={c} />
 
       <section className="cabecalho-chamado bloco" aria-label="Resumo do chamado">
         <div><span className="rotulo">Empresa</span>{c.empresa_cliente.nome}</div>

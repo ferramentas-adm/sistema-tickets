@@ -8,6 +8,8 @@ import { Icone } from "./icones";
 type Item = { rotulo: string; tela: Tela; perm?: string; modulo?: string; contador?: "chats" | "semResp" };
 type Grupo = { id: string; rotulo: string; icone: string; tela?: Tela; perm?: string; modulo?: string; secoes?: { titulo?: string; itens: Item[] }[] };
 
+// Atendente (sem chamados.ver_todos) vê um menu enxuto: o que é dele e o que precisa de ação.
+// Visões de acompanhamento (resolvidos, fechados, prioridades, kanban) ficam para supervisão.
 export const MENU: Grupo[] = [
   { id: "inicio", rotulo: "Início", icone: "inicio", tela: { nome: "inicio" }, modulo: "inicio" },
   { id: "chamados", rotulo: "Chamados", icone: "chamados", secoes: [
@@ -16,20 +18,20 @@ export const MENU: Grupo[] = [
       { rotulo: "Aguardando atendente", tela: { nome: "chamados", preset: "sem-responsavel" }, contador: "semResp" },
       { rotulo: "Em atendimento", tela: { nome: "chamados", preset: "em_atendimento" } },
       { rotulo: "Aguardando cliente", tela: { nome: "chamados", preset: "aguardando_cliente" } },
-      { rotulo: "Resolvidos", tela: { nome: "chamados", preset: "resolvido" } },
-      { rotulo: "Fechados", tela: { nome: "chamados", preset: "fechado" } },
+      { rotulo: "Resolvidos", tela: { nome: "chamados", preset: "resolvido" }, perm: "chamados.ver_todos" },
+      { rotulo: "Fechados", tela: { nome: "chamados", preset: "fechado" }, perm: "chamados.ver_todos" },
     ] },
     { titulo: "Prazos", itens: [
       { rotulo: "Prazo vencido", tela: { nome: "chamados", preset: "vencido" } },
-      { rotulo: "Perto de vencer", tela: { nome: "chamados", preset: "alerta" } },
+      { rotulo: "Perto de vencer", tela: { nome: "chamados", preset: "alerta" }, perm: "chamados.ver_todos" },
     ] },
     { titulo: "Prioridade", itens: [
-      { rotulo: "Urgente", tela: { nome: "chamados", preset: "urgente" } },
-      { rotulo: "Alta", tela: { nome: "chamados", preset: "alta" } },
+      { rotulo: "Urgente", tela: { nome: "chamados", preset: "urgente" }, perm: "chamados.ver_todos" },
+      { rotulo: "Alta", tela: { nome: "chamados", preset: "alta" }, perm: "chamados.ver_todos" },
     ] },
     { titulo: "Visões", itens: [
       { rotulo: "Filas de atendimento", tela: { nome: "fila" } },
-      { rotulo: "Quadro (kanban)", tela: { nome: "kanban" } },
+      { rotulo: "Quadro (kanban)", tela: { nome: "kanban" }, perm: "chamados.ver_todos" },
     ] },
   ] },
   { id: "meus", rotulo: "Meus chamados", icone: "meus", secoes: [{ itens: [
@@ -93,7 +95,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!temModulo("inicio")) return;
-    const carregar = () => api.get<{ contadores: { chats_espera: number; sem_responsavel: number } }>("/inicio").then((r) => setContadores(r.contadores)).catch(() => undefined);
+    const carregar = () => api.get<{ contadores: { chats_espera: number; sem_responsavel: number } }>("/inicio/contadores").then((r) => setContadores(r.contadores)).catch(() => undefined);
     carregar();
     const t = setInterval(carregar, 10_000);
     return () => clearInterval(t);

@@ -239,7 +239,7 @@ export function HistoricoChat() {
 // ---------------------------------------------------------------- equipe e pausas
 
 export function EquipeChat() {
-  const { api } = useSuporte();
+  const { api, ir } = useSuporte();
   const [versao, setVersao] = useState(0);
   usePolling(() => setVersao((v) => v + 1), 5000, []);
   const st = useCarregar(() => api.get<{ dados: { id: string; nome: string; status: string; motivo_pausa: string | null; filas: string[]; chats_ativos: number; chamados_abertos: number }[]; fila_espera: number }>("/equipe/status"), [versao]);
@@ -262,7 +262,7 @@ export function EquipeChat() {
             {st.dados?.dados.map((u) => (
               <li key={u.id}>
                 <span className="avatar">{u.nome.split(" ").map((p) => p[0]).slice(0, 2).join("")}</span>
-                <span><strong>{u.nome}</strong><small>{u.filas.join(", ") || "Sem filas"}</small></span>
+                <span><strong><button type="button" className="botao-link" title="Ver chamados, tratativas e tempos" onClick={() => ir({ nome: "atendente", id: u.id })}>{u.nome}</button></strong><small>{u.filas.join(", ") || "Sem filas"}</small></span>
                 <span className="discreto">{u.chats_ativos} chat(s) · {u.chamados_abertos} chamado(s)</span>
                 <span className={`etiqueta st-et-${u.status}`}><span className={`ponto-status st-${u.status}`} /> {u.status === "pausa" ? `Pausa: ${u.motivo_pausa}` : u.status === "online" ? "Online" : "Offline"}</span>
               </li>

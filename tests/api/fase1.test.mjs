@@ -155,6 +155,26 @@ test("reabertura desligada pela política", async () => {
   await api("PUT", "/admin/politicas", ges, { "reabertura.permitida": true });
 });
 
+test("atividade do atendente: supervisão vê, atendente só a própria", async () => {
+  const ges = s.gestor.token_sessao, at = s.atendente.token_sessao;
+  const t = (await abrir(s.cliente.token_sessao)).corpo.id;
+  await api("PATCH", `/tickets/${t}`, ges, { responsavel_id: s.atendente.usuario.id });
+  await api("POST", `/tickets/${t}/mensagens`, at, { corpo: "Olá! Já estou verificando o seu relatório." });
+
+  const r = await api("GET", `/equipe/${s.atendente.usuario.id}/atividade`, ges);
+  assert.equal(r.status, 200, JSON.stringify(r.corpo));
+  assert.equal(r.corpo.usuario.id, s.atendente.usuario.id);
+  const ch = r.corpo.chamados_abertos.find((x) => x.id === t);
+  assert.ok(ch, "chamado em aberto listado");
+  assert.equal(ch.ultimo_envio.texto, "Olá! Já estou verificando o seu relatório.");
+  assert.ok(r.corpo.tratativas.some((x) => x.ticket_id === t));
+  assert.ok(r.corpo.resumo.abertos >= 1);
+
+  assert.equal((await api("GET", `/equipe/${s.atendente.usuario.id}/atividade`, at)).status, 200); // a própria
+  assert.equal((await api("GET", `/equipe/${s.gestor.usuario.id}/atividade`, at)).status, 403); // de outro
+  assert.equal((await api("GET", `/equipe/${s.atendente.usuario.id}/atividade`, s.cliente.token_sessao)).status, 403);
+});
+
 test("log de acessos e auditoria", async () => {
   const ges = s.gestor.token_sessao;
   const log = await api("GET", "/admin/log-acessos", ges);

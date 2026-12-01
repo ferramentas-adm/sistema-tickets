@@ -1,13 +1,13 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261201000100`). Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261201000300`). Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
 
 ## Regras gerais
 
 - Toda tabela tem `conta_id`, exceto `contas`, que é a própria conta. Em `configuracoes_conta` e `ticket_contadores`, `conta_id` é a chave primária.
 - Chave primária `id` do tipo `uuid` (`gen_random_uuid()`), salvo onde indicado.
 - Datas em `timestamptz` (UTC). Fuso padrão `America/Sao_Paulo`.
-- Todas as tabelas têm `criado_em` e `atualizado_em` (gatilho `definir_atualizado_em`), exceto `ticket_eventos`, `pausas`, `avaliacoes` e `log_acessos`, que são registros e não têm `atualizado_em` (`pausas` nem tem `criado_em`: usa `inicio` e `fim`).
+- Todas as tabelas têm `criado_em` e `atualizado_em` (gatilho `definir_atualizado_em`), exceto `ticket_eventos`, `pausas`, `avaliacoes`, `log_acessos` e `relatorios_personalizados`, que são registros e não têm `atualizado_em` (`pausas` nem tem `criado_em`: usa `inicio` e `fim`).
 - Cada tabela com `conta_id` tem `unique (conta_id, id)`. Ele serve de alvo para chaves estrangeiras compostas `(conta_id, x_id)`. Assim o banco recusa referência a registro de outra conta (erro `23503`).
 - Índices únicos sempre incluem `conta_id`.
 - Row Level Security (RLS) ativa em todas as tabelas, com a política `isolamento_conta`. Veja `docs/arquitetura.md`.
@@ -513,6 +513,41 @@ Conversas do chat ao vivo.
 
 RLS por `conta_id` (política `isolamento_conta`) nas quatro tabelas. A API pode ler, inserir, alterar e apagar `chatbots`; ler, inserir e alterar `chats`; só ler e inserir `chat_mensagens` (**não apaga mensagens**); só ler `chat_contadores`.
 
+## Relatórios (fase 3 do sistema completo)
+
+Migration `20261201000300_relatorios.sql`. Os KPIs e relatórios **não** têm tabela própria: a API lê as tabelas de chamados, chats, avaliações, pausas e log de acessos do período e calcula em `supabase/functions/_shared/metricas.ts` (decisão 0010). A migration cria só a tabela dos relatórios personalizados salvos e índices para as leituras por período.
+
+### relatorios_personalizados
+
+Relatórios personalizados salvos (fonte, agrupamento, métrica e período). As combinações válidas estão em `docs/api.md` (seção "Indicadores e relatórios").
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK para `contas` |
+| nome | text | De 1 a 100 caracteres |
+| fonte | text | `chamados`, `chats` ou `avaliacoes` |
+| agrupar_por | text | Validado pela API conforme a fonte |
+| metrica | text | Validada pela API conforme a fonte |
+| periodo_dias | integer | De 1 a 90 |
+| visualizacao | text | `grafico` (padrão) ou `tabela` |
+| criado_por | uuid | FK composta `(conta_id, criado_por)` para `usuarios`. Pode ser nulo (token da conta) |
+| criado_em | timestamptz | Padrão `now()` |
+
+Índice: `relatorios_personalizados_conta_idx (conta_id, criado_em desc)`.
+
+Índices novos para leituras por período (todos começam por `conta_id`):
+
+| Índice | Tabela | Colunas |
+| --- | --- | --- |
+| `tickets_criado_idx` | `tickets` | `(conta_id, criado_em)` |
+| `tickets_resolvido_idx` | `tickets` | `(conta_id, resolvido_em)`, só onde `resolvido_em` não é nulo |
+| `ticket_eventos_nivel_idx` | `ticket_eventos` | `(conta_id, criado_em)`, só onde `tipo = 'nivel'` (escalações) |
+| `chats_periodo_idx` | `chats` | `(conta_id, entrou_fila_em)` |
+| `pausas_periodo_idx` | `pausas` | `(conta_id, inicio)` |
+
+RLS por `conta_id` (política `isolamento_conta`). A API pode ler, inserir e apagar `relatorios_personalizados`; não altera (para mudar, apaga e cria de novo).
+
 ## Funções de apoio à API
 
 Migration `20261130000800_api_autenticacao_e_anexos.sql`. As funções do motor de SLA estão em `docs/sla.md`.
@@ -576,4 +611,4 @@ Bucket `ticket-anexos`, criado pela mesma migration. É privado (`public = false
 
 Fase 2: webhooks e webhook_entregas. Ainda não existem no banco. A tabela `avaliacoes` já existe (fase 1 do sistema completo).
 
-Sistema completo (decisão 0009), ainda sem tabelas: artigos, tokens de API com escopos, e-mails recebidos, relatórios personalizados.
+Sistema completo (decisão 0009), ainda sem tabelas: artigos, tokens de API com escopos e e-mails recebidos. Relatórios personalizados ganharam tabela na fase 3.

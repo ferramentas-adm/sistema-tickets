@@ -177,3 +177,4 @@ legend { font-weight: 600; padding: 0 .3rem; }
   .linha-chamado .etiqueta, .linha-chamado .discreto { grid-column: 2; }
   .tela { padding: .75rem; }
 }
+.dica-ok { color: #1a7f4b; }

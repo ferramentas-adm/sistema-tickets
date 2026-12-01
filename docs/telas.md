@@ -86,6 +86,7 @@ Um arquivo HTML único (cerca de 550 KB com o sistema completo) que mostra as te
 
 - Usa a prop `api` do `SuporteTickets` com uma API em memória (`web/src/demo/apiDemo.ts`) que imita a real: perfis e visibilidade, transições de status, SLA em horas úteis (fuso fixo -03:00), pausa em "Aguardando cliente", escalação, reabertura, nota interna escondida do cliente, mascaramento de senhas e chaves, notificações e um job de SLA que roda a cada chamada.
 - Dados fictícios (`web/src/demo/dados.ts`): Carla e Bruno são clientes de empresas diferentes; André atende as filas Básico e Intermediário; Gabriela é gestora. Há 5 chamados de exemplo e 2 respostas padrão.
+- A demonstração abre como Gabriela (administradora), para o sistema completo aparecer de cara. Na barra do topo aparece "Versão de teste · data e hora do build" (valor definido em `web/vite.demo.config.ts`, horário de Brasília), para conferir se o arquivo aberto é o mais novo.
 - A barra do topo troca de perfil, tem "Como testar" (roteiro curto) e "Recomeçar" (apaga os dados e volta ao início).
 - Os dados ficam no `localStorage` do navegador. Anexos só valem na mesma sessão.
 - O código de máscara de senhas é o mesmo da API (`supabase/functions/_shared/mascarar.ts`, importado pela demo; por isso o `tsconfig` tem `allowImportingTsExtensions`).
@@ -99,34 +100,38 @@ Um arquivo HTML único (cerca de 550 KB com o sistema completo) que mostra as te
 
 ## Sistema completo (protótipo)
 
-> Atenção: protótipo navegável. A **fase 1 do back-end já existe** (papéis, equipe, status e pausas, políticas e dados da conta, avaliação do chamado, log de acessos e auditoria). A **fase 2 também existe** (chat ao vivo com fila, chatbots e avaliação do chat). O resto (relatórios, clientes, artigos, e-mail recebido, tokens e webhooks) continua só na demonstração. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`. No modo real, as telas aparecem conforme o campo `modulos` de `GET /me`; na demonstração, todas aparecem.
+> Atenção: protótipo navegável. A **fase 1 do back-end já existe** (papéis, equipe, status e pausas, políticas e dados da conta, avaliação do chamado, log de acessos e auditoria). A **fase 2 também existe** (chat ao vivo com fila, chatbots e avaliação do chat). A **fase 3 também existe** (Início, Indicadores, relatórios, relatórios personalizados e exportação). O resto (clientes, artigos, e-mail recebido, tokens e webhooks) continua só na demonstração. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`. No modo real, as telas aparecem conforme o campo `modulos` de `GET /me`; na demonstração, todas aparecem.
 
 Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referências de outro help desk, sem copiar. Como abrir: `docs/como-rodar.md` (demonstração).
 
 ### Estrutura
 
 - **Menu lateral** (`web/src/sistema/Shell.tsx`) com grupos, e cada item só aparece se o papel do usuário tem a permissão. Na barra superior: busca global (menus e `#número` do chamado), status do atendente (online, pausa com motivo ou offline), contador da fila do chat e sininho.
-- Menu, seções de Configurações e telas aparecem conforme `me.modulos` (`temModulo(modulo)` no contexto, em `web/src/contexto.tsx`) e conforme a permissão do papel (`pode`). Item sem módulo associado aparece sempre. Módulos do back-end de hoje: `chamados`, `kanban`, `papeis`, `equipe`, `status`, `politicas`, `conta`, `avaliacoes`, `auditoria`, `chat` e `chatbots`.
+- Menu, seções de Configurações e telas aparecem conforme `me.modulos` (`temModulo(modulo)` no contexto, em `web/src/contexto.tsx`) e conforme a permissão do papel (`pode`). Item sem módulo associado aparece sempre. Módulos do back-end de hoje: `chamados`, `kanban`, `papeis`, `equipe`, `status`, `politicas`, `conta`, `avaliacoes`, `auditoria`, `chat`, `chatbots`, `inicio` e `relatorios`. Com a API real, o time abre no Início.
 - A tela atual no contexto virou `{ nome, id?, preset?, secao? }`, com `navegar()` e `pode(permissao)`. `GET /me` ganhou `papel`, `permissoes_sistema`, `status` e `demonstracao`.
 
 ### Mapa do menu
 
 | Grupo | Itens | Permissão |
 | --- | --- | --- |
-| Início | Atalhos e KPIs da semana | Só demonstração |
+| Início | Atalhos, indicadores e meus chamados (personalizável) | Time (módulo `inicio`) |
 | Chamados | Por situação (todos os abertos, aguardando atendente, em atendimento, aguardando cliente, resolvidos, fechados), prazos (vencido, perto de vencer), prioridade (urgente, alta) e visões (filas de atendimento, quadro kanban) | Existem no real |
 | Meus chamados | Em aberto, aguardando cliente, resolvidos | Existem no real |
 | Chat ao vivo | Atendimento, Histórico, Equipe e pausas | `chat.atender`; equipe: `chat.supervisionar` |
 | Clientes | Clientes, Empresas, Importar clientes | `clientes.ver`; importar: `clientes.editar` |
 | Satisfação | Avaliações, Chatbots | `satisfacao.ver`, `chatbot.editar` |
-| Relatórios | Indicadores (KPIs), Relatórios, Relatórios personalizados, Exportar dados | `relatorios.ver`; exportar: `relatorios.exportar` |
+| Relatórios | Indicadores (KPIs), Relatórios, Relatórios personalizados, Exportar dados | `relatorios.ver`; exportar: `relatorios.exportar`. Existem no real (módulo `relatorios`) |
 | Base de conhecimento | Artigos | Só demonstração |
 | Administração | Equipe (usuários e acessos, papéis e permissões), Estrutura (filas, categorias, prazos, horários e feriados, respostas padrão), Conta e sistema (configurações da conta e gerais) | `admin.equipe`, `admin.estrutura`, `admin.conta` |
 
 ### Módulos
 
-- **Início e Indicadores** (`Painel.tsx`): Início com atalhos e KPIs. Indicadores com 16 KPIs (cada um com definição e comparação com o período anterior), gráficos (criados × resolvidos, SLA por nível, idade do backlog, horário de pico, satisfação, categorias) e a tabela da equipe. Definições em `web/src/demo/metricas.ts`; veja `docs/arquitetura.md`.
-- **Relatórios** (`Relatorios.tsx`): catálogo de 30 relatórios por grupo (Chamados: operação, clientes e empresas, SLA, produtividade; Satisfação; Chat ao vivo: volume e horários, tempos e pausas; Canais e integrações; Outros: acessos). Cada relatório alterna Tabela ⇄ Gráfico e exporta CSV. Relatórios personalizados (fonte chamados, chats ou avaliações; agrupamento; métrica; período), com prévia. Exportação de dados e backup em JSON.
+- **Início e Indicadores** (`Painel.tsx`): Início com atalhos, indicadores, gráfico e meus chamados. Indicadores com 16 KPIs (cada um com definição e comparação com o período anterior), gráficos (criados × resolvidos, SLA por nível, idade do backlog, horário de pico, satisfação, categorias) e a tabela da equipe. Com a API real, usam `GET /inicio` e `GET /painel`. As definições ficam em `supabase/functions/_shared/metricas.ts`; veja `docs/arquitetura.md`.
+  - **Início personalizável.** O botão "⚙ Personalizar" deixa cada pessoa escolher atalhos, indicadores (qualquer um dos 16) e blocos (gráfico e meus chamados). A escolha fica salva no navegador (`localStorage`, chave por conta e usuário), não na conta: troca de computador ou navegador volta ao padrão.
+  - **Padrão do atendente** (sem `chamados.ver_todos`): primeira fileira de atalhos, TMR, SLA, gráfico e meus chamados. **Padrão da supervisão:** 8 indicadores (criados, resolvidos, backlog, SLA, TMR, TMPR, CSAT e FCR).
+  - "Meus chamados em aberto" mostra só Novo, Em atendimento e Aguardando cliente.
+  - O contador do menu (meus abertos, aguardando, sem responsável, vencidos e chats em espera) consulta `GET /inicio/contadores` a cada 10 segundos.
+- **Relatórios** (`Relatorios.tsx`): catálogo de 30 relatórios por grupo (Chamados: operação, clientes e empresas, SLA, produtividade; Satisfação; Chat ao vivo: volume e horários, tempos e pausas; Canais e integrações; Outros: acessos). Cada relatório alterna Tabela ⇄ Gráfico e exporta CSV. Relatórios personalizados (fonte chamados, chats ou avaliações; agrupamento; métrica; período), com prévia e salvos na conta. Exportação de dados (clientes, chamados, chats e avaliações em CSV) e backup em JSON (só com `admin.conta`). O período vai até 90 dias. O relatório de e-mails recebidos vem vazio até a fase 5.
 - **Chat ao vivo** (`Chat.tsx`): console do consultor com abas Em atendimento e Em espera. Ações: aceitar, responder, respostas rápidas, transferir, abrir chamado a partir da conversa e encerrar. Histórico e a tela Equipe e pausas (status de cada atendente, capacidade e pausas). **Widget flutuante do cliente** (canto inferior direito): chatbot, fila com posição e tempo estimado, e nota de 1 a 5 ao final do atendimento.
   - Com a API real (fase 2), o console e o widget usam as rotas `/chats/*` e `/chat/*` (veja `docs/api.md`). O menu mostra "Chat ao vivo" e "Chatbots" quando `me.modulos` traz `chat` e `chatbots`.
   - O widget recarrega a configuração (`GET /chat/config`) cada vez que é aberto. No horário de atendimento, sem ninguém online, mostra "Consultores ocupados: você entra na fila". Fora do horário, mostra "Fora do horário de atendimento".
@@ -146,10 +151,20 @@ Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referên
   - usuários e acessos e papéis e permissões (matriz de 16 permissões);
   - sessão, lista de bloqueio e IPs permitidos;
   - auditoria e log de acessos.
+- **Acompanhamento do atendente** (`Atendente.tsx`, tela `atendente`): abre ao clicar no nome do atendente em Indicadores, Equipe e pausas e Usuários e acessos. Usa `GET /equipe/{id}/atividade`. Mostra:
+  - resumo (abertos, aguardando cliente, vencidos, resolvidos em 30 dias, TMR, nota média e chats ativos);
+  - chamados em aberto, do mais antigo para o mais novo, com o tempo correndo, o prazo e o último envio ao cliente;
+  - as últimas 30 tratativas enviadas;
+  - as últimas 10 conversas do chat.
+  - Supervisão (`chamados.ver_todos` ou `chat.supervisionar`) abre qualquer atendente; o atendente abre só o próprio.
 - **Gráficos** (`graficos.tsx`): linha, barras, barras horizontais e mapa de calor, com tooltip e paleta de cores validada.
 - A demonstração também simula clientes entrando na fila do chat e respondendo.
 
 ### Mudanças nas telas existentes
+
+- **Menu enxuto para o atendente.** Quem não tem `chamados.ver_todos` não vê no menu Resolvidos, Fechados, Perto de vencer, Urgente, Alta e Quadro (kanban).
+- **Topo do chamado, para o time** (`DetalheTime.tsx`): bloco "Solicitação do cliente" com quem pediu, empresa, categoria, assunto, descrição completa, prints e vídeos do cliente, o relógio "Em aberto há…" (atualiza a cada 30 segundos; amarelo em alerta de prazo e vermelho com prazo vencido) e a última resposta enviada ao cliente. Na conversa, cada mensagem do time sai marcada "Enviado ao cliente · portal e e-mail" e a do cliente "Recebido do cliente".
+- **Abrir chamado** (`AbrirChamado.tsx`): a descrição precisa de no mínimo 200 caracteres (há contador e um exemplo de texto) e, para o cliente, pelo menos uma foto ou vídeo. O time pode anexar depois (ex.: chamado recebido por telefone).
 
 - A fila aceita presets vindos do menu (situação, prazos, prioridade, meus).
 - `Configuracoes` aceita `abaInicial` e `semAbas`.
@@ -166,6 +181,10 @@ Quatro papéis padrão: Administrador (tudo), Gestor, Supervisor e Atendente. As
 
 > A confirmar: o desenho final dos módulos depende da aprovação do protótipo.
 
+> Atenção: a regra de 200 caracteres e de foto ou vídeo é cobrada só na tela. A API ainda aceita chamado fora dessa regra (pendência).
+
+> Atenção: não há integração com WhatsApp. As respostas do time saem pelo portal e por e-mail (pendência).
+
 ## Ambiente de desenvolvimento
 
 `web/src/main.tsx` é uma página só para desenvolvimento local: lê o JWT SSO do parâmetro `?sso=` da URL (guarda em `sessionStorage` da aba e limpa a barra de endereço) ou de um campo para colar. O parâmetro `?chamado=<id>` abre direto num chamado. Como gerar o link: `docs/como-rodar.md`. Em produção, quem renderiza o componente é a plataforma.
@@ -174,7 +193,8 @@ Quatro papéis padrão: Administrador (tudo), Gestor, Supervisor e Atendente. As
 
 - O visual "padrão do Silva Connect" não foi aplicado. As telas têm estilo próprio, com a cor da marca da conta.
 - Busca de artigos só nos títulos dos `artigos_sugeridos` das categorias, porque não existe API de busca do FAQ.
-- Métrica de deflexão (fase 2) não implementada.
+- A deflexão (autoatendimento) conta só conversas resolvidas pelo chatbot; não há artigos no back-end.
+- Início personalizável salvo só no navegador (não acompanha a pessoa em outro computador).
 - Não há testes automatizados de componentes. A verificação foi manual no navegador.
 - Falta definir o formato de entrega do pacote ao Silva Connect (pacote npm privado, CDN interno etc.). O build como biblioteca já existe (`build:lib`).
 - A lista de responsáveis e de membros usa `GET /usuarios?por_pagina=100`. Não escala para mais de 100 usuários.

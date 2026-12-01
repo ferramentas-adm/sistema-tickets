@@ -2,6 +2,33 @@
 
 ## [Não publicado]
 
+- Sistema completo, fase 3 do back-end real: indicadores e relatórios (decisões 0009 e 0010).
+  - Módulo compartilhado `supabase/functions/_shared/metricas.ts`: 16 KPIs com definições, gráficos do painel, catálogo de 30 relatórios, relatórios personalizados (`OPCOES_PERSONALIZADO` e `validarPersonalizado`), `offsetDoFuso` e CSV com `;` que neutraliza fórmulas (prefixo `'` em `=`, `+`, `-`, `@`). A API e a demonstração usam o mesmo código; a demonstração tem só um adaptador em `web/src/demo/metricas.ts`.
+  - Migration `20261201000300_relatorios.sql`: tabela `relatorios_personalizados` (com `conta_id` e RLS) e índices por período (`tickets` criado e resolvido, eventos de nível, `chats`, `pausas`).
+  - Rotas (`rotas/indicadores.ts`, registradas em `index.ts`): `GET /painel` (`relatorios.ver`; filtros `dias` de 1 a 90, `fila_id`, `atendente_id`, `empresa_id`, `categoria_id`, `nivel`), `GET /inicio` (time; 16 KPIs dos últimos 7 dias, só os próprios sem `chamados.ver_todos`; gráfico de 14 dias; contadores), `GET /inicio/contadores` (consulta leve; o menu chama a cada 10 s), `GET /relatorios/catalogo`, `GET /relatorios/{chave}` (os `ace-*` pedem também `admin.logs`), `GET`, `POST /relatorios-personalizados`, `POST .../previa`, `GET .../{id}/resultado`, `DELETE .../{id}` e `GET /exportar/{chave}` (CSV de clientes, chamados, chats e avaliações; backup em JSON só com `admin.conta`; limite de 50 mil linhas; sem tokens nem segredos).
+  - O roteador aceita o parâmetro textual `:chave` (letras minúsculas, números e `-`).
+  - Como funciona: o SQL carrega as linhas do período (o dobro, para comparar com o período anterior) dentro da conta (RLS) e as contas ficam no módulo compartilhado. Desempenho medido com 10 mil chamados: painel com cerca de 200 ms de mediana. `tests/desempenho/fila-10mil.mjs` agora mede o painel e um relatório.
+  - `GET /me`: `modulos` inclui `inicio` e `relatorios`; o time real abre no Início.
+  - Nova rota `GET /equipe/{id}/atividade` (`rotas/fase1.ts`): resumo, chamados em aberto, últimas 30 tratativas e últimas 10 conversas do atendente. Supervisão (`chamados.ver_todos` ou `chat.supervisionar`) vê qualquer um; o atendente vê só a própria.
+  - Testes: `tests/unit/metricas.test.ts` (8), `tests/api/fase3.test.mjs` (5) e o teste de atividade em `fase1.test.mjs`. Totais: 63 pgTAP (5 arquivos), 12 unitários e 33 de API, todos passando (informado pelo desenvolvedor; não reexecutei).
+  - Documentados `docs/api.md` (seção "Indicadores e relatórios" e `GET /equipe/{id}/atividade`), `docs/modelo-de-dados.md`, `docs/permissoes.md`, `docs/telas.md`, `docs/funcionalidades.md`, `docs/arquitetura.md`, `docs/como-rodar.md`, a decisão 0009 (andamento) e a nova decisão 0010.
+  - > Atenção: o relatório `can-emails` (e-mails recebidos) vem vazio até a fase 5. O KPI de autoatendimento só conta conversas resolvidas pelo chatbot.
+  - > Atenção: o período máximo é 90 dias, e cada chamada carrega todas as linhas do período (sem cache nem agregação no SQL).
+  - > Atenção: o backup em JSON inclui notas internas dos chamados (por isso exige `admin.conta`) e recusa contas com 50 mil chamados ou mais (`413 muito_grande`).
+  - > Divergência do planejado: o protótipo previa os relatórios "em SQL". A decisão 0010 manteve as contas em TypeScript, no módulo compartilhado com a demonstração.
+  - > Divergência do planejado: a demonstração usa fuso fixo de -03:00 (`web/src/demo/metricas.ts`); a API usa o fuso da conta.
+
+- Ajustes de tela pedidos pelo usuário (telas e uma rota nova; veja `docs/telas.md`).
+  - Início personalizável (botão "⚙ Personalizar"): cada pessoa escolhe atalhos, indicadores e blocos; a escolha fica no `localStorage` do navegador, por conta e usuário. Padrão do atendente (sem `chamados.ver_todos`): primeira fileira de atalhos, TMR, SLA, gráfico e meus chamados. Padrão da supervisão: 8 indicadores. "Meus chamados em aberto" mostra só Novo, Em atendimento e Aguardando cliente.
+  - Menu enxuto para o atendente: Resolvidos, Fechados, Perto de vencer, Urgente, Alta e Quadro (kanban) exigem `chamados.ver_todos`.
+  - Topo do chamado para o time (`DetalheTime.tsx`): bloco "Solicitação do cliente" (quem pediu, empresa, categoria, assunto, descrição completa, prints e vídeos), relógio "Em aberto há…" (atualiza a cada 30 s; amarelo em alerta, vermelho vencido) e a última resposta enviada ao cliente. A conversa marca "Enviado ao cliente · portal e e-mail" e "Recebido do cliente".
+  - Tela nova "Acompanhamento do atendente" (`web/src/sistema/Atendente.tsx`), aberta ao clicar no nome em Indicadores, Equipe e pausas e Usuários e acessos.
+  - Abrir chamado: descrição com no mínimo 200 caracteres (contador e exemplo) e, para o cliente, pelo menos uma foto ou vídeo.
+  - Demonstração: abre como Gabriela (administradora) e mostra "Versão de teste · data e hora do build" na barra (`__VERSAO_DEMO__`, definido em `web/vite.demo.config.ts`).
+  - > Atenção (pendência): a regra de 200 caracteres e de foto ou vídeo é cobrada só na tela. A API ainda aceita chamado fora dela.
+  - > Atenção (pendência): não há integração com WhatsApp. As respostas saem pelo portal e por e-mail.
+  - > Atenção: o Início personalizado fica só no navegador; trocar de computador volta ao padrão.
+
 - Sistema completo, fase 2 do back-end real: chat ao vivo e chatbots (decisão 0009).
   - Migration `20261201000200_chat_chatbots.sql`: tabelas `chatbots` (blocos em `jsonb`), `chats` (status `bot`, `espera`, `em_atendimento`, `encerrado`, `abandonado`; fila, atendente, chatbot, `bot_passo`, `bot_respostas`, `ticket_id`, `resolvido_pelo_bot`), `chat_mensagens` (autor cliente, atendente, bot ou sistema; `criado_em` com `clock_timestamp()` para manter a ordem na mesma transação) e `chat_contadores` (numeração por conta, por gatilho). Índice único: um chat aberto por cliente. `avaliacoes.chat_id` ganhou chave estrangeira e há uma avaliação por chat. O enum `origem_ticket` ganhou `chat`. RLS por `conta_id` em todas; a API não apaga mensagens.
   - Motor do chatbot em `supabase/functions/_shared/chatbot.ts` (`executarBot`, `proximoBloco`, `rotuloDaOpcao`, `validarChatbot`), compartilhado com a demonstração web (`web/vite.config.ts` com `fs.allow: [".."]`). Blocos: `mensagem`, `menu`, `pergunta` (grava variável), `artigo`, `transferir`, `abrir_chamado` e `encerrar`.

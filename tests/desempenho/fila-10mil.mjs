@@ -63,6 +63,10 @@ const resultados = [
   await medir("SLA vencido", "/tickets?sla=vencido&por_pagina=50"),
   await medir("busca por assunto", "/tickets?busca=carga%209999&por_pagina=50"),
   await medir("página 100", "/tickets?pagina=100&por_pagina=50"),
+  // Fase 3: indicadores calculados sobre as linhas do período.
+  await medir("painel do gestor (30 dias)", "/painel?dias=30"),
+  await medir("painel do gestor (90 dias)", "/painel?dias=90"),
+  await medir("relatório por atendente (90 dias)", "/relatorios/op-atendentes?dias=90"),
 ];
 if (resultados.includes(false)) {
   console.error(`\nAlguma listagem passou de ${LIMITE_MS} ms.`);

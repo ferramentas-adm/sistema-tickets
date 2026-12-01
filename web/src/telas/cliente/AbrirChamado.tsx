@@ -11,6 +11,10 @@ import { buscarArtigos } from "./CentralAjuda";
 
 type Criado = { id: string; numero: number; sla_vence_em: string | null } & AvisoSegredo;
 
+/** Mínimo de caracteres da descrição: o time precisa da solicitação detalhada para resolver rápido. */
+export const DESCRICAO_MINIMA = 200;
+const ehMidia = (f: File) => f.type.startsWith("image/") || f.type.startsWith("video/") || /\.(png|jpe?g|gif|webp|heic|bmp|mp4|mov|webm|avi|mkv)$/i.test(f.name);
+
 export function AbrirChamado({ categoriaInicial }: { categoriaInicial?: string }) {
   const { api, fuso, ir, voltar, me } = useSuporte();
   const time = me.perfil !== "cliente";
@@ -34,7 +38,12 @@ export function AbrirChamado({ categoriaInicial }: { categoriaInicial?: string }
   const sugestoes = useMemo(() => buscarArtigos(categorias, assunto), [categorias, assunto]);
 
   const assuntoOk = assunto.trim().length >= 5 && assunto.trim().length <= 150;
-  const descricaoOk = descricao.trim().length >= 10;
+  const faltam = Math.max(0, DESCRICAO_MINIMA - descricao.trim().length);
+  const descricaoOk = faltam === 0;
+  // Cliente precisa mandar pelo menos uma foto ou vídeo (print da tela, gravação do erro).
+  // Quem abre pelo time (ex.: chamado recebido por telefone) pode anexar depois.
+  const temMidia = arquivos.some(ehMidia);
+  const anexosOk = time || temMidia;
   const extrasOk = (categoria?.campos_extras_schema ?? []).every((c) => !c.obrigatorio || extras[c.chave]?.trim());
 
   async function enviar(e: React.FormEvent) {
@@ -154,9 +163,12 @@ export function AbrirChamado({ categoriaInicial }: { categoriaInicial?: string }
           )}
           <label className="campo">
             <span>Descreva o que está acontecendo</span>
-            <textarea value={descricao} onChange={(e) => setDescricao(e.target.value)} rows={6} required
-              placeholder="Desde quando acontece, o que você já tentou, mensagens de erro…" aria-describedby="ajuda-descricao" />
-            <small id="ajuda-descricao" className="dica">Mínimo de 10 caracteres. Não envie senhas ou chaves por aqui.</small>
+            <textarea value={descricao} onChange={(e) => setDescricao(e.target.value)} rows={8} required minLength={DESCRICAO_MINIMA}
+              placeholder="Ex.: Desde ontem às 14h, ao abrir o relatório semanal na tela Relatórios › Vendas, aparece a mensagem “Erro 500”. Esperava ver os números da semana. Já tentei sair e entrar de novo e usar outro navegador…" aria-describedby="ajuda-descricao" />
+            <small id="ajuda-descricao" className={`dica ${faltam ? "" : "dica-ok"}`} aria-live="polite">
+              {faltam ? `Mínimo de ${DESCRICAO_MINIMA} caracteres: faltam ${faltam}.` : `✓ ${descricao.trim().length} caracteres.`}{" "}
+              Conte o que aconteceu, desde quando, em qual tela, o que você esperava e o que já tentou. Não envie senhas ou chaves.
+            </small>
           </label>
           <div className="acoes">
             <button type="button" className="botao-secundario" onClick={() => setPasso(1)}>Voltar</button>
@@ -187,12 +199,14 @@ export function AbrirChamado({ categoriaInicial }: { categoriaInicial?: string }
             </label>
           ))}
           <div className="campo">
-            <span>Anexos (prints, documentos — até 10)</span>
-            <input ref={entradaArquivo} type="file" multiple hidden
+            <span>Fotos, vídeos e documentos{time ? " (até 10)" : " · obrigatório pelo menos 1 foto ou vídeo"}</span>
+            <small className="dica">Mande prints da tela com o erro ou um vídeo mostrando o problema: é a prova que ajuda o time a resolver mais rápido.</small>
+            <input ref={entradaArquivo} type="file" multiple hidden accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
               onChange={(e) => setArquivos([...arquivos, ...Array.from(e.target.files ?? [])].slice(0, 10))} />
             <div>
-              <button type="button" className="botao-secundario" onClick={() => entradaArquivo.current?.click()}>📎 Escolher arquivos</button>
+              <button type="button" className="botao-secundario" onClick={() => entradaArquivo.current?.click()}>📎 Escolher fotos, vídeos ou arquivos</button>
             </div>
+            {!anexosOk && <p className="aviso aviso-atencao">Anexe pelo menos uma foto ou vídeo do problema para enviar.</p>}
             {arquivos.length > 0 && (
               <ul className="lista-anexos">
                 {arquivos.map((a, i) => (
@@ -208,7 +222,7 @@ export function AbrirChamado({ categoriaInicial }: { categoriaInicial?: string }
           <MensagemErro erro={erro} />
           <div className="acoes">
             <button type="button" className="botao-secundario" onClick={() => setPasso(2)}>Voltar</button>
-            <button type="submit" className="botao-principal" disabled={enviando || !extrasOk}>
+            <button type="submit" className="botao-principal" disabled={enviando || !extrasOk || !anexosOk || !descricaoOk}>
               {enviando ? "Enviando…" : "Enviar chamado"}
             </button>
           </div>

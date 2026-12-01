@@ -46,6 +46,8 @@ export function Conversa({ ticket, visaoCliente }: { ticket: TicketDetalhe; visa
           <div className="mensagem-topo">
             <strong>{m.tipo === "sistema" ? "Aviso do sistema" : m.autor_nome ?? "Sistema"}</strong>
             {m.tipo === "nota_interna" && <span className="selo-nota">Nota interna · visível só para o time</span>}
+            {!visaoCliente && m.tipo === "publica" && m.autor_perfil !== "cliente" && <span className="selo-canal">Enviado ao cliente · portal e e-mail</span>}
+            {!visaoCliente && m.tipo === "publica" && m.autor_perfil === "cliente" && <span className="selo-canal">Recebido do cliente</span>}
             <time>{dataHora(m.criado_em, fuso)}</time>
           </div>
           <p className="mensagem-corpo">{m.corpo}</p>

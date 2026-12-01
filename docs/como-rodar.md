@@ -174,19 +174,21 @@ Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depende
 
 ### Testes unitários
 
-`npm run test:unit` roda 4 testes de `tests/unit/mascarar.test.ts` (mascaramento de chaves e senhas em textos). Não precisam do Supabase.
+`npm run test:unit` roda 12 testes, sem Supabase: 4 de `tests/unit/mascarar.test.ts` (mascaramento de chaves e senhas em textos) e 8 de `tests/unit/metricas.test.ts` (KPIs de chamados, de satisfação e do chat, período anterior, série diária no fuso da conta, os 30 relatórios, personalizados e CSV).
 
 ### Testes da API
 
-`npm run test:api` roda 27 testes de integração, em `tests/api/api.test.mjs`, `tests/api/limite.test.mjs`, `tests/api/fase1.test.mjs` (papéis, equipe, status, políticas, avaliações e log de acessos; 8 testes) e `tests/api/fase2.test.mjs` (chat: fila e visibilidade, aceitar, limite, encerrar e avaliar, transferir e converter em chamado, chatbot e configuração; 5 testes), com ajudantes em `tests/api/_comum.mjs`, um arquivo de cada vez (`--test-concurrency=1`). Antes, deixe rodando `npm run db:start` e `npm run functions:serve` (com o `.env` preenchido). Eles usam os tokens de teste do `seed.sql` (só local) e, se preciso, `API_URL` para apontar para outra base. Cobrem os casos 10, 11, 12, 13, 14, 17 e 18 da seção 15 do escopo, mais o fluxo completo do chamado, permissões e ordenação da fila. O teste de e-mails exige o Mailpit local (`MAILPIT_URL` muda o endereço) e confere que a rota interna recusa segredo errado e entrega o e-mail.
+`npm run test:api` roda 33 testes de integração, em `tests/api/api.test.mjs`, `tests/api/limite.test.mjs`, `tests/api/fase1.test.mjs` (papéis, equipe, status, políticas, avaliações e log de acessos; 8 testes) e `tests/api/fase2.test.mjs` (chat: fila e visibilidade, aceitar, limite, encerrar e avaliar, transferir e converter em chamado, chatbot e configuração; 5 testes) e `tests/api/fase3.test.mjs` (permissões, painel com filtros, catálogo dos 30 relatórios, personalizados e exportação sem fórmulas nem segredos; 5 testes). Em `fase1.test.mjs` há também o teste de `GET /equipe/{id}/atividade` (agora 9 testes), com ajudantes em `tests/api/_comum.mjs`, um arquivo de cada vez (`--test-concurrency=1`). Antes, deixe rodando `npm run db:start` e `npm run functions:serve` (com o `.env` preenchido). Eles usam os tokens de teste do `seed.sql` (só local) e, se preciso, `API_URL` para apontar para outra base. Cobrem os casos 10, 11, 12, 13, 14, 17 e 18 da seção 15 do escopo, mais o fluxo completo do chamado, permissões e ordenação da fila. O teste de e-mails exige o Mailpit local (`MAILPIT_URL` muda o endereço) e confere que a rota interna recusa segredo errado e entrega o e-mail.
 
 O teste `limite.test.mjs` coloca o limite de 10 requisições por minuto na "Conta de Teste", confere o `429` com `Retry-After`, espera a janela virar e devolve o limite para 600. Pode levar até 1 minuto. `api.test.mjs` também cobre a LGPD (exportar e anonimizar) e o `GET /saude`.
 
-Total hoje: 4 unitários, 27 de integração e 63 do banco (pgTAP). Todos passando (informado pelo desenvolvedor; não reexecutei).
+Total hoje: 12 unitários, 33 de integração e 63 do banco (pgTAP). Todos passando (informado pelo desenvolvedor; não reexecutei).
 
 ### Teste de desempenho
 
-`npm run test:desempenho` (só local, com `db:start` e `functions:serve` no ar) cria 10 mil chamados na "Conta de Teste" (só na primeira vez, direto pelo contêiner do banco, com o `docker exec`) e mede `GET /tickets`. O escopo (seção 12) pede menos de 1 segundo. Medianas da última medição: fila padrão 64 ms (máximo 106), filtro por status 65 ms, SLA vencido 52 ms, busca 43 ms e página de 100 itens 86 ms. A medição usou o token da conta; a visibilidade do atendente (subconsulta de filas) não foi medida. O nome do contêiner pode ser trocado com `DB_CONTAINER`.
+`npm run test:desempenho` (só local, com `db:start` e `functions:serve` no ar) cria 10 mil chamados na "Conta de Teste" (só na primeira vez, direto pelo contêiner do banco, com o `docker exec`) e mede `GET /tickets`, o painel (`GET /painel`, 30 e 90 dias) e um relatório (`GET /relatorios/op-atendentes`, 90 dias). O escopo (seção 12) pede menos de 1 segundo. Medianas da última medição: fila padrão 64 ms (máximo 106), filtro por status 65 ms, SLA vencido 52 ms, busca 43 ms e página de 100 itens 86 ms. A medição usou o token da conta; a visibilidade do atendente (subconsulta de filas) não foi medida. O nome do contêiner pode ser trocado com `DB_CONTAINER`.
+
+Indicadores (fase 3), com 10 mil chamados: o painel tem cerca de 200 ms de mediana. O script também mede o painel de 90 dias e o relatório por atendente de 90 dias; confira os números na saída do comando (informado pelo desenvolvedor; não reexecutei).
 
 > A confirmar: o desempenho da fila vista por um atendente (com a subconsulta das filas de que ele é membro) não foi medido.
 

@@ -14,7 +14,7 @@ export type NomeTela =
   | "clientes" | "empresas" | "importar"
   | "avaliacoes" | "chatbots" | "artigos"
   | "indicadores" | "relatorios" | "relatorio" | "personalizados" | "exportar"
-  | "admin";
+  | "admin" | "atendente";
 
 /** Tela atual. `id`: chamado/relatório; `preset`: atalho de lista; `secao`: seção da administração. */
 export type Tela = { nome: NomeTela; id?: string; categoriaId?: string; preset?: string; secao?: string };

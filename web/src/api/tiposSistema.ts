@@ -56,35 +56,9 @@ export type Avaliacao = {
 
 export type Artigo = { id: string; titulo: string; resumo: string; url: string; categoria_id: string | null; publicado: boolean; visualizacoes: number; util: number };
 
-export type Kpi = {
-  chave: string;
-  rotulo: string;
-  valor: number | null;
-  formato: "numero" | "percentual" | "minutos" | "horas" | "nota";
-  anterior: number | null;
-  /** true quando subir é bom (ex.: CSAT); false quando descer é bom (ex.: TMR). */
-  maior_melhor: boolean;
-  definicao: string;
-};
-
-export type Serie = { nome: string; valores: (number | null)[] };
-
-export type Grafico =
-  | { tipo: "linha" | "barra"; categorias: string[]; series: Serie[]; unidade?: string }
-  | { tipo: "barra_horizontal"; categorias: string[]; series: Serie[]; unidade?: string }
-  | { tipo: "mapa_calor"; linhas: string[]; colunas: string[]; valores: number[][]; unidade?: string };
-
-export type ResultadoRelatorio = {
-  id: string;
-  titulo: string;
-  descricao: string;
-  colunas: { chave: string; rotulo: string; formato?: Kpi["formato"] | "texto" | "data" }[];
-  linhas: Record<string, string | number | null>[];
-  grafico: Grafico | null;
-  totais?: Record<string, string | number | null>;
-};
-
-export type ItemCatalogo = { id: string; grupo: string; subgrupo: string; titulo: string; descricao: string; grafico: boolean };
+// Indicadores e relatórios: tipos do módulo compartilhado com a API (supabase/functions/_shared/metricas.ts).
+import type { Grafico, Kpi } from "../../../supabase/functions/_shared/metricas.ts";
+export type { Grafico, ItemCatalogo, Kpi, ResultadoRelatorio, Serie } from "../../../supabase/functions/_shared/metricas.ts";
 
 export type Painel = {
   kpis: Kpi[];
@@ -186,3 +160,17 @@ export const PERMISSOES: { chave: string; grupo: string; rotulo: string }[] = [
   { chave: "admin.conta", grupo: "Administração", rotulo: "Dados da conta, aparência e políticas" },
   { chave: "admin.logs", grupo: "Administração", rotulo: "Ver log de acessos" },
 ];
+
+/** Atividade de um atendente (tela de acompanhamento do supervisor). */
+export type AtividadeAtendente = {
+  usuario: { id: string; nome: string; email: string; status: StatusAtendente; papel: string | null };
+  resumo: { abertos: number; aguardando_cliente: number; vencidos: number; resolvidos_30d: number; tmr_horas: number | null; nota_media: number | null; chats_ativos: number };
+  chamados_abertos: {
+    id: string; numero: number; assunto: string; status: "novo" | "em_atendimento" | "aguardando_cliente"; prioridade: string;
+    empresa: string; cliente: string | null; criado_em: string;
+    sla: { vence_em: string | null; vencido: boolean; alerta: boolean; pausado: boolean };
+    ultimo_envio: { texto: string; em: string } | null;
+  }[];
+  tratativas: { ticket_id: string; numero: number; assunto: string; cliente: string | null; texto: string; em: string }[];
+  chats: { id: string; numero: number; cliente: string; status: string; atendido_em: string | null; encerrado_em: string | null }[];
+};
