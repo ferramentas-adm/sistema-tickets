@@ -1,58 +1,14 @@
 // Testes de integração da API (escopo seção 15: casos 10–14, 17 e 18, mais o fluxo completo).
 // Requer o Supabase local com as functions servidas: npm run db:start && npm run functions:serve
 // Rodar: npm run test:api
-// Os tokens e segredos abaixo são os valores de TESTE do supabase/seed.sql (só ambiente local).
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
-
-const BASE = process.env.API_URL ?? "http://127.0.0.1:54321/functions/v1/api/v1";
-const TOKEN_CONTA = "tk_local_teste_grupo_silva";
-const TOKEN_OUTRA_CONTA = "tk_local_teste_outra_conta_0123456789abcdef";
-const SEGREDO_SSO = "sso_local_teste_grupo_silva_0123456789abcdef";
-const sufixo = crypto.randomUUID().slice(0, 8);
-
-const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
-function jwtSso(claims) {
-  const corpo = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({
-    iss: "grupo-silva", exp: Math.floor(Date.now() / 1000) + 300, ...claims,
-  })}`;
-  return `${corpo}.${crypto.createHmac("sha256", SEGREDO_SSO).update(corpo).digest("base64url")}`;
-}
-
-async function api(metodo, caminho, token, corpo) {
-  const headers = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
-  let body;
-  if (corpo instanceof FormData) body = corpo;
-  else if (corpo !== undefined) {
-    headers["Content-Type"] = "application/json";
-    body = JSON.stringify(corpo);
-  }
-  const r = await fetch(`${BASE}${caminho}`, { method: metodo, headers, body });
-  const texto = await r.text();
-  return { status: r.status, corpo: texto ? JSON.parse(texto) : null };
-}
-
-async function login(idExterno, perfil, empresa) {
-  const r = await api("POST", "/auth/sso", null, {
-    token: jwtSso({ sub: idExterno, nome: `Teste ${idExterno}`, email: `${idExterno}@exemplo.com`, perfil,
-      ...(empresa ? { empresa_id_externo: empresa } : {}) }),
-  });
-  assert.equal(r.status, 200, JSON.stringify(r.corpo));
-  return r.corpo;
-}
+import { api, aquecer, BASE, jwtSso, login, sufixo, TOKEN_CONTA, TOKEN_OUTRA_CONTA } from "./_comum.mjs";
 
 const s = {}; // estado compartilhado
 
 before(async () => {
-  // Aquece a função (a primeira chamada após um tempo parada é mais lenta).
-  for (let i = 0; i < 20; i++) {
-    try {
-      if ((await fetch(`${BASE}/me`, { headers: { Authorization: `Bearer ${TOKEN_CONTA}` } })).ok) break;
-    } catch { /* ainda subindo */ }
-    await new Promise((r) => setTimeout(r, 1000));
-  }
+  await aquecer();
 
   const empresas = await api("POST", "/empresas-clientes", TOKEN_CONTA, {
     dados: [{ id_externo: `empA-${sufixo}`, nome: "Empresa A" }, { id_externo: `empB-${sufixo}`, nome: "Empresa B" }],
@@ -237,7 +193,7 @@ test("permissões e autenticação", async () => {
 });
 
 test("e-mails: rota interna exige o segredo e entrega no Mailpit", async () => {
-  const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:54324";
+  const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:44324";
   const SEGREDO_CRON = "cron_local_teste_0123456789abcdef0123"; // valor de TESTE do seed.sql
 
   const negado = await fetch(`${BASE}/interno/emails`, { method: "POST", headers: { "X-Tickets-Cron": "errado" } });

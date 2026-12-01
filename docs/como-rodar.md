@@ -28,7 +28,7 @@ Há dois modelos. Copie cada um e preencha. Os arquivos `.env` nunca vão para o
    - `SUPABASE_DB_PASSWORD`: senha do banco de homologação, usada pelo `link`.
 2. `supabase/functions/.env.example` para `supabase/functions/.env`. Segredos das functions, lidos por `npm run functions:serve`. As variáveis `SUPABASE_*` são injetadas pelo Supabase. Preencha:
    - `TICKETS_SESSAO_SEGREDO`: obrigatória. Assina os tokens de sessão (mínimo 32 caracteres). Gere com `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
-   - `TICKETS_URL_PUBLICA`: opcional. Local: `http://127.0.0.1:54321` (para os links assinados de anexos abrirem no navegador).
+   - `TICKETS_URL_PUBLICA`: opcional. Local: `http://127.0.0.1:44321` (para os links assinados de anexos abrirem no navegador).
    - `TICKETS_DB_URL`: só local. O host injetado tem "_" e o Deno não resolve. Use `postgresql://postgres:postgres@db:5432/postgres`.
    - `TICKETS_CRON_SEGREDO`: segredo da rota interna de e-mails (mínimo 32 caracteres). Precisa ser igual ao segredo `tickets_cron_segredo` do Vault. Local: copie o valor de teste que está no `supabase/seed.sql`.
    - `EMAIL_PROVEDOR`: `desligado` (padrão: nada é enviado e os e-mails ficam na fila), `mailpit` (local) ou `resend`. Local: `mailpit`.
@@ -50,7 +50,7 @@ Em homologação, os segredos das functions são enviados com `npx supabase secr
    ```
 3. Teste a saúde da API:
    ```
-   curl http://127.0.0.1:54321/functions/v1/api/v1/saude
+   curl http://127.0.0.1:44321/functions/v1/api/v1/saude
    ```
    Resposta esperada: `{"status":"ok","versao":"v1"}`.
 
@@ -65,7 +65,7 @@ Com a API no ar (`db:start` e `functions:serve`):
 
 O `web:sso` usa o token da conta e o segredo SSO de TESTE do `seed.sql`. Só vale no ambiente local. Em produção, o servidor do Silva Connect gera o JWT SSO (veja `docs/telas.md`).
 
-Variáveis (opcionais): `VITE_API_URL` troca a API que a página de desenvolvimento usa (padrão `http://127.0.0.1:54321/functions/v1/api/v1`). No `web:sso`, `API_URL` e `WEB_URL` mudam a API e o endereço das telas.
+Variáveis (opcionais): `VITE_API_URL` troca a API que a página de desenvolvimento usa (padrão `http://127.0.0.1:44321/functions/v1/api/v1`). No `web:sso`, `API_URL` e `WEB_URL` mudam a API e o endereço das telas.
 
 ### Demonstração sem servidor
 
@@ -83,11 +83,13 @@ Para desenvolver a demonstração, `npm --prefix web run dev:demo` (abre o naveg
 
 > Atenção: a demonstração não substitui a homologação. Ela imita as regras principais com dados fictícios. O job de SLA real (encerramento automático, lembrete, alertas) e os e-mails não são simulados. Detalhes em `docs/telas.md`.
 
-Porta das telas: 5173. Portas locais (padrão do `config.jsonc`): API 54321, banco 54322, Studio 54323, e-mail de teste (Mailpit) 54324.
+Porta das telas: 5173. Portas locais (padrão do `config.jsonc`): API 44321, banco 44322, Studio 44323, e-mail de teste (Mailpit) 44324.
+
+> Por que 443xx e não 543xx: no Windows, o Hyper-V (usado pelo Docker Desktop e pelo WSL) reserva faixas de portas que podem pegar as portas 543xx do padrão do Supabase, e o `db:start` falha. As portas 443xx ficam fora dessas faixas. Se o `db:start` reclamar de porta em uso ou sem permissão, veja as faixas reservadas com `netsh int ipv4 show excludedportrange protocol=tcp` e escolha outras portas no `supabase/config.jsonc`. Se mudar, atualize também `TICKETS_URL_PUBLICA` e `API_URL`/`VITE_API_URL`.
 
 ### Ver os e-mails locais
 
-Com `EMAIL_PROVEDOR=mailpit` e o `functions:serve` rodando, os e-mails das notificações aparecem no Mailpit, em http://127.0.0.1:54324. O `pg_cron` dispara o envio a cada minuto (em testes, cerca de 30 segundos depois do chamado aberto). O link do chamado vem de `url_chamado_modelo` (no seed: um endereço local fictício). Se nada chegar, confira se `TICKETS_CRON_SEGREDO` é igual ao do seed e consulte `select status, ultimo_erro from tickets.email_envios`.
+Com `EMAIL_PROVEDOR=mailpit` e o `functions:serve` rodando, os e-mails das notificações aparecem no Mailpit, em http://127.0.0.1:44324. O `pg_cron` dispara o envio a cada minuto (em testes, cerca de 30 segundos depois do chamado aberto). O link do chamado vem de `url_chamado_modelo` (no seed: um endereço local fictício). Se nada chegar, confira se `TICKETS_CRON_SEGREDO` é igual ao do seed e consulte `select status, ultimo_erro from tickets.email_envios`.
 
 Scripts disponíveis:
 
@@ -144,7 +146,7 @@ Testes do banco, com pgTAP, em `supabase/tests/database/`. Com o Supabase local 
 npm run test:db
 ```
 
-O script roda `supabase test db`. Hoje são 45 testes em 3 arquivos. Cada arquivo roda dentro de uma transação que é desfeita no fim.
+O script roda `supabase test db`. Hoje são 55 testes em 4 arquivos. Cada arquivo roda dentro de uma transação que é desfeita no fim.
 
 `01_multiempresa.test.sql` (12 testes) confere:
 
@@ -164,6 +166,8 @@ O script roda `supabase test db`. Hoje são 45 testes em 3 arquivos. Cada arquiv
 - Alerta e vencimento pelo job, sem duplicar ao rodar duas vezes.
 - Lembrete e encerramento automático após 5 dias úteis, e fechamento de "Resolvido" após 7 dias corridos.
 
+`04_papeis.test.sql` (10 testes) cobre a fase 1 do sistema completo: conta nova recebe os 4 papéis padrão, permissões do Administrador e do Atendente, `criar_papeis_padrao` idempotente, papel automático para gestor e atendente novos, papel de outra conta recusado (`23503`), e isolamento por conta (papéis, log de acessos e criação de papel em outra conta).
+
 Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depender do relógio.
 
 ### Testes unitários
@@ -172,11 +176,11 @@ Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depende
 
 ### Testes da API
 
-`npm run test:api` roda 14 testes de integração, em `tests/api/api.test.mjs` e `tests/api/limite.test.mjs`, um arquivo de cada vez (`--test-concurrency=1`). Antes, deixe rodando `npm run db:start` e `npm run functions:serve` (com o `.env` preenchido). Eles usam os tokens de teste do `seed.sql` (só local) e, se preciso, `API_URL` para apontar para outra base. Cobrem os casos 10, 11, 12, 13, 14, 17 e 18 da seção 15 do escopo, mais o fluxo completo do chamado, permissões e ordenação da fila. O teste de e-mails exige o Mailpit local (`MAILPIT_URL` muda o endereço) e confere que a rota interna recusa segredo errado e entrega o e-mail.
+`npm run test:api` roda 22 testes de integração, em `tests/api/api.test.mjs`, `tests/api/limite.test.mjs` e `tests/api/fase1.test.mjs` (papéis, equipe, status, políticas, avaliações e log de acessos; 8 testes), com ajudantes em `tests/api/_comum.mjs`, um arquivo de cada vez (`--test-concurrency=1`). Antes, deixe rodando `npm run db:start` e `npm run functions:serve` (com o `.env` preenchido). Eles usam os tokens de teste do `seed.sql` (só local) e, se preciso, `API_URL` para apontar para outra base. Cobrem os casos 10, 11, 12, 13, 14, 17 e 18 da seção 15 do escopo, mais o fluxo completo do chamado, permissões e ordenação da fila. O teste de e-mails exige o Mailpit local (`MAILPIT_URL` muda o endereço) e confere que a rota interna recusa segredo errado e entrega o e-mail.
 
 O teste `limite.test.mjs` coloca o limite de 10 requisições por minuto na "Conta de Teste", confere o `429` com `Retry-After`, espera a janela virar e devolve o limite para 600. Pode levar até 1 minuto. `api.test.mjs` também cobre a LGPD (exportar e anonimizar) e o `GET /saude`.
 
-Total hoje: 4 unitários, 14 de integração e 45 do banco (pgTAP).
+Total hoje: 4 unitários, 22 de integração e 55 do banco (pgTAP).
 
 ### Teste de desempenho
 

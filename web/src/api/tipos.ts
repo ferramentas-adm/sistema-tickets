@@ -17,6 +17,8 @@ export type Me = {
   permissoes_sistema?: string[];
   status?: "online" | "pausa" | "offline";
   demonstracao?: boolean;
+  /** Módulos que o back-end já oferece (a demonstração tem todos). */
+  modulos?: string[];
 };
 
 export type CampoExtra = { chave: string; rotulo: string; tipo: string; obrigatorio?: boolean };

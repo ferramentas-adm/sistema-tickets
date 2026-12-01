@@ -7,7 +7,7 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { SuporteTickets } from "./SuporteTickets";
 
-const API = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:54321/functions/v1/api/v1";
+const API = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:44321/functions/v1/api/v1";
 const CHAVE = "suporte-dev-sso";
 // Link direto para um chamado: http://localhost:5173/?chamado=<id>
 const CHAMADO = new URLSearchParams(location.search).get("chamado");

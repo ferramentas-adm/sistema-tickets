@@ -77,7 +77,7 @@ export function SuporteTickets({ apiUrl, obterTokenSso, api: apiPronta, chamadoI
           <>
             <BarraTopo />
             <main><TelasCliente /></main>
-            <WidgetChat />
+            {(me.demonstracao || me.modulos?.includes("chat")) && <WidgetChat />}
           </>
         ) : (
           <Shell><TelasTime /></Shell>
@@ -124,8 +124,12 @@ function TelasCliente() {
 }
 
 function TelasTime() {
-  const { tela, me, pode } = useSuporte();
-  const demo = !!me.demonstracao;
+  const { tela, me, pode, temModulo } = useSuporte();
+  const MODULO_DA_TELA: Partial<Record<string, string>> = {
+    inicio: "inicio", central: "inicio", chat: "chat", "chat-historico": "chat", "chat-equipe": "chat",
+    clientes: "clientes", empresas: "clientes", importar: "clientes", avaliacoes: "avaliacoes", chatbots: "chatbots", artigos: "artigos",
+    indicadores: "relatorios", relatorios: "relatorios", relatorio: "relatorios", personalizados: "relatorios", exportar: "relatorios",
+  };
   const bloqueado = <div className="pagina"><p className="aviso aviso-atencao">Seu papel não tem acesso a esta tela.</p></div>;
   const so = (perm: string, el: React.ReactNode) => (pode(perm) ? el : bloqueado);
   switch (tela.nome) {
@@ -134,9 +138,9 @@ function TelasTime() {
     case "chamados": return <Fila key={tela.preset} preset={tela.preset} />;
     case "kanban": return <Kanban />;
     case "configuracoes": return me.perfil === "gestor" ? <div className="pagina"><Configuracoes /></div> : <Fila />;
-    case "admin": return demo ? <Administracao secao={tela.secao ?? "dados"} /> : <div className="pagina"><Configuracoes abaInicial={(["filas", "categorias", "sla", "calendarios", "respostas", "geral"].includes(tela.secao ?? "") ? tela.secao : "geral") as never} /></div>;
+    case "admin": return <Administracao secao={tela.secao ?? "dados"} />;
   }
-  if (!demo) return <Fila />;
+  if (!temModulo(MODULO_DA_TELA[tela.nome])) return <Fila />;
   switch (tela.nome) {
     case "inicio": case "central": return <Inicio />;
     case "chat": return so("chat.atender", <ConsoleChat />);

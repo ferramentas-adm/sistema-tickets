@@ -1,7 +1,7 @@
 # 0009 – Sistema completo: protótipo primeiro
 
 - Data: 2026-12-01
-- Status: Proposta
+- Status: Proposta (fase 1 do back-end implementada em 01/12/2026)
 
 ## Contexto
 
@@ -32,13 +32,28 @@ O escopo aprovado (`docs/ESCOPO_Sistema_de_Tickets.md`, seção 2.2) deixava o c
 - Os princípios continuam valendo: API primeiro, multiempresa por `conta_id`, usuários por referência, configuração por conta.
 - A demonstração é uma segunda implementação das regras e pode divergir do back-end real.
 
+## Andamento
+
+**Fase 1 do back-end implementada (01/12/2026).** Migration `20261201000100_papeis_politicas_avaliacoes.sql` e `supabase/functions/api/rotas/fase1.ts`:
+
+- papéis e permissões (16 chaves, 4 papéis padrão por conta) conferidos no servidor;
+- status do atendente e pausas;
+- políticas, dados da conta, configuração do chat, segurança e chamados inativos (salvos em `configuracoes_conta`; 4 políticas já são aplicadas);
+- avaliação do chamado, com CSAT, nota média e NPS;
+- log de acessos do SSO e auditoria dos eventos dos chamados;
+- `GET /me` com `papel`, `permissoes_sistema`, `status` e `modulos`, para as telas mostrarem só o que o back-end oferece.
+
+Testes: 55 pgTAP, 4 unitários e 22 de API passando. Detalhes: `docs/api.md`, `docs/modelo-de-dados.md` e `docs/permissoes.md`.
+
+A decisão continua como **Proposta**: chat, chatbot, relatórios, clientes, artigos, e-mail recebido, tokens e webhooks ainda não têm back-end.
+
 Pendências para o back-end real:
 
-- tabelas de chat, mensagens de chat, chatbots, avaliações, papéis e permissões, tokens de API com escopos, webhooks e entregas, e-mails recebidos;
+- tabelas de chat, mensagens de chat, chatbots, tokens de API com escopos, webhooks e entregas, e-mails recebidos (avaliações do chamado e papéis: feitos na fase 1; falta a avaliação de chat);
 - provedor de e-mail com webhook de entrada (a definir);
 - tempo real do chat (Supabase Realtime ou consulta periódica, a decidir);
 - relatórios em SQL;
-- aplicar as políticas (hoje só são salvas);
+- aplicar as demais políticas (hoje só 4 são aplicadas);
 - atribuição automática;
 - cronômetro;
-- testes.
+- testes dos módulos que faltam.

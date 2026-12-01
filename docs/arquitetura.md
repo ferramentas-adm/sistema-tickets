@@ -89,7 +89,7 @@ scripts/homolog.mjs       Liga e publica no projeto de homologação
 
 Existe uma única Edge Function, chamada `api`. Ela tem um roteador interno, versionado em `/api/v1`.
 
-- URL local: `http://127.0.0.1:54321/functions/v1/api/v1/<rota>`
+- URL local: `http://127.0.0.1:44321/functions/v1/api/v1/<rota>`
 - URL em nuvem: `https://<projeto>.supabase.co/functions/v1/api/v1/<rota>`
 
 Todas as rotas implementadas estão em `docs/api.md`. Há rotas públicas (`GET /saude`, `POST /auth/sso`) e as demais exigem token.
@@ -195,13 +195,17 @@ Ainda **a decidir**: Supabase Realtime (mensagens e fila em tempo real) ou consu
 
 ### Pendências do back-end real
 
-- tabelas de chat, mensagens de chat, chatbots, avaliações, papéis e permissões, tokens de API com escopos, webhooks e entregas, e-mails recebidos;
+- tabelas de chat, mensagens de chat, chatbots, tokens de API com escopos, webhooks e entregas, e-mails recebidos (papéis, avaliações, pausas e log de acessos já existem: fase 1);
 - provedor de e-mail com webhook de entrada, para abrir e responder chamados por e-mail (a definir);
 - tempo real do chat;
 - relatórios e KPIs em SQL;
-- aplicar as políticas da administração (hoje só são salvas);
+- aplicar as demais políticas da administração (hoje só 4 são aplicadas; as outras são salvas);
 - atribuição automática e cronômetros;
-- testes.
+- testes dos módulos que ainda faltam.
+
+### Fase 1 do back-end (implementada)
+
+Migration `20261201000100_papeis_politicas_avaliacoes.sql` e `supabase/functions/api/rotas/fase1.ts`. Papéis e permissões por conta (lista de 16 chaves em `supabase/functions/_shared/permissoes.ts`, usada pela API e pelas telas), status e pausas do atendente, políticas e dados da conta em colunas `jsonb` de `configuracoes_conta`, avaliação do chamado e log de acessos. A API carrega o papel a cada requisição (`auth.ts`) e confere com `tem`/`exigirPerm`. O `GET /me` informa `modulos`, e as telas escondem o que o back-end ainda não oferece. Tabelas: `docs/modelo-de-dados.md`. Rotas: `docs/api.md`.
 
 ## Banco e isolamento por conta
 

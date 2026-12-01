@@ -527,7 +527,13 @@ type Secao = { id: string; rotulo: string; perm: string; render: () => React.Rea
 type GrupoSecao = { titulo: string; secoes: Secao[] };
 
 export function Administracao({ secao }: { secao: string }) {
-  const { pode, navegar } = useSuporte();
+  const { pode: podePerm, navegar, temModulo } = useSuporte();
+  // Seção só aparece se o papel tiver a permissão e o back-end já oferecer o módulo.
+  const MODULO_DA_SECAO: Partial<Record<string, string>> = {
+    dados: "conta", aparencia: "conta", seguranca: "conta", inativos: "conta", politicas: "politicas",
+    chat: "chat", chatbots: "chatbots", email: "email", api: "api", webhooks: "webhooks",
+    blacklist: "seguranca_avancada", ips: "seguranca_avancada", equipe: "equipe", papeis: "papeis", auditoria: "auditoria",
+  };
   const [busca, setBusca] = useState("");
   const grupos: GrupoSecao[] = [
     { titulo: "Conta e identidade", secoes: [
@@ -564,8 +570,9 @@ export function Administracao({ secao }: { secao: string }) {
     ] },
     { titulo: "Auditoria e logs", secoes: [{ id: "auditoria", rotulo: "Auditoria e acessos", perm: "admin.logs", render: () => <Auditoria /> }] },
   ];
-  const visiveis = grupos.map((g) => ({ ...g, secoes: g.secoes.filter((s) => pode(s.perm) && (!busca || `${g.titulo} ${s.rotulo}`.toLowerCase().includes(busca.toLowerCase()))) })).filter((g) => g.secoes.length);
-  const atual = grupos.flatMap((g) => g.secoes).find((s) => s.id === secao && pode(s.perm)) ?? visiveis[0]?.secoes[0];
+  const pode = (perm: string, id?: string) => podePerm(perm) && temModulo(id ? MODULO_DA_SECAO[id] : undefined);
+  const visiveis = grupos.map((g) => ({ ...g, secoes: g.secoes.filter((s) => pode(s.perm, s.id) && (!busca || `${g.titulo} ${s.rotulo}`.toLowerCase().includes(busca.toLowerCase()))) })).filter((g) => g.secoes.length);
+  const atual = grupos.flatMap((g) => g.secoes).find((s) => s.id === secao && pode(s.perm, s.id)) ?? visiveis[0]?.secoes[0];
   return (
     <div className="pagina">
       <Cabecalho titulo="Configurações" />

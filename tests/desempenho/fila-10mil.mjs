@@ -3,7 +3,7 @@
 // Cria 10 mil chamados na "Conta de Teste" do seed (uma vez) e mede GET /tickets.
 import { execFileSync } from "node:child_process";
 
-const BASE = process.env.API_URL ?? "http://127.0.0.1:54321/functions/v1/api/v1";
+const BASE = process.env.API_URL ?? "http://127.0.0.1:44321/functions/v1/api/v1";
 const TOKEN = "tk_local_teste_outra_conta_0123456789abcdef"; // valor de TESTE do seed.sql
 const CONTAINER = process.env.DB_CONTAINER ?? "supabase_db_sistema-tickets";
 const LIMITE_MS = 1000;

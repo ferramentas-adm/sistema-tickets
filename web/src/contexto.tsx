@@ -30,6 +30,8 @@ type Contexto = {
   voltar: () => void;
   /** Usuário tem a permissão do módulo? (sem papel definido, cai no perfil). */
   pode: (perm: string) => boolean;
+  /** O back-end já oferece este módulo? (na demonstração, todos). */
+  temModulo: (m?: string) => boolean;
 };
 
 const Ctx = createContext<Contexto | null>(null);
@@ -61,7 +63,8 @@ export function ProvedorSuporte({ api, me, inicial, aoMudarTela, children }: Pro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tela]);
   return (
-    <Ctx.Provider value={{ api, me, fuso: me.conta.fuso_padrao, tela, ir, navegar, voltar, pode }}>
+    <Ctx.Provider value={{ api, me, fuso: me.conta.fuso_padrao, tela, ir, navegar, voltar, pode,
+      temModulo: (m?: string) => !m || !!me.demonstracao || !!me.modulos?.includes(m) }}>
       {children}
     </Ctx.Provider>
   );

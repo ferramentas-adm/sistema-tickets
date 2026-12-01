@@ -99,13 +99,14 @@ Um arquivo HTML único (cerca de 550 KB com o sistema completo) que mostra as te
 
 ## Sistema completo (protótipo)
 
-> Atenção: protótipo navegável, só no front-end e na API de demonstração em memória. **Não existe no back-end real.** O back-end vem depois da aprovação. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`. Os módulos novos só aparecem na demonstração. No modo real (API de hoje), o menu mostra só o que existe no back-end: chamados, filas, kanban e configurações.
+> Atenção: protótipo navegável. A **fase 1 do back-end já existe** (papéis, equipe, status e pausas, políticas e dados da conta, avaliação do chamado, log de acessos e auditoria). O resto (chat, chatbots, relatórios, clientes, artigos, e-mail recebido, tokens e webhooks) continua só na demonstração. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`. No modo real, as telas aparecem conforme o campo `modulos` de `GET /me`; na demonstração, todas aparecem.
 
 Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referências de outro help desk, sem copiar. Como abrir: `docs/como-rodar.md` (demonstração).
 
 ### Estrutura
 
 - **Menu lateral** (`web/src/sistema/Shell.tsx`) com grupos, e cada item só aparece se o papel do usuário tem a permissão. Na barra superior: busca global (menus e `#número` do chamado), status do atendente (online, pausa com motivo ou offline), contador da fila do chat e sininho.
+- Menu, seções de Configurações e telas aparecem conforme `me.modulos` (`temModulo(modulo)` no contexto, em `web/src/contexto.tsx`) e conforme a permissão do papel (`pode`). Item sem módulo associado aparece sempre. Módulos do back-end de hoje: `chamados`, `kanban`, `papeis`, `equipe`, `status`, `politicas`, `conta`, `avaliacoes` e `auditoria`.
 - A tela atual no contexto virou `{ nome, id?, preset?, secao? }`, com `navegar()` e `pode(permissao)`. `GET /me` ganhou `papel`, `permissoes_sistema`, `status` e `demonstracao`.
 
 ### Mapa do menu
@@ -149,13 +150,15 @@ Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referên
 - A fila aceita presets vindos do menu (situação, prazos, prioridade, meus).
 - `Configuracoes` aceita `abaInicial` e `semAbas`.
 - Em "Abrir chamado", o time escolhe a empresa e a prioridade.
-- No detalhe do chamado do cliente, na demonstração, há a avaliação (estrelas, NPS e comentário).
+- No detalhe do chamado do cliente há a avaliação (estrelas, NPS e comentário) quando o chamado está Resolvido ou Fechado e o módulo `avaliacoes` existe (back-end real ou demonstração).
+- O widget flutuante de chat só aparece com o módulo `chat` (hoje, só na demonstração).
+- Em modo real, a tela de Configurações mostra as seções com módulo disponível: usuários e acessos, papéis e permissões, políticas, dados da conta, aparência, segurança, chamados inativos e auditoria, além das de estrutura (filas, categorias, SLA, calendários, respostas, geral). Seções de chat, chatbots, e-mail, API, webhooks, bloqueios e IPs ficam só na demonstração.
 
 ### Papéis
 
-Quatro papéis na demonstração: Administrador (tudo), Gestor, Supervisor e Atendente. As permissões são as 16 da matriz de papéis, por exemplo `chamados.encerrar`, `chat.atender`, `relatorios.exportar`, `admin.equipe`. O papel de hoje na API real continua sendo o perfil (cliente, atendente, gestor).
+Quatro papéis padrão: Administrador (tudo), Gestor, Supervisor e Atendente. As permissões são as 16 da matriz de papéis, por exemplo `chamados.encerrar`, `chat.atender`, `relatorios.exportar`, `admin.equipe`. Na API real, o papel e as permissões do usuário vêm em `GET /me` (`papel`, `permissoes_sistema`) e são conferidos no servidor. Veja `docs/permissoes.md`.
 
-> Atenção: as políticas e configurações da administração só são **salvas** na demonstração; ainda não são aplicadas (por exemplo, a atribuição automática e os cronômetros não rodam).
+> Atenção: no back-end real, as políticas são salvas, mas só quatro são aplicadas (`cliente.pode_definir_prioridade`, `reabertura.permitida`, `geral.remover_avaliacao_ao_reabrir` e `avaliacao.chamado_ao_finalizar`). Atribuição automática e cronômetros não rodam. Veja `docs/api.md`.
 
 > A confirmar: o desenho final dos módulos depende da aprovação do protótipo.
 

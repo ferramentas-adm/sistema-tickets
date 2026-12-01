@@ -2,6 +2,22 @@
 
 ## [Não publicado]
 
+- Sistema completo, fase 1 do back-end real (decisão 0009).
+  - Migration `20261201000100_papeis_politicas_avaliacoes.sql`: tabelas `papeis` (permissões em `text[]`, 4 papéis padrão: Administrador, Gestor, Supervisor, Atendente), `pausas`, `avaliacoes` (uma por chamado) e `log_acessos`; colunas `usuarios.papel_id`, `status_atendimento` e `pausa_motivo`; colunas `jsonb` `politicas`, `dados_conta`, `chat_config` e `seguranca` em `configuracoes_conta`. RLS por `conta_id` em todas. Funções `criar_papeis_padrao` (só dono e gatilho; a API não executa) e `registrar_acesso`; gatilhos de papel em conta nova e em usuário novo. Gestores existentes viraram Administrador e atendentes viraram Atendente.
+  - Permissões: 16 chaves em `supabase/functions/_shared/permissoes.ts`. A API confere o papel (`tem`, `exigirPerm`). Ver todos os chamados exige `chamados.ver_todos`; encerrar manualmente exige `chamados.encerrar` (antes: perfil gestor). Os papéis padrão mantêm o acesso de antes.
+  - Rotas novas (`rotas/fase1.ts`): `PUT /me/status`, `GET /equipe/status`, `GET /pausas`, `/admin/papeis`, `/admin/equipe`, `GET/PUT /admin/{politicas,conta,chat-config,seguranca,inativos}`, `POST /tickets/{id}/avaliar`, `GET /tickets/{id}/avaliacao`, `GET /avaliacoes` (com CSAT, nota média e NPS), `GET /admin/log-acessos` e `GET /admin/auditoria`. `GET /me` ganhou `papel`, `permissoes_sistema`, `status` e `modulos`. Erros novos: `409 reabertura_desativada` e `409 desativado`.
+  - Políticas aplicadas: `cliente.pode_definir_prioridade`, `reabertura.permitida`, `geral.remover_avaliacao_ao_reabrir` e `avaliacao.chamado_ao_finalizar`. As outras são só salvas. Login SSO (sucesso e recusas) vai para o log de acessos.
+  - Telas: menu, seções de Configurações e telas aparecem conforme `me.modulos` (`temModulo` no contexto). Widget de chat e avaliação do chamado só com os módulos `chat` e `avaliacoes`. Na demonstração, todos aparecem.
+  - Portas locais do Supabase mudaram de 543xx para 443xx (API 44321, banco 44322, Studio 44323, Mailpit 44324), porque o Hyper-V do Windows reserva faixas de portas que pegavam as antigas. `supabase/config.jsonc`, `.env.example` e `scripts`/testes atualizados; motivo em `docs/como-rodar.md`.
+  - Testes: `04_papeis.test.sql` (10), `tests/api/fase1.test.mjs` (8) e ajudantes em `tests/api/_comum.mjs`. Totais: 55 pgTAP, 4 unitários e 22 de API, todos passando (informado pelo desenvolvedor; não reexecutei).
+  - Documentados `docs/api.md`, `docs/modelo-de-dados.md`, `docs/permissoes.md`, `docs/como-rodar.md`, `docs/telas.md`, `docs/funcionalidades.md`, `docs/arquitetura.md` e a decisão 0009.
+  - > Divergência do planejado: o protótipo mostrava as 8 abas de políticas com efeito; no back-end só 4 políticas são aplicadas e `chat-config` e `seguranca` são só salvas (ex.: `sessao_minutos` não muda a sessão de 60 minutos).
+  - > Divergência do planejado: as rotas antigas de configuração (filas, SLA, `/configuracoes`, LGPD) ainda checam o perfil gestor, não as chaves `admin.*`.
+  - > Atenção: `GET /equipe/status` e `GET /admin/equipe` devolvem `chats_ativos` e `fila_espera` sempre 0, porque não há chat no back-end.
+  - > Atenção: `avaliacoes.chat_id` não tem chave estrangeira (não existe tabela de chats). `registrar_acesso` roda como dono e não valida `conta_id`.
+  - > Atenção: `/admin/auditoria` mostra só eventos de chamados; mudanças de papéis e políticas não são auditadas.
+  - > A confirmar: `POST /admin/equipe` sem `id_externo` usa o e-mail como `id_externo`; confirmar se o Silva Connect manda o mesmo valor em `sub` no SSO, senão o usuário é duplicado no primeiro login.
+
 - Sistema completo (protótipo), pedido do Felipe em 01/12/2026.
   - Protótipo navegável só no front-end e na API de demonstração em memória. O back-end real desses módulos vem depois da aprovação. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`.
   - Web (`web/src/sistema/`): `Shell.tsx` (menu lateral com permissão por papel, busca global, status do atendente, contador do chat), `Painel.tsx` (início e 16 KPIs), `Relatorios.tsx` (30 relatórios, tabela e gráfico, personalizados, exportação e backup), `Chat.tsx` (console do consultor, histórico, equipe e pausas, widget flutuante do cliente com chatbot, fila e nota), `Satisfacao.tsx` (avaliações, construtor de chatbot e artigos), `Clientes.tsx` (clientes, empresas e importação CSV), `Kanban.tsx`, `Admin.tsx` (configurações, e-mail, API e tokens, webhooks, usuários, papéis, segurança e auditoria), `graficos.tsx`, `icones.tsx` e `sistema.css`.

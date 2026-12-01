@@ -1,13 +1,13 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261130001100`). Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261201000100`). Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
 
 ## Regras gerais
 
 - Toda tabela tem `conta_id`, exceto `contas`, que é a própria conta. Em `configuracoes_conta` e `ticket_contadores`, `conta_id` é a chave primária.
 - Chave primária `id` do tipo `uuid` (`gen_random_uuid()`), salvo onde indicado.
 - Datas em `timestamptz` (UTC). Fuso padrão `America/Sao_Paulo`.
-- Todas as tabelas têm `criado_em` e `atualizado_em` (gatilho `definir_atualizado_em`), exceto `ticket_eventos`, que é imutável e só tem `criado_em`.
+- Todas as tabelas têm `criado_em` e `atualizado_em` (gatilho `definir_atualizado_em`), exceto `ticket_eventos`, `pausas`, `avaliacoes` e `log_acessos`, que são registros e não têm `atualizado_em` (`pausas` nem tem `criado_em`: usa `inicio` e `fim`).
 - Cada tabela com `conta_id` tem `unique (conta_id, id)`. Ele serve de alvo para chaves estrangeiras compostas `(conta_id, x_id)`. Assim o banco recusa referência a registro de outra conta (erro `23503`).
 - Índices únicos sempre incluem `conta_id`.
 - Row Level Security (RLS) ativa em todas as tabelas, com a política `isolamento_conta`. Veja `docs/arquitetura.md`.
@@ -75,6 +75,9 @@ Usuários por referência. O login vem da plataforma de origem.
 | perfil | perfil_usuario | cliente, atendente ou gestor |
 | ativo | boolean | Padrão `true` |
 | ultimo_acesso_em | timestamptz | Opcional |
+| papel_id | uuid | FK composta `(conta_id, papel_id)` para `papeis`. Opcional. O gatilho `usuarios_papel_padrao` preenche no insert, para quem não é cliente: gestor recebe Administrador, atendente recebe Atendente |
+| status_atendimento | text | `online`, `pausa` ou `offline`. Padrão `offline` |
+| pausa_motivo | text | Motivo da pausa atual. Opcional |
 
 Únicos: `(conta_id, id_externo)`, `(conta_id, id)`.
 Índice: `usuarios_empresa_idx (conta_id, empresa_cliente_id)`.
@@ -93,6 +96,10 @@ Uma linha por conta (PK `conta_id`, FK `contas`).
 | tamanho_max_anexo_mb | integer | 20 | Entre 1 e 50 |
 | mensagem_deflexao | text | Texto padrão ("Você já olhou o nosso tutorial?...") | Mensagem de deflexão |
 | limite_requisicoes_min | integer | 600 | Maior que 0. Limite de requisições por minuto da conta (todos os usuários e o token somados) |
+| politicas | jsonb | `{}` | Objeto. Políticas da conta (chaves como `reabertura.permitida`). O que falta usa o padrão do código (`POLITICAS_PADRAO`) |
+| dados_conta | jsonb | `{}` | Objeto. Dados da empresa (responsável, telefone, site, idioma etc.) |
+| chat_config | jsonb | `{}` | Objeto. Configuração do chat (guardada; o chat ainda não existe) |
+| seguranca | jsonb | `{}` | Objeto. Sessão, 2FA e bloqueio (guardados; ainda não aplicados) |
 | url_chamado_modelo | text | Nulo | Modelo do link do chamado nos e-mails. Precisa conter `{id}`, trocado pelo id do chamado (ex.: `https://app.exemplo.com/suporte/chamados/{id}`). Sem ele, o e-mail sai sem link |
 
 ### calendarios
@@ -367,6 +374,79 @@ RLS ligada e sem política nem permissão para a API: só a função `consumir_r
 
 > Divergência do planejado: tabela sem `criado_em` e `atualizado_em`. É um contador, não um registro de negócio.
 
+## Papéis, atendimento e avaliações (fase 1 do sistema completo)
+
+### papeis
+
+Papéis e permissões da conta. Migration `20261201000100_papeis_politicas_avaliacoes.sql`.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK `contas` |
+| nome | text | Único por conta |
+| descricao | text | Padrão vazio |
+| sistema | boolean | `true` nos 4 papéis padrão, que não podem ser apagados. Padrão `false` |
+| permissoes | text[] | Chaves de permissão (as 16 de `docs/permissoes.md`). Padrão vazio |
+| criado_em, atualizado_em | timestamptz | |
+
+Únicos: `(conta_id, nome)`, `(conta_id, id)`. Quem valida as chaves é a API, não o banco.
+
+### pausas
+
+Pausas dos atendentes (status `pausa` em `PUT /me/status`).
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | |
+| usuario_id | uuid | FK composta `(conta_id, usuario_id)` para `usuarios` |
+| motivo | text | |
+| inicio | timestamptz | Padrão `now()` |
+| fim | timestamptz | Nulo enquanto a pausa está aberta |
+
+Índice: `pausas_usuario_idx (conta_id, usuario_id, inicio desc)`.
+
+### avaliacoes
+
+Avaliação do atendimento (nota de 1 a 5, NPS de 0 a 10 e comentário). Uma por chamado.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | |
+| origem | text | `chamado` ou `chat` |
+| ticket_id | uuid | FK composta para `tickets`. Obrigatório se a origem é `chamado`, e só nela (check) |
+| chat_id | uuid | Sem chave estrangeira: a tabela de chats ainda não existe |
+| usuario_id | uuid | Quem avaliou. FK composta para `usuarios` |
+| atendente_id | uuid | Quem foi avaliado. FK composta para `usuarios` |
+| nota | smallint | De 1 a 5 |
+| nps | smallint | De 0 a 10. Opcional |
+| comentario | text | Opcional |
+| criado_em | timestamptz | |
+
+Índices: `avaliacoes_um_por_chamado` (único em `(conta_id, ticket_id)` onde `origem = 'chamado'`) e `avaliacoes_periodo_idx (conta_id, criado_em desc)`.
+
+### log_acessos
+
+Log de acessos (login pelo SSO, com sucesso ou recusado).
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK `contas` |
+| usuario_id | uuid | FK composta para `usuarios`. Nulo se não houve usuário (token recusado) |
+| usuario_nome, perfil | text | Cópia do momento do acesso |
+| acao | text | Ex.: `Login (SSO)` |
+| ip | text | Até 64 caracteres |
+| dispositivo | text | `User-Agent`, até 200 caracteres |
+| sucesso | boolean | |
+| criado_em | timestamptz | |
+
+Índice: `log_acessos_idx (conta_id, criado_em desc)`. A API só lê (`select`); quem grava é a função `registrar_acesso`.
+
+RLS por `conta_id` (política `isolamento_conta`) nas quatro tabelas. A API pode ler, inserir, alterar e apagar `papeis` e `avaliacoes`; ler, inserir e alterar `pausas`; só ler `log_acessos`.
+
 ## Funções de apoio à API
 
 Migration `20261130000800_api_autenticacao_e_anexos.sql`. As funções do motor de SLA estão em `docs/sla.md`.
@@ -407,6 +487,21 @@ A migration `20261130001100_nomes_dos_niveis.sql` renomeou as filas que ainda ti
 
 `criar_conta` exige token e segredo com 32 ou mais caracteres. Guarda só o hash do token, põe o segredo no Vault (`sso_<slug>`) e cria: linha em `configuracoes_conta`, calendário padrão "Horário comercial" com turnos seg–sex 9h–18h, filas Básico (N1), Intermediário (N2) e Avançado (N3) e políticas de SLA de 1440, 2880 e 4320 minutos (alerta em 80%).
 
+Funções e gatilhos da fase 1 (migration `20261201000100_papeis_politicas_avaliacoes.sql`):
+
+| Função | Quem executa | O que faz |
+| --- | --- | --- |
+| `tickets.criar_papeis_padrao(p_conta)` | Só o dono (`security definer`; `revoke` de `public`). A API não executa | Cria Administrador, Gestor, Supervisor e Atendente (sem repetir) e dá papel aos gestores (Administrador) e atendentes (Atendente) sem papel. A migration rodou para todas as contas existentes |
+| `tickets.depois_criar_conta()` | Gatilho `contas_papeis_padrao` | Conta nova já nasce com os papéis padrão |
+| `tickets.papel_padrao_usuario()` | Gatilho `usuarios_papel_padrao` | Usuário novo, que não é cliente e está sem papel, recebe Administrador (gestor) ou Atendente |
+| `tickets.registrar_acesso(p_conta, p_usuario, p_nome, p_perfil, p_acao, p_ip, p_dispositivo, p_sucesso)` | `tickets_api` (`security definer`) | Grava em `log_acessos`. Roda como dono porque o SSO recusado acontece antes de a conta estar no contexto da transação |
+
+Papéis padrão (permissões em `docs/permissoes.md`): Administrador tem as 16; Gestor tem todas menos `admin.conta`; Supervisor e Atendente têm conjuntos menores.
+
+> Atenção: `registrar_acesso` roda como dono e aceita qualquer `conta_id` recebido. Quem chama (`auth.ts`) passa a conta já resolvida pelo SSO.
+
+> Atenção: `avaliacoes.chat_id` e a origem `chat` existem, mas não há tabela de chats. Quando o chat for criado, falta a chave estrangeira.
+
 ## Storage
 
 Bucket `ticket-anexos`, criado pela mesma migration. É privado (`public = false`), com limite de 50 MB por arquivo e sem políticas de acesso. Só a API grava, com a chave de serviço, no caminho `<conta_id>/<ticket_id>/<uuid>-<nome>` (guardado em `ticket_anexos.chave_storage`). O download é por URL assinada de 5 minutos.
@@ -415,4 +510,6 @@ Bucket `ticket-anexos`, criado pela mesma migration. É privado (`public = false
 
 ## Pendentes de fases futuras
 
-Fase 2: avaliacoes, webhooks, webhook_entregas. Ainda não existem no banco.
+Fase 2: webhooks e webhook_entregas. Ainda não existem no banco. A tabela `avaliacoes` já existe (fase 1 do sistema completo).
+
+Sistema completo (decisão 0009), ainda sem tabelas: chats e mensagens de chat, chatbots, artigos, tokens de API com escopos, e-mails recebidos, relatórios personalizados.

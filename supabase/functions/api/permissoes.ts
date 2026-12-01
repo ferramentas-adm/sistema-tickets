@@ -10,6 +10,12 @@ export const ehTime = (c: Contexto) => c.sistema || c.usuario?.perfil === "atend
 /** Gestor ou sistema. */
 export const ehGestor = (c: Contexto) => c.sistema || c.usuario?.perfil === "gestor";
 
+/** Tem a permissão do módulo? (token da conta tem todas). */
+export const tem = (c: Contexto, perm: string) => c.sistema || !!c.usuario?.permissoes.includes(perm);
+export function exigirPerm(c: Contexto, perm: string): void {
+  if (!tem(c, perm)) throw semPermissao("Seu papel não tem permissão para esta ação.");
+}
+
 export function exigir(condicao: boolean, mensagem?: string): void {
   if (!condicao) throw semPermissao(mensagem);
 }
@@ -23,7 +29,7 @@ export const autorId = (c: Contexto) => c.usuario?.id ?? null;
  * - gestor e sistema: todos da conta (o RLS já limita à conta).
  */
 export function filtroVisibilidade(tx: Tx, c: Contexto) {
-  if (c.sistema || c.usuario?.perfil === "gestor") return tx``;
+  if (c.sistema || c.usuario?.permissoes.includes("chamados.ver_todos")) return tx``;
   if (c.usuario?.perfil === "cliente") return tx`and t.empresa_cliente_id = ${c.usuario.empresaClienteId}`;
   const id = c.usuario!.id;
   return tx`and (t.responsavel_id = ${id} or t.fila_id in (

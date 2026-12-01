@@ -10,6 +10,7 @@ import { autenticar, type Contexto, trocarSso } from "./auth.ts";
 import * as admin from "./rotas/admin.ts";
 import { enviarAnexos, urlDoAnexo } from "./rotas/anexos.ts";
 import { processarEmails } from "./rotas/emails.ts";
+import * as fase1 from "./rotas/fase1.ts";
 import * as gerais from "./rotas/gerais.ts";
 import * as lgpd from "./rotas/lgpd.ts";
 import { saude } from "./rotas/saude.ts";
@@ -27,7 +28,7 @@ function rota(metodo: string, caminho: string, fn: Manipulador, publica = false)
 
 // Públicas
 rota("GET", "/saude", () => saude(), true);
-rota("POST", "/auth/sso", async ({ req }) => trocarSso(await lerJson(req)), true);
+rota("POST", "/auth/sso", async ({ req }) => trocarSso(await lerJson(req), req), true);
 // Interna: chamada pelo pg_cron com o segredo do cron (ver rotas/emails.ts).
 rota("POST", "/interno/emails", ({ req }) => processarEmails(req), true);
 
@@ -74,6 +75,27 @@ rota("POST", "/empresas-clientes", async ({ c, req }) => gerais.sincronizarEmpre
 rota("GET", "/empresas-clientes", ({ c }) => gerais.listarEmpresas(c));
 rota("POST", "/usuarios", async ({ c, req }) => gerais.sincronizarUsuarios(c, await lerJson(req)));
 rota("GET", "/usuarios", ({ c, url }) => gerais.listarUsuarios(c, url));
+
+// Sistema completo · fase 1
+rota("PUT", "/me/status", async ({ c, req }) => fase1.mudarStatus(c, await lerJson(req)));
+rota("GET", "/equipe/status", ({ c }) => fase1.statusEquipe(c));
+rota("GET", "/pausas", ({ c }) => fase1.listarPausas(c));
+rota("GET", "/admin/papeis", ({ c }) => fase1.rotasPapeis(c, "GET", undefined, {}));
+rota("POST", "/admin/papeis", async ({ c, req }) => fase1.rotasPapeis(c, "POST", undefined, await lerJson(req)));
+rota("PUT", "/admin/papeis/:id", async ({ c, p, req }) => fase1.rotasPapeis(c, "PUT", p.id, await lerJson(req)));
+rota("DELETE", "/admin/papeis/:id", ({ c, p }) => fase1.rotasPapeis(c, "DELETE", p.id, {}));
+rota("GET", "/admin/equipe", ({ c }) => fase1.rotasEquipe(c, "GET", undefined, {}));
+rota("POST", "/admin/equipe", async ({ c, req }) => fase1.rotasEquipe(c, "POST", undefined, await lerJson(req)));
+rota("PATCH", "/admin/equipe/:id", async ({ c, p, req }) => fase1.rotasEquipe(c, "PATCH", p.id, await lerJson(req)));
+for (const qual of ["politicas", "conta", "chat-config", "seguranca", "inativos"]) {
+  rota("GET", `/admin/${qual}`, ({ c }) => fase1.rotasConfigJson(c, "GET", qual, {}));
+  rota("PUT", `/admin/${qual}`, async ({ c, req }) => fase1.rotasConfigJson(c, "PUT", qual, await lerJson(req)));
+}
+rota("POST", "/tickets/:id/avaliar", async ({ c, p, req }) => fase1.avaliarTicket(c, p.id, await lerJson(req)));
+rota("GET", "/tickets/:id/avaliacao", ({ c, p }) => fase1.avaliacaoDoTicket(c, p.id));
+rota("GET", "/avaliacoes", ({ c, url }) => fase1.listarAvaliacoes(c, url));
+rota("GET", "/admin/log-acessos", ({ c }) => fase1.logAcessos(c));
+rota("GET", "/admin/auditoria", ({ c }) => fase1.auditoria(c));
 
 // LGPD
 rota("GET", "/usuarios/:id/exportacao", ({ c, p }) => lgpd.exportarUsuario(c, p.id));

@@ -5,11 +5,11 @@ import { Sino } from "../componentes/notificacoes";
 import { type Tela, useSuporte } from "../contexto";
 import { Icone } from "./icones";
 
-type Item = { rotulo: string; tela: Tela; perm?: string; soDemo?: boolean; contador?: "chats" | "semResp" };
-type Grupo = { id: string; rotulo: string; icone: string; tela?: Tela; perm?: string; soDemo?: boolean; secoes?: { titulo?: string; itens: Item[] }[] };
+type Item = { rotulo: string; tela: Tela; perm?: string; modulo?: string; contador?: "chats" | "semResp" };
+type Grupo = { id: string; rotulo: string; icone: string; tela?: Tela; perm?: string; modulo?: string; secoes?: { titulo?: string; itens: Item[] }[] };
 
 export const MENU: Grupo[] = [
-  { id: "inicio", rotulo: "Início", icone: "inicio", tela: { nome: "inicio" }, soDemo: true },
+  { id: "inicio", rotulo: "Início", icone: "inicio", tela: { nome: "inicio" }, modulo: "inicio" },
   { id: "chamados", rotulo: "Chamados", icone: "chamados", secoes: [
     { titulo: "Situação", itens: [
       { rotulo: "Todos os abertos", tela: { nome: "chamados", preset: "abertos" } },
@@ -37,31 +37,31 @@ export const MENU: Grupo[] = [
     { rotulo: "Aguardando cliente", tela: { nome: "chamados", preset: "meus-aguardando" } },
     { rotulo: "Resolvidos", tela: { nome: "chamados", preset: "meus-resolvidos" } },
   ] }] },
-  { id: "chat", rotulo: "Chat ao vivo", icone: "chat", soDemo: true, perm: "chat.atender", secoes: [{ itens: [
+  { id: "chat", rotulo: "Chat ao vivo", icone: "chat", modulo: "chat", perm: "chat.atender", secoes: [{ itens: [
     { rotulo: "Atendimento", tela: { nome: "chat" }, contador: "chats" },
     { rotulo: "Histórico", tela: { nome: "chat-historico" } },
     { rotulo: "Equipe e pausas", tela: { nome: "chat-equipe" }, perm: "chat.supervisionar" },
   ] }] },
-  { id: "clientes", rotulo: "Clientes", icone: "clientes", soDemo: true, perm: "clientes.ver", secoes: [{ itens: [
+  { id: "clientes", rotulo: "Clientes", icone: "clientes", modulo: "clientes", perm: "clientes.ver", secoes: [{ itens: [
     { rotulo: "Clientes", tela: { nome: "clientes" } },
     { rotulo: "Empresas", tela: { nome: "empresas" } },
     { rotulo: "Importar clientes", tela: { nome: "importar" }, perm: "clientes.editar" },
   ] }] },
-  { id: "satisfacao", rotulo: "Satisfação", icone: "satisfacao", soDemo: true, secoes: [{ itens: [
-    { rotulo: "Avaliações", tela: { nome: "avaliacoes" }, perm: "satisfacao.ver" },
-    { rotulo: "Chatbots", tela: { nome: "chatbots" }, perm: "chatbot.editar" },
+  { id: "satisfacao", rotulo: "Satisfação", icone: "satisfacao", secoes: [{ itens: [
+    { rotulo: "Avaliações", tela: { nome: "avaliacoes" }, perm: "satisfacao.ver", modulo: "avaliacoes" },
+    { rotulo: "Chatbots", tela: { nome: "chatbots" }, perm: "chatbot.editar", modulo: "chatbots" },
   ] }] },
-  { id: "relatorios", rotulo: "Relatórios", icone: "relatorios", soDemo: true, perm: "relatorios.ver", secoes: [{ itens: [
+  { id: "relatorios", rotulo: "Relatórios", icone: "relatorios", modulo: "relatorios", perm: "relatorios.ver", secoes: [{ itens: [
     { rotulo: "Indicadores (KPIs)", tela: { nome: "indicadores" } },
     { rotulo: "Relatórios", tela: { nome: "relatorios" } },
     { rotulo: "Relatórios personalizados", tela: { nome: "personalizados" } },
     { rotulo: "Exportar dados", tela: { nome: "exportar" }, perm: "relatorios.exportar" },
   ] }] },
-  { id: "artigos", rotulo: "Base de conhecimento", icone: "artigos", tela: { nome: "artigos" }, soDemo: true },
+  { id: "artigos", rotulo: "Base de conhecimento", icone: "artigos", tela: { nome: "artigos" }, modulo: "artigos" },
   { id: "admin", rotulo: "Administração", icone: "admin", secoes: [
     { titulo: "Equipe", itens: [
-      { rotulo: "Usuários e acessos", tela: { nome: "admin", secao: "equipe" }, perm: "admin.equipe", soDemo: true },
-      { rotulo: "Papéis e permissões", tela: { nome: "admin", secao: "papeis" }, perm: "admin.equipe", soDemo: true },
+      { rotulo: "Usuários e acessos", tela: { nome: "admin", secao: "equipe" }, perm: "admin.equipe", modulo: "equipe" },
+      { rotulo: "Papéis e permissões", tela: { nome: "admin", secao: "papeis" }, perm: "admin.equipe", modulo: "papeis" },
     ] },
     { titulo: "Estrutura", itens: [
       { rotulo: "Filas", tela: { nome: "admin", secao: "filas" }, perm: "admin.estrutura" },
@@ -71,7 +71,7 @@ export const MENU: Grupo[] = [
       { rotulo: "Respostas padrão", tela: { nome: "admin", secao: "respostas" }, perm: "admin.estrutura" },
     ] },
     { titulo: "Conta e sistema", itens: [
-      { rotulo: "Configurações da conta", tela: { nome: "admin", secao: "dados" }, perm: "admin.conta", soDemo: true },
+      { rotulo: "Configurações da conta", tela: { nome: "admin", secao: "dados" }, perm: "admin.conta", modulo: "conta" },
       { rotulo: "Configurações gerais", tela: { nome: "admin", secao: "geral" }, perm: "admin.estrutura" },
     ] },
   ] },
@@ -81,7 +81,7 @@ export const MENU: Grupo[] = [
 const igual = (a: Tela, b: Tela) => a.nome === b.nome && (a.preset ?? "") === (b.preset ?? "") && (b.secao === undefined || a.secao === b.secao);
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { me, api, tela, navegar, ir, pode } = useSuporte();
+  const { me, api, tela, navegar, ir, pode, temModulo } = useSuporte();
   const demo = !!me.demonstracao;
   const [aberto, setAberto] = useState<Record<string, boolean>>({ chamados: true });
   const [menuMovel, setMenuMovel] = useState(false);
@@ -92,16 +92,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [menuStatus, setMenuStatus] = useState(false);
 
   useEffect(() => {
-    if (!demo) return;
+    if (!temModulo("inicio")) return;
     const carregar = () => api.get<{ contadores: { chats_espera: number; sem_responsavel: number } }>("/inicio").then((r) => setContadores(r.contadores)).catch(() => undefined);
     carregar();
     const t = setInterval(carregar, 10_000);
     return () => clearInterval(t);
-  }, [api, demo]);
+  }, [api, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const visivel = (perm?: string, soDemo?: boolean) => (!soDemo || demo) && (!perm || pode(perm));
-  const menu = useMemo(() => MENU.filter((g) => visivel(g.perm, g.soDemo)).map((g) => ({
-    ...g, secoes: g.secoes?.map((s) => ({ ...s, itens: s.itens.filter((i) => visivel(i.perm, i.soDemo)) })).filter((s) => s.itens.length),
+  const visivel = (perm?: string, modulo?: string) => temModulo(modulo) && (!perm || pode(perm));
+  const menu = useMemo(() => MENU.filter((g) => visivel(g.perm, g.modulo)).map((g) => ({
+    ...g, secoes: g.secoes?.map((s) => ({ ...s, itens: s.itens.filter((i) => visivel(i.perm, i.modulo)) })).filter((s) => s.itens.length),
   })).filter((g) => g.tela || g.secoes?.length), [demo, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const resultados = useMemo(() => {
@@ -202,7 +202,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             )}
           </form>
           <span className="espaco" />
-          {demo && pode("chat.atender") && (
+          {temModulo("chat") && pode("chat.atender") && (
             <button type="button" className="botao-icone" aria-label={`Chat ao vivo: ${contadores.chats_espera} na fila`} title="Chat ao vivo" onClick={() => navegar({ nome: "chat" })}>
               <Icone nome="chat" />{contadores.chats_espera > 0 && <span className="contador">{contadores.chats_espera}</span>}
             </button>

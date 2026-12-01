@@ -2,10 +2,12 @@
 
 As regras abaixo estão em `supabase/functions/api/permissoes.ts` e nas rotas. Há quatro perfis na API: cliente, atendente, gestor e **sistema** (token da conta, sem usuário). Nesta tabela, "time" é atendente, gestor ou sistema.
 
+Desde a fase 1 do sistema completo, parte das ações depende também do **papel** do usuário (seção "Papéis e permissões" abaixo). Onde a tabela diz "gestor", leia "papel com a permissão indicada"; os papéis padrão mantêm o comportamento de antes.
+
 | Ação | Cliente | Atendente | Gestor | Sistema |
 | --- | --- | --- | --- | --- |
-| Abrir chamado | Sim (própria empresa, prioridade sempre normal) | Sim (informa a empresa) | Sim | Sim (informa a empresa) |
-| Ver chamados | Só da própria empresa | Filas de que é membro e atribuídos a ele | Todos da conta | Todos da conta |
+| Abrir chamado | Sim (própria empresa; prioridade normal, a não ser que a política `cliente.pode_definir_prioridade` esteja ligada) | Sim (informa a empresa) | Sim | Sim (informa a empresa) |
+| Ver chamados | Só da própria empresa | Filas de que é membro e atribuídos a ele, a não ser que o papel tenha `chamados.ver_todos` | Todos da conta (papel Administrador, Gestor e Supervisor têm `chamados.ver_todos`) | Todos da conta |
 | Responder (mensagem pública) | Sim | Sim | Sim | Sim |
 | Nota interna (criar e ver) | Não, nem vê | Sim | Sim | Sim |
 | Ver eventos (histórico) do chamado | Não | Sim | Sim | Sim |
@@ -15,9 +17,18 @@ As regras abaixo estão em `supabase/functions/api/permissoes.ts` e nas rotas. H
 | Mudar status Novo para Em atendimento e Em atendimento para Aguardando cliente | Não | Sim | Sim | Sim |
 | Resolver | Não | Sim | Sim | Sim |
 | Escalar nível e mudar prioridade | Não | Sim | Sim | Sim |
-| Fechar manualmente (exige motivo) | Não | Não | Sim | Sim |
+| Fechar manualmente (exige motivo) | Não | Só com `chamados.encerrar` no papel | Só com `chamados.encerrar` no papel (Administrador e Gestor têm) | Sim |
 | Confirmar solução | Sim | Não | Não | Não |
-| Reabrir | Sim, dentro do prazo | Não | Não | Não |
+| Reabrir | Sim, dentro do prazo e se a conta permitir (`reabertura.permitida`) | Não | Não | Não |
+| Avaliar o atendimento (`POST /tickets/{id}/avaliar`) | Sim, em chamado Resolvido ou Fechado | Não | Não | Não |
+| Ver avaliações (`GET /avaliacoes`) | Não | Só com `satisfacao.ver` | Só com `satisfacao.ver` | Sim |
+| Mudar o próprio status (online, pausa, offline) | Não | Sim | Sim | Não (precisa de usuário) |
+| Ver status da equipe (`GET /equipe/status`) | Não | Sim | Sim | Sim |
+| Ver pausas (`GET /pausas`) | Não | Só com `chat.supervisionar` | Só com `chat.supervisionar` | Sim |
+| Gerenciar papéis e equipe (`/admin/papeis`, `/admin/equipe`) | Não | Só com `admin.equipe` | Só com `admin.equipe` | Sim |
+| Políticas, dados da conta e segurança (`/admin/politicas`, `/admin/conta`, `/admin/seguranca`) | Não | Só com `admin.conta` | Só com `admin.conta` | Sim |
+| Chat e chamados inativos (`/admin/chat-config`, `/admin/inativos`) | Não | Só com `admin.estrutura` | Só com `admin.estrutura` | Sim |
+| Log de acessos e auditoria | Não | Só com `admin.logs` | Só com `admin.logs` | Sim |
 | Ler filas, políticas de SLA e respostas padrão | Não | Sim | Sim | Sim |
 | Configurar filas, categorias, SLA, calendários, feriados, turnos, membros, respostas padrão e configurações da conta | Não | Não | Sim | Sim |
 | Listar usuários (`GET /usuarios`) | Não | Sim | Sim | Sim |
@@ -30,9 +41,51 @@ As regras abaixo estão em `supabase/functions/api/permissoes.ts` e nas rotas. H
 
 > Divergência do planejado: a tabela inicial dizia "da sua fila". O atendente vê as filas de que é membro e também os chamados atribuídos a ele.
 
+## Papéis e permissões
+
+Cada usuário do time (atendente ou gestor) tem um **papel**, e cada papel tem uma lista de permissões. A lista de chaves está em `supabase/functions/_shared/permissoes.ts` (16 chaves). A API confere com `tem` e `exigirPerm` (`api/permissoes.ts`). O token da conta tem todas as permissões. Cliente não tem papel nem permissões.
+
+| Chave | O que libera |
+| --- | --- |
+| `chamados.ver_todos` | Ver chamados de todas as filas |
+| `chamados.atender` | Responder e assumir chamados |
+| `chamados.encerrar` | Encerrar chamados manualmente |
+| `chat.atender` | Atender no chat |
+| `chat.supervisionar` | Ver status da equipe e pausas |
+| `clientes.ver` | Ver clientes e empresas |
+| `clientes.editar` | Cadastrar, editar e importar clientes |
+| `satisfacao.ver` | Ver avaliações |
+| `chatbot.editar` | Criar e publicar chatbots |
+| `relatorios.ver` | Ver indicadores e relatórios |
+| `relatorios.exportar` | Exportar dados e backup |
+| `artigos.editar` | Criar e editar artigos |
+| `admin.equipe` | Gerenciar usuários e papéis |
+| `admin.estrutura` | Filas, categorias, prazos e horários |
+| `admin.conta` | Dados da conta, aparência, políticas e segurança |
+| `admin.logs` | Ver log de acessos e auditoria |
+
+Papéis padrão de toda conta (`sistema = true`, não podem ser apagados; o nome não muda, mas as permissões podem):
+
+| Papel | Permissões |
+| --- | --- |
+| Administrador | As 16 |
+| Gestor | As 16, menos `admin.conta` |
+| Supervisor | `chamados.ver_todos`, `chamados.atender`, `chat.atender`, `chat.supervisionar`, `clientes.ver`, `satisfacao.ver`, `relatorios.ver`, `admin.logs` |
+| Atendente | `chamados.atender`, `chat.atender`, `clientes.ver` |
+
+- Conta nova nasce com os quatro papéis. Gestores que já existiam viraram Administrador e atendentes viraram Atendente, para manter o acesso de antes.
+- Usuário novo sem papel recebe Administrador (se for gestor) ou Atendente (se for atendente). O SSO não define papel.
+- Usuário sem papel (caso raro) cai nas permissões do perfil: gestor tem todas; atendente tem `chamados.atender`, `chat.atender` e `clientes.ver`.
+- Em `POST` e `PATCH /admin/equipe`, o perfil do usuário muda junto com o papel: `gestor` se o papel tem `admin.equipe`, `admin.estrutura` ou `admin.conta`; senão `atendente`.
+- O Administrador não pode perder `admin.equipe`. Papel com usuários não é apagado. Ninguém desativa o próprio acesso.
+
+> Atenção: as rotas antigas de configuração (filas, categorias, SLA, calendários, feriados, `GET/PUT /configuracoes`, LGPD) ainda checam o **perfil** (gestor), não as chaves `admin.*`. Só as rotas da fase 1 usam as permissões do papel.
+
+> A confirmar: as chaves `clientes.*`, `chatbot.editar`, `relatorios.*`, `artigos.editar` e `chat.atender` só existem na lista; ainda não protegem rota nenhuma, porque esses módulos não existem no back-end.
+
 ## Visibilidade de chamados
 
-- A API aplica o filtro em toda leitura e ação sobre um chamado (`filtroVisibilidade`).
+- A API aplica o filtro em toda leitura e ação sobre um chamado (`filtroVisibilidade`). Quem tem `chamados.ver_todos` (ou o token da conta) vê todos os chamados da conta. Cliente vê os da empresa. Os demais veem as filas de que são membros e os atribuídos a eles.
 - Chamado que o perfil não vê responde **404**, nunca 403. A API não revela que ele existe. O mesmo vale para chamado de outra conta e para id malformado.
 - 403 (`sem_permissao`) aparece só quando o usuário vê o chamado mas não pode fazer a ação (ex.: atendente que vê o chamado só por estar atribuído, mas não é membro da fila, tentando assumir; ou cliente enviando nota interna).
 - Nota interna nunca sai para o cliente, nem na tela nem na API: filtrada no detalhe e nos anexos.
@@ -46,7 +99,8 @@ A API aplica a tabela acima. O banco garante o isolamento entre contas e os limi
 - Eventos (`ticket_eventos`) só podem ser lidos e inseridos. Nem o dono altera ou apaga.
 - Um usuário com perfil `cliente` precisa ter empresa cliente. Atendente e gestor não têm.
 - Em `contas`, a API só altera nome, marca e fuso.
-- As funções `autenticar_token_conta` e `sso_da_conta` são as únicas que a API chama sem conta definida. `criar_conta` não é executável pela API.
+- As funções `autenticar_token_conta` e `sso_da_conta` são as únicas que a API chama sem conta definida. `criar_conta` e `criar_papeis_padrao` não são executáveis pela API.
+- `papeis` e `avaliacoes`: a API lê, grava e apaga. `pausas`: lê, grava e altera. `log_acessos`: só lê (quem grava é `registrar_acesso`). Todas com RLS por conta.
 
 Limite de requisições: vale por conta, igual para todos os perfis (`docs/api.md`).
 

@@ -6,8 +6,9 @@ import type { Contexto } from "../auth.ts";
 import { comConta, type Tx } from "../db.ts";
 import { evento, notificar, notificarCliente, notificarFila, notificarResponsavelOuFila } from "../eventos.ts";
 import {
-  autorId, carregarTicket, ehAtendente, ehCliente, ehGestor, ehMembroDaFila, ehTime, exigir, filtroVisibilidade,
+  autorId, carregarTicket, ehAtendente, ehCliente, ehMembroDaFila, ehTime, exigir, filtroVisibilidade, tem,
 } from "../permissoes.ts";
+import { politicas } from "./fase1.ts";
 import { NIVEIS, paginacao, PRIORIDADES, STATUS, texto, umDe, UUID, uuid } from "../util.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -88,7 +89,7 @@ export async function criarTicket(c: Contexto, corpo: Linha) {
   const assunto = mascarar(texto(corpo, "assunto", { obrigatorio: true, min: 5, max: 150 })!, avisos);
   const descricao = mascarar(texto(corpo, "descricao", { obrigatorio: true, min: 10, max: 20000 })!, avisos);
   // Cliente não escolhe prioridade (só o time muda prioridade).
-  const prioridade = ehCliente(c) ? "normal" : (umDe(corpo, "prioridade", PRIORIDADES) ?? "normal");
+  const prioridadePedida = umDe(corpo, "prioridade", PRIORIDADES) ?? "normal";
 
   const extrasBrutos = corpo.campos_extras ?? {};
   if (typeof extrasBrutos !== "object" || extrasBrutos === null || Array.isArray(extrasBrutos)) {
@@ -104,6 +105,8 @@ export async function criarTicket(c: Contexto, corpo: Linha) {
   }
 
   return await comConta(c.contaId, async (tx) => {
+    // Cliente só escolhe a prioridade se a política da conta permitir.
+    const prioridade = ehCliente(c) && !(await politicas(tx, c.contaId))["cliente.pode_definir_prioridade"] ? "normal" : prioridadePedida;
     const [cat] = await tx`select * from tickets.categorias where id = ${categoriaId} and ativa`;
     if (!cat) throw invalido("categoria_id", "Categoria não encontrada.");
 
@@ -347,7 +350,7 @@ export async function alterarTicket(c: Contexto, id: string, corpo: Linha) {
         await tx`select tickets.sla_pausar(${t.id})`;
         await notificarCliente(tx, t, "aguardando_cliente");
       } else if (status === "fechado" && [...ABERTOS, "resolvido"].includes(t.status)) {
-        exigir(ehGestor(c), "Só o gestor encerra chamados manualmente.");
+        exigir(tem(c, "chamados.encerrar"), "Seu papel não pode encerrar chamados manualmente.");
         if (!motivo) throw invalido("motivo", "O motivo do encerramento é obrigatório.");
         await mudarStatus(tx, c, t, "fechado", { fechado_em: new Date(), motivo_fechamento: motivo }, { motivo });
         await notificarCliente(tx, t, "fechado");
@@ -505,6 +508,8 @@ export async function reabrirTicket(c: Contexto, id: string, corpo: Linha) {
   return await comConta(c.contaId, async (tx) => {
     const t = await carregarTicket(tx, c, id, true);
     if (t.status !== "resolvido") throw transicaoInvalida("Só chamados Resolvidos podem ser reabertos.");
+    const pol = await politicas(tx, c.contaId);
+    if (!pol["reabertura.permitida"]) throw new ErroApi(409, "reabertura_desativada", "Esta conta não permite reabrir chamados. Abra um novo chamado.");
     const [prazo] = await tx`
       select ${t.resolvido_em}::timestamptz + make_interval(days => coalesce(cfg.dias_reabertura, 7)) >= now() as dentro
       from (select 1) x left join tickets.configuracoes_conta cfg on cfg.conta_id = ${t.conta_id}`;
@@ -517,6 +522,7 @@ export async function reabrirTicket(c: Contexto, id: string, corpo: Linha) {
     await mudarStatus(tx, c, t, "em_atendimento", { resolvido_em: null, reaberto_qtd: t.reaberto_qtd + 1 }, { gatilho: "reabertura" });
     await evento(tx, c, t, "reaberto", "resolvido", "em_atendimento", { motivo });
     await tx`select tickets.sla_iniciar(${t.id}, now(), 'reabertura', ${autorId(c)})`;
+    if (pol["geral.remover_avaliacao_ao_reabrir"]) await tx`delete from tickets.avaliacoes where origem = 'chamado' and ticket_id = ${t.id}`;
     await notificarResponsavelOuFila(tx, t, "reaberto", autorId(c));
     return comAviso(ticketSaida(await recarregar(tx, id)), avisos);
   });

@@ -117,7 +117,7 @@ export function DetalheCliente({ id }: { id: string }) {
         </section>
       )}
 
-      {me.demonstracao && (c.status === "fechado" || c.status === "resolvido") && <AvaliarChamado id={id} />}
+      {(me.demonstracao || me.modulos?.includes("avaliacoes")) && (c.status === "fechado" || c.status === "resolvido") && <AvaliarChamado id={id} />}
       {aberto && <CaixaResposta ticket={c} modoTime={false} aoEnviar={t.recarregar} />}
     </div>
   );

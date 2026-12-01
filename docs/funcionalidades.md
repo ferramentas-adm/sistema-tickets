@@ -44,21 +44,25 @@ Status: **Planejado**, **Em desenvolvimento** ou **Pronto**. O documentador atua
 
 ## Sistema completo (protótipo)
 
-Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no front-end e na API de demonstração em memória. Back-end real pendente. Veja `docs/decisoes/0009-sistema-completo-prototipo.md` e `docs/telas.md`.
+Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no front-end e na API de demonstração em memória, com back-end real pendente. A **fase 1 do back-end** está pronta (status **Pronto (back-end, fase 1)**): papéis e permissões, status do atendente e pausas, políticas e dados da conta, avaliação do chamado, log de acessos e auditoria. Veja `docs/decisoes/0009-sistema-completo-prototipo.md` e `docs/telas.md`.
 
 | Função | Status |
 | --- | --- |
 | Chat ao vivo com fila, botão flutuante, posição e tempo estimado | Protótipo (demonstração), back-end pendente |
 | Chatbot (construtor com 7 tipos de bloco e simulador) | Protótipo (demonstração), back-end pendente |
-| Nota ao final de cada atendimento e avaliação do chamado (CSAT, NPS) | Protótipo (demonstração), back-end pendente |
+| Avaliação do chamado (nota, NPS, comentário; CSAT, nota média e NPS em `GET /avaliacoes`) | Pronto (back-end, fase 1) |
+| Nota ao final de cada atendimento de chat | Protótipo (demonstração), back-end pendente (depende do chat) |
 | KPIs (SLA, TMR, TMPR, FCR, CSAT, NPS, TME, TMA e outros 16 indicadores) | Protótipo (demonstração), back-end pendente |
 | Relatórios (30 relatórios, tabela e gráfico, personalizados, exportação) | Protótipo (demonstração), back-end pendente |
 | Kanban de chamados | Protótipo (demonstração). O quadro usa as regras da API; falta aplicar no modo real |
 | Integração por e-mail (abrir e responder chamados por e-mail, modelos, logs) | Protótipo (demonstração), back-end pendente. Notificações por e-mail já existem (M11) |
 | API: tokens com escopos | Protótipo (demonstração), back-end pendente. Hoje existe só o token da conta |
 | Webhooks (cadastro, teste e entregas) | Protótipo (demonstração), back-end pendente |
-| Papéis e permissões (16 permissões) | Protótipo (demonstração), back-end pendente |
+| Papéis e permissões (16 permissões, 4 papéis padrão) | Pronto (back-end, fase 1) |
+| Usuários e acessos (equipe, papel, filas, ativar e desativar) | Pronto (back-end, fase 1) |
+| Status do atendente (online, pausa, offline) e pausas | Pronto (back-end, fase 1). O contador de chats da equipe fica em 0 até existir chat |
 | Clientes e empresas (cadastro e importação CSV) | Protótipo (demonstração), back-end pendente |
 | Base de conhecimento (artigos) | Protótipo (demonstração), back-end pendente |
-| Auditoria e log de acessos, lista de bloqueio e IPs | Protótipo (demonstração), back-end pendente |
-| Políticas da administração (8 abas) | Protótipo (demonstração): só salvas, não aplicadas |
+| Log de acessos (login SSO, com recusas) e auditoria de eventos dos chamados | Pronto (back-end, fase 1) |
+| Lista de bloqueio e IPs permitidos | Protótipo (demonstração), back-end pendente |
+| Políticas da administração (8 abas), dados da conta, chat e segurança | Pronto em parte (back-end, fase 1): tudo é salvo; só 4 políticas são aplicadas (prioridade do cliente, reabertura, remoção da avaliação ao reabrir, avaliação do chamado) |

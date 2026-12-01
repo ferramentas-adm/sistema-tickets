@@ -7,6 +7,7 @@
 import { decodeJwt, jwtVerify, SignJWT } from "jose";
 import { ErroApi, invalido } from "../_shared/http.ts";
 import { comConta, semConta } from "./db.ts";
+import { permissoesPorPerfil } from "../_shared/permissoes.ts";
 import { PERFIS, texto } from "./util.ts";
 
 export type Perfil = "cliente" | "atendente" | "gestor";
@@ -21,6 +22,9 @@ export type Contexto = {
     empresaClienteId: string | null;
     nome: string;
     email: string;
+    /** Papel e permissões por módulo (vazio para cliente). */
+    papel: string | null;
+    permissoes: string[];
   };
 };
 
@@ -66,16 +70,21 @@ export async function autenticar(req: Request): Promise<Contexto> {
     const contaId = String(payload.conta ?? "");
     const usuarioId = String(payload.sub ?? "");
     const [u] = await comConta(contaId, (tx) => tx`
-      select u.id, u.perfil, u.empresa_cliente_id, u.nome, u.email,
+      select u.id, u.perfil, u.empresa_cliente_id, u.nome, u.email, p.nome as papel, p.permissoes,
              tickets.consumir_requisicao(u.conta_id) as espera
       from tickets.usuarios u join tickets.contas c on c.id = u.conta_id
+      left join tickets.papeis p on p.id = u.papel_id
       where u.id = ${usuarioId} and u.ativo and c.ativa`);
     if (!u) throw naoAutenticado("Usuário inativo ou inexistente.");
     if (u.espera !== null) throw limiteExcedido(u.espera);
     return {
       contaId,
       sistema: false,
-      usuario: { id: u.id, perfil: u.perfil, empresaClienteId: u.empresa_cliente_id, nome: u.nome, email: u.email },
+      usuario: {
+        id: u.id, perfil: u.perfil, empresaClienteId: u.empresa_cliente_id, nome: u.nome, email: u.email,
+        papel: u.perfil === "cliente" ? null : (u.papel ?? null),
+        permissoes: u.perfil === "cliente" ? [] : (u.permissoes ?? permissoesPorPerfil(u.perfil)),
+      },
     };
   }
 
@@ -90,8 +99,13 @@ export async function autenticar(req: Request): Promise<Contexto> {
 }
 
 /** POST /auth/sso — troca o JWT da plataforma de origem por um token de sessão. */
-export async function trocarSso(corpo: Record<string, unknown>) {
+export async function trocarSso(corpo: Record<string, unknown>, req?: Request) {
   const jwt = texto(corpo, "token", { obrigatorio: true })!;
+  const ip = req?.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? null;
+  const dispositivo = req?.headers.get("user-agent") ?? null;
+  const registrar = (contaId: string, usuarioId: string | null, nome: string | null, perfilU: string | null, acao: string, sucesso: boolean) =>
+    semConta((tx) => tx`select tickets.registrar_acesso(${contaId}, ${usuarioId}, ${nome}, ${perfilU}, ${acao}, ${ip}, ${dispositivo}, ${sucesso})`)
+      .catch(() => undefined); // o log nunca derruba o login
 
   let slug: string | undefined;
   try {
@@ -111,6 +125,7 @@ export async function trocarSso(corpo: Record<string, unknown>) {
       requiredClaims: ["sub", "exp"],
     }));
   } catch {
+    await registrar(conta.conta_id, null, null, null, "Tentativa recusada (token SSO inválido ou expirado)", false);
     throw naoAutenticado("Token SSO inválido ou expirado.");
   }
 
@@ -142,9 +157,13 @@ export async function trocarSso(corpo: Record<string, unknown>) {
         empresa_cliente_id = excluded.empresa_cliente_id, nome = excluded.nome, email = excluded.email,
         perfil = excluded.perfil, ultimo_acesso_em = now()
       returning id, nome, email, perfil, empresa_cliente_id, ativo`;
-    if (!u.ativo) throw new ErroApi(403, "usuario_inativo", "Usuário desativado nesta conta.");
     return u;
   });
+  if (!usuario.ativo) {
+    await registrar(conta.conta_id, usuario.id, usuario.nome, usuario.perfil, "Tentativa recusada (usuário desativado)", false);
+    throw new ErroApi(403, "usuario_inativo", "Usuário desativado nesta conta.");
+  }
+  await registrar(conta.conta_id, usuario.id, usuario.nome, usuario.perfil, "Login (SSO)", true);
 
   const expiraEm = new Date(Date.now() + DURACAO_SESSAO_MIN * 60_000);
   const tokenSessao = await new SignJWT({ conta: conta.conta_id, perfil: usuario.perfil })

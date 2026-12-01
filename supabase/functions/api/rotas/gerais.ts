@@ -4,6 +4,8 @@ import type { Contexto } from "../auth.ts";
 import { comConta } from "../db.ts";
 import { ehCliente, ehGestor, ehTime, exigir } from "../permissoes.ts";
 import { paginacao, PERFIS, texto } from "../util.ts";
+import { TODAS_PERMISSOES } from "../../_shared/permissoes.ts";
+import { MODULOS } from "./fase1.ts";
 
 // deno-lint-ignore no-explicit-any
 type Linha = Record<string, any>;
@@ -12,9 +14,14 @@ export async function me(c: Contexto) {
   return await comConta(c.contaId, async (tx) => {
     const [conta] = await tx`select id, nome, slug, marca_logo_url, marca_cor, fuso_padrao from tickets.contas`;
     const perfil = c.sistema ? "sistema" : c.usuario!.perfil;
+    const [st] = c.usuario ? await tx`select status_atendimento from tickets.usuarios where id = ${c.usuario.id}` : [null];
     return {
       conta,
       perfil,
+      papel: c.sistema ? "Sistema" : c.usuario!.papel,
+      permissoes_sistema: c.sistema ? TODAS_PERMISSOES : c.usuario!.permissoes,
+      status: st?.status_atendimento ?? "offline",
+      modulos: MODULOS,
       usuario: c.usuario
         ? { id: c.usuario.id, nome: c.usuario.nome, email: c.usuario.email, empresa_cliente_id: c.usuario.empresaClienteId }
         : null,

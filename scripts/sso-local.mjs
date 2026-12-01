@@ -4,7 +4,7 @@
 // JWT SSO é o servidor da plataforma de origem (Silva Connect), com o segredo real da conta.
 import crypto from "node:crypto";
 
-const API = process.env.API_URL ?? "http://127.0.0.1:54321/functions/v1/api/v1";
+const API = process.env.API_URL ?? "http://127.0.0.1:44321/functions/v1/api/v1";
 const WEB = process.env.WEB_URL ?? "http://localhost:5173";
 const TOKEN_CONTA = "tk_local_teste_grupo_silva";
 const SEGREDO_SSO = "sso_local_teste_grupo_silva_0123456789abcdef";

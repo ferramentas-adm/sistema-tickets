@@ -4,7 +4,7 @@
 //
 // Provedor (EMAIL_PROVEDOR) — serviço de e-mail ainda [A DEFINIR]:
 //   "resend"    → API do Resend (EMAIL_API_KEY, EMAIL_REMETENTE). Sugestão do escopo.
-//   "mailpit"   → servidor de teste local do Supabase (http://127.0.0.1:54324 para ver os e-mails).
+//   "mailpit"   → servidor de teste local do Supabase (http://127.0.0.1:44324 para ver os e-mails).
 //   "desligado" → padrão: não envia; os e-mails ficam na fila até um provedor ser configurado.
 import { ErroApi } from "../../_shared/http.ts";
 import { semConta } from "../db.ts";

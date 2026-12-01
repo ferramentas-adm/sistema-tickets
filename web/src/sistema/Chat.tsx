@@ -286,7 +286,7 @@ export function EquipeChat() {
 // ---------------------------------------------------------------- widget do cliente
 
 export function WidgetChat() {
-  const { api, me } = useSuporte();
+  const { api } = useSuporte();
   const [aberto, setAberto] = useState(false);
   const [cfg, setCfg] = useState<(ConfigChat & { online: boolean; dentro_horario: boolean }) | null>(null);
   const [det, setDet] = useState<Detalhe | null>(null);
@@ -301,7 +301,7 @@ export function WidgetChat() {
     if (det?.chat) api.get<Detalhe>(`/chat/${det.chat.id}`).then(setDet).catch(() => undefined);
   }, POLL_MS, [aberto, det?.chat.id]);
 
-  if (!cfg?.ativo || !me.demonstracao) return null;
+  if (!cfg?.ativo) return null;
   const c = det?.chat;
   const ultimaComOpcoes = det?.mensagens.filter((m) => m.autor !== "sistema").at(-1);
 

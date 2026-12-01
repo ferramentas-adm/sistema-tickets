@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const BASE = process.env.API_URL ?? "http://127.0.0.1:54321/functions/v1/api/v1";
+const BASE = process.env.API_URL ?? "http://127.0.0.1:44321/functions/v1/api/v1";
 const TOKEN_OUTRA_CONTA = "tk_local_teste_outra_conta_0123456789abcdef"; // valor de TESTE do seed.sql
 
 const chamar = (metodo = "GET", caminho = "/me", corpo) =>
