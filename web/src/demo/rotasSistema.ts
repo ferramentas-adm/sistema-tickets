@@ -1,5 +1,6 @@
 // Rotas dos módulos do sistema completo na API de DEMONSTRAÇÃO. Definem o contrato que o
 // back-end real vai seguir (docs/api.md, seção "Protótipo").
+import { executarBot, proximoBloco } from "../../../supabase/functions/_shared/chatbot.ts";
 import type { BlocoChatbot, Chat, Chatbot, Painel, UsuarioEquipe } from "../api/tiposSistema";
 import type { Estado, TicketDemo, UsuarioDemo } from "./dados";
 import type { ChatDemo, EstadoSistema } from "./dadosSistema";
@@ -71,43 +72,8 @@ function botAtivo(ctx: Ctx): Chatbot | null {
   return ctx.s.chatbots.find((b) => b.id === ctx.s.configChat.chatbot_id && b.ativo) ?? null;
 }
 
-/** Motor do chatbot: executa blocos a partir de `passo` até precisar de uma resposta do cliente. */
-export function executarBot(
-  bot: Chatbot, passo: string | null, dizer: (texto: string, opcoes?: { id: string; rotulo: string }[]) => void,
-  artigos: { id: string; titulo: string; url: string }[],
-): { aguardando: string | null; acao: null | { tipo: "transferir"; fila_id: string | null } | { tipo: "abrir_chamado"; categoria_id: string | null } | { tipo: "encerrar" } } {
-  let atual = passo;
-  for (let guarda = 0; atual && guarda < 30; guarda++) {
-    const b: BlocoChatbot | undefined = bot.blocos.find((x) => x.id === atual);
-    if (!b) break;
-    switch (b.tipo) {
-      case "mensagem": dizer(b.texto); atual = b.proximo; break;
-      case "artigo": {
-        const a = artigos.find((x) => x.id === b.artigo_id);
-        dizer(a ? `${b.texto}\n📄 ${a.titulo} — ${a.url}` : b.texto);
-        atual = b.proximo; break;
-      }
-      case "menu": dizer(b.texto, b.opcoes.map((o, i) => ({ id: String(i), rotulo: o.rotulo }))); return { aguardando: b.id, acao: null };
-      case "pergunta": dizer(b.texto); return { aguardando: b.id, acao: null };
-      case "transferir": dizer(b.texto); return { aguardando: null, acao: { tipo: "transferir", fila_id: b.fila_id } };
-      case "abrir_chamado": dizer(b.texto); return { aguardando: null, acao: { tipo: "abrir_chamado", categoria_id: b.categoria_id } };
-      case "encerrar": dizer(b.texto); return { aguardando: null, acao: { tipo: "encerrar" } };
-    }
-  }
-  return { aguardando: null, acao: null };
-}
-
-/** Próximo bloco depois da resposta do cliente ao bloco `passo`. */
-export function proximoBloco(bot: Chatbot, passo: string, texto: string, opcao?: string): { proximo: string | null; variavel?: [string, string] } {
-  const b = bot.blocos.find((x) => x.id === passo);
-  if (!b) return { proximo: null };
-  if (b.tipo === "menu") {
-    const idx = opcao !== undefined ? Number(opcao) : b.opcoes.findIndex((o) => o.rotulo.toLowerCase() === texto.toLowerCase().trim() || String(b.opcoes.indexOf(o) + 1) === texto.trim());
-    return { proximo: b.opcoes[idx]?.proximo ?? passo };
-  }
-  if (b.tipo === "pergunta") return { proximo: b.proximo, variavel: [b.variavel, texto] };
-  return { proximo: null };
-}
+// Motor do chatbot: o mesmo da API real (supabase/functions/_shared/chatbot.ts).
+export { executarBot, proximoBloco };
 
 function aplicarAcaoBot(ctx: Ctx, c: ChatDemo, acao: ReturnType<typeof executarBot>["acao"]) {
   if (!acao) return;

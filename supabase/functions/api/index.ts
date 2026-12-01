@@ -9,6 +9,7 @@ import { cabecalhosCors, ErroApi, erroDoBanco, respostaErro, respostaJson } from
 import { autenticar, type Contexto, trocarSso } from "./auth.ts";
 import * as admin from "./rotas/admin.ts";
 import { enviarAnexos, urlDoAnexo } from "./rotas/anexos.ts";
+import * as chat from "./rotas/chat.ts";
 import { processarEmails } from "./rotas/emails.ts";
 import * as fase1 from "./rotas/fase1.ts";
 import * as gerais from "./rotas/gerais.ts";
@@ -96,6 +97,27 @@ rota("GET", "/tickets/:id/avaliacao", ({ c, p }) => fase1.avaliacaoDoTicket(c, p
 rota("GET", "/avaliacoes", ({ c, url }) => fase1.listarAvaliacoes(c, url));
 rota("GET", "/admin/log-acessos", ({ c }) => fase1.logAcessos(c));
 rota("GET", "/admin/auditoria", ({ c }) => fase1.auditoria(c));
+
+// Sistema completo · fase 2: chat ao vivo e chatbot
+rota("GET", "/chat/config", ({ c }) => chat.configPublica(c));
+rota("GET", "/chat/ativo", ({ c }) => chat.chatAtivo(c));
+rota("POST", "/chat/iniciar", ({ c }) => chat.iniciarChat(c));
+rota("GET", "/chat/:id", ({ c, p }) => chat.verChatCliente(c, p.id));
+rota("POST", "/chat/:id/mensagens", async ({ c, p, req }) => chat.mensagemDoCliente(c, p.id, await lerJson(req)));
+rota("POST", "/chat/:id/encerrar", ({ c, p }) => chat.clienteEncerra(c, p.id));
+rota("POST", "/chat/:id/avaliar", async ({ c, p, req }) => chat.avaliarChat(c, p.id, await lerJson(req)));
+rota("GET", "/chats", ({ c, url }) => chat.listarChats(c, url));
+rota("GET", "/chats/:id", ({ c, p }) => chat.verChatTime(c, p.id));
+rota("POST", "/chats/:id/aceitar", ({ c, p }) => chat.aceitarChat(c, p.id));
+rota("POST", "/chats/:id/mensagens", async ({ c, p, req }) => chat.mensagemDoAtendente(c, p.id, await lerJson(req)));
+rota("POST", "/chats/:id/transferir", async ({ c, p, req }) => chat.transferirChat(c, p.id, await lerJson(req)));
+rota("POST", "/chats/:id/encerrar", ({ c, p }) => chat.atendenteEncerra(c, p.id));
+rota("POST", "/chats/:id/converter", async ({ c, p, req }) => chat.converterChat(c, p.id, await lerJson(req)));
+rota("GET", "/chatbots", ({ c }) => chat.rotasChatbots(c, "GET", undefined, {}));
+rota("POST", "/chatbots", async ({ c, req }) => chat.rotasChatbots(c, "POST", undefined, await lerJson(req)));
+rota("PUT", "/chatbots/:id", async ({ c, p, req }) => chat.rotasChatbots(c, "PUT", p.id, await lerJson(req)));
+rota("DELETE", "/chatbots/:id", ({ c, p }) => chat.rotasChatbots(c, "DELETE", p.id, {}));
+rota("POST", "/chatbots/:id/simular", async ({ c, p, req }) => chat.simularChatbot(c, p.id, await lerJson(req)));
 
 // LGPD
 rota("GET", "/usuarios/:id/exportacao", ({ c, p }) => lgpd.exportarUsuario(c, p.id));

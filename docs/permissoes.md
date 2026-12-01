@@ -25,6 +25,9 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 | Mudar o próprio status (online, pausa, offline) | Não | Sim | Sim | Não (precisa de usuário) |
 | Ver status da equipe (`GET /equipe/status`) | Não | Sim | Sim | Sim |
 | Ver pausas (`GET /pausas`) | Não | Só com `chat.supervisionar` | Só com `chat.supervisionar` | Sim |
+| Conversar no chat como cliente (`/chat/*`) | Sim, só nas próprias conversas | Não | Não | Não |
+| Atender no chat (`/chats/*`: ver, aceitar, responder, transferir, encerrar, abrir chamado) | Não | Só com `chat.atender`. Vê a fila de espera só das filas de que é membro e as conversas dele | Só com `chat.atender`. Com `chat.supervisionar`, vê todas as conversas | Não (precisa de usuário) |
+| Gerenciar chatbots (`/chatbots`) | Não | Só com `chatbot.editar` | Só com `chatbot.editar` | Sim |
 | Gerenciar papéis e equipe (`/admin/papeis`, `/admin/equipe`) | Não | Só com `admin.equipe` | Só com `admin.equipe` | Sim |
 | Políticas, dados da conta e segurança (`/admin/politicas`, `/admin/conta`, `/admin/seguranca`) | Não | Só com `admin.conta` | Só com `admin.conta` | Sim |
 | Chat e chamados inativos (`/admin/chat-config`, `/admin/inativos`) | Não | Só com `admin.estrutura` | Só com `admin.estrutura` | Sim |
@@ -50,12 +53,12 @@ Cada usuário do time (atendente ou gestor) tem um **papel**, e cada papel tem u
 | `chamados.ver_todos` | Ver chamados de todas as filas |
 | `chamados.atender` | Responder e assumir chamados |
 | `chamados.encerrar` | Encerrar chamados manualmente |
-| `chat.atender` | Atender no chat |
-| `chat.supervisionar` | Ver status da equipe e pausas |
+| `chat.atender` | Atender no chat (ver a fila, aceitar, responder, encerrar e abrir chamado) |
+| `chat.supervisionar` | Ver status da equipe e pausas; ver, transferir e encerrar qualquer conversa do chat |
 | `clientes.ver` | Ver clientes e empresas |
 | `clientes.editar` | Cadastrar, editar e importar clientes |
 | `satisfacao.ver` | Ver avaliações |
-| `chatbot.editar` | Criar e publicar chatbots |
+| `chatbot.editar` | Criar, editar, simular e publicar chatbots |
 | `relatorios.ver` | Ver indicadores e relatórios |
 | `relatorios.exportar` | Exportar dados e backup |
 | `artigos.editar` | Criar e editar artigos |
@@ -81,7 +84,15 @@ Papéis padrão de toda conta (`sistema = true`, não podem ser apagados; o nome
 
 > Atenção: as rotas antigas de configuração (filas, categorias, SLA, calendários, feriados, `GET/PUT /configuracoes`, LGPD) ainda checam o **perfil** (gestor), não as chaves `admin.*`. Só as rotas da fase 1 usam as permissões do papel.
 
-> A confirmar: as chaves `clientes.*`, `chatbot.editar`, `relatorios.*`, `artigos.editar` e `chat.atender` só existem na lista; ainda não protegem rota nenhuma, porque esses módulos não existem no back-end.
+> A confirmar: as chaves `clientes.*`, `relatorios.*` e `artigos.editar` só existem na lista; ainda não protegem rota nenhuma, porque esses módulos não existem no back-end. Desde a fase 2, `chat.atender`, `chat.supervisionar` e `chatbot.editar` protegem as rotas do chat e dos chatbots.
+
+Regras do chat (fase 2):
+
+- Cliente só vê e age nas próprias conversas. Conversa de outro cliente responde 404.
+- O atendente com `chat.atender` aceita conversas até o `limite_chats_por_atendente` da conta (de 1 a 20; padrão 3). Passou do limite: `409 limite_chats`.
+- Só quem está na conversa responde, encerra ou abre chamado a partir dela. Quem tem `chat.supervisionar` pode também transferir e encerrar qualquer conversa.
+- Atendente sem `chat.supervisionar` só transfere se a política `atendente.pode_transferir_chat` da conta estiver ligada (padrão: ligada).
+- O token da conta não usa o console do chat (`/chats/*`), porque não tem usuário. Ele gerencia chatbots.
 
 ## Visibilidade de chamados
 

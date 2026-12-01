@@ -55,6 +55,7 @@ supabase/
     .env.example          Modelo dos segredos das functions
     _shared/http.ts       Respostas JSON, erro padrão, CORS e tradução de erros do banco
     _shared/mascarar.ts   Mascara senhas e chaves em textos (sem dependências)
+    _shared/chatbot.ts    Motor do chatbot (funções puras), usado pela API e pela demonstração
     api/
       index.ts            Função única da API: roteador e lista de rotas
       auth.ts             Token da conta, SSO e sessão
@@ -66,6 +67,8 @@ supabase/
       rotas/anexos.ts     Envio e URL assinada de anexos
       rotas/gerais.ts     /me, categorias, notificações, configurações, sincronização
       rotas/admin.ts      Configurações do gestor (filas, SLA, calendários, etc.)
+      rotas/fase1.ts      Papéis, equipe, status, pausas, políticas e avaliações
+      rotas/chat.ts       Chat ao vivo (cliente e time) e chatbots
       rotas/emails.ts     Rota interna que envia os e-mails da fila (chamada pelo pg_cron)
       deno.json           Importações da função
 web/                      Telas (React): componente embutível SuporteTickets
@@ -155,7 +158,7 @@ O build como biblioteca existe (`npm --prefix web run build:lib`, gera `web/dist
 
 ## Sistema completo (protótipo): KPIs e chat
 
-> Atenção: nada desta seção existe no back-end real. É o que o protótipo mostra (`docs/telas.md`) e o que o back-end deve seguir (`docs/decisoes/0009-sistema-completo-prototipo.md`).
+> Atenção: os KPIs e relatórios desta seção não existem no back-end real. O chat existe desde a fase 2 (seção "Fase 2 do back-end"). O resto é o que o protótipo mostra (`docs/telas.md`) e o que o back-end deve seguir (`docs/decisoes/0009-sistema-completo-prototipo.md`).
 
 ### KPIs
 
@@ -184,9 +187,9 @@ As definições estão em `web/src/demo/metricas.ts` e são as que o back-end de
 
 Os 30 relatórios e os gráficos do painel também estão em `metricas.ts`. No back-end real devem virar consultas SQL (pendência).
 
-### Como o chat real vai funcionar
+### Como o chat funciona
 
-Ainda **a decidir**: Supabase Realtime (mensagens e fila em tempo real) ou consulta periódica (polling). A demonstração usa consulta periódica (o contador da fila, por exemplo, atualiza a cada 10 segundos). Pontos já definidos pelo protótipo:
+A fase 2 implementou o chat com consulta periódica (polling), sem Supabase Realtime. Pontos definidos pelo protótipo e seguidos pelo back-end:
 
 - o cliente entra na fila, vê a posição e um tempo estimado, e é atendido por um consultor (status online, pausa com motivo ou offline);
 - cada atendente tem um limite de chats simultâneos e só atende dentro do horário configurado;
@@ -195,9 +198,9 @@ Ainda **a decidir**: Supabase Realtime (mensagens e fila em tempo real) ou consu
 
 ### Pendências do back-end real
 
-- tabelas de chat, mensagens de chat, chatbots, tokens de API com escopos, webhooks e entregas, e-mails recebidos (papéis, avaliações, pausas e log de acessos já existem: fase 1);
+- tokens de API com escopos, webhooks e entregas, e-mails recebidos, artigos (papéis, avaliações, pausas e log de acessos: fase 1; chat e chatbots: fase 2);
 - provedor de e-mail com webhook de entrada, para abrir e responder chamados por e-mail (a definir);
-- tempo real do chat;
+- tempo real do chat (hoje é polling) e job que marque como abandonada a conversa esquecida na fila;
 - relatórios e KPIs em SQL;
 - aplicar as demais políticas da administração (hoje só 4 são aplicadas; as outras são salvas);
 - atribuição automática e cronômetros;
@@ -206,6 +209,25 @@ Ainda **a decidir**: Supabase Realtime (mensagens e fila em tempo real) ou consu
 ### Fase 1 do back-end (implementada)
 
 Migration `20261201000100_papeis_politicas_avaliacoes.sql` e `supabase/functions/api/rotas/fase1.ts`. Papéis e permissões por conta (lista de 16 chaves em `supabase/functions/_shared/permissoes.ts`, usada pela API e pelas telas), status e pausas do atendente, políticas e dados da conta em colunas `jsonb` de `configuracoes_conta`, avaliação do chamado e log de acessos. A API carrega o papel a cada requisição (`auth.ts`) e confere com `tem`/`exigirPerm`. O `GET /me` informa `modulos`, e as telas escondem o que o back-end ainda não oferece. Tabelas: `docs/modelo-de-dados.md`. Rotas: `docs/api.md`.
+
+### Fase 2 do back-end (implementada)
+
+Migration `20261201000200_chat_chatbots.sql`, `supabase/functions/api/rotas/chat.ts` e `supabase/functions/_shared/chatbot.ts`. Tabelas: `chatbots`, `chats`, `chat_mensagens` e `chat_contadores` (`docs/modelo-de-dados.md`). Rotas: `docs/api.md`.
+
+- **Fluxo do cliente.** `POST /chat/iniciar` cria a conversa (uma aberta por cliente; chamar de novo devolve a mesma). Com chatbot ativo em `chat_config.chatbot_id`, o bot roda primeiro. Sem chatbot, o sistema envia a saudação e coloca o cliente na fila Básico (N1). O bot pode transferir (entra na fila), abrir chamado ou encerrar.
+- **Fila.** Status `espera` por ordem de `entrou_fila_em`. A posição vem de `row_number`. A espera estimada é `posição × 4 min ÷ atendentes online` (no mínimo 1 min; mínimo 1 atendente na conta). O atendente vê a fila só das filas de que é membro; quem tem `chat.supervisionar` vê tudo.
+- **Atendimento.** Aceitar trava o atendente (`for update`) para dois aceites simultâneos não passarem do `limite_chats_por_atendente`. Aceitar também coloca o atendente online e fecha a pausa aberta.
+- **Online.** `GET /chat/config` devolve `online` = dentro do horário (no fuso da conta, dias e `HH:MM` do `chat_config`) e pelo menos um membro do time com status online.
+- **Chamado a partir do chat.** `abrirTicketDoChat` (`rotas/tickets.ts`) cria o chamado com origem `chat`, inicia o SLA, grava o evento `criado` e notifica o cliente. Com `responsavelId` (conversão pelo consultor), o chamado já nasce assumido e Em atendimento. O cliente da conversa precisa ter empresa cadastrada.
+- **Segredos.** Mensagens do cliente e do atendente passam por `mascararSegredos`. Só o cliente recebe o aviso.
+- **Motor do chatbot** (`_shared/chatbot.ts`: `executarBot`, `proximoBloco`, `rotuloDaOpcao`, `validarChatbot`). São funções puras, usadas pela API (Deno) e pela demonstração (web), que importa o mesmo arquivo. Tipos de bloco: `mensagem`, `menu`, `pergunta` (grava a resposta em `bot_respostas`), `artigo`, `transferir`, `abrir_chamado` e `encerrar`. Executa até 30 blocos por vez e aceita no máximo 200 blocos por chatbot.
+- **Princípios.** As telas só falam com a API. Todas as tabelas novas têm `conta_id` e RLS.
+
+> Atenção: o bloco `artigo` na API mostra só o texto do bloco, sem o link do artigo, porque ainda não há artigos no back-end (o motor aceita a lista de artigos, mas a API passa uma lista vazia).
+
+> Atenção: não há job que marque como `abandonado` uma conversa esquecida na fila. Só o cliente, ao sair, ou o time, ao encerrar, mudam o status. Conversa esquecida fica em `espera` e ocupa a posição da fila.
+
+> Atenção: as telas usam polling (consulta periódica). Não há Realtime.
 
 ## Banco e isolamento por conta
 

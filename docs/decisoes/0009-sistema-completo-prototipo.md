@@ -1,7 +1,7 @@
 # 0009 – Sistema completo: protótipo primeiro
 
 - Data: 2026-12-01
-- Status: Proposta (fase 1 do back-end implementada em 01/12/2026)
+- Status: Proposta (fases 1 e 2 do back-end implementadas em 01/12/2026)
 
 ## Contexto
 
@@ -45,13 +45,29 @@ O escopo aprovado (`docs/ESCOPO_Sistema_de_Tickets.md`, seção 2.2) deixava o c
 
 Testes: 55 pgTAP, 4 unitários e 22 de API passando. Detalhes: `docs/api.md`, `docs/modelo-de-dados.md` e `docs/permissoes.md`.
 
-A decisão continua como **Proposta**: chat, chatbot, relatórios, clientes, artigos, e-mail recebido, tokens e webhooks ainda não têm back-end.
+**Fase 2 do back-end implementada (01/12/2026).** Migration `20261201000200_chat_chatbots.sql`, `supabase/functions/api/rotas/chat.ts` e `supabase/functions/_shared/chatbot.ts`:
+
+- chat ao vivo com fila de espera, limite de conversas por atendente, transferência, encerramento e avaliação do chat;
+- chatbots por conta, com blocos em `jsonb`, simulador e motor compartilhado com a demonstração;
+- abertura de chamado a partir do chat (pelo consultor ou pelo chatbot), com origem `chat`;
+- `avaliacoes.chat_id` agora tem chave estrangeira, com uma avaliação por conversa;
+- `chats_ativos` e `fila_espera` reais em `/equipe/status` e `/admin/equipe`; `GET /me` com os módulos `chat` e `chatbots`.
+
+Testes: 63 pgTAP, 4 unitários e 27 de API passando. Detalhes: `docs/api.md`, `docs/modelo-de-dados.md`, `docs/permissoes.md` e `docs/arquitetura.md`.
+
+Limitações da fase 2:
+
+- as telas usam polling, sem Supabase Realtime (a dúvida "Realtime ou polling" foi resolvida com polling, por ora);
+- não há job que marque como abandonada uma conversa esquecida na fila;
+- o bloco `artigo` do chatbot não mostra o link do artigo, porque não há artigos no back-end.
+
+A decisão continua como **Proposta**: relatórios, clientes, artigos, e-mail recebido, tokens e webhooks ainda não têm back-end.
 
 Pendências para o back-end real:
 
-- tabelas de chat, mensagens de chat, chatbots, tokens de API com escopos, webhooks e entregas, e-mails recebidos (avaliações do chamado e papéis: feitos na fase 1; falta a avaliação de chat);
+- tokens de API com escopos, webhooks e entregas, e-mails recebidos (avaliações, papéis, chat e chatbots: feitos nas fases 1 e 2);
 - provedor de e-mail com webhook de entrada (a definir);
-- tempo real do chat (Supabase Realtime ou consulta periódica, a decidir);
+- tempo real do chat (hoje é polling) e job de abandono da fila;
 - relatórios em SQL;
 - aplicar as demais políticas (hoje só 4 são aplicadas);
 - atribuição automática;

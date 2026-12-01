@@ -146,7 +146,7 @@ Testes do banco, com pgTAP, em `supabase/tests/database/`. Com o Supabase local 
 npm run test:db
 ```
 
-O script roda `supabase test db`. Hoje são 55 testes em 4 arquivos. Cada arquivo roda dentro de uma transação que é desfeita no fim.
+O script roda `supabase test db`. Hoje são 63 testes em 5 arquivos. Cada arquivo roda dentro de uma transação que é desfeita no fim.
 
 `01_multiempresa.test.sql` (12 testes) confere:
 
@@ -168,6 +168,8 @@ O script roda `supabase test db`. Hoje são 55 testes em 4 arquivos. Cada arquiv
 
 `04_papeis.test.sql` (10 testes) cobre a fase 1 do sistema completo: conta nova recebe os 4 papéis padrão, permissões do Administrador e do Atendente, `criar_papeis_padrao` idempotente, papel automático para gestor e atendente novos, papel de outra conta recusado (`23503`), e isolamento por conta (papéis, log de acessos e criação de papel em outra conta).
 
+`05_chat.test.sql` (8 testes) cobre a fase 2: numeração das conversas por conta, um chat aberto por cliente, "em atendimento" exige atendente, ordem das mensagens na mesma transação, isolamento por conta e mensagens que a API não pode apagar.
+
 Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depender do relógio.
 
 ### Testes unitários
@@ -176,11 +178,11 @@ Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depende
 
 ### Testes da API
 
-`npm run test:api` roda 22 testes de integração, em `tests/api/api.test.mjs`, `tests/api/limite.test.mjs` e `tests/api/fase1.test.mjs` (papéis, equipe, status, políticas, avaliações e log de acessos; 8 testes), com ajudantes em `tests/api/_comum.mjs`, um arquivo de cada vez (`--test-concurrency=1`). Antes, deixe rodando `npm run db:start` e `npm run functions:serve` (com o `.env` preenchido). Eles usam os tokens de teste do `seed.sql` (só local) e, se preciso, `API_URL` para apontar para outra base. Cobrem os casos 10, 11, 12, 13, 14, 17 e 18 da seção 15 do escopo, mais o fluxo completo do chamado, permissões e ordenação da fila. O teste de e-mails exige o Mailpit local (`MAILPIT_URL` muda o endereço) e confere que a rota interna recusa segredo errado e entrega o e-mail.
+`npm run test:api` roda 27 testes de integração, em `tests/api/api.test.mjs`, `tests/api/limite.test.mjs`, `tests/api/fase1.test.mjs` (papéis, equipe, status, políticas, avaliações e log de acessos; 8 testes) e `tests/api/fase2.test.mjs` (chat: fila e visibilidade, aceitar, limite, encerrar e avaliar, transferir e converter em chamado, chatbot e configuração; 5 testes), com ajudantes em `tests/api/_comum.mjs`, um arquivo de cada vez (`--test-concurrency=1`). Antes, deixe rodando `npm run db:start` e `npm run functions:serve` (com o `.env` preenchido). Eles usam os tokens de teste do `seed.sql` (só local) e, se preciso, `API_URL` para apontar para outra base. Cobrem os casos 10, 11, 12, 13, 14, 17 e 18 da seção 15 do escopo, mais o fluxo completo do chamado, permissões e ordenação da fila. O teste de e-mails exige o Mailpit local (`MAILPIT_URL` muda o endereço) e confere que a rota interna recusa segredo errado e entrega o e-mail.
 
 O teste `limite.test.mjs` coloca o limite de 10 requisições por minuto na "Conta de Teste", confere o `429` com `Retry-After`, espera a janela virar e devolve o limite para 600. Pode levar até 1 minuto. `api.test.mjs` também cobre a LGPD (exportar e anonimizar) e o `GET /saude`.
 
-Total hoje: 4 unitários, 22 de integração e 55 do banco (pgTAP).
+Total hoje: 4 unitários, 27 de integração e 63 do banco (pgTAP). Todos passando (informado pelo desenvolvedor; não reexecutei).
 
 ### Teste de desempenho
 

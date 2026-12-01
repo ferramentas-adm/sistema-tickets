@@ -44,14 +44,15 @@ Status: **Planejado**, **Em desenvolvimento** ou **Pronto**. O documentador atua
 
 ## Sistema completo (protótipo)
 
-Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no front-end e na API de demonstração em memória, com back-end real pendente. A **fase 1 do back-end** está pronta (status **Pronto (back-end, fase 1)**): papéis e permissões, status do atendente e pausas, políticas e dados da conta, avaliação do chamado, log de acessos e auditoria. Veja `docs/decisoes/0009-sistema-completo-prototipo.md` e `docs/telas.md`.
+Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no front-end e na API de demonstração em memória, com back-end real pendente. A **fase 1 do back-end** está pronta (status **Pronto (back-end, fase 1)**): papéis e permissões, status do atendente e pausas, políticas e dados da conta, avaliação do chamado, log de acessos e auditoria. A **fase 2** está pronta (status **Pronto (back-end, fase 2)**): chat ao vivo com fila, chatbots, avaliação do chat e abertura de chamado a partir do chat. Veja `docs/decisoes/0009-sistema-completo-prototipo.md` e `docs/telas.md`.
 
 | Função | Status |
 | --- | --- |
-| Chat ao vivo com fila, botão flutuante, posição e tempo estimado | Protótipo (demonstração), back-end pendente |
-| Chatbot (construtor com 7 tipos de bloco e simulador) | Protótipo (demonstração), back-end pendente |
+| Chat ao vivo com fila, botão flutuante, posição e tempo estimado | Pronto (back-end, fase 2). Telas sem tempo real (polling); conversa esquecida na fila não vira abandonada sozinha |
+| Chatbot (construtor com 7 tipos de bloco e simulador) | Pronto (back-end, fase 2). O bloco `artigo` ainda não resolve o link do artigo, porque não há artigos no back-end |
 | Avaliação do chamado (nota, NPS, comentário; CSAT, nota média e NPS em `GET /avaliacoes`) | Pronto (back-end, fase 1) |
-| Nota ao final de cada atendimento de chat | Protótipo (demonstração), back-end pendente (depende do chat) |
+| Nota ao final de cada atendimento de chat | Pronto (back-end, fase 2). Respeita a política `avaliacao.chat_ao_finalizar` e `chat_config.avaliacao_ao_final` |
+| Abrir chamado a partir do chat (pelo consultor ou pelo chatbot) | Pronto (back-end, fase 2). O chamado nasce com origem `chat` |
 | KPIs (SLA, TMR, TMPR, FCR, CSAT, NPS, TME, TMA e outros 16 indicadores) | Protótipo (demonstração), back-end pendente |
 | Relatórios (30 relatórios, tabela e gráfico, personalizados, exportação) | Protótipo (demonstração), back-end pendente |
 | Kanban de chamados | Protótipo (demonstração). O quadro usa as regras da API; falta aplicar no modo real |
@@ -60,7 +61,7 @@ Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no f
 | Webhooks (cadastro, teste e entregas) | Protótipo (demonstração), back-end pendente |
 | Papéis e permissões (16 permissões, 4 papéis padrão) | Pronto (back-end, fase 1) |
 | Usuários e acessos (equipe, papel, filas, ativar e desativar) | Pronto (back-end, fase 1) |
-| Status do atendente (online, pausa, offline) e pausas | Pronto (back-end, fase 1). O contador de chats da equipe fica em 0 até existir chat |
+| Status do atendente (online, pausa, offline) e pausas | Pronto (back-end, fase 1). `chats_ativos` e `fila_espera` são reais desde a fase 2 |
 | Clientes e empresas (cadastro e importação CSV) | Protótipo (demonstração), back-end pendente |
 | Base de conhecimento (artigos) | Protótipo (demonstração), back-end pendente |
 | Log de acessos (login SSO, com recusas) e auditoria de eventos dos chamados | Pronto (back-end, fase 1) |

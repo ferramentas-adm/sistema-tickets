@@ -84,7 +84,10 @@ Só `GET /tickets`: parâmetro `ordenar`. Valores: `sla_vence_em` (padrão), `cr
 | 409 | `prazo_reabertura_expirado` | Passou `dias_reabertura` |
 | 409 | `configuracao_incompleta` | Falta política de SLA ou fila ativa do nível |
 | 409 | `reabertura_desativada` | A política `reabertura.permitida` da conta está desligada |
-| 409 | `desativado` | Recurso desligado por política da conta (ex.: avaliação de chamados) |
+| 409 | `desativado` | Recurso desligado por política da conta (ex.: avaliação de chamados ou do chat) |
+| 409 | `chat_desativado` | O chat está desligado na conta (`chat_config.ativo`) |
+| 409 | `sem_fila` | A conta não tem fila ativa para receber a conversa |
+| 409 | `limite_chats` | O atendente já está no limite de conversas simultâneas |
 | 429 | `limite_requisicoes` | Conta passou do limite de requisições por minuto. Vem com `Retry-After` |
 | 413 | `anexo_grande_demais` | Arquivo acima do limite da conta |
 | 500 | `erro_interno` | Erro não tratado (o log não guarda corpo nem cabeçalhos) |
@@ -129,7 +132,7 @@ Usado nas respostas de chamado (`GET /tickets`, `GET /tickets/{id}` e ações):
 }
 ```
 
-`responsavel` é `null` sem responsável. `origem` é `tela` (usuário) ou `api` (token da conta). Status: `novo`, `em_atendimento`, `aguardando_cliente`, `resolvido`, `fechado`.
+`responsavel` é `null` sem responsável. `origem` é `tela` (usuário), `api` (token da conta) ou `chat` (aberto a partir de uma conversa do chat). Status: `novo`, `em_atendimento`, `aguardando_cliente`, `resolvido`, `fechado`.
 
 Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: ...`, sequências longas), grava o texto mascarado e acrescenta `"aviso": "Não envie senhas ou chaves por aqui."` à resposta. Vale para abertura, mensagens, resolver, reabrir e escalar.
 
@@ -192,7 +195,7 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
     "papel": "Atendente",
     "permissoes_sistema": ["chamados.atender", "chat.atender", "clientes.ver"],
     "status": "offline",
-    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria"],
+    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots"],
     "usuario": { "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "empresa_cliente_id": null },
     "permissoes": { "abrir_chamado": true, "ver_notas_internas": true, "assumir": true, "escalar": true, "mudar_prioridade": true, "configurar": false, "reabrir_e_confirmar": false }
   }
@@ -536,10 +539,8 @@ Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rot
 
 - Perfis: time.
 - Requisição: `curl $BASE/equipe/status -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: `{ "dados": [{ "id": "…", "nome": "Ana Atendente", "status": "online", "motivo_pausa": null, "filas": ["Básico"], "chats_ativos": 0, "chamados_abertos": 3 }], "fila_espera": 0 }`. Lista os usuários ativos que não são clientes.
+- Resposta `200`: `{ "dados": [{ "id": "…", "nome": "Ana Atendente", "status": "online", "motivo_pausa": null, "filas": ["Básico"], "chats_ativos": 1, "chamados_abertos": 3 }], "fila_espera": 2 }`. Lista os usuários ativos que não são clientes. `chats_ativos` conta as conversas em atendimento de cada um; `fila_espera` conta as conversas na fila de espera da conta.
 - Erros: `403 sem_permissao`.
-
-> A confirmar: `chats_ativos` e `fila_espera` vêm sempre `0`, porque o chat ao vivo ainda não existe no back-end.
 
 ### GET /pausas
 
@@ -562,7 +563,7 @@ Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rot
 - Corpo do POST: `nome` e `email` (obrigatórios), `papel_id`, `filas` (lista de ids de fila), `id_externo` (o `sub` do SSO; se faltar, usa o e-mail). O PATCH aceita `ativo`, `papel_id` e `filas` (troca a lista inteira).
 - O `perfil` do usuário segue o papel: `gestor` se o papel tem `admin.equipe`, `admin.estrutura` ou `admin.conta`; senão `atendente`.
 - Requisição: `curl -X PATCH $BASE/admin/equipe/3b7e0000-0000-4000-8000-000000000003 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "ativo": false }'`
-- Resposta: `GET` `200` com `{ "dados": [{ "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "perfil": "atendente", "papel_id": "…", "papel_nome": "Atendente", "ativo": true, "status": "online", "filas": ["…"], "ultimo_acesso_em": "…", "chamados_abertos": 3, "chats_ativos": 0, "limite_chats": 3 }] }`. `POST` `201` e `PATCH` `200` devolvem o usuário nesse formato.
+- Resposta: `GET` `200` com `{ "dados": [{ "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "perfil": "atendente", "papel_id": "…", "papel_nome": "Atendente", "ativo": true, "status": "online", "filas": ["…"], "ultimo_acesso_em": "…", "chamados_abertos": 3, "chats_ativos": 1, "limite_chats": 3 }] }`. `POST` `201` e `PATCH` `200` devolvem o usuário nesse formato.
 - Erros: `400 validacao` (e-mail, `papel_id` ou `filas` inválidos), `403 sem_permissao`, `404`, `409 conflito` (desativar o próprio acesso; e-mail ou `id_externo` já usado).
 
 ### GET, PUT /admin/politicas, /admin/conta, /admin/chat-config, /admin/seguranca e /admin/inativos
@@ -571,14 +572,14 @@ Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rot
 - O GET devolve os valores padrão misturados com os gravados. O PUT aceita só chaves conhecidas, mescla com o que já existe e devolve o resultado. Tipo diferente do padrão dá `400 validacao` (com `campo`).
 - `politicas`: chaves como `cliente.pode_definir_prioridade`, `avaliacao.nps`, `reabertura.permitida`, `geral.remover_avaliacao_ao_reabrir`, `geral.anexo_max_mb`. Lista completa em `POLITICAS_PADRAO` (`rotas/fase1.ts`).
 - `conta`: `nome`, `responsavel`, `email`, `telefone`, `site`, `segmento`, `colaboradores`, `idioma`, `fuso`, `formato_data`, `marca_cor` (`#RRGGBB`), `marca_logo_url`. O PUT também atualiza nome, marca e fuso da própria conta.
-- `chat-config`: aparência, horário, limite de chats por atendente e motivos de pausa do chat.
+- `chat-config`: aparência, horário, limite de chats por atendente e motivos de pausa do chat. Desde a fase 2 o PUT valida `chatbot_id` (uuid de um chatbot da conta, ou `null`), `horario_inicio` e `horario_fim` (`HH:MM`), `limite_chats_por_atendente` (inteiro de 1 a 20) e `dias` (inteiros de 0, domingo, a 6, sábado). O chat usa esses valores (seção "Chat ao vivo e chatbots").
 - `seguranca`: `sessao_minutos`, `exigir_2fa_admin`, `bloquear_apos_tentativas`.
 - `inativos`: `ativo`, `aguardando_cliente_dias` (grava `dias_encerramento_auto`) e `resolvido_dias` (grava `dias_reabertura`); inteiros positivos.
 - Requisição: `curl -X PUT $BASE/admin/politicas -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "reabertura.permitida": false }'`
 - Resposta `200`: `{ "cliente.pode_definir_prioridade": false, "reabertura.permitida": false, "…": "…" }`
 - Erros: `400 validacao`, `403 sem_permissao`.
 
-> Atenção: hoje a API **aplica** só estas políticas: `cliente.pode_definir_prioridade`, `reabertura.permitida`, `geral.remover_avaliacao_ao_reabrir` e `avaliacao.chamado_ao_finalizar`. As outras são só salvas. `chat-config` e `seguranca` também são só salvas (por exemplo, `sessao_minutos` não muda a duração da sessão, que continua 60 minutos).
+> Atenção: hoje a API **aplica** só estas políticas: `cliente.pode_definir_prioridade`, `reabertura.permitida`, `geral.remover_avaliacao_ao_reabrir` e `avaliacao.chamado_ao_finalizar`. As outras são só salvas. `seguranca` também é só salva (por exemplo, `sessao_minutos` não muda a duração da sessão, que continua 60 minutos).
 
 ### POST /tickets/{id}/avaliar
 
@@ -610,7 +611,7 @@ Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rot
     "distribuicao": { "tipo": "barra", "categorias": ["1", "2", "3", "4", "5"], "series": [{ "nome": "Avaliações", "valores": [0, 0, 0, 0, 1] }] }
   }
   ```
-  Os `kpis` são `csat`, `nota` (média) e `nps` (promotores menos detratores, em pontos percentuais). `anterior` é o período de mesmo tamanho logo antes. A lista traz até 200 avaliações, da mais recente.
+  Os `kpis` são `csat`, `nota` (média) e `nps` (promotores menos detratores, em pontos percentuais). `anterior` é o período de mesmo tamanho logo antes. A lista traz até 200 avaliações, da mais recente. Nas avaliações de chat (`origem: "chat"`), `referencia` é o id da conversa, `numero` é o número da conversa e `fila_nome` é a fila da conversa.
 - Erros: `400 validacao`, `403 sem_permissao`.
 
 ### GET /admin/log-acessos
@@ -628,6 +629,185 @@ Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rot
 - Erros: `403 sem_permissao`.
 
 > Atenção: a auditoria cobre só eventos de chamados. Mudanças de papéis, políticas e configurações não são registradas nela.
+
+## Chat ao vivo e chatbots
+
+Sistema completo, fase 2 (decisão 0009). Código em `supabase/functions/api/rotas/chat.ts`; motor do chatbot em `supabase/functions/_shared/chatbot.ts`. As telas consultam a API por polling (não há tempo real). Exemplos com dados fictícios.
+
+Rotas `/chat/*` são do cliente (time e token da conta recebem `403 sem_permissao`). Rotas `/chats/*` são do time: exigem usuário (o token da conta recebe `403`) e a permissão `chat.atender`. Rotas `/chatbots` exigem `chatbot.editar`.
+
+Objeto **conversa**:
+
+```json
+{
+  "id": "9c2d0000-0000-4000-8000-000000000001", "numero": 7, "status": "espera",
+  "fila_id": "7a1e0000-0000-4000-8000-000000000001", "fila_nome": "Básico", "atendente_id": null, "atendente_nome": null,
+  "entrou_fila_em": "2026-12-01T13:00:00Z", "atendido_em": null, "encerrado_em": null, "criado_em": "2026-12-01T12:59:00Z",
+  "ticket_id": null, "cliente": { "id": "3b7e0000-0000-4000-8000-000000000009", "nome": "Maria Cliente", "empresa": "Empresa Exemplo" },
+  "posicao_fila": 2, "espera_estimada_min": 4, "nota": null, "comentario_nota": null, "nao_lidas": 1
+}
+```
+
+`status`: `bot`, `espera`, `em_atendimento`, `encerrado` ou `abandonado`. `posicao_fila` e `espera_estimada_min` só vêm preenchidos em `espera` (a espera é `posição × 4 min ÷ atendentes online`, no mínimo 1). `nao_lidas` são as mensagens do cliente que o atendente ainda não leu.
+
+Objeto **mensagem**: `{ "id": "…", "chat_id": "…", "autor": "cliente", "autor_nome": "Maria Cliente", "texto": "Olá", "criado_em": "…" }`. `autor` é `cliente`, `atendente`, `bot` ou `sistema`. Mensagens do bot com menu trazem `opcoes: [{ "id": "0", "rotulo": "Falar com um consultor" }]`.
+
+Quando a rota devolve "conversa e mensagens", o formato é `{ "chat": { conversa }, "mensagens": [ … ] }`.
+
+### GET /chat/config
+
+- Perfis: cliente.
+- Requisição: `curl $BASE/chat/config -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "ativo": true, "cor": "#1f5fbf", "titulo": "Fale com o suporte", "saudacao": "Olá! Como podemos ajudar?", "posicao": "direita", "chatbot_id": null, "mensagem_offline": "…", "horario_inicio": "09:00", "horario_fim": "18:00", "dias": [1, 2, 3, 4, 5], "avaliacao_ao_final": true, "online": true, "dentro_horario": true }`.
+- `dentro_horario` é verdadeiro quando agora, no fuso da conta, cai num dia e horário da configuração. `online` é `dentro_horario` e pelo menos um membro do time com status online. A resposta **não traz** o limite de chats por atendente nem os motivos de pausa.
+- Erros: `403 sem_permissao` (não é cliente).
+
+### GET /chat/ativo
+
+- Perfis: cliente.
+- Requisição: `curl $BASE/chat/ativo -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: conversa e mensagens da conversa aberta (`bot`, `espera` ou `em_atendimento`), ou `{ "chat": null, "mensagens": [] }`. Uma conversa encerrada **sem nota** continua aparecendo por 10 minutos, para o cliente poder avaliar.
+- Erros: `403 sem_permissao`.
+
+### POST /chat/iniciar
+
+- Perfis: cliente.
+- Corpo: nenhum (`{}`).
+- Requisição: `curl -X POST $BASE/chat/iniciar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{}'`
+- Resposta `201` com conversa e mensagens. É idempotente: se o cliente já tem uma conversa aberta, devolve a mesma, com `200`.
+- Com chatbot ativo em uso (`chat_config.chatbot_id`), o bot roda a partir do bloco inicial. Sem chatbot, o sistema envia a saudação e coloca o cliente na fila da primeira fila Básico (N1) ativa. Fora do horário, a mensagem de "fora do horário" vai primeiro.
+- Erros: `403 sem_permissao`, `409 chat_desativado`, `409 sem_fila`.
+
+### GET /chat/{id}
+
+- Perfis: cliente dono da conversa.
+- Requisição: `curl $BASE/chat/9c2d0000-0000-4000-8000-000000000001 -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: conversa e mensagens.
+- Erros: `403 sem_permissao`, `404` (inexistente, de outro cliente ou de outra conta).
+
+### POST /chat/{id}/mensagens
+
+- Perfis: cliente dono da conversa.
+- Corpo: `texto` (até 5000 caracteres) **ou** `opcao_id` (id da opção de menu que o bot mostrou). Pelo menos um.
+- Requisição: `curl -X POST $BASE/chat/9c2d0000-0000-4000-8000-000000000001/mensagens -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "opcao_id": "0" }'`
+- Resposta `200`: conversa e mensagens, com a resposta do bot se houver. Se o texto parecia uma senha ou chave, a API mascara e acrescenta `"aviso": "Não envie senhas ou chaves por aqui. Mascaramos o que parecia um segredo."`.
+- Com o bot esperando resposta, o texto ou a opção avança o bot. Se o bot foi apagado ou não tem próximo passo, o cliente vai para a fila.
+- Erros: `400 validacao` (`texto` vazio ou grande demais; `opcao_id` inválida), `403 sem_permissao`, `404`, `409 transicao_invalida` (conversa encerrada).
+
+### POST /chat/{id}/encerrar
+
+- Perfis: cliente dono da conversa.
+- Requisição: `curl -X POST $BASE/chat/9c2d0000-0000-4000-8000-000000000001/encerrar -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: a conversa. Na fila (`espera`), o status vira `abandonado`; nos outros casos, `encerrado`.
+- Erros: `403 sem_permissao`, `404`, `409 transicao_invalida` (já encerrada).
+
+### POST /chat/{id}/avaliar
+
+- Perfis: cliente dono da conversa.
+- Corpo: `nota` (inteiro de 1 a 5, obrigatório), `comentario` (até 2000 caracteres, opcional).
+- Requisição: `curl -X POST $BASE/chat/9c2d0000-0000-4000-8000-000000000001/avaliar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nota": 5, "comentario": "Resolveram rápido." }'`
+- Resposta `200`: a conversa, com `nota` e `comentario_nota`. É uma avaliação por conversa: avaliar de novo substitui a anterior. O atendente avaliado é o da conversa.
+- Erros: `400 validacao`, `403 sem_permissao`, `404`, `409 transicao_invalida` (só conversa `encerrada`; `abandonado` não avalia), `409 desativado` (política `avaliacao.chat_ao_finalizar` ou `chat_config.avaliacao_ao_final` desligada).
+
+### GET /chats
+
+- Perfis: time com `chat.atender`.
+- Parâmetros: `situacao` (`ativos`, padrão; `historico`; `em_atendimento`), `busca` (nome do cliente ou número da conversa), `todos=1` (só vale com `chat.supervisionar`; em `ativos`, inclui as conversas em atendimento de todos) e `meus=1` (em `historico`, só as conversas do próprio usuário; quem tem `chat.supervisionar` vê todas por padrão).
+- Quem não tem `chat.supervisionar` vê a fila de espera só das filas de que é membro, e as próprias conversas em atendimento.
+- Requisição: `curl "$BASE/chats?situacao=ativos" -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "dados": [ { conversa } ], "minha_capacidade": 3, "meu_status": "online" }`. `minha_capacidade` é o limite de conversas por atendente. O histórico traz até 200 conversas; as demais listas, até 500.
+- Erros: `400 validacao` (`situacao` inválida), `403 sem_permissao`.
+
+### GET /chats/{id}
+
+- Perfis: time com `chat.atender`. Vê a conversa quem é o atendente dela, quem é membro da fila da conversa ou quem tem `chat.supervisionar`. Nos outros casos: `404`.
+- Requisição: `curl $BASE/chats/9c2d0000-0000-4000-8000-000000000001 -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "chat": { … }, "mensagens": [ … ], "respostas_bot": { "empresa": "Empresa Exemplo" }, "outros_chamados": [{ "id": "…", "numero": 12, "assunto": "…", "status": "novo" }] }`. `respostas_bot` são as respostas do cliente às perguntas do chatbot. `outros_chamados` são os 5 chamados mais recentes que o cliente abriu. Se quem lê é o atendente da conversa, ela é marcada como lida.
+- Erros: `403 sem_permissao`, `404`.
+
+### POST /chats/{id}/aceitar
+
+- Perfis: time com `chat.atender`, com usuário.
+- Requisição: `curl -X POST $BASE/chats/9c2d0000-0000-4000-8000-000000000001/aceitar -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: a conversa, agora `em_atendimento` com o usuário como atendente. Efeitos: grava a mensagem de sistema "… entrou na conversa", coloca o atendente em status `online` e fecha a pausa aberta dele.
+- Erros: `403 sem_permissao`, `404`, `409 transicao_invalida` (a conversa não está na fila), `409 limite_chats` (o atendente já está no `limite_chats_por_atendente`).
+
+### POST /chats/{id}/mensagens
+
+- Perfis: o atendente da conversa.
+- Corpo: `texto` (obrigatório, até 5000 caracteres; a API mascara senhas e chaves).
+- Requisição: `curl -X POST $BASE/chats/9c2d0000-0000-4000-8000-000000000001/mensagens -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "texto": "Já estou verificando." }'`
+- Resposta `200`: a conversa.
+- Erros: `400 validacao`, `403 sem_permissao`, `404`, `409 transicao_invalida` (a conversa não está em atendimento por este usuário: aceite antes).
+
+### POST /chats/{id}/transferir
+
+- Perfis: o atendente da conversa, ou quem tem `chat.supervisionar`. Atendente sem `chat.supervisionar` só transfere se a política `atendente.pode_transferir_chat` estiver ligada (padrão: ligada).
+- Corpo: `atendente_id` (a conversa vai direto para esse atendente, em atendimento) **ou** `fila_id` (volta para a fila de espera). Sem os dois, usa a fila atual da conversa.
+- Requisição: `curl -X POST $BASE/chats/9c2d0000-0000-4000-8000-000000000001/transferir -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "fila_id": "7a1e0000-0000-4000-8000-000000000002" }'`
+- Resposta `200`: a conversa. Grava uma mensagem de sistema com o destino.
+- Erros: `400 validacao` (atendente ou fila inválidos), `403 sem_permissao`, `404`, `409 transicao_invalida` (só conversas na fila ou em atendimento).
+
+> A confirmar: ao transferir direto para um atendente, a API não confere o limite de conversas dele nem se ele é membro da fila.
+
+### POST /chats/{id}/encerrar
+
+- Perfis: o atendente da conversa, ou quem tem `chat.supervisionar`.
+- Requisição: `curl -X POST $BASE/chats/9c2d0000-0000-4000-8000-000000000001/encerrar -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: a conversa, `encerrado`. A mensagem de sistema convida o cliente a avaliar se `chat_config.avaliacao_ao_final` está ligado.
+- Erros: `403 sem_permissao`, `404`, `409 transicao_invalida` (já encerrada).
+
+### POST /chats/{id}/converter
+
+- Perfis: o atendente da conversa, ou quem tem `chat.supervisionar`.
+- Corpo: `assunto` (opcional; padrão "Atendimento do chat #N") e `categoria_id` (opcional; padrão a primeira categoria ativa).
+- Requisição: `curl -X POST $BASE/chats/9c2d0000-0000-4000-8000-000000000001/converter -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "assunto": "Erro ao emitir relatório" }'`
+- Resposta `201`: `{ "ticket_id": "…", "numero": 13 }`. O chamado nasce com origem `chat`, em nome do cliente, com a conversa como descrição, já assumido pelo usuário e em "Em atendimento". Fila e nível seguem a categoria. A conversa guarda o `ticket_id`.
+- Erros: `400 validacao` (categoria inválida ou não encontrada; cliente sem empresa cadastrada), `403 sem_permissao`, `404`, `409 conflito` (a conversa já virou chamado).
+
+### GET /chatbots
+
+- Perfis: `chatbot.editar`.
+- Requisição: `curl $BASE/chatbots -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "dados": [{ "id": "5d3f0000-0000-4000-8000-000000000003", "nome": "Triagem", "ativo": true, "canal": "chat", "inicio": "b1", "blocos": [ … ], "atualizado_em": "…" }], "em_uso": "5d3f0000-0000-4000-8000-000000000003" }`. `em_uso` é o id do chatbot do widget, ou `null`.
+- Erros: `403 sem_permissao`.
+
+### POST /chatbots
+
+- Perfis: `chatbot.editar`.
+- Corpo: `nome` (até 80 caracteres; padrão "Novo chatbot") e, opcionalmente, `inicio` e `blocos`. Sem `blocos`, o chatbot nasce com um menu "Falar com um consultor" que transfere para a fila Básico.
+- Blocos (`id` até 40 caracteres, `texto` até 2000, no máximo 200 blocos): `mensagem` (`proximo`), `menu` (`opcoes` de 1 a 12, cada uma com `rotulo` e `proximo`), `pergunta` (`variavel` em minúsculas, números e `_`; `proximo`), `artigo` (`artigo_id`, `proximo`), `transferir` (`fila_id`), `abrir_chamado` (`categoria_id`) e `encerrar`.
+- Requisição: `curl -X POST $BASE/chatbots -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nome": "Triagem", "inicio": "b1", "blocos": [{ "id": "b1", "tipo": "menu", "texto": "Como posso ajudar?", "opcoes": [{ "rotulo": "Falar com um consultor", "proximo": "b2" }] }, { "id": "b2", "tipo": "transferir", "texto": "Vou chamar um consultor.", "fila_id": null }] }'`
+- Resposta `201`: o chatbot, com `ativo: false`.
+- Erros: `400 validacao` (campo `blocos`, com a mensagem do primeiro problema: bloco sem id, id repetido, tipo desconhecido, ligação para bloco que não existe, bloco inicial inexistente), `403 sem_permissao`.
+
+### PUT /chatbots/{id}
+
+- Perfis: `chatbot.editar`.
+- Corpo: `nome`, `ativo`, `inicio`, `blocos` (qualquer um deles, com as mesmas regras do POST) e `usar_no_chat`.
+- `usar_no_chat: true` (com o chatbot ativo) define este como o bot do widget (`chat_config.chatbot_id`). Desativar o chatbot em uso, ou enviar `usar_no_chat: false`, tira do widget. Conversas já abertas continuam com o bot com que começaram.
+- Requisição: `curl -X PUT $BASE/chatbots/5d3f0000-0000-4000-8000-000000000003 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "ativo": true, "usar_no_chat": true }'`
+- Resposta `200`: o chatbot.
+- Erros: `400 validacao`, `403 sem_permissao`, `404`.
+
+### DELETE /chatbots/{id}
+
+- Perfis: `chatbot.editar`.
+- Requisição: `curl -X DELETE $BASE/chatbots/5d3f0000-0000-4000-8000-000000000003 -H "Authorization: Bearer $TOKEN"`
+- Resposta `204`. Se era o chatbot do widget, ele sai do widget. Conversas que usavam o bot ficam com `chatbot_id` nulo; se o cliente responder ao bot apagado, vai para a fila.
+- Erros: `403 sem_permissao`, `404`.
+
+### POST /chatbots/{id}/simular
+
+- Perfis: `chatbot.editar`. Não grava nada.
+- Corpo: `bot` (rascunho `{ inicio, blocos }`; sem ele, usa o chatbot salvo), `passo` (id do bloco em que o simulador espera resposta), `texto` e `opcao_id` (a resposta). Sem `passo`, começa do bloco inicial.
+- Requisição: `curl -X POST $BASE/chatbots/5d3f0000-0000-4000-8000-000000000003/simular -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "passo": "b1", "opcao_id": "0" }'`
+- Resposta `200`: `{ "falas": [{ "autor": "bot", "texto": "Vou chamar um consultor." }], "aguardando": null, "acao": { "tipo": "transferir", "fila_id": null } }`. `aguardando` é o bloco que espera resposta; `acao` é a ação final (`transferir`, `abrir_chamado` ou `encerrar`) ou `null`.
+- Erros: `400 validacao` (campo `bot`: rascunho inválido), `403 sem_permissao`, `404`.
+
+> Atenção: o bloco `artigo` mostra só o texto do bloco. A API não resolve o link do artigo, porque não há artigos no back-end.
+
+> Atenção: não há job que marque como `abandonado` uma conversa esquecida na fila. Ela fica em `espera` até o cliente sair ou o time encerrar.
 
 ## Rotas internas
 
@@ -652,11 +832,11 @@ Os tipos de notificação que viram e-mail estão em `docs/arquitetura.md` (seç
 
 ## Contrato proposto (protótipo)
 
-> **Parte destas rotas já existe no back-end real (fase 1, seção "Papéis, equipe, políticas e avaliações").** As demais existem só na API de demonstração em memória (`web/src/demo/rotasSistema.ts`) e são o contrato proposto para o back-end. Os formatos de resposta estão em `web/src/api/tiposSistema.ts`. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`.
+> **Parte destas rotas já existe no back-end real (fase 1, seção "Papéis, equipe, políticas e avaliações"; fase 2, seção "Chat ao vivo e chatbots").** As demais existem só na API de demonstração em memória (`web/src/demo/rotasSistema.ts`) e são o contrato proposto para o back-end. Os formatos de resposta estão em `web/src/api/tiposSistema.ts`. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`.
 
 A permissão exigida é uma das 16 chaves da matriz de papéis (ex.: `relatorios.ver`). Quando falta a permissão, a API responde `403 sem_permissao`.
 
-Já implementadas na fase 1: `GET /equipe/status`, `PUT /me/status`, `GET /pausas`, `GET /avaliacoes`, `POST /tickets/{id}/avaliar`, `GET /tickets/{id}/avaliacao`, `/admin/equipe`, `/admin/papeis`, `/admin/conta`, `/admin/politicas`, `/admin/seguranca`, `/admin/chat-config`, `/admin/inativos`, `/admin/auditoria` e `/admin/log-acessos`. As outras linhas da tabela continuam só no protótipo. Avaliações de chat ainda não existem no back-end (a tabela aceita `origem = 'chat'`, mas não há chat).
+Já implementadas na fase 1: `GET /equipe/status`, `PUT /me/status`, `GET /pausas`, `GET /avaliacoes`, `POST /tickets/{id}/avaliar`, `GET /tickets/{id}/avaliacao`, `/admin/equipe`, `/admin/papeis`, `/admin/conta`, `/admin/politicas`, `/admin/seguranca`, `/admin/chat-config`, `/admin/inativos`, `/admin/auditoria` e `/admin/log-acessos`. As outras linhas da tabela continuam só no protótipo. Também já implementadas na fase 2 (seção "Chat ao vivo e chatbots"): todas as rotas de chat e de chatbots. As avaliações de chat entram em `GET /avaliacoes`.
 
 | Módulo | Rota | O que faz | Permissão |
 | --- | --- | --- | --- |
@@ -666,7 +846,7 @@ Já implementadas na fase 1: `GET /equipe/status`, `PUT /me/status`, `GET /pausa
 | Relatórios | `GET /relatorios/{id}` | Resultado: colunas, linhas, gráfico e totais | `relatorios.ver` |
 | Relatórios | `GET`, `POST /relatorios-personalizados`, `POST .../previa`, `DELETE .../{id}` | Relatórios personalizados (fonte, agrupamento, métrica, período) | `relatorios.ver` |
 | Exportação | `GET /exportar/{tipo}` | Dados em CSV ou backup em JSON | `relatorios.exportar` |
-| Chat (cliente) | `GET /chat/config`, `GET /chat/ativo`, `POST /chat/iniciar`, `GET /chats/{id}`, `POST /chats/{id}/mensagens`, `POST /chats/{id}/encerrar`, `POST /chats/{id}/avaliar` | Widget: configuração, conversa, fila, mensagens e nota | Cliente |
+| Chat (cliente) | `GET /chat/config`, `GET /chat/ativo`, `POST /chat/iniciar`, `GET /chat/{id}`, `POST /chat/{id}/mensagens`, `POST /chat/{id}/encerrar`, `POST /chat/{id}/avaliar` | Widget: configuração, conversa, fila, mensagens e nota | Cliente |
 | Chat (consultor) | `GET /chats` (`situacao`: ativos, historico, em_atendimento; `busca`), `GET /chats/{id}`, `POST /chats/{id}/aceitar`, `/mensagens`, `/transferir`, `/converter` (abre chamado), `/encerrar` | Console do consultor | `chat.atender` |
 | Equipe | `GET /equipe/status`, `PUT /me/status` (online, pausa com motivo, offline), `GET /pausas` | Status e pausas dos atendentes | `chat.supervisionar` (equipe e pausas) |
 | Chatbot | `GET`, `POST /chatbots`, `PUT`, `DELETE /chatbots/{id}`, `POST /chatbots/{id}/simular` | Construtor e simulador | `chatbot.editar` |

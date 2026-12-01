@@ -35,24 +35,8 @@ export type MensagemChat = {
   criado_em: string;
 };
 
-export type BlocoChatbot =
-  | { id: string; tipo: "mensagem"; texto: string; proximo: string | null }
-  | { id: string; tipo: "menu"; texto: string; opcoes: { rotulo: string; proximo: string | null }[] }
-  | { id: string; tipo: "pergunta"; texto: string; variavel: string; proximo: string | null }
-  | { id: string; tipo: "artigo"; texto: string; artigo_id: string | null; proximo: string | null }
-  | { id: string; tipo: "transferir"; texto: string; fila_id: string | null }
-  | { id: string; tipo: "abrir_chamado"; texto: string; categoria_id: string | null }
-  | { id: string; tipo: "encerrar"; texto: string };
-
-export type Chatbot = {
-  id: string;
-  nome: string;
-  ativo: boolean;
-  canal: "chat";
-  inicio: string;
-  blocos: BlocoChatbot[];
-  atualizado_em: string;
-};
+// Chatbot: tipos do motor compartilhado com a API (supabase/functions/_shared/chatbot.ts).
+export type { BlocoChatbot, Chatbot } from "../../../supabase/functions/_shared/chatbot.ts";
 
 export type Avaliacao = {
   id: string;

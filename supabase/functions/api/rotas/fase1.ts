@@ -11,7 +11,7 @@ import { UUID } from "../util.ts";
 type Linha = Record<string, any>;
 
 /** Módulos que já existem no back-end real (as telas mostram só estes fora da demonstração). */
-export const MODULOS = ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria"];
+export const MODULOS = ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots"];
 
 // Valores padrão das configurações guardadas em JSON (mesmos da demonstração).
 export const POLITICAS_PADRAO: Linha = {
@@ -27,7 +27,7 @@ export const POLITICAS_PADRAO: Linha = {
   "geral.mascarar_senhas": true, "geral.remover_avaliacao_ao_reabrir": true, "geral.atribuicao_automatica": "desativada", "geral.anexo_max_mb": 20,
   "geral.mensagem_finalizacao": "Chamado finalizado. Obrigado por falar com a gente!",
 };
-const CHAT_PADRAO: Linha = {
+export const CHAT_PADRAO: Linha = {
   ativo: true, cor: "#1f5fbf", titulo: "Fale com o suporte", saudacao: "Olá! Como podemos ajudar?", posicao: "direita", chatbot_id: null,
   mensagem_offline: "Nosso time atende de segunda a sexta, das 9h às 18h. Deixe sua mensagem que respondemos assim que possível.",
   horario_inicio: "09:00", horario_fim: "18:00", dias: [1, 2, 3, 4, 5], limite_chats_por_atendente: 3, avaliacao_ao_final: true,
@@ -39,6 +39,12 @@ async function configuracoes(tx: Tx, contaId: string): Promise<Linha> {
   await tx`insert into tickets.configuracoes_conta (conta_id) values (${contaId}) on conflict (conta_id) do nothing`;
   const [cfg] = await tx`select * from tickets.configuracoes_conta`;
   return cfg;
+}
+
+/** Configuração do chat da conta (padrão + gravada). */
+export async function configChat(tx: Tx, contaId: string): Promise<Linha> {
+  const cfg = await configuracoes(tx, contaId);
+  return { ...CHAT_PADRAO, ...cfg.chat_config };
 }
 
 /** Políticas da conta (padrão + gravadas). Usado também pelas regras de chamado. */
@@ -80,10 +86,10 @@ export async function statusEquipe(c: Contexto) {
       select u.id, u.nome, u.status_atendimento as status, u.pausa_motivo as motivo_pausa,
              coalesce((select array_agg(f.nome order by f.nome) from tickets.fila_membros fm join tickets.filas f on f.id = fm.fila_id
                        where fm.usuario_id = u.id and fm.ativo), '{}') as filas,
-             0 as chats_ativos,
+             (select count(*)::int from tickets.chats ch where ch.atendente_id = u.id and ch.status = 'em_atendimento') as chats_ativos,
              (select count(*)::int from tickets.tickets t where t.responsavel_id = u.id and t.status in ('novo', 'em_atendimento', 'aguardando_cliente')) as chamados_abertos
       from tickets.usuarios u where u.perfil <> 'cliente' and u.ativo order by u.nome`,
-    fila_espera: 0,
+    fila_espera: (await tx`select count(*)::int as n from tickets.chats where status = 'espera'`)[0].n,
   }));
 }
 
@@ -149,7 +155,7 @@ async function equipeSaida(tx: Tx, filtroId?: string) {
            coalesce((select array_agg(fm.fila_id) from tickets.fila_membros fm where fm.usuario_id = u.id and fm.ativo), '{}') as filas,
            u.ultimo_acesso_em,
            (select count(*)::int from tickets.tickets t where t.responsavel_id = u.id and t.status in ('novo', 'em_atendimento', 'aguardando_cliente')) as chamados_abertos,
-           0 as chats_ativos,
+           (select count(*)::int from tickets.chats ch where ch.atendente_id = u.id and ch.status = 'em_atendimento') as chats_ativos,
            coalesce((cfg.chat_config ->> 'limite_chats_por_atendente')::int, 3) as limite_chats
     from tickets.usuarios u
     left join tickets.papeis p on p.id = u.papel_id
@@ -240,6 +246,20 @@ export async function rotasConfigJson(c: Contexto, metodo: string, qual: string,
     if (qual === "chat-config") {
       if (metodo === "PUT") {
         const novo = { ...cfg.chat_config, ...filtrarChaves(corpo, CHAT_PADRAO) };
+        if (novo.chatbot_id !== undefined && novo.chatbot_id !== null) {
+          if (typeof novo.chatbot_id !== "string" || !UUID.test(novo.chatbot_id)) throw invalido("chatbot_id", "Chatbot inválido.");
+          const [b] = await tx`select 1 from tickets.chatbots where id = ${novo.chatbot_id}`;
+          if (!b) throw invalido("chatbot_id", "Chatbot não encontrado.");
+        }
+        for (const k of ["horario_inicio", "horario_fim"]) {
+          if (novo[k] !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(novo[k])) throw invalido(k, "Use o formato HH:MM.");
+        }
+        if (novo.limite_chats_por_atendente !== undefined && !(Number.isInteger(novo.limite_chats_por_atendente) && novo.limite_chats_por_atendente >= 1 && novo.limite_chats_por_atendente <= 20)) {
+          throw invalido("limite_chats_por_atendente", "O limite vai de 1 a 20 conversas.");
+        }
+        if (novo.dias !== undefined && !(novo.dias as unknown[]).every((d) => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6)) {
+          throw invalido("dias", "Dias da semana vão de 0 (domingo) a 6 (sábado).");
+        }
         await tx`update tickets.configuracoes_conta set chat_config = ${tx.json(novo)} where conta_id = ${c.contaId}`;
         return { ...CHAT_PADRAO, ...novo };
       }
@@ -312,15 +332,16 @@ export async function listarAvaliacoes(c: Contexto, url: URL) {
   return await comConta(c.contaId, async (tx) => {
     const filtro = tx`${origem ? tx`and a.origem = ${origem}` : tx``} ${atendente ? tx`and a.atendente_id = ${atendente}` : tx``}`;
     const dados = await tx`
-      select a.id, a.origem, coalesce(a.ticket_id, a.chat_id) as referencia, coalesce(t.numero, 0) as numero,
+      select a.id, a.origem, coalesce(a.ticket_id, a.chat_id) as referencia, coalesce(t.numero, ch.numero, 0) as numero,
              cli.nome as cliente_nome, e.nome as empresa, a.atendente_id, at.nome as atendente_nome, f.nome as fila_nome,
              a.nota, a.nps, a.comentario, a.criado_em
       from tickets.avaliacoes a
       left join tickets.tickets t on t.id = a.ticket_id
+      left join tickets.chats ch on ch.id = a.chat_id
       left join tickets.usuarios cli on cli.id = a.usuario_id
       left join tickets.empresas_clientes e on e.id = coalesce(t.empresa_cliente_id, cli.empresa_cliente_id)
       left join tickets.usuarios at on at.id = a.atendente_id
-      left join tickets.filas f on f.id = t.fila_id
+      left join tickets.filas f on f.id = coalesce(t.fila_id, ch.fila_id)
       where a.criado_em >= now() - make_interval(days => ${dias}) ${filtro}
       order by a.criado_em desc limit 200`;
     const periodo = async (de: number, ate: number) => (await tx`

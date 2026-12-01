@@ -99,14 +99,14 @@ Um arquivo HTML único (cerca de 550 KB com o sistema completo) que mostra as te
 
 ## Sistema completo (protótipo)
 
-> Atenção: protótipo navegável. A **fase 1 do back-end já existe** (papéis, equipe, status e pausas, políticas e dados da conta, avaliação do chamado, log de acessos e auditoria). O resto (chat, chatbots, relatórios, clientes, artigos, e-mail recebido, tokens e webhooks) continua só na demonstração. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`. No modo real, as telas aparecem conforme o campo `modulos` de `GET /me`; na demonstração, todas aparecem.
+> Atenção: protótipo navegável. A **fase 1 do back-end já existe** (papéis, equipe, status e pausas, políticas e dados da conta, avaliação do chamado, log de acessos e auditoria). A **fase 2 também existe** (chat ao vivo com fila, chatbots e avaliação do chat). O resto (relatórios, clientes, artigos, e-mail recebido, tokens e webhooks) continua só na demonstração. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`. No modo real, as telas aparecem conforme o campo `modulos` de `GET /me`; na demonstração, todas aparecem.
 
 Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referências de outro help desk, sem copiar. Como abrir: `docs/como-rodar.md` (demonstração).
 
 ### Estrutura
 
 - **Menu lateral** (`web/src/sistema/Shell.tsx`) com grupos, e cada item só aparece se o papel do usuário tem a permissão. Na barra superior: busca global (menus e `#número` do chamado), status do atendente (online, pausa com motivo ou offline), contador da fila do chat e sininho.
-- Menu, seções de Configurações e telas aparecem conforme `me.modulos` (`temModulo(modulo)` no contexto, em `web/src/contexto.tsx`) e conforme a permissão do papel (`pode`). Item sem módulo associado aparece sempre. Módulos do back-end de hoje: `chamados`, `kanban`, `papeis`, `equipe`, `status`, `politicas`, `conta`, `avaliacoes` e `auditoria`.
+- Menu, seções de Configurações e telas aparecem conforme `me.modulos` (`temModulo(modulo)` no contexto, em `web/src/contexto.tsx`) e conforme a permissão do papel (`pode`). Item sem módulo associado aparece sempre. Módulos do back-end de hoje: `chamados`, `kanban`, `papeis`, `equipe`, `status`, `politicas`, `conta`, `avaliacoes`, `auditoria`, `chat` e `chatbots`.
 - A tela atual no contexto virou `{ nome, id?, preset?, secao? }`, com `navegar()` e `pode(permissao)`. `GET /me` ganhou `papel`, `permissoes_sistema`, `status` e `demonstracao`.
 
 ### Mapa do menu
@@ -128,7 +128,11 @@ Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referên
 - **Início e Indicadores** (`Painel.tsx`): Início com atalhos e KPIs. Indicadores com 16 KPIs (cada um com definição e comparação com o período anterior), gráficos (criados × resolvidos, SLA por nível, idade do backlog, horário de pico, satisfação, categorias) e a tabela da equipe. Definições em `web/src/demo/metricas.ts`; veja `docs/arquitetura.md`.
 - **Relatórios** (`Relatorios.tsx`): catálogo de 30 relatórios por grupo (Chamados: operação, clientes e empresas, SLA, produtividade; Satisfação; Chat ao vivo: volume e horários, tempos e pausas; Canais e integrações; Outros: acessos). Cada relatório alterna Tabela ⇄ Gráfico e exporta CSV. Relatórios personalizados (fonte chamados, chats ou avaliações; agrupamento; métrica; período), com prévia. Exportação de dados e backup em JSON.
 - **Chat ao vivo** (`Chat.tsx`): console do consultor com abas Em atendimento e Em espera. Ações: aceitar, responder, respostas rápidas, transferir, abrir chamado a partir da conversa e encerrar. Histórico e a tela Equipe e pausas (status de cada atendente, capacidade e pausas). **Widget flutuante do cliente** (canto inferior direito): chatbot, fila com posição e tempo estimado, e nota de 1 a 5 ao final do atendimento.
-- **Satisfação** (`Satisfacao.tsx`): avaliações (CSAT, NPS, distribuição das notas, comentários), construtor de chatbot com 7 tipos de bloco e simulador, e base de conhecimento (artigos).
+  - Com a API real (fase 2), o console e o widget usam as rotas `/chats/*` e `/chat/*` (veja `docs/api.md`). O menu mostra "Chat ao vivo" e "Chatbots" quando `me.modulos` traz `chat` e `chatbots`.
+  - O widget recarrega a configuração (`GET /chat/config`) cada vez que é aberto. No horário de atendimento, sem ninguém online, mostra "Consultores ocupados: você entra na fila". Fora do horário, mostra "Fora do horário de atendimento".
+  - Console vazio no modo real: "Ninguém esperando. Novas conversas aparecem aqui sozinhas."
+  - As telas **consultam a API de tempos em tempos (polling)**. Não há tempo real (Realtime): a mensagem pode demorar alguns segundos para aparecer.
+- **Satisfação** (`Satisfacao.tsx`): avaliações (CSAT, NPS, distribuição das notas, comentários), construtor de chatbot com 7 tipos de bloco e simulador, e base de conhecimento (artigos). O motor do chatbot é o mesmo da API: a demonstração importa `supabase/functions/_shared/chatbot.ts` (por isso `web/vite.config.ts` libera `fs.allow: [".."]`).
 - **Clientes** (`Clientes.tsx`): clientes, empresas e importação por CSV em 3 passos.
 - **Kanban** (`Kanban.tsx`): quadro por status. Arrastar um cartão segue as regras de transição da API.
 - **Administração** (`Admin.tsx`), Configurações com submenu e busca:
@@ -151,8 +155,8 @@ Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referên
 - `Configuracoes` aceita `abaInicial` e `semAbas`.
 - Em "Abrir chamado", o time escolhe a empresa e a prioridade.
 - No detalhe do chamado do cliente há a avaliação (estrelas, NPS e comentário) quando o chamado está Resolvido ou Fechado e o módulo `avaliacoes` existe (back-end real ou demonstração).
-- O widget flutuante de chat só aparece com o módulo `chat` (hoje, só na demonstração).
-- Em modo real, a tela de Configurações mostra as seções com módulo disponível: usuários e acessos, papéis e permissões, políticas, dados da conta, aparência, segurança, chamados inativos e auditoria, além das de estrutura (filas, categorias, SLA, calendários, respostas, geral). Seções de chat, chatbots, e-mail, API, webhooks, bloqueios e IPs ficam só na demonstração.
+- O widget flutuante de chat só aparece com o módulo `chat` (back-end real desde a fase 2, e demonstração).
+- Em modo real, a tela de Configurações mostra as seções com módulo disponível: usuários e acessos, papéis e permissões, políticas, dados da conta, aparência, segurança, chamados inativos e auditoria, além das de estrutura (filas, categorias, SLA, calendários, respostas, geral). Seções de e-mail, API, webhooks, bloqueios e IPs ficam só na demonstração.
 
 ### Papéis
 
@@ -175,3 +179,5 @@ Quatro papéis padrão: Administrador (tudo), Gestor, Supervisor e Atendente. As
 - Falta definir o formato de entrega do pacote ao Silva Connect (pacote npm privado, CDN interno etc.). O build como biblioteca já existe (`build:lib`).
 - A lista de responsáveis e de membros usa `GET /usuarios?por_pagina=100`. Não escala para mais de 100 usuários.
 - Botão flutuante ou item de menu no Silva Connect: a cargo da plataforma.
+- Chat sem tempo real: as telas usam polling (consulta periódica), sem Supabase Realtime.
+- Conversa esquecida na fila não é marcada como abandonada: não há job para isso (veja `docs/arquitetura.md`).

@@ -22,7 +22,7 @@ Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migratio
 | prioridade_ticket | baixa, normal, alta, urgente |
 | perfil_usuario | cliente, atendente, gestor |
 | tipo_mensagem | publica, nota_interna, sistema |
-| origem_ticket | tela, api, email |
+| origem_ticket | tela, api, email, chat |
 | tipo_evento | criado, status, nivel, responsavel, prioridade, sla_recalculado, sla_alerta, sla_vencido, reaberto, mensagem |
 
 ## Contas, empresas e usuários
@@ -98,7 +98,7 @@ Uma linha por conta (PK `conta_id`, FK `contas`).
 | limite_requisicoes_min | integer | 600 | Maior que 0. Limite de requisições por minuto da conta (todos os usuários e o token somados) |
 | politicas | jsonb | `{}` | Objeto. Políticas da conta (chaves como `reabertura.permitida`). O que falta usa o padrão do código (`POLITICAS_PADRAO`) |
 | dados_conta | jsonb | `{}` | Objeto. Dados da empresa (responsável, telefone, site, idioma etc.) |
-| chat_config | jsonb | `{}` | Objeto. Configuração do chat (guardada; o chat ainda não existe) |
+| chat_config | jsonb | `{}` | Objeto. Configuração do chat (aparência, horário, limite por atendente, `chatbot_id`). A API do chat lê daqui; o que falta usa o padrão do código (`CHAT_PADRAO`) |
 | seguranca | jsonb | `{}` | Objeto. Sessão, 2FA e bloqueio (guardados; ainda não aplicados) |
 | url_chamado_modelo | text | Nulo | Modelo do link do chamado nos e-mails. Precisa conter `{id}`, trocado pelo id do chamado (ex.: `https://app.exemplo.com/suporte/chamados/{id}`). Sem ele, o e-mail sai sem link |
 
@@ -409,7 +409,7 @@ Pausas dos atendentes (status `pausa` em `PUT /me/status`).
 
 ### avaliacoes
 
-Avaliação do atendimento (nota de 1 a 5, NPS de 0 a 10 e comentário). Uma por chamado.
+Avaliação do atendimento (nota de 1 a 5, NPS de 0 a 10 e comentário). Uma por chamado e uma por conversa de chat.
 
 | Coluna | Tipo | Observação |
 | --- | --- | --- |
@@ -417,7 +417,7 @@ Avaliação do atendimento (nota de 1 a 5, NPS de 0 a 10 e comentário). Uma por
 | conta_id | uuid | |
 | origem | text | `chamado` ou `chat` |
 | ticket_id | uuid | FK composta para `tickets`. Obrigatório se a origem é `chamado`, e só nela (check) |
-| chat_id | uuid | Sem chave estrangeira: a tabela de chats ainda não existe |
+| chat_id | uuid | FK composta `(conta_id, chat_id)` para `chats` (fase 2). Obrigatório se a origem é `chat`, e só nela (check) |
 | usuario_id | uuid | Quem avaliou. FK composta para `usuarios` |
 | atendente_id | uuid | Quem foi avaliado. FK composta para `usuarios` |
 | nota | smallint | De 1 a 5 |
@@ -425,7 +425,7 @@ Avaliação do atendimento (nota de 1 a 5, NPS de 0 a 10 e comentário). Uma por
 | comentario | text | Opcional |
 | criado_em | timestamptz | |
 
-Índices: `avaliacoes_um_por_chamado` (único em `(conta_id, ticket_id)` onde `origem = 'chamado'`) e `avaliacoes_periodo_idx (conta_id, criado_em desc)`.
+Índices: `avaliacoes_um_por_chamado` (único em `(conta_id, ticket_id)` onde `origem = 'chamado'`), `avaliacoes_um_por_chat` (único em `(conta_id, chat_id)` onde `origem = 'chat'`; uma avaliação por conversa) e `avaliacoes_periodo_idx (conta_id, criado_em desc)`.
 
 ### log_acessos
 
@@ -446,6 +446,72 @@ Log de acessos (login pelo SSO, com sucesso ou recusado).
 Índice: `log_acessos_idx (conta_id, criado_em desc)`. A API só lê (`select`); quem grava é a função `registrar_acesso`.
 
 RLS por `conta_id` (política `isolamento_conta`) nas quatro tabelas. A API pode ler, inserir, alterar e apagar `papeis` e `avaliacoes`; ler, inserir e alterar `pausas`; só ler `log_acessos`.
+
+## Chat e chatbots (fase 2 do sistema completo)
+
+Migration `20261201000200_chat_chatbots.sql`. Também acrescenta `chat` ao enum `origem_ticket` (chamado aberto pelo chat) e a chave estrangeira de `avaliacoes.chat_id`.
+
+### chatbots
+
+Chatbots da conta. O bot em uso no widget fica em `configuracoes_conta.chat_config.chatbot_id`.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK `contas` |
+| nome | text | De 1 a 80 caracteres |
+| ativo | boolean | Padrão `false` |
+| inicio | text | Id do bloco inicial |
+| blocos | jsonb | Lista (array) de blocos. Tipos: `mensagem`, `menu`, `pergunta`, `artigo`, `transferir`, `abrir_chamado`, `encerrar`. Quem valida a estrutura é a API (`validarChatbot`), não o banco |
+| criado_em, atualizado_em | timestamptz | `atualizado_em` muda por gatilho |
+
+Único: `(conta_id, id)`.
+
+### chat_contadores
+
+Numeração das conversas por conta. Uma linha por conta (PK `conta_id`, FK `contas`), coluna `ultimo_numero`. O gatilho `chats_numero` (função `atribuir_numero_chat`, `security definer`) incrementa a cada conversa nova. A API só lê.
+
+### chats
+
+Conversas do chat ao vivo.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK `contas` |
+| numero | integer | Sequencial por conta, definido pelo gatilho. Único por conta |
+| cliente_id | uuid | FK composta para `usuarios` |
+| fila_id | uuid | FK composta para `filas`. Nulo enquanto fala com o bot |
+| atendente_id | uuid | FK composta para `usuarios`. Nulo até alguém aceitar |
+| status | text | `bot` (com o chatbot), `espera` (na fila), `em_atendimento`, `encerrado` ou `abandonado` (cliente saiu da fila). Padrão `bot` |
+| entrou_fila_em, atendido_em, encerrado_em | timestamptz | `entrou_fila_em` é obrigatório em `espera`; `atendente_id` é obrigatório em `em_atendimento` (checks) |
+| ticket_id | uuid | FK composta para `tickets`. Preenchido quando a conversa vira chamado |
+| chatbot_id | uuid | FK composta para `chatbots` (`on delete set null` na coluna) |
+| bot_passo | text | Bloco em que o bot espera resposta |
+| bot_respostas | jsonb | Objeto com as respostas dos blocos `pergunta` (variável e valor). Padrão `{}` |
+| lida_atendente_ate | timestamptz | Até quando o atendente leu (base das mensagens não lidas) |
+| resolvido_pelo_bot | boolean | `true` quando o bot encerrou sozinho. Padrão `false` |
+| criado_em, atualizado_em | timestamptz | |
+
+Únicos: `(conta_id, numero)` e `(conta_id, id)`. Índices: `chats_fila_idx` (fila de espera por ordem de chegada), `chats_atendente_idx` (conversas em atendimento de cada atendente), `chats_cliente_idx`, `chats_encerrados_idx` e `chats_um_aberto_por_cliente` (único em `(conta_id, cliente_id)` onde o status é `bot`, `espera` ou `em_atendimento`: um chat aberto por cliente).
+
+### chat_mensagens
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | Parte da FK composta `(conta_id, chat_id)` para `chats` |
+| chat_id | uuid | |
+| autor | text | `cliente`, `atendente`, `bot` ou `sistema` |
+| autor_id | uuid | FK composta para `usuarios`. Nulo para bot e sistema |
+| autor_nome | text | Cópia do nome no momento |
+| texto | text | Até 5000 caracteres |
+| opcoes | jsonb | Lista de opções de menu do bot. Opcional |
+| criado_em | timestamptz | Padrão `clock_timestamp()` (e não `now()`), para manter a ordem de várias mensagens na mesma transação (bot e sistema) |
+
+Índice: `chat_mensagens_chat_idx (conta_id, chat_id, criado_em)`.
+
+RLS por `conta_id` (política `isolamento_conta`) nas quatro tabelas. A API pode ler, inserir, alterar e apagar `chatbots`; ler, inserir e alterar `chats`; só ler e inserir `chat_mensagens` (**não apaga mensagens**); só ler `chat_contadores`.
 
 ## Funções de apoio à API
 
@@ -500,8 +566,6 @@ Papéis padrão (permissões em `docs/permissoes.md`): Administrador tem as 16; 
 
 > Atenção: `registrar_acesso` roda como dono e aceita qualquer `conta_id` recebido. Quem chama (`auth.ts`) passa a conta já resolvida pelo SSO.
 
-> Atenção: `avaliacoes.chat_id` e a origem `chat` existem, mas não há tabela de chats. Quando o chat for criado, falta a chave estrangeira.
-
 ## Storage
 
 Bucket `ticket-anexos`, criado pela mesma migration. É privado (`public = false`), com limite de 50 MB por arquivo e sem políticas de acesso. Só a API grava, com a chave de serviço, no caminho `<conta_id>/<ticket_id>/<uuid>-<nome>` (guardado em `ticket_anexos.chave_storage`). O download é por URL assinada de 5 minutos.
@@ -512,4 +576,4 @@ Bucket `ticket-anexos`, criado pela mesma migration. É privado (`public = false
 
 Fase 2: webhooks e webhook_entregas. Ainda não existem no banco. A tabela `avaliacoes` já existe (fase 1 do sistema completo).
 
-Sistema completo (decisão 0009), ainda sem tabelas: chats e mensagens de chat, chatbots, artigos, tokens de API com escopos, e-mails recebidos, relatórios personalizados.
+Sistema completo (decisão 0009), ainda sem tabelas: artigos, tokens de API com escopos, e-mails recebidos, relatórios personalizados.

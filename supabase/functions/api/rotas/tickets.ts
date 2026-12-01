@@ -83,6 +83,42 @@ async function mudarStatus(tx: Tx, c: Contexto, t: Linha, para: string, extra: L
 
 // ---------------------------------------------------------------- abrir
 
+/**
+ * Abre um chamado a partir de uma conversa do chat (pelo chatbot ou pelo atendente), dentro da
+ * transação de quem chama. O cliente da conversa fica como quem abriu; com `responsavelId`, o
+ * chamado já nasce assumido. Categoria padrão: a primeira ativa da conta.
+ */
+export async function abrirTicketDoChat(
+  tx: Tx, c: Contexto,
+  d: { clienteId: string; categoriaId: string | null; assunto: string; descricao: string; responsavelId?: string | null },
+): Promise<{ id: string; numero: number }> {
+  const [cli] = await tx`select id, empresa_cliente_id from tickets.usuarios where id = ${d.clienteId}`;
+  if (!cli?.empresa_cliente_id) throw invalido("cliente", "O cliente da conversa não tem empresa cadastrada.");
+  const [cat] = d.categoriaId
+    ? await tx`select * from tickets.categorias where id = ${d.categoriaId} and ativa`
+    : await tx`select * from tickets.categorias where ativa order by ordem, nome limit 1`;
+  if (!cat) throw invalido("categoria_id", "Categoria não encontrada.");
+  const avisos = { mascarado: false };
+  const [novo] = await tx`
+    insert into tickets.tickets ${tx({
+      conta_id: c.contaId, empresa_cliente_id: cli.empresa_cliente_id, aberto_por_id: cli.id,
+      assunto: mascarar(d.assunto.slice(0, 150).padEnd(5, "."), avisos), descricao: mascarar(d.descricao.slice(0, 20000).padEnd(10, "."), avisos),
+      categoria_id: cat.id, nivel: cat.nivel_padrao, fila_id: cat.fila_padrao_id, prioridade: "normal", origem: "chat",
+    } as never)}
+    returning *`;
+  await tx`select tickets.sla_iniciar(${novo.id})`;
+  await evento(tx, c, novo, "criado", null, "novo", { origem: "chat" });
+  await notificarCliente(tx, novo, "chamado_aberto");
+  if (d.responsavelId) {
+    await tx`update tickets.tickets set responsavel_id = ${d.responsavelId} where id = ${novo.id}`;
+    await evento(tx, c, novo, "responsavel", null, d.responsavelId);
+    await mudarStatus(tx, c, novo, "em_atendimento", {}, { gatilho: "chat" });
+  } else {
+    await notificarFila(tx, novo, novo.fila_id, "chamado_aberto", autorId(c));
+  }
+  return { id: novo.id, numero: novo.numero };
+}
+
 export async function criarTicket(c: Contexto, corpo: Linha) {
   const categoriaId = uuid(corpo, "categoria_id", true)!;
   const avisos = { mascarado: false };

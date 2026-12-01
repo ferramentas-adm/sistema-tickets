@@ -101,7 +101,7 @@ export function ConsoleChat() {
                 <small>{x.fila_nome} · {x.posicao_fila}º da fila</small>
               </button></li>
             ))}
-            {fila.length === 0 && <li className="discreto vazio">Ninguém esperando. Novos clientes aparecem aqui sozinhos na demonstração.</li>}
+            {fila.length === 0 && <li className="discreto vazio">{me.demonstracao ? "Ninguém esperando. Novos clientes aparecem aqui sozinhos na demonstração." : "Ninguém esperando. Novas conversas aparecem aqui sozinhas."}</li>}
           </ul>
         </aside>
 
@@ -322,7 +322,7 @@ export function WidgetChat() {
       {aberto && (
         <section className="widget-janela" role="dialog" aria-label={cfg.titulo}>
           <header className="widget-topo">
-            <div><strong>{cfg.titulo}</strong><small>{cfg.online ? "● Consultores online" : "Fora do horário de atendimento"}</small></div>
+            <div><strong>{cfg.titulo}</strong><small>{cfg.online ? "● Consultores online" : cfg.dentro_horario ? "Consultores ocupados: você entra na fila" : "Fora do horário de atendimento"}</small></div>
             <button type="button" className="botao-icone claro" aria-label="Minimizar" onClick={() => setAberto(false)}><Icone nome="fechar" /></button>
           </header>
           <div className="widget-corpo">
@@ -377,7 +377,7 @@ export function WidgetChat() {
           )}
         </section>
       )}
-      <button type="button" className="widget-botao" aria-label={aberto ? "Fechar chat" : "Abrir chat com o suporte"} aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
+      <button type="button" className="widget-botao" aria-label={aberto ? "Fechar chat" : "Abrir chat com o suporte"} aria-expanded={aberto} onClick={() => { if (!aberto) api.get<typeof cfg>("/chat/config").then(setCfg).catch(() => undefined); setAberto(!aberto); }}>
         <Icone nome={aberto ? "fechar" : "chat"} tamanho={26} />
         {!aberto && c && ["espera", "em_atendimento"].includes(c.status) && <span className="widget-ponto" />}
       </button>
