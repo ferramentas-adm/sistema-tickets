@@ -7,12 +7,15 @@ import { apiDemo, recomecarDemonstracao, usuariosDemo } from "./apiDemo";
 import { U } from "./dados";
 import "./demo.css";
 
-const PERFIL = { cliente: "Cliente", atendente: "Atendente", gestor: "Gestora" } as const;
+const NA_BARRA: [string, string][] = [
+  [U.carla, "Cliente"], [U.bruno, "Cliente"], [U.andre, "Atendente"], ["u-patricia", "Supervisora"], [U.gabriela, "Administradora"],
+];
 const DICA: Record<string, string> = {
-  [U.carla]: "Cliente da Empresa Demonstração: abre chamados, responde, confirma ou reabre.",
+  [U.carla]: "Cliente da Empresa Demonstração: abre chamados, usa o chat (botão no canto inferior direito), avalia, confirma ou reabre.",
   [U.bruno]: "Cliente de outra empresa: não vê os chamados da Carla.",
-  [U.andre]: "Atende as filas Básico e Intermediário. Não vê a fila Avançado.",
-  [U.gabriela]: "Gestora: vê todas as filas e mexe nas configurações.",
+  [U.andre]: "Atendente das filas Básico e Intermediário: chamados, quadro, chat ao vivo e clientes. Sem relatórios nem administração.",
+  "u-patricia": "Supervisora: acompanha a operação, a equipe do chat, satisfação e relatórios.",
+  [U.gabriela]: "Administradora: tudo, inclusive configurações, papéis, e-mail, API e webhooks.",
 };
 
 function Demo() {
@@ -34,12 +37,16 @@ function Demo() {
         <span className="demo-selo">Demonstração</span>
         <span className="demo-texto">Entrar como:</span>
         <div className="demo-usuarios" role="radiogroup" aria-label="Usuário">
-          {usuariosDemo().map((u) => (
-            <button key={u.id} type="button" role="radio" aria-checked={usuario === u.id}
-              className={usuario === u.id ? "ativo" : ""} title={DICA[u.id]} onClick={() => trocar(u.id)}>
-              {u.nome.split(" ")[0]} <small>({PERFIL[u.perfil]})</small>
-            </button>
-          ))}
+          {NA_BARRA.map(([id, papel]) => {
+            const u = usuariosDemo().find((x) => x.id === id);
+            if (!u) return null;
+            return (
+              <button key={id} type="button" role="radio" aria-checked={usuario === id}
+                className={usuario === id ? "ativo" : ""} title={DICA[id]} onClick={() => trocar(id)}>
+                {u.nome.split(" ")[0]} <small>({papel})</small>
+              </button>
+            );
+          })}
         </div>
         <span className="demo-espaco" />
         <button type="button" className="demo-link" onClick={() => setAjuda(!ajuda)} aria-expanded={ajuda}>Como testar</button>
@@ -51,12 +58,12 @@ function Demo() {
         <div className="demo-ajuda">
           <p><strong>Dados fictícios.</strong> Nada é enviado para lugar nenhum; o que você fizer fica salvo só neste navegador.</p>
           <ol>
-            <li>Como <strong>Carla</strong>, abra um chamado (escreva uma "senha: 123" na descrição para ver o mascaramento).</li>
-            <li>Troque para <strong>André</strong>: veja o chamado na fila, assuma, grave uma nota interna e responda marcando "Aguardar resposta do cliente".</li>
-            <li>Volte para <strong>Carla</strong>: a nota interna não aparece; responda e veja o prazo voltar a correr.</li>
-            <li>Como <strong>André</strong>, escale para o nível Avançado: ele deixa de ver o chamado.</li>
-            <li>Como <strong>Gabriela</strong>, assuma, resolva e veja as Configurações (prazos, filas, categorias, feriados).</li>
-            <li>Como <strong>Carla</strong>, confirme a solução ou reabra. Use o sininho 🔔 para ver as notificações.</li>
+            <li><strong>Chat:</strong> como <strong>Carla</strong>, clique no botão redondo no canto inferior direito, passe pelo chatbot e escolha "Falar com um consultor". Troque para <strong>André</strong> › Chat ao vivo, aceite a conversa e responda. Volte para a Carla, encerre e dê a nota.</li>
+            <li><strong>Chamados:</strong> como Carla, abra um chamado (escreva "senha: 123" para ver o mascaramento). Como André, assuma, grave nota interna e responda pedindo retorno.</li>
+            <li><strong>Quadro:</strong> André › Chamados › Quadro (kanban): arraste cartões entre as colunas.</li>
+            <li><strong>Indicadores e relatórios:</strong> como <strong>Patrícia</strong> ou <strong>Gabriela</strong>, abra Relatórios › Indicadores e um relatório; alterne Gráfico ⇄ Tabela e exporte.</li>
+            <li><strong>Satisfação:</strong> Satisfação › Avaliações e Chatbots (edite o fluxo e teste no simulador).</li>
+            <li><strong>Administração:</strong> como Gabriela, Administração › Configurações da conta: políticas, e-mail (simule um e-mail chegando), API e tokens, webhooks, papéis e permissões.</li>
           </ol>
           <p className="discreto">{DICA[usuario]}</p>
         </div>

@@ -1,12 +1,12 @@
 // Configurações do gestor (escopo 11.3): gerais, categorias (campos extras e artigos sugeridos),
 // filas e membros, políticas de SLA, calendários (turnos e feriados) e respostas padrão.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Artigo, CampoExtra, Categoria, Fila, Nivel, Pagina, RespostaPadrao, Usuario } from "../../api/tipos";
 import { Aviso, Cabecalho, Carregando, MensagemErro } from "../../componentes/comuns";
 import { useCarregar, useSuporte } from "../../contexto";
 import { NIVEIS, NIVEL_TEXTO } from "../../util/formato";
 
-type Aba = "geral" | "categorias" | "filas" | "sla" | "calendarios" | "respostas";
+export type Aba = "geral" | "categorias" | "filas" | "sla" | "calendarios" | "respostas";
 const ABAS: [Aba, string][] = [
   ["geral", "Geral"], ["categorias", "Categorias"], ["filas", "Filas e membros"],
   ["sla", "Prazos (SLA)"], ["calendarios", "Horário e feriados"], ["respostas", "Respostas padrão"],
@@ -36,9 +36,24 @@ function useAcao(recarregar: () => void) {
   return { rodar, ocupado, feedback };
 }
 
-export function Configuracoes() {
+export function Configuracoes({ abaInicial = "geral", semAbas = false }: { abaInicial?: Aba; semAbas?: boolean } = {}) {
   const { voltar } = useSuporte();
-  const [aba, setAba] = useState<Aba>("geral");
+  const [aba, setAba] = useState<Aba>(abaInicial);
+  useEffect(() => setAba(abaInicial), [abaInicial]);
+  if (semAbas) {
+    const titulo = ABAS.find(([a]) => a === aba)?.[1];
+    return (
+      <div>
+        <div className="secao-topo"><div><h2>{titulo}</h2></div></div>
+        {aba === "geral" && <Geral />}
+        {aba === "categorias" && <Categorias />}
+        {aba === "filas" && <Filas />}
+        {aba === "sla" && <Politicas />}
+        {aba === "calendarios" && <Calendarios />}
+        {aba === "respostas" && <Respostas />}
+      </div>
+    );
+  }
   return (
     <div className="tela tela-larga">
       <Cabecalho titulo="Configurações" aoVoltar={voltar} />

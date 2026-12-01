@@ -153,6 +153,56 @@ Detalhes em `docs/telas.md`.
 
 O build como biblioteca existe (`npm --prefix web run build:lib`, gera `web/dist-lib/suporte-tickets.js` e o CSS). O formato de entrega ao Silva Connect (pacote npm privado, CDN interno etc.) ainda não foi definido.
 
+## Sistema completo (protótipo): KPIs e chat
+
+> Atenção: nada desta seção existe no back-end real. É o que o protótipo mostra (`docs/telas.md`) e o que o back-end deve seguir (`docs/decisoes/0009-sistema-completo-prototipo.md`).
+
+### KPIs
+
+As definições estão em `web/src/demo/metricas.ts` e são as que o back-end deve seguir. Cada KPI compara o período com o anterior.
+
+| KPI | Definição |
+| --- | --- |
+| Chamados criados | Abertos no período (tela, API, e-mail e chat convertido) |
+| Chamados resolvidos | Marcados como resolvidos no período |
+| Backlog atual | Abertos agora: Novo, Em atendimento e Aguardando cliente |
+| SLA cumprido | % dos resolvidos dentro do prazo do nível (horas úteis) |
+| TMPR | Tempo médio entre a abertura e a primeira resposta pública do time |
+| TMR | Tempo médio entre a abertura e a resolução (horas corridas) |
+| Resolvido no 1º contato (FCR) | % resolvidos com uma única resposta do time e sem reabertura |
+| Taxa de reabertura | % dos resolvidos que o cliente reabriu |
+| Taxa de escalação | % dos criados que mudaram de nível |
+| CSAT | % das avaliações com nota 4 ou 5 (chamados e chats) |
+| Nota média | Média das notas de 1 a 5 |
+| NPS | % de promotores (9–10) menos % de detratores (0–6), de −100 a 100 |
+| TME | Espera média na fila do chat até ser atendido |
+| TMA | Duração média da conversa, do atendimento ao encerramento |
+| Abandono da fila | % dos clientes que saíram da fila do chat antes do atendimento |
+| Autoatendimento (deflexão) | % das demandas resolvidas pelo chatbot ou artigos, sem humano |
+
+> Divergência do planejado: o TMR é em horas corridas, enquanto o prazo do SLA é em horas úteis. Isso vem da definição do protótipo.
+
+Os 30 relatórios e os gráficos do painel também estão em `metricas.ts`. No back-end real devem virar consultas SQL (pendência).
+
+### Como o chat real vai funcionar
+
+Ainda **a decidir**: Supabase Realtime (mensagens e fila em tempo real) ou consulta periódica (polling). A demonstração usa consulta periódica (o contador da fila, por exemplo, atualiza a cada 10 segundos). Pontos já definidos pelo protótipo:
+
+- o cliente entra na fila, vê a posição e um tempo estimado, e é atendido por um consultor (status online, pausa com motivo ou offline);
+- cada atendente tem um limite de chats simultâneos e só atende dentro do horário configurado;
+- o consultor pode transferir, converter a conversa em chamado e encerrar; o cliente dá uma nota de 1 a 5 no fim;
+- o chatbot responde antes da fila, com blocos configuráveis.
+
+### Pendências do back-end real
+
+- tabelas de chat, mensagens de chat, chatbots, avaliações, papéis e permissões, tokens de API com escopos, webhooks e entregas, e-mails recebidos;
+- provedor de e-mail com webhook de entrada, para abrir e responder chamados por e-mail (a definir);
+- tempo real do chat;
+- relatórios e KPIs em SQL;
+- aplicar as políticas da administração (hoje só são salvas);
+- atribuição automática e cronômetros;
+- testes.
+
 ## Banco e isolamento por conta
 
 Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`. Tabelas em `docs/modelo-de-dados.md`.

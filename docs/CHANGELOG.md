@@ -2,6 +2,21 @@
 
 ## [Não publicado]
 
+- Sistema completo (protótipo), pedido do Felipe em 01/12/2026.
+  - Protótipo navegável só no front-end e na API de demonstração em memória. O back-end real desses módulos vem depois da aprovação. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`.
+  - Web (`web/src/sistema/`): `Shell.tsx` (menu lateral com permissão por papel, busca global, status do atendente, contador do chat), `Painel.tsx` (início e 16 KPIs), `Relatorios.tsx` (30 relatórios, tabela e gráfico, personalizados, exportação e backup), `Chat.tsx` (console do consultor, histórico, equipe e pausas, widget flutuante do cliente com chatbot, fila e nota), `Satisfacao.tsx` (avaliações, construtor de chatbot e artigos), `Clientes.tsx` (clientes, empresas e importação CSV), `Kanban.tsx`, `Admin.tsx` (configurações, e-mail, API e tokens, webhooks, usuários, papéis, segurança e auditoria), `graficos.tsx`, `icones.tsx` e `sistema.css`.
+  - Demo: `dadosSistema.ts` (60 dias de histórico, 320 chamados e 280 chats fictícios), `metricas.ts` (definições dos KPIs, gráficos e relatórios) e `rotasSistema.ts` (rotas novas da API de demonstração, o contrato proposto). Simulação de clientes entrando na fila e respondendo. Tipos em `web/src/api/tiposSistema.ts`.
+  - Telas existentes: a fila aceita presets do menu; `Configuracoes` aceita `abaInicial` e `semAbas`; em "Abrir chamado" o time escolhe empresa e prioridade; o detalhe do cliente tem avaliação na demonstração. A tela no contexto virou `{ nome, id?, preset?, secao? }`, com `navegar()` e `pode(perm)`. `Me` ganhou papel, `permissoes_sistema`, status e `demonstracao`.
+  - No modo real (API de hoje), o menu mostra só chamados, filas, kanban e configurações. Os módulos novos aparecem só na demonstração.
+  - Verificado no navegador: chat de ponta a ponta (cliente, chatbot, fila em 3º, André aceita e responde), indicadores, relatório "SLA por atendente" em gráfico, kanban, e varredura automática das 44 telas do menu e da administração, todas sem erro. Typecheck ok. HTML único de 550 KB.
+  - Documentados `docs/telas.md`, `docs/funcionalidades.md`, `docs/api.md` (seção "Contrato proposto (protótipo)"), `docs/arquitetura.md` (KPIs e chat) e `docs/como-rodar.md`.
+  - > Divergência do planejado: o escopo aprovado (seção 2.2, não editado) deixava o chat ao vivo fora, e avaliação e dashboard eram da fase 2. Agora estão no protótipo.
+  - > Atenção: as rotas do contrato proposto e os módulos novos **não existem no back-end real**.
+  - > Atenção: as políticas da administração só são salvas na demonstração; não são aplicadas.
+  - > A confirmar: tempo real do chat (Supabase Realtime ou consulta periódica).
+  - > A confirmar: provedor de e-mail com webhook de entrada, para abrir e responder chamados por e-mail.
+  - > A confirmar: pendências do back-end real: tabelas de chat, mensagens de chat, chatbots, avaliações, papéis e permissões, tokens de API com escopos, webhooks e entregas e e-mails recebidos; relatórios em SQL; aplicar as políticas; atribuição automática; cronômetro; testes.
+
 - Nomes dos níveis e demonstração sem servidor.
   - Nomes dos níveis (pedido do Felipe em 30/11/2026): nas telas, e-mails e documentação, N1 = Básico, N2 = Intermediário e N3 = Avançado. Código, banco e API continuam N1/N2/N3, sem mudar o contrato da API. Mapeamento em `docs/arquitetura.md`. Decisão em `docs/decisoes/0008-nomes-dos-niveis.md`.
   - Migration `20261130001100_nomes_dos_niveis.sql`: renomeia as filas com os nomes padrão antigos, cria `tickets.nome_nivel` e recria `criar_conta` com as filas Básico, Intermediário e Avançado. `seed.sql` com as filas renomeadas. A nota interna de escalação e o erro "sem fila ativa" (`rotas/tickets.ts`) usam os nomes. Telas (`util/formato.ts`: `NIVEL_TEXTO`, `NIVEIS`, `nomeNivel`): detalhe do time e configurações mostram os nomes; o histórico traduz nível e status; o cabeçalho não repete o nome quando a fila tem o mesmo nome do nível.

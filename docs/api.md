@@ -530,6 +530,44 @@ Os tipos de notificação que viram e-mail estão em `docs/arquitetura.md` (seç
 
 `url_chamado_modelo` (opcional): link do chamado nos e-mails, uma URL http(s) com `{id}` no lugar do id do chamado (ex.: `https://app.exemplo.com/suporte/chamados/{id}`). `null` remove. Sem ele, o e-mail vai sem link. Erro: `400 validacao` se a URL não for http(s) ou não tiver `{id}`.
 
+## Contrato proposto (protótipo)
+
+> **Estas rotas ainda não existem no back-end real.** Elas existem só na API de demonstração em memória (`web/src/demo/rotasSistema.ts`) e são o contrato proposto para o back-end, depois da aprovação do protótipo. Nada aqui é chamado pela API de hoje. Os formatos de resposta estão em `web/src/api/tiposSistema.ts`. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`.
+
+A permissão exigida é uma das 16 chaves da matriz de papéis (ex.: `relatorios.ver`). Quando falta a permissão, a demonstração responde `403 sem_permissao`.
+
+| Módulo | Rota | O que faz | Permissão |
+| --- | --- | --- | --- |
+| Painel | `GET /painel` | KPIs e gráficos do período (`dias`, filtros) | `relatorios.ver` |
+| Painel | `GET /inicio` | Atalhos, contadores (meus abertos, aguardando, sem responsável, vencidos, chats em espera) | Time |
+| Relatórios | `GET /relatorios/catalogo` | Lista dos 30 relatórios | `relatorios.ver` |
+| Relatórios | `GET /relatorios/{id}` | Resultado: colunas, linhas, gráfico e totais | `relatorios.ver` |
+| Relatórios | `GET`, `POST /relatorios-personalizados`, `POST .../previa`, `DELETE .../{id}` | Relatórios personalizados (fonte, agrupamento, métrica, período) | `relatorios.ver` |
+| Exportação | `GET /exportar/{tipo}` | Dados em CSV ou backup em JSON | `relatorios.exportar` |
+| Chat (cliente) | `GET /chat/config`, `GET /chat/ativo`, `POST /chat/iniciar`, `GET /chats/{id}`, `POST /chats/{id}/mensagens`, `POST /chats/{id}/encerrar`, `POST /chats/{id}/avaliar` | Widget: configuração, conversa, fila, mensagens e nota | Cliente |
+| Chat (consultor) | `GET /chats` (`situacao`: ativos, historico, em_atendimento; `busca`), `GET /chats/{id}`, `POST /chats/{id}/aceitar`, `/mensagens`, `/transferir`, `/converter` (abre chamado), `/encerrar` | Console do consultor | `chat.atender` |
+| Equipe | `GET /equipe/status`, `PUT /me/status` (online, pausa com motivo, offline), `GET /pausas` | Status e pausas dos atendentes | `chat.supervisionar` (equipe e pausas) |
+| Chatbot | `GET`, `POST /chatbots`, `PUT`, `DELETE /chatbots/{id}`, `POST /chatbots/{id}/simular` | Construtor e simulador | `chatbot.editar` |
+| Satisfação | `GET /avaliacoes`, `POST /tickets/{id}/avaliar`, `GET /tickets/{id}/avaliacao` | Avaliações (nota, NPS, comentário) | `satisfacao.ver`; avaliar: cliente |
+| Conhecimento | `GET`, `POST /artigos`, `PATCH`, `DELETE /artigos/{id}` | Artigos (o time vê rascunhos) | `artigos.editar` |
+| Clientes | `GET`, `POST /clientes`, `PATCH /clientes/{id}`, `POST /clientes/importar` | Cadastro e importação CSV | `clientes.ver`, `clientes.editar` |
+| Empresas | `GET`, `POST /empresas`, `PATCH /empresas/{id}` | Cadastro de empresas | `clientes.ver`, `clientes.editar` |
+| Administração | `GET`, `POST`, `PATCH /admin/equipe` | Usuários e acessos (papel, ativo, filas) | `admin.equipe` |
+| Administração | `GET`, `POST /admin/papeis`, `PUT`, `DELETE /admin/papeis/{id}` | Papéis e permissões | `admin.equipe` |
+| Administração | `GET`, `PUT /admin/conta`, `/admin/politicas`, `/admin/email`, `/admin/seguranca` | Dados da conta, políticas (8 abas), e-mail e segurança | `admin.conta` |
+| Administração | `GET`, `PUT /admin/chat-config`, `/admin/inativos` | Chat e chamados inativos | `admin.estrutura` |
+| Administração | `GET /admin/email/recebidos`, `/enviados`, `/modelos`; `PUT /admin/email/modelos`; `POST /admin/email/simular-recebimento` | Caixa de entrada, logs e modelos de e-mail | `admin.conta` |
+| Administração | `GET`, `POST /admin/api/tokens`, `DELETE /admin/api/tokens/{id}` | Tokens de API (o valor aparece uma única vez) | `admin.conta` |
+| Administração | `GET`, `POST /admin/webhooks`, `PATCH`, `DELETE /admin/webhooks/{id}`, `GET /admin/webhooks/entregas` | Webhooks, teste e entregas | `admin.conta` |
+| Administração | `GET`, `POST`, `DELETE /admin/blacklist` e `/admin/ips` | Lista de bloqueio e IPs permitidos | `admin.conta` |
+| Administração | `GET /admin/auditoria`, `GET /admin/log-acessos` | Auditoria e log de acessos | `admin.logs` |
+
+Mudanças propostas em rotas que já existem: `GET /me` ganha `papel`, `permissoes_sistema`, `status` e `demonstracao`.
+
+> A confirmar: os formatos de payload, os códigos de erro, a paginação e os escopos dos tokens ainda não foram definidos para o back-end real. Os de `tiposSistema.ts` são a proposta.
+
+> Divergência do planejado: o escopo aprovado deixava o chat ao vivo fora do MVP, e avaliação e dashboard eram da fase 2. Veja a decisão 0009.
+
 ## Webhooks (fase 2)
 
 > Não implementado. A tabela é o planejado.

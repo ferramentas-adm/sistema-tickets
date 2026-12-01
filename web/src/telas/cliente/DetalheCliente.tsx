@@ -8,8 +8,40 @@ import { CaixaResposta, Conversa } from "../../componentes/conversa";
 import { useCarregar, useSuporte } from "../../contexto";
 import { previsao } from "../../util/formato";
 
+/** Nota ao final do atendimento (1 a 5), NPS opcional (0 a 10) e comentário. */
+function AvaliarChamado({ id }: { id: string }) {
+  const { api } = useSuporte();
+  const atual = useCarregar(() => api.get<{ nota: number; nps: number | null; comentario: string | null } | null>(`/tickets/${id}/avaliacao`), [id]);
+  const [nota, setNota] = useState(0);
+  const [nps, setNps] = useState<number | null>(null);
+  const [comentario, setComentario] = useState("");
+  const [erro, setErro] = useState<Error | null>(null);
+  if (atual.carregando) return null;
+  if (atual.dados) {
+    return <section className="bloco"><p>Obrigado pela avaliação! <strong>{"★".repeat(atual.dados.nota)}</strong> ({atual.dados.nota}/5){atual.dados.comentario ? ` — “${atual.dados.comentario}”` : ""}</p></section>;
+  }
+  return (
+    <form className="bloco avaliar" onSubmit={async (e) => {
+      e.preventDefault();
+      try { await api.post(`/tickets/${id}/avaliar`, { nota, nps, comentario }); atual.recarregar(); } catch (x) { setErro(x as Error); }
+    }}>
+      <h2>Como foi o atendimento?</h2>
+      <div className="estrelas grandes" role="radiogroup" aria-label="Nota de 1 a 5">
+        {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={nota === n} aria-label={`${n} estrela${n > 1 ? "s" : ""}`} className={n <= nota ? "cheia" : ""} onClick={() => setNota(n)}>★</button>)}
+      </div>
+      <p className="discreto">De 0 a 10, quanto você recomendaria o nosso suporte?</p>
+      <div className="escala-nps" role="radiogroup" aria-label="NPS de 0 a 10">
+        {Array.from({ length: 11 }, (_, n) => <button key={n} type="button" role="radio" aria-checked={nps === n} className={nps === n ? "ativo" : ""} onClick={() => setNps(n)}>{n}</button>)}
+      </div>
+      <label className="campo"><span>Comentário (opcional)</span><textarea rows={2} value={comentario} onChange={(e) => setComentario(e.target.value)} /></label>
+      <MensagemErro erro={erro} />
+      <button type="submit" className="botao-principal" disabled={!nota}>Enviar avaliação</button>
+    </form>
+  );
+}
+
 export function DetalheCliente({ id }: { id: string }) {
-  const { api, fuso, ir, voltar } = useSuporte();
+  const { api, fuso, ir, voltar, me } = useSuporte();
   const t = useCarregar(() => api.get<TicketDetalhe>(`/tickets/${id}`), [id]);
   const [reabrindo, setReabrindo] = useState(false);
   const [motivo, setMotivo] = useState("");
@@ -85,6 +117,7 @@ export function DetalheCliente({ id }: { id: string }) {
         </section>
       )}
 
+      {me.demonstracao && (c.status === "fechado" || c.status === "resolvido") && <AvaliarChamado id={id} />}
       {aberto && <CaixaResposta ticket={c} modoTime={false} aoEnviar={t.recarregar} />}
     </div>
   );

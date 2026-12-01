@@ -12,6 +12,11 @@ export type Me = {
   perfil: Perfil | "sistema";
   usuario: { id: string; nome: string; email: string; empresa_cliente_id: string | null } | null;
   permissoes: Record<string, boolean>;
+  /** Protótipo: papel e permissões por módulo, status do atendente e se é a demonstração. */
+  papel?: string | null;
+  permissoes_sistema?: string[];
+  status?: "online" | "pausa" | "offline";
+  demonstracao?: boolean;
 };
 
 export type CampoExtra = { chave: string; rotulo: string; tipo: string; obrigatorio?: boolean };

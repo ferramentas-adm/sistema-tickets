@@ -73,9 +73,13 @@ Para mostrar as telas a alguém sem subir nada:
 
 1. `npm run web:install` (uma vez).
 2. `npm --prefix web run build:demo`.
-3. Abra `web/dist-demo/sistema-tickets-demonstracao.html` no navegador (dois cliques). Funciona sem servidor e sem internet. O arquivo único tem cerca de 317 KB e pode ser enviado por e-mail.
+3. Abra `web/dist-demo/sistema-tickets-demonstracao.html` no navegador (dois cliques). Funciona sem servidor e sem internet. O arquivo único tem cerca de 550 KB e pode ser enviado por e-mail.
+
+A demonstração mostra também o protótipo do sistema completo (chat, relatórios, kanban, administração e mais; veja `docs/telas.md`), com 60 dias de histórico fictício.
 
 Use a barra do topo para trocar de perfil (Carla, Bruno, André e Gabriela), "Como testar" para o roteiro e "Recomeçar" para limpar os dados. Os dados ficam no navegador.
+
+Para desenvolver a demonstração, `npm --prefix web run dev:demo` (abre o navegador). `npm --prefix web run build:demo` gera o arquivo único de cerca de 550 KB.
 
 > Atenção: a demonstração não substitui a homologação. Ela imita as regras principais com dados fictícios. O job de SLA real (encerramento automático, lembrete, alertas) e os e-mails não são simulados. Detalhes em `docs/telas.md`.
 

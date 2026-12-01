@@ -6,7 +6,9 @@
 import { AVISO_SEGREDO, mascararSegredos } from "../../../supabase/functions/_shared/mascarar.ts";
 import { ErroApi, type ClienteApi } from "../api/cliente";
 import type { Nivel, Prioridade, Status } from "../api/tipos";
-import { estadoInicial, type Estado, type TicketDemo, VERSAO } from "./dados";
+import { CAL, estadoInicial, type Estado, type TicketDemo, VERSAO } from "./dados";
+import { gerarSistema } from "./dadosSistema";
+import { permissoesDe, rotearSistema } from "./rotasSistema";
 
 const CHAVE = "suporte-demo-estado";
 const OFFSET_MS = 3 * 3600_000; // America/Sao_Paulo (sem horário de verão desde 2019)
@@ -28,6 +30,8 @@ function carregar(): Estado {
   const e = estadoInicial();
   estado = e;
   criarExemplos(e);
+  const prazo = { N1: 1440, N2: 2880, N3: 4320 } as const;
+  e.sistema = gerarSistema(e, (inicio, nivel) => calcularVencimento(inicio, prazo[nivel], CAL));
   return e;
 }
 
@@ -574,11 +578,24 @@ async function rotear(uid: string, metodo: string, caminho: string, corpo: unkno
   const c = (corpo && !(corpo instanceof FormData) ? corpo : {}) as Corpo;
   const [a, b, d, e] = partes;
 
+  // Módulos do sistema completo (chat, chatbot, satisfação, administração...).
+  const sist = rotearSistema({
+    estado, s: estado.sistema!, u, id, erro,
+    novoTicket: (x) => novoTicket(x),
+    mensagemTicket: (t, autor, tipo, corpo) => { mensagem(t, autor, tipo, corpo); t.atualizado_em = agoraIso(); },
+    ticketVisivel: (tid) => ticket(u, tid),
+    notificar: (uid, t, tipo) => notificar(uid, t, tipo),
+  }, metodo, partes, url.searchParams, c);
+  if (sist !== undefined) return sist;
+
   if (a === "me") {
+    const ps = permissoesDe(estado.sistema!, u);
     return {
-      conta: estado.conta, perfil: u.perfil,
+      conta: { ...estado.conta, nome: estado.sistema!.conta.nome, marca_cor: estado.sistema!.conta.marca_cor || null, marca_logo_url: estado.sistema!.conta.marca_logo_url || null },
+      perfil: u.perfil,
       usuario: { id: u.id, nome: u.nome, email: u.email, empresa_cliente_id: u.empresa_cliente_id },
       permissoes: { abrir_chamado: true, ver_notas_internas: ehTime(u), assumir: ehTime(u), escalar: ehTime(u), mudar_prioridade: ehTime(u), configurar: ehGestor(u), reabrir_e_confirmar: u.perfil === "cliente" },
+      papel: ps.papel, permissoes_sistema: ps.permissoes, status: estado.sistema!.status[u.id] ?? "offline", demonstracao: true,
     };
   }
   if (a === "categorias" && metodo === "GET") {

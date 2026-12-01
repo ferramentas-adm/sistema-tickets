@@ -9,7 +9,7 @@
     "build": "tsc -b && vite build",
     "build:lib": "tsc -b && vite build --config vite.lib.config.ts",
     "build:demo": "tsc -b && vite build --config vite.demo.config.ts && node scripts/inline-demo.mjs",
-    "dev:demo": "vite --config vite.demo.config.ts --open /demo.html",
+    "dev:demo": "vite --config vite.demo.config.ts",
     "typecheck": "tsc -b --noEmit",
     "preview": "vite preview"
   },

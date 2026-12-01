@@ -5,13 +5,19 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import type { ClienteApi } from "./api/cliente";
 import type { Me } from "./api/tipos";
 
-export type Tela =
-  | { nome: "central" }
-  | { nome: "abrir"; categoriaId?: string }
-  | { nome: "meus" }
-  | { nome: "detalhe"; id: string }
-  | { nome: "fila" }
-  | { nome: "configuracoes" };
+export type NomeTela =
+  // cliente
+  | "central" | "abrir" | "meus" | "detalhe"
+  // time
+  | "inicio" | "fila" | "chamados" | "kanban" | "configuracoes"
+  | "chat" | "chat-historico" | "chat-equipe"
+  | "clientes" | "empresas" | "importar"
+  | "avaliacoes" | "chatbots" | "artigos"
+  | "indicadores" | "relatorios" | "relatorio" | "personalizados" | "exportar"
+  | "admin";
+
+/** Tela atual. `id`: chamado/relatório; `preset`: atalho de lista; `secao`: seção da administração. */
+export type Tela = { nome: NomeTela; id?: string; categoriaId?: string; preset?: string; secao?: string };
 
 type Contexto = {
   api: ClienteApi;
@@ -19,7 +25,11 @@ type Contexto = {
   fuso: string;
   tela: Tela;
   ir: (t: Tela) => void;
+  /** Navega pelo menu: começa uma nova pilha (o Voltar não volta para o menu anterior). */
+  navegar: (t: Tela) => void;
   voltar: () => void;
+  /** Usuário tem a permissão do módulo? (sem papel definido, cai no perfil). */
+  pode: (perm: string) => boolean;
 };
 
 const Ctx = createContext<Contexto | null>(null);
@@ -37,13 +47,21 @@ export function ProvedorSuporte({ api, me, inicial, aoMudarTela, children }: Pro
   const [pilha, setPilha] = useState<Tela[]>(inicial);
   const ir = useCallback((t: Tela) => setPilha((p) => [...p, t]), []);
   const voltar = useCallback(() => setPilha((p) => (p.length > 1 ? p.slice(0, -1) : p)), []);
+  const navegar = useCallback((t: Tela) => setPilha([t]), []);
   const tela = pilha[pilha.length - 1];
+  const pode = useCallback((perm: string) => {
+    if (me.permissoes_sistema) return me.permissoes_sistema.includes(perm);
+    // Sem o módulo de papéis (API real de hoje): gestor tem tudo; atendente, o básico.
+    if (me.perfil === "gestor" || me.perfil === "sistema") return true;
+    return me.perfil === "atendente" && ["chamados.atender", "chat.atender", "clientes.ver"].includes(perm);
+  }, [me]);
   useEffect(() => {
     aoMudarTela?.(tela);
+    window.scrollTo?.({ top: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tela]);
   return (
-    <Ctx.Provider value={{ api, me, fuso: me.conta.fuso_padrao, tela, ir, voltar }}>
+    <Ctx.Provider value={{ api, me, fuso: me.conta.fuso_padrao, tela, ir, navegar, voltar, pode }}>
       {children}
     </Ctx.Provider>
   );

@@ -82,7 +82,7 @@ import { SuporteTickets } from "sistema-tickets-web"; // nome do pacote: ver a p
 
 ## Demonstração
 
-Um arquivo HTML único (cerca de 317 KB) que mostra as telas reais sem servidor, sem banco e sem internet. Gere com `npm --prefix web run build:demo` (sai em `web/dist-demo/sistema-tickets-demonstracao.html`, pasta no `.gitignore`) e abra com dois cliques. Para desenvolver, `npm --prefix web run dev:demo`.
+Um arquivo HTML único (cerca de 550 KB com o sistema completo) que mostra as telas reais sem servidor, sem banco e sem internet. Gere com `npm --prefix web run build:demo` (sai em `web/dist-demo/sistema-tickets-demonstracao.html`, pasta no `.gitignore`) e abra com dois cliques. Para desenvolver, `npm --prefix web run dev:demo`.
 
 - Usa a prop `api` do `SuporteTickets` com uma API em memória (`web/src/demo/apiDemo.ts`) que imita a real: perfis e visibilidade, transições de status, SLA em horas úteis (fuso fixo -03:00), pausa em "Aguardando cliente", escalação, reabertura, nota interna escondida do cliente, mascaramento de senhas e chaves, notificações e um job de SLA que roda a cada chamada.
 - Dados fictícios (`web/src/demo/dados.ts`): Carla e Bruno são clientes de empresas diferentes; André atende as filas Básico e Intermediário; Gabriela é gestora. Há 5 chamados de exemplo e 2 respostas padrão.
@@ -96,6 +96,68 @@ Um arquivo HTML único (cerca de 317 KB) que mostra as telas reais sem servidor,
 > Atenção: as regras do job não são simuladas: encerramento automático de chamado parado, lembrete, alertas de prazo na plataforma e e-mails. O "job de SLA" da demo só recalcula o que acontece a cada chamada.
 
 > A confirmar: a demo é uma segunda implementação das regras. Se a API mudar, a `apiDemo.ts` pode ficar diferente do comportamento real.
+
+## Sistema completo (protótipo)
+
+> Atenção: protótipo navegável, só no front-end e na API de demonstração em memória. **Não existe no back-end real.** O back-end vem depois da aprovação. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`. Os módulos novos só aparecem na demonstração. No modo real (API de hoje), o menu mostra só o que existe no back-end: chamados, filas, kanban e configurações.
+
+Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referências de outro help desk, sem copiar. Como abrir: `docs/como-rodar.md` (demonstração).
+
+### Estrutura
+
+- **Menu lateral** (`web/src/sistema/Shell.tsx`) com grupos, e cada item só aparece se o papel do usuário tem a permissão. Na barra superior: busca global (menus e `#número` do chamado), status do atendente (online, pausa com motivo ou offline), contador da fila do chat e sininho.
+- A tela atual no contexto virou `{ nome, id?, preset?, secao? }`, com `navegar()` e `pode(permissao)`. `GET /me` ganhou `papel`, `permissoes_sistema`, `status` e `demonstracao`.
+
+### Mapa do menu
+
+| Grupo | Itens | Permissão |
+| --- | --- | --- |
+| Início | Atalhos e KPIs da semana | Só demonstração |
+| Chamados | Por situação (todos os abertos, aguardando atendente, em atendimento, aguardando cliente, resolvidos, fechados), prazos (vencido, perto de vencer), prioridade (urgente, alta) e visões (filas de atendimento, quadro kanban) | Existem no real |
+| Meus chamados | Em aberto, aguardando cliente, resolvidos | Existem no real |
+| Chat ao vivo | Atendimento, Histórico, Equipe e pausas | `chat.atender`; equipe: `chat.supervisionar` |
+| Clientes | Clientes, Empresas, Importar clientes | `clientes.ver`; importar: `clientes.editar` |
+| Satisfação | Avaliações, Chatbots | `satisfacao.ver`, `chatbot.editar` |
+| Relatórios | Indicadores (KPIs), Relatórios, Relatórios personalizados, Exportar dados | `relatorios.ver`; exportar: `relatorios.exportar` |
+| Base de conhecimento | Artigos | Só demonstração |
+| Administração | Equipe (usuários e acessos, papéis e permissões), Estrutura (filas, categorias, prazos, horários e feriados, respostas padrão), Conta e sistema (configurações da conta e gerais) | `admin.equipe`, `admin.estrutura`, `admin.conta` |
+
+### Módulos
+
+- **Início e Indicadores** (`Painel.tsx`): Início com atalhos e KPIs. Indicadores com 16 KPIs (cada um com definição e comparação com o período anterior), gráficos (criados × resolvidos, SLA por nível, idade do backlog, horário de pico, satisfação, categorias) e a tabela da equipe. Definições em `web/src/demo/metricas.ts`; veja `docs/arquitetura.md`.
+- **Relatórios** (`Relatorios.tsx`): catálogo de 30 relatórios por grupo (Chamados: operação, clientes e empresas, SLA, produtividade; Satisfação; Chat ao vivo: volume e horários, tempos e pausas; Canais e integrações; Outros: acessos). Cada relatório alterna Tabela ⇄ Gráfico e exporta CSV. Relatórios personalizados (fonte chamados, chats ou avaliações; agrupamento; métrica; período), com prévia. Exportação de dados e backup em JSON.
+- **Chat ao vivo** (`Chat.tsx`): console do consultor com abas Em atendimento e Em espera. Ações: aceitar, responder, respostas rápidas, transferir, abrir chamado a partir da conversa e encerrar. Histórico e a tela Equipe e pausas (status de cada atendente, capacidade e pausas). **Widget flutuante do cliente** (canto inferior direito): chatbot, fila com posição e tempo estimado, e nota de 1 a 5 ao final do atendimento.
+- **Satisfação** (`Satisfacao.tsx`): avaliações (CSAT, NPS, distribuição das notas, comentários), construtor de chatbot com 7 tipos de bloco e simulador, e base de conhecimento (artigos).
+- **Clientes** (`Clientes.tsx`): clientes, empresas e importação por CSV em 3 passos.
+- **Kanban** (`Kanban.tsx`): quadro por status. Arrastar um cartão segue as regras de transição da API.
+- **Administração** (`Admin.tsx`), Configurações com submenu e busca:
+  - dados da empresa, logotipo e cores;
+  - políticas, em 8 abas: Clientes, Atendentes, Chamados por e-mail, Respostas por e-mail, Notificações por e-mail, Avaliação, Reabertura e Geral;
+  - chamados inativos;
+  - filas, categorias, respostas padrão, SLA e turnos (reaproveita as telas que já existem);
+  - personalizar o chat;
+  - e-mail: caixa de entrada, simular recebimento, modelos, logs de recebidos e enviados;
+  - API e tokens (o token aparece uma única vez) e webhooks (testar e ver entregas);
+  - usuários e acessos e papéis e permissões (matriz de 16 permissões);
+  - sessão, lista de bloqueio e IPs permitidos;
+  - auditoria e log de acessos.
+- **Gráficos** (`graficos.tsx`): linha, barras, barras horizontais e mapa de calor, com tooltip e paleta de cores validada.
+- A demonstração também simula clientes entrando na fila do chat e respondendo.
+
+### Mudanças nas telas existentes
+
+- A fila aceita presets vindos do menu (situação, prazos, prioridade, meus).
+- `Configuracoes` aceita `abaInicial` e `semAbas`.
+- Em "Abrir chamado", o time escolhe a empresa e a prioridade.
+- No detalhe do chamado do cliente, na demonstração, há a avaliação (estrelas, NPS e comentário).
+
+### Papéis
+
+Quatro papéis na demonstração: Administrador (tudo), Gestor, Supervisor e Atendente. As permissões são as 16 da matriz de papéis, por exemplo `chamados.encerrar`, `chat.atender`, `relatorios.exportar`, `admin.equipe`. O papel de hoje na API real continua sendo o perfil (cliente, atendente, gestor).
+
+> Atenção: as políticas e configurações da administração só são **salvas** na demonstração; ainda não são aplicadas (por exemplo, a atribuição automática e os cronômetros não rodam).
+
+> A confirmar: o desenho final dos módulos depende da aprovação do protótipo.
 
 ## Ambiente de desenvolvimento
 

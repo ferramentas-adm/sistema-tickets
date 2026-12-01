@@ -1,0 +1,256 @@
+// Satisfação (avaliações), construtor de chatbot com simulador e base de conhecimento.
+import { useEffect, useState } from "react";
+import type { Categoria, Fila, Pagina, Usuario } from "../api/tipos";
+import type { Artigo, Avaliacao, BlocoChatbot, Chatbot, Grafico, Kpi } from "../api/tiposSistema";
+import { Aviso, Cabecalho, Carregando, MensagemErro } from "../componentes/comuns";
+import { useCarregar, useSuporte } from "../contexto";
+import { relativo } from "../util/formato";
+import { KpiCard } from "./graficos";
+import { Icone } from "./icones";
+import { Cartao, GraficoComTabela } from "./Painel";
+
+export function Avaliacoes() {
+  const { api } = useSuporte();
+  const [dias, setDias] = useState(30);
+  const [origem, setOrigem] = useState("");
+  const [atendente, setAtendente] = useState("");
+  const [nota, setNota] = useState(0);
+  const time = useCarregar(async () => (await api.get<Pagina<Usuario>>("/usuarios?por_pagina=100")).dados.filter((u) => u.perfil !== "cliente"), []);
+  const r = useCarregar(() => api.get<{ dados: Avaliacao[]; kpis: Kpi[]; distribuicao: Grafico; total: number }>(`/avaliacoes?dias=${dias}&origem=${origem}&atendente_id=${atendente}`), [dias, origem, atendente]);
+  const lista = (r.dados?.dados ?? []).filter((a) => !nota || a.nota === nota);
+  return (
+    <div className="pagina">
+      <Cabecalho titulo="Avaliações dos clientes" />
+      <div className="filtros-barra">
+        <div className="alternador" role="group" aria-label="Período">{[7, 30, 90].map((d) => <button key={d} type="button" aria-pressed={dias === d} onClick={() => setDias(d)}>{d} dias</button>)}</div>
+        <select aria-label="Origem" value={origem} onChange={(e) => setOrigem(e.target.value)}><option value="">Chamados e chats</option><option value="chamado">Só chamados</option><option value="chat">Só chats</option></select>
+        <select aria-label="Atendente" value={atendente} onChange={(e) => setAtendente(e.target.value)}><option value="">Toda a equipe</option>{time.dados?.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select>
+        <select aria-label="Nota" value={nota} onChange={(e) => setNota(Number(e.target.value))}><option value={0}>Todas as notas</option>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{"★".repeat(n)} ({n})</option>)}</select>
+      </div>
+      {r.carregando && !r.dados && <Carregando />}
+      <MensagemErro erro={r.erro} aoTentar={r.recarregar} />
+      {r.dados && (
+        <>
+          <div className="grade-kpis">{r.dados.kpis.map((k) => <KpiCard key={k.chave} k={k} />)}
+            <div className="kpi"><span className="kpi-rotulo">Avaliações recebidas</span><strong className="kpi-valor">{r.dados.total}</strong><span className="kpi-delta neutro">no período</span></div>
+          </div>
+          <div className="grade-2">
+            <Cartao titulo="Distribuição das notas"><GraficoComTabela g={r.dados.distribuicao} titulo="Notas" /></Cartao>
+            <Cartao titulo="Como funciona">
+              <ul className="lista-check">
+                <li>Ao <strong>resolver um chamado</strong>, o cliente recebe o pedido de nota (1 a 5) e, se ligado, a pergunta de NPS (0 a 10).</li>
+                <li>Ao <strong>encerrar um chat</strong>, o widget mostra as estrelas e o campo de comentário.</li>
+                <li>Configure em Administração › Configurações da conta › Políticas › Avaliação.</li>
+              </ul>
+            </Cartao>
+          </div>
+          <Cartao titulo="Avaliações" subtitulo={`${lista.length} no filtro`}>
+            <ul className="lista-avaliacoes">
+              {lista.slice(0, 60).map((a) => (
+                <li key={a.id}>
+                  <span className={`nota-circulo n${a.nota}`} aria-label={`Nota ${a.nota}`}>{a.nota}</span>
+                  <div>
+                    <strong>{a.cliente_nome}</strong> <span className="discreto">· {a.empresa ?? "—"} · {a.origem === "chat" ? "Chat" : "Chamado"} #{a.numero} · {a.atendente_nome ?? "—"}</span>
+                    {a.comentario ? <p>“{a.comentario}”</p> : <p className="discreto">Sem comentário.</p>}
+                  </div>
+                  <span className="discreto">{a.nps !== null ? `NPS ${a.nps} · ` : ""}{relativo(a.criado_em)}</span>
+                </li>
+              ))}
+            </ul>
+          </Cartao>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- chatbot
+
+const TIPOS: Record<BlocoChatbot["tipo"], string> = {
+  mensagem: "Mensagem", menu: "Menu de opções", pergunta: "Pedir um dado", artigo: "Sugerir artigo",
+  transferir: "Passar para consultor", abrir_chamado: "Abrir chamado", encerrar: "Encerrar",
+};
+const novoBloco = (tipo: BlocoChatbot["tipo"], id: string): BlocoChatbot => {
+  switch (tipo) {
+    case "mensagem": return { id, tipo, texto: "Nova mensagem", proximo: null };
+    case "menu": return { id, tipo, texto: "Escolha uma opção:", opcoes: [{ rotulo: "Opção 1", proximo: null }] };
+    case "pergunta": return { id, tipo, texto: "Qual é o seu e-mail?", variavel: "email", proximo: null };
+    case "artigo": return { id, tipo, texto: "Este artigo pode ajudar:", artigo_id: null, proximo: null };
+    case "transferir": return { id, tipo, texto: "Vou te passar para um consultor.", fila_id: "fila-basico" };
+    case "abrir_chamado": return { id, tipo, texto: "Vou abrir um chamado para você.", categoria_id: null };
+    case "encerrar": return { id, tipo, texto: "Obrigado pelo contato!" };
+  }
+};
+
+export function Chatbots() {
+  const { api } = useSuporte();
+  const lista = useCarregar(() => api.get<{ dados: Chatbot[]; em_uso: string | null }>("/chatbots"), []);
+  const apoio = useCarregar(async () => ({
+    filas: (await api.get<{ dados: Fila[] }>("/filas")).dados,
+    categorias: (await api.get<{ dados: Categoria[] }>("/categorias")).dados,
+    artigos: (await api.get<{ dados: Artigo[] }>("/artigos")).dados,
+  }), []);
+  const [bot, setBot] = useState<Chatbot | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const [erro, setErro] = useState<Error | null>(null);
+  useEffect(() => { if (!bot && lista.dados?.dados[0]) setBot(structuredClone(lista.dados.dados[0])); }, [lista.dados]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const atualizar = (i: number, b: BlocoChatbot) => setBot({ ...bot!, blocos: bot!.blocos.map((x, k) => (k === i ? b : x)) });
+  async function salvar(usar = false) {
+    try {
+      await api.put(`/chatbots/${bot!.id}`, { ...bot, ...(usar ? { ativo: true, usar_no_chat: true } : {}) });
+      setOk(usar ? "Chatbot publicado no chat do site." : "Rascunho salvo."); setErro(null); lista.recarregar();
+    } catch (e) { setErro(e as Error); }
+  }
+  const destinos = bot?.blocos.map((b) => ({ id: b.id, rotulo: `${TIPOS[b.tipo]}: ${b.texto.slice(0, 30)}` })) ?? [];
+  const SelDestino = ({ v, on }: { v: string | null; on: (x: string | null) => void }) => (
+    <select value={v ?? ""} onChange={(e) => on(e.target.value || null)} aria-label="Próximo bloco">
+      <option value="">— fim —</option>{destinos.map((d) => <option key={d.id} value={d.id}>{d.rotulo}</option>)}
+    </select>
+  );
+
+  return (
+    <div className="pagina">
+      <Cabecalho titulo="Chatbots">
+        <select aria-label="Chatbot" value={bot?.id ?? ""} onChange={(e) => setBot(structuredClone(lista.dados!.dados.find((x) => x.id === e.target.value)!))}>
+          {lista.dados?.dados.map((b) => <option key={b.id} value={b.id}>{b.nome}{lista.dados?.em_uso === b.id ? " (no ar)" : ""}</option>)}
+        </select>
+        <button type="button" className="botao-secundario" onClick={async () => { const n = await api.post<Chatbot>("/chatbots", { nome: "Novo chatbot" }); await lista.recarregar(); setBot(n); }}><Icone nome="mais" /> Novo</button>
+      </Cabecalho>
+      <MensagemErro erro={erro} /><Aviso texto={ok} tipo="sucesso" />
+      {lista.carregando && !bot && <Carregando />}
+      {bot && (
+        <div className="editor-bot">
+          <section className="cartao">
+            <div className="linha-campos">
+              <label className="campo"><span>Nome</span><input value={bot.nome} onChange={(e) => setBot({ ...bot, nome: e.target.value })} /></label>
+              <label className="campo"><span>Começa em</span><SelDestino v={bot.inicio} on={(x) => setBot({ ...bot, inicio: x ?? bot.blocos[0].id })} /></label>
+            </div>
+            <ol className="blocos">
+              {bot.blocos.map((b, i) => (
+                <li key={b.id} className={`bloco-bot tipo-${b.tipo} ${bot.inicio === b.id ? "inicio" : ""}`}>
+                  <header>
+                    <span className="selo-tipo">{TIPOS[b.tipo]}</span>{bot.inicio === b.id && <span className="selo-inicio">início</span>}
+                    <span className="espaco" />
+                    <button type="button" className="botao-link perigo" onClick={() => setBot({ ...bot, blocos: bot.blocos.filter((_, k) => k !== i) })}>remover</button>
+                  </header>
+                  <textarea rows={2} value={b.texto} onChange={(e) => atualizar(i, { ...b, texto: e.target.value } as BlocoChatbot)} aria-label="Texto do bloco" />
+                  {b.tipo === "menu" && (
+                    <div className="opcoes-bot">
+                      {b.opcoes.map((o, k) => (
+                        <div key={k} className="linha-campos">
+                          <input value={o.rotulo} aria-label="Opção" onChange={(e) => atualizar(i, { ...b, opcoes: b.opcoes.map((x, j) => (j === k ? { ...x, rotulo: e.target.value } : x)) })} />
+                          <span>→</span>
+                          <SelDestino v={o.proximo} on={(x) => atualizar(i, { ...b, opcoes: b.opcoes.map((y, j) => (j === k ? { ...y, proximo: x } : y)) })} />
+                          <button type="button" className="botao-link" onClick={() => atualizar(i, { ...b, opcoes: b.opcoes.filter((_, j) => j !== k) })}>×</button>
+                        </div>
+                      ))}
+                      <button type="button" className="botao-link" onClick={() => atualizar(i, { ...b, opcoes: [...b.opcoes, { rotulo: `Opção ${b.opcoes.length + 1}`, proximo: null }] })}>+ opção</button>
+                    </div>
+                  )}
+                  {b.tipo === "pergunta" && <label className="campo-linha"><span>Guardar em</span><input value={b.variavel} onChange={(e) => atualizar(i, { ...b, variavel: e.target.value.replace(/\W/g, "_") })} /><span>→</span><SelDestino v={b.proximo} on={(x) => atualizar(i, { ...b, proximo: x })} /></label>}
+                  {(b.tipo === "mensagem") && <label className="campo-linha"><span>Depois</span><SelDestino v={b.proximo} on={(x) => atualizar(i, { ...b, proximo: x })} /></label>}
+                  {b.tipo === "artigo" && (
+                    <label className="campo-linha"><span>Artigo</span>
+                      <select value={b.artigo_id ?? ""} onChange={(e) => atualizar(i, { ...b, artigo_id: e.target.value || null })}><option value="">Escolha…</option>{apoio.dados?.artigos.map((a) => <option key={a.id} value={a.id}>{a.titulo}</option>)}</select>
+                      <span>→</span><SelDestino v={b.proximo} on={(x) => atualizar(i, { ...b, proximo: x })} />
+                    </label>
+                  )}
+                  {b.tipo === "transferir" && <label className="campo-linha"><span>Fila</span><select value={b.fila_id ?? ""} onChange={(e) => atualizar(i, { ...b, fila_id: e.target.value })}>{apoio.dados?.filas.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}</select></label>}
+                  {b.tipo === "abrir_chamado" && <label className="campo-linha"><span>Categoria</span><select value={b.categoria_id ?? ""} onChange={(e) => atualizar(i, { ...b, categoria_id: e.target.value || null })}><option value="">Outros</option>{apoio.dados?.categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>}
+                </li>
+              ))}
+            </ol>
+            <div className="acoes">
+              <select aria-label="Adicionar bloco" value="" onChange={(e) => { if (e.target.value) setBot({ ...bot, blocos: [...bot.blocos, novoBloco(e.target.value as BlocoChatbot["tipo"], `b-${Date.now().toString(36)}`)] }); }}>
+                <option value="">+ Adicionar bloco…</option>{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+              <span className="espaco" />
+              <button type="button" className="botao-secundario" onClick={() => salvar(false)}>Salvar rascunho</button>
+              <button type="button" className="botao-principal" onClick={() => salvar(true)}>Publicar no chat</button>
+            </div>
+          </section>
+          <Simulador bot={bot} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Simulador({ bot }: { bot: Chatbot }) {
+  const { api } = useSuporte();
+  const [falas, setFalas] = useState<{ autor: string; texto: string; opcoes?: { id: string; rotulo: string }[] }[]>([]);
+  const [passo, setPasso] = useState<string | null>(null);
+  const [fim, setFim] = useState<string | null>(null);
+  const [texto, setTexto] = useState("");
+  async function rodar(entrada?: { texto?: string; opcao_id?: string; rotulo?: string }) {
+    const r = await api.post<{ falas: typeof falas; aguardando: string | null; acao: { tipo: string } | null }>(`/chatbots/${bot.id}/simular`, { bot, passo: entrada ? passo : null, ...entrada });
+    setFalas((f) => [...(entrada ? [...f, { autor: "cliente", texto: entrada.rotulo ?? entrada.texto ?? "" }] : []), ...r.falas]);
+    setPasso(r.aguardando);
+    setFim(r.acao ? ({ transferir: "➜ O cliente entra na fila do consultor.", abrir_chamado: "➜ Um chamado é aberto.", encerrar: "➜ Conversa encerrada (resolvido pelo bot)." } as Record<string, string>)[r.acao.tipo] : r.aguardando ? null : "➜ Fim do fluxo.");
+  }
+  useEffect(() => { rodar(); }, [bot.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ultima = falas.at(-1);
+  return (
+    <aside className="cartao simulador">
+      <header className="cartao-topo"><h2>Testar</h2><button type="button" className="botao-link" onClick={() => rodar()}>Reiniciar</button></header>
+      <p className="discreto">Simula o fluxo atual (mesmo sem salvar).</p>
+      <div className="bolhas">
+        {falas.map((f, i) => <div key={i} className={`bolha ${f.autor === "cliente" ? "minha" : "outra"} autor-${f.autor}`}><p>{f.texto}</p></div>)}
+        {fim && <p className="bolha-sistema">{fim}</p>}
+      </div>
+      {ultima?.opcoes && passo && <div className="widget-opcoes">{ultima.opcoes.map((o) => <button key={o.id} type="button" className="botao-secundario" onClick={() => rodar({ opcao_id: o.id, rotulo: o.rotulo })}>{o.rotulo}</button>)}</div>}
+      {passo && !ultima?.opcoes && (
+        <form className="widget-caixa" onSubmit={(e) => { e.preventDefault(); if (texto.trim()) { rodar({ texto }); setTexto(""); } }}>
+          <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Responder como cliente…" /><button type="submit" className="botao-principal">Enviar</button>
+        </form>
+      )}
+    </aside>
+  );
+}
+
+// ---------------------------------------------------------------- base de conhecimento
+
+export function Artigos() {
+  const { api, pode } = useSuporte();
+  const lista = useCarregar(() => api.get<{ dados: Artigo[] }>("/artigos"), []);
+  const cats = useCarregar(() => api.get<{ dados: Categoria[] }>("/categorias"), []);
+  const [edit, setEdit] = useState<Partial<Artigo> | null>(null);
+  const [erro, setErro] = useState<Error | null>(null);
+  async function salvar(e: React.FormEvent) {
+    e.preventDefault();
+    try { if (edit!.id) await api.patch(`/artigos/${edit!.id}`, edit); else await api.post("/artigos", edit); setEdit(null); lista.recarregar(); } catch (x) { setErro(x as Error); }
+  }
+  return (
+    <div className="pagina">
+      <Cabecalho titulo="Base de conhecimento">
+        {pode("artigos.editar") && <button type="button" className="botao-principal" onClick={() => setEdit({ titulo: "", resumo: "", url: "", publicado: true })}><Icone nome="mais" /> Novo artigo</button>}
+      </Cabecalho>
+      <p className="discreto">Os artigos aparecem na central de ajuda, na abertura de chamado e no chatbot. O conteúdo completo continua no FAQ do Silva Connect (link).</p>
+      <MensagemErro erro={erro} />
+      {edit && (
+        <form className="cartao" onSubmit={salvar}>
+          <label className="campo"><span>Título</span><input value={edit.titulo} required onChange={(e) => setEdit({ ...edit, titulo: e.target.value })} /></label>
+          <label className="campo"><span>Resumo</span><input value={edit.resumo} onChange={(e) => setEdit({ ...edit, resumo: e.target.value })} /></label>
+          <div className="linha-campos">
+            <label className="campo"><span>Link</span><input type="url" value={edit.url} placeholder="https://" onChange={(e) => setEdit({ ...edit, url: e.target.value })} /></label>
+            <label className="campo"><span>Categoria</span><select value={edit.categoria_id ?? ""} onChange={(e) => setEdit({ ...edit, categoria_id: e.target.value || null })}><option value="">Geral</option>{cats.dados?.dados.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
+            <label className="campo-check"><input type="checkbox" checked={!!edit.publicado} onChange={(e) => setEdit({ ...edit, publicado: e.target.checked })} /> Publicado</label>
+          </div>
+          <div className="acoes"><button type="button" className="botao-secundario" onClick={() => setEdit(null)}>Cancelar</button><button type="submit" className="botao-principal">Salvar</button></div>
+        </form>
+      )}
+      <div className="tabela-rolagem cartao">
+        <table className="tabela">
+          <thead><tr><th>Artigo</th><th>Categoria</th><th className="num">Visualizações</th><th className="num">Achou útil</th><th>Situação</th><th /></tr></thead>
+          <tbody>{lista.dados?.dados.map((a) => (
+            <tr key={a.id}><td><a href={a.url} target="_blank" rel="noopener noreferrer">{a.titulo}</a><br /><small className="discreto">{a.resumo}</small></td>
+              <td>{cats.dados?.dados.find((c) => c.id === a.categoria_id)?.nome ?? "Geral"}</td><td className="num">{a.visualizacoes}</td><td className="num">{a.util}%</td>
+              <td>{a.publicado ? "Publicado" : "Rascunho"}</td>
+              <td>{pode("artigos.editar") && <button type="button" className="botao-link" onClick={() => setEdit(a)}>editar</button>}</td></tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

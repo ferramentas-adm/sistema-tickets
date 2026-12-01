@@ -12,12 +12,35 @@ type Aba = { tipo: "fila"; id: string } | { tipo: "meus" } | { tipo: "todos" };
 const ATUALIZAR_MS = 60_000;
 const PRIORIDADE_TEXTO = { baixa: "Baixa", normal: "Normal", alta: "Alta", urgente: "Urgente" } as const;
 
-export function Fila() {
+const FILTROS_VAZIOS = { status: "", prioridade: "", categoria_id: "", empresa_cliente_id: "", responsavel_id: "", sla: "", busca: "" };
+
+/** Atalhos do menu lateral (Chamados › Situação, Prazos, Prioridade; Meus chamados). */
+const PRESETS: Record<string, { titulo: string; aba: Aba; filtros: Partial<typeof FILTROS_VAZIOS> }> = {
+  abertos: { titulo: "Chamados abertos", aba: { tipo: "todos" }, filtros: {} },
+  "sem-responsavel": { titulo: "Aguardando atendente", aba: { tipo: "todos" }, filtros: { status: "novo" } },
+  em_atendimento: { titulo: "Em atendimento", aba: { tipo: "todos" }, filtros: { status: "em_atendimento" } },
+  aguardando_cliente: { titulo: "Aguardando cliente", aba: { tipo: "todos" }, filtros: { status: "aguardando_cliente" } },
+  resolvido: { titulo: "Resolvidos", aba: { tipo: "todos" }, filtros: { status: "resolvido" } },
+  fechado: { titulo: "Fechados", aba: { tipo: "todos" }, filtros: { status: "fechado" } },
+  vencido: { titulo: "Prazo vencido", aba: { tipo: "todos" }, filtros: { sla: "vencido" } },
+  alerta: { titulo: "Perto de vencer", aba: { tipo: "todos" }, filtros: { sla: "alerta" } },
+  urgente: { titulo: "Prioridade urgente", aba: { tipo: "todos" }, filtros: { prioridade: "urgente" } },
+  alta: { titulo: "Prioridade alta", aba: { tipo: "todos" }, filtros: { prioridade: "alta" } },
+  meus: { titulo: "Meus chamados em aberto", aba: { tipo: "meus" }, filtros: {} },
+  "meus-aguardando": { titulo: "Meus chamados aguardando o cliente", aba: { tipo: "meus" }, filtros: { status: "aguardando_cliente" } },
+  "meus-resolvidos": { titulo: "Meus chamados resolvidos", aba: { tipo: "meus" }, filtros: { status: "resolvido" } },
+};
+
+export function Fila({ preset }: { preset?: string } = {}) {
   const { api, me, ir } = useSuporte();
   const gestor = me.perfil === "gestor";
-  const [aba, setAba] = useState<Aba>({ tipo: "meus" });
-  const [filtros, setFiltros] = useState({ status: "", prioridade: "", categoria_id: "", empresa_cliente_id: "", responsavel_id: "", sla: "", busca: "" });
+  const p = preset ? PRESETS[preset] : undefined;
+  const [aba, setAba] = useState<Aba>(p?.aba ?? { tipo: "meus" });
+  const [filtros, setFiltros] = useState({ ...FILTROS_VAZIOS, ...p?.filtros });
   const [pagina, setPagina] = useState(1);
+  useEffect(() => {
+    setAba(p?.aba ?? { tipo: "meus" }); setFiltros({ ...FILTROS_VAZIOS, ...p?.filtros }); setPagina(1);
+  }, [preset]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filas = useCarregar(() => api.get<{ dados: TFila[] }>("/filas"), []);
   const apoio = useCarregar(async () => {
@@ -50,19 +73,20 @@ export function Fila() {
   const totalPaginas = lista.dados ? Math.max(1, Math.ceil(lista.dados.total / lista.dados.por_pagina)) : 1;
 
   return (
-    <div className="tela tela-larga">
-      <Cabecalho titulo="Fila de atendimento">
-        {gestor && <button type="button" className="botao-secundario" onClick={() => ir({ nome: "configuracoes" })}>Configurações</button>}
+    <div className="pagina">
+      <Cabecalho titulo={p?.titulo ?? "Filas de atendimento"}>
+        {lista.dados && <span className="discreto">{lista.dados.total} chamado{lista.dados.total === 1 ? "" : "s"}</span>}
+        {gestor && !me.demonstracao && <button type="button" className="botao-secundario" onClick={() => ir({ nome: "configuracoes" })}>Configurações</button>}
       </Cabecalho>
 
-      <div className="abas" role="tablist" aria-label="Filas">
+      {!p && <div className="abas" role="tablist" aria-label="Filas">
         <button type="button" role="tab" aria-selected={ativa({ tipo: "meus" })} onClick={() => { setAba({ tipo: "meus" }); setPagina(1); }}>Meus chamados</button>
         {filas.dados?.dados.filter((f) => f.ativa).map((f) => (
           <button key={f.id} type="button" role="tab" aria-selected={ativa({ tipo: "fila", id: f.id })}
             onClick={() => { setAba({ tipo: "fila", id: f.id }); setPagina(1); }}>{f.nome}</button>
         ))}
         {gestor && <button type="button" role="tab" aria-selected={ativa({ tipo: "todos" })} onClick={() => { setAba({ tipo: "todos" }); setPagina(1); }}>Todos</button>}
-      </div>
+      </div>}
 
       <form className="filtros" onSubmit={(e) => e.preventDefault()} aria-label="Filtros">
         <input type="search" placeholder="Buscar assunto ou #número" {...filtro("busca")} />

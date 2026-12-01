@@ -1,5 +1,6 @@
 // Dados fictícios da demonstração (nenhum dado real). Gerados na primeira abertura, relativos a "agora".
 import type { Nivel, Perfil, Prioridade, Status } from "../api/tipos";
+import type { EstadoSistema } from "./dadosSistema";
 
 export type UsuarioDemo = { id: string; nome: string; email: string; perfil: Perfil; ativo: boolean; empresa_cliente_id: string | null; id_externo: string };
 export type TicketDemo = {
@@ -37,6 +38,8 @@ export type Estado = {
   ultimoNumero: number;
   /** Chamados de exemplo a criar na primeira abertura (a API de demonstração consome e apaga). */
   __exemplos?: Exemplo[];
+  /** Módulos do sistema completo (protótipo): chat, chatbot, satisfação, administração etc. */
+  sistema?: EstadoSistema;
 };
 
 export type Exemplo = {
@@ -44,7 +47,7 @@ export type Exemplo = {
   resp?: string; nota?: string; pergunta?: string; solucao?: string; extras?: Record<string, string>;
 };
 
-export const VERSAO = 1;
+export const VERSAO = 3;
 export const CAL = "cal-1";
 export const FILA = { N1: "fila-basico", N2: "fila-intermediario", N3: "fila-avancado" } as const;
 export const U = { carla: "u-carla", bruno: "u-bruno", andre: "u-andre", gabriela: "u-gabriela" } as const;

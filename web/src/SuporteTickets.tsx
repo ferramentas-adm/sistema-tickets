@@ -18,7 +18,16 @@ import { MeusChamados } from "./telas/cliente/MeusChamados";
 import { Configuracoes } from "./telas/gestor/Configuracoes";
 import { DetalheTime } from "./telas/time/DetalheTime";
 import { Fila } from "./telas/time/Fila";
+import { Administracao } from "./sistema/Admin";
+import { ConsoleChat, EquipeChat, HistoricoChat, WidgetChat } from "./sistema/Chat";
+import { Clientes, Empresas, ImportarClientes } from "./sistema/Clientes";
+import { Kanban } from "./sistema/Kanban";
+import { Indicadores, Inicio } from "./sistema/Painel";
+import { CatalogoRelatorios, Exportar, RelatoriosPersonalizados, VerRelatorio } from "./sistema/Relatorios";
+import { Artigos, Avaliacoes, Chatbots } from "./sistema/Satisfacao";
+import { Shell } from "./sistema/Shell";
 import "./estilos.css";
+import "./sistema/sistema.css";
 
 export type PropsSuporte = {
   /** Base da API, terminando em /api/v1. */
@@ -60,12 +69,19 @@ export function SuporteTickets({ apiUrl, obterTokenSso, api: apiPronta, chamadoI
         me={me}
         aoMudarTela={aoMudarTela}
         inicial={[
-          cliente ? { nome: "central" } : { nome: "fila" },
+          cliente ? { nome: "central" } : me.demonstracao ? { nome: "inicio" } : { nome: "fila" },
           ...(chamadoInicial ? [{ nome: "detalhe" as const, id: chamadoInicial }] : []),
         ]}
       >
-        <BarraTopo />
-        <main>{cliente ? <TelasCliente /> : <TelasTime />}</main>
+        {cliente ? (
+          <>
+            <BarraTopo />
+            <main><TelasCliente /></main>
+            <WidgetChat />
+          </>
+        ) : (
+          <Shell><TelasTime /></Shell>
+        )}
       </ProvedorSuporte>
     </div>
   );
@@ -102,16 +118,41 @@ function TelasCliente() {
   switch (tela.nome) {
     case "abrir": return <AbrirChamado key={tela.categoriaId ?? "nova"} categoriaInicial={tela.categoriaId} />;
     case "meus": return <MeusChamados />;
-    case "detalhe": return <DetalheCliente key={tela.id} id={tela.id} />;
+    case "detalhe": return <DetalheCliente key={tela.id} id={tela.id!} />;
     default: return <CentralAjuda />;
   }
 }
 
 function TelasTime() {
-  const { tela, me } = useSuporte();
+  const { tela, me, pode } = useSuporte();
+  const demo = !!me.demonstracao;
+  const bloqueado = <div className="pagina"><p className="aviso aviso-atencao">Seu papel não tem acesso a esta tela.</p></div>;
+  const so = (perm: string, el: React.ReactNode) => (pode(perm) ? el : bloqueado);
   switch (tela.nome) {
-    case "detalhe": return <DetalheTime key={tela.id} id={tela.id} />;
-    case "configuracoes": return me.perfil === "gestor" ? <Configuracoes /> : <Fila />;
+    case "detalhe": return <div className="pagina"><DetalheTime key={tela.id} id={tela.id!} /></div>;
+    case "abrir": return <div className="pagina"><AbrirChamado key={tela.categoriaId ?? "nova-time"} categoriaInicial={tela.categoriaId} /></div>;
+    case "chamados": return <Fila key={tela.preset} preset={tela.preset} />;
+    case "kanban": return <Kanban />;
+    case "configuracoes": return me.perfil === "gestor" ? <div className="pagina"><Configuracoes /></div> : <Fila />;
+    case "admin": return demo ? <Administracao secao={tela.secao ?? "dados"} /> : <div className="pagina"><Configuracoes abaInicial={(["filas", "categorias", "sla", "calendarios", "respostas", "geral"].includes(tela.secao ?? "") ? tela.secao : "geral") as never} /></div>;
+  }
+  if (!demo) return <Fila />;
+  switch (tela.nome) {
+    case "inicio": case "central": return <Inicio />;
+    case "chat": return so("chat.atender", <ConsoleChat />);
+    case "chat-historico": return so("chat.atender", <HistoricoChat />);
+    case "chat-equipe": return so("chat.supervisionar", <EquipeChat />);
+    case "clientes": return so("clientes.ver", <Clientes />);
+    case "empresas": return so("clientes.ver", <Empresas />);
+    case "importar": return so("clientes.editar", <ImportarClientes />);
+    case "avaliacoes": return so("satisfacao.ver", <Avaliacoes />);
+    case "chatbots": return so("chatbot.editar", <Chatbots />);
+    case "artigos": return <Artigos />;
+    case "indicadores": return so("relatorios.ver", <Indicadores />);
+    case "relatorios": return so("relatorios.ver", <CatalogoRelatorios />);
+    case "relatorio": return so("relatorios.ver", <VerRelatorio key={tela.id} id={tela.id!} />);
+    case "personalizados": return so("relatorios.ver", <RelatoriosPersonalizados />);
+    case "exportar": return so("relatorios.exportar", <Exportar />);
     default: return <Fila />;
   }
 }
