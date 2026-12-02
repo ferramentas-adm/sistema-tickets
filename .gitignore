@@ -10,6 +10,10 @@ node_modules/
 supabase/.branches/
 supabase/.temp/
 
+# Skills: os arquivos ficam em .agents/skills (versionados); .claude/skills são atalhos
+# recriados por `npx skills install` em cada computador
+.claude/skills/
+
 # Sistema e editor
 .DS_Store
 Thumbs.db

@@ -84,7 +84,6 @@ Código:
    marca como abandonada uma conversa esquecida na fila; transferência para um atendente não
    confere o limite dele; rotas antigas de configuração ainda checam o perfil gestor).
 Para produção (dependem do usuário):
-- Login no GitHub (`gh auth login`) para criar o repositório privado na organização e enviar.
 - Projetos Supabase de homologação e produção; provedor de e-mail e domínio de envio.
 - Com o Lucas: formato de embutir no Silva Connect, assinatura do JWT do SSO no servidor
   (iss e sub), sincronização de empresas e usuários, feriados (Carnaval, Corpus Christi).

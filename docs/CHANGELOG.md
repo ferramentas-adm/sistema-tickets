@@ -2,6 +2,12 @@
 
 ## [Não publicado]
 
+- Skills do Claude Code no projeto (sem mudança em código do sistema, API, banco ou telas).
+  - Foram adicionadas as 40 skills de [mattpocock/skills](https://github.com/mattpocock/skills), instaladas com `npx skills add mattpocock/skills`. Os arquivos ficam em `.agents/skills/` e as versões travadas em `skills-lock.json`. Os dois vão para o Git.
+  - `.claude/skills/` contém atalhos (junctions no Windows) para `.agents/skills/`. Entrou no `.gitignore`, porque o Git seguiria os atalhos e duplicaria os arquivos. Em outro computador, `npx skills install` recria os atalhos.
+  - `CONTINUAR.md`: removida a pendência "Login no GitHub (`gh auth login`) para criar o repositório". O repositório privado `ferramentas-adm/sistema-tickets` já existe e recebe push.
+  - Documentado em `docs/como-rodar.md` (seção "Skills do Claude Code (opcional)").
+
 - Sistema completo, fase 3 do back-end real: indicadores e relatórios (decisões 0009 e 0010).
   - Módulo compartilhado `supabase/functions/_shared/metricas.ts`: 16 KPIs com definições, gráficos do painel, catálogo de 30 relatórios, relatórios personalizados (`OPCOES_PERSONALIZADO` e `validarPersonalizado`), `offsetDoFuso` e CSV com `;` que neutraliza fórmulas (prefixo `'` em `=`, `+`, `-`, `@`). A API e a demonstração usam o mesmo código; a demonstração tem só um adaptador em `web/src/demo/metricas.ts`.
   - Migration `20261201000300_relatorios.sql`: tabela `relatorios_personalizados` (com `conta_id` e RLS) e índices por período (`tickets` criado e resolvido, eventos de nível, `chats`, `pausas`).

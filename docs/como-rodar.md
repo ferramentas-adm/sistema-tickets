@@ -18,6 +18,16 @@ npm install
 
 O `npm install` instala o Supabase CLI 3.4.0 (`devDependencies`). Use sempre `npx supabase ...` ou os scripts `npm run`.
 
+### Skills do Claude Code (opcional)
+
+O projeto traz as skills de [mattpocock/skills](https://github.com/mattpocock/skills) em `.agents/skills/`, com as versões travadas em `skills-lock.json`. O Claude Code lê as skills em `.claude/skills/`, que são atalhos para `.agents/skills/` e não vão para o Git. Depois de clonar, recrie os atalhos:
+
+```
+npx skills install
+```
+
+Para atualizar as skills: `npx skills update -p`.
+
 ## Variáveis de ambiente
 
 Há dois modelos. Copie cada um e preencha. Os arquivos `.env` nunca vão para o Git (o `.gitignore` ignora `.env` e `.env.*`, menos `.env.example`).
