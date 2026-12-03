@@ -5,9 +5,10 @@ import { useCarregar, useSuporte } from "../contexto";
 import { relativo } from "../util/formato";
 import { baixarArquivo } from "./graficos";
 import { Icone } from "./icones";
+import type { Produto } from "../api/tiposSistema";
 
 type Cliente = { id: string; nome: string; email: string; ativo: boolean; empresa_id: string; empresa: string; chamados: number; abertos: number; chats: number; ultimo: string | null };
-type Empresa = { id: string; id_externo: string; nome: string; ativa: boolean; clientes: number; chamados: number; abertos: number };
+type Empresa = { id: string; id_externo: string; nome: string; ativa: boolean; clientes: number; chamados: number; abertos: number; produtos: string[] };
 
 export function Clientes() {
   const { api, pode, navegar } = useSuporte();
@@ -64,10 +65,21 @@ export function Clientes() {
 export function Empresas() {
   const { api, pode } = useSuporte();
   const lista = useCarregar(() => api.get<{ dados: Empresa[] }>("/empresas"), []);
+  const prods = useCarregar(() => api.get<{ dados: Produto[] }>("/produtos"), []);
   const [nome, setNome] = useState("");
+  const [erro, setErro] = useState<Error | null>(null);
+  const produtos = prods.dados?.dados ?? [];
+  // Os produtos da empresa definem quais perguntas do FAQ os clientes dela veem.
+  async function alternar(x: Empresa, produtoId: string) {
+    const novos = x.produtos.includes(produtoId) ? x.produtos.filter((p) => p !== produtoId) : [...x.produtos, produtoId];
+    setErro(null);
+    try { await api.put(`/empresas-clientes/${x.id}/produtos`, { produtos: novos }); lista.recarregar(); } catch (e) { setErro(e as Error); }
+  }
   return (
     <div className="pagina">
       <Cabecalho titulo="Empresas" />
+      <p className="discreto">Os produtos contratados definem quais perguntas frequentes os clientes da empresa veem. Normalmente chegam do Silva Connect na sincronização.</p>
+      <MensagemErro erro={erro} />
       {pode("clientes.editar") && (
         <form className="filtros-barra" onSubmit={async (e) => { e.preventDefault(); await api.post("/empresas", { nome }); setNome(""); lista.recarregar(); }}>
           <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nova empresa" required /><button type="submit" className="botao-secundario">Adicionar empresa</button>
@@ -75,9 +87,14 @@ export function Empresas() {
       )}
       <div className="tabela-rolagem cartao">
         <table className="tabela">
-          <thead><tr><th>Empresa</th><th>ID externo</th><th className="num">Clientes</th><th className="num">Chamados</th><th className="num">Em aberto</th><th>Situação</th></tr></thead>
+          <thead><tr><th>Empresa</th><th>ID externo</th><th>Produtos</th><th className="num">Clientes</th><th className="num">Chamados</th><th className="num">Em aberto</th><th>Situação</th></tr></thead>
           <tbody>{lista.dados?.dados.map((x) => (
-            <tr key={x.id}><td><strong>{x.nome}</strong></td><td className="discreto">{x.id_externo}</td><td className="num">{x.clientes}</td><td className="num">{x.chamados}</td><td className="num">{x.abertos}</td><td>{x.ativa ? "Ativa" : "Inativa"}</td></tr>
+            <tr key={x.id}><td><strong>{x.nome}</strong></td><td className="discreto">{x.id_externo}</td>
+              <td>{produtos.map((p) => pode("clientes.editar")
+                ? <label key={p.id} className="campo-check"><input type="checkbox" checked={x.produtos.includes(p.id)} onChange={() => alternar(x, p.id)} /> {p.nome}</label>
+                : x.produtos.includes(p.id) && <span key={p.id} className="selo-canal">{p.nome}</span>)}
+                {x.produtos.length === 0 && <span className="discreto"> Nenhum produto: os clientes só veem perguntas gerais.</span>}</td>
+              <td className="num">{x.clientes}</td><td className="num">{x.chamados}</td><td className="num">{x.abertos}</td><td>{x.ativa ? "Ativa" : "Inativa"}</td></tr>
           ))}</tbody>
         </table>
       </div>

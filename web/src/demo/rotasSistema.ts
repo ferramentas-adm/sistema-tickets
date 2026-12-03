@@ -1,7 +1,8 @@
 // Rotas dos módulos do sistema completo na API de DEMONSTRAÇÃO. Definem o contrato que o
 // back-end real vai seguir (docs/api.md, seção "Protótipo").
 import { executarBot, proximoBloco } from "../../../supabase/functions/_shared/chatbot.ts";
-import type { BlocoChatbot, Chat, Chatbot, Painel, UsuarioEquipe } from "../api/tiposSistema";
+import { buscarArtigos, validarArtigo, visivelParaCliente } from "../../../supabase/functions/_shared/conhecimento.ts";
+import type { Artigo, BlocoChatbot, Chat, Chatbot, Painel, UsuarioEquipe } from "../api/tiposSistema";
 import type { Estado, TicketDemo, UsuarioDemo } from "./dados";
 import type { ChatDemo, EstadoSistema } from "./dadosSistema";
 import * as M from "./metricas";
@@ -223,7 +224,7 @@ export function rotearSistema(ctx: Ctx, metodo: string, partes: string[], q: URL
         msgChat(ctx, novo, "bot", s.configChat.mensagem_offline, { autor_nome: "Assistente" });
       }
       if (bot) {
-        const r = executarBot(bot, bot.inicio, (texto, opcoes) => msgChat(ctx, novo, "bot", texto, { autor_nome: "Assistente", opcoes }), s.artigos);
+        const r = executarBot(bot, bot.inicio, (texto, opcoes) => msgChat(ctx, novo, "bot", texto, { autor_nome: "Assistente", opcoes }), s.artigos.filter((x) => visivelParaCliente(x as never, s.produtosDaEmpresa[u.empresa_cliente_id ?? ""] ?? [])));
         novo.bot_passo = r.aguardando; aplicarAcaoBot(ctx, novo, r.acao);
       } else {
         msgChat(ctx, novo, "bot", s.configChat.saudacao, { autor_nome: "Assistente" });
@@ -244,7 +245,7 @@ export function rotearSistema(ctx: Ctx, metodo: string, partes: string[], q: URL
       if (c2.status === "bot" && bot && c2.bot_passo) {
         const prox = proximoBloco(bot, c2.bot_passo, texto || rotulo || "", opcao);
         if (prox.variavel) c2.bot_respostas[prox.variavel[0]] = prox.variavel[1];
-        const r = executarBot(bot, prox.proximo, (t, opcoes) => msgChat(ctx, c2, "bot", t, { autor_nome: "Assistente", opcoes }), s.artigos);
+        const r = executarBot(bot, prox.proximo, (t, opcoes) => msgChat(ctx, c2, "bot", t, { autor_nome: "Assistente", opcoes }), s.artigos.filter((x) => visivelParaCliente(x as never, s.produtosDaEmpresa[u.empresa_cliente_id ?? ""] ?? [])));
         c2.bot_passo = r.aguardando; aplicarAcaoBot(ctx, c2, r.acao);
       }
       return { chat: chatSaida(ctx, c2), mensagens: s.mensagensChat.filter((m) => m.chat_id === c2.id) };
@@ -451,14 +452,78 @@ export function rotearSistema(ctx: Ctx, metodo: string, partes: string[], q: URL
     return s.avaliacoes.find((x) => x.origem === "chamado" && x.referencia === t.id) ?? null;
   }
 
-  // ---------- artigos
+  // ---------- base de conhecimento (FAQ) por produto: mesmas regras da API real
+  //  (_shared/conhecimento.ts): cliente vê só publicados do produto da empresa dele.
+  const meusProdutos = () => s.produtosDaEmpresa[u.empresa_cliente_id ?? ""] ?? [];
+  const paraCliente = (x: Artigo) => { const { publicado: _p, a_validar: _a, visualizacoes: _v, util: _u, ...resto } = x; return resto; };
+  const artigoVisivel = (id: string) => {
+    const art = s.artigos.find((x) => x.id === id);
+    if (!art || (!time && !visivelParaCliente(art as never, meusProdutos()))) throw ctx.erro(404, "nao_encontrado", "Artigo não encontrado.");
+    return art;
+  };
+  const resolverProdutos = (lista: unknown): string[] => {
+    if (!Array.isArray(lista)) throw ctx.erro(400, "validacao", "produtos precisa ser uma lista.", "produtos");
+    return [...new Set(lista.map((p) => {
+      const prod = s.produtos.find((x) => x.id === p || x.id_externo === p);
+      if (!prod) throw ctx.erro(400, "produto_nao_encontrado", `Produto ${String(p)} não cadastrado.`, "produtos");
+      return prod.id;
+    }))];
+  };
+  if (a === "produtos") {
+    if (metodo === "GET") return { dados: time ? s.produtos : s.produtos.filter((p) => p.ativo && meusProdutos().includes(p.id)) };
+    exigir(ctx, "admin.estrutura");
+    if (!b && metodo === "POST") {
+      const p = { id: ctx.id(), id_externo: String(c.id_externo ?? ""), nome: String(c.nome ?? ""), descricao: (c.descricao as string) ?? null, ativo: c.ativo !== false, ordem: Number(c.ordem ?? s.produtos.length + 1) };
+      if (!p.id_externo || !p.nome) throw ctx.erro(400, "validacao", "Informe o código e o nome do produto.", "nome");
+      const existente = s.produtos.find((x) => x.id_externo === p.id_externo);
+      if (existente) { Object.assign(existente, { ...p, id: existente.id }); return { dados: [existente] }; }
+      s.produtos.push(p); return { dados: [p] };
+    }
+    const prod = s.produtos.find((x) => x.id === b);
+    if (!prod) throw ctx.erro(404, "nao_encontrado", "Produto não encontrado.");
+    if (metodo === "PATCH") { Object.assign(prod, c, { id: prod.id }); return prod; }
+  }
+  if (a === "empresas-clientes" && d === "produtos" && metodo === "PUT") {
+    exigir(ctx, "clientes.editar");
+    if (!e.empresas.some((x) => x.id === b)) throw ctx.erro(404, "nao_encontrado", "Empresa não encontrada.");
+    s.produtosDaEmpresa[b] = resolverProdutos(c.produtos);
+    return { empresa_cliente_id: b, produtos: s.produtosDaEmpresa[b] };
+  }
   if (a === "artigos") {
-    if (metodo === "GET") return { dados: s.artigos.filter((x) => time || x.publicado) };
+    if (metodo === "GET" && !b) {
+      let lista = s.artigos.slice().sort((x, y) => x.ordem - y.ordem || x.titulo.localeCompare(y.titulo));
+      if (!time) lista = lista.filter((x) => visivelParaCliente(x as never, meusProdutos()));
+      else if (q.get("produto")) lista = lista.filter((x) => x.produtos.length === 0 || x.produtos.includes(q.get("produto")!));
+      if (q.get("secao")) lista = lista.filter((x) => x.secao === q.get("secao"));
+      if (q.get("busca")?.trim()) lista = buscarArtigos(lista, q.get("busca")!, 30);
+      return { dados: time ? lista : lista.map(paraCliente) };
+    }
+    if (metodo === "GET" && b) {
+      const art = artigoVisivel(b);
+      if (!time) { art.visualizacoes = (art.visualizacoes ?? 0) + 1; return paraCliente(art); }
+      return art;
+    }
+    if (metodo === "POST" && d === "util") { artigoVisivel(b); return { ok: true }; }
     exigir(ctx, "artigos.editar");
-    if (!b && metodo === "POST") { const art = { id: ctx.id(), titulo: String(c.titulo), resumo: String(c.resumo ?? ""), url: String(c.url ?? ""), categoria_id: (c.categoria_id as string) ?? null, publicado: c.publicado !== false, visualizacoes: 0, util: 0 }; s.artigos.push(art); return art; }
+    const gravar = (corpo: Corpo, parcial: boolean, alvo?: Artigo): Artigo => {
+      let v;
+      try { v = validarArtigo(corpo, parcial); } catch (x) { const er = x as { campo?: string; message: string }; throw ctx.erro(400, "validacao", er.message, er.campo); }
+      const produtos = v.produtos ? resolverProdutos(v.produtos) : undefined;
+      const art: Artigo = alvo ?? { id: ctx.id(), codigo: null, titulo: "", resposta: "", secao: null, url: null, categoria_id: null, palavras_chave: [], produtos: [], ordem: 0, publicado: false, a_validar: false, visualizacoes: 0, util: null };
+      Object.assign(art, v, produtos ? { produtos } : {});
+      if (art.codigo && s.artigos.some((x) => x !== art && x.codigo === art.codigo)) throw ctx.erro(409, "codigo_em_uso", "Já existe um artigo com este código.", "codigo");
+      if (!alvo) s.artigos.push(art);
+      return art;
+    };
+    if (b === "importar" && metodo === "POST") {
+      const lista = (c.artigos as Corpo[]) ?? [];
+      for (const item of lista) gravar(item, false, s.artigos.find((x) => x.codigo && x.codigo === item.codigo));
+      return { importados: lista.length, produtos: 0 };
+    }
+    if (!b && metodo === "POST") return gravar(c, false);
     const art = s.artigos.find((x) => x.id === b);
     if (!art) throw ctx.erro(404, "nao_encontrado", "Artigo não encontrado.");
-    if (metodo === "PATCH") { Object.assign(art, c, { id: art.id }); return art; }
+    if (metodo === "PATCH") return gravar(c, true, art);
     if (metodo === "DELETE") { s.artigos = s.artigos.filter((x) => x.id !== b); return null; }
   }
 
@@ -498,7 +563,7 @@ export function rotearSistema(ctx: Ctx, metodo: string, partes: string[], q: URL
   }
   if (a === "empresas") {
     exigir(ctx, "clientes.ver");
-    if (!b && metodo === "GET") return { dados: e.empresas.map((x) => ({ ...x, clientes: e.usuarios.filter((y) => y.empresa_cliente_id === x.id && y.perfil === "cliente").length,
+    if (!b && metodo === "GET") return { dados: e.empresas.map((x) => ({ ...x, produtos: s.produtosDaEmpresa[x.id] ?? [], clientes: e.usuarios.filter((y) => y.empresa_cliente_id === x.id && y.perfil === "cliente").length,
       chamados: e.tickets.filter((t) => t.empresa_cliente_id === x.id).length, abertos: e.tickets.filter((t) => t.empresa_cliente_id === x.id && !["resolvido", "fechado"].includes(t.status)).length })) };
     exigir(ctx, "clientes.editar");
     if (!b && metodo === "POST") { const emp = { id: ctx.id(), id_externo: String(c.id_externo || ctx.id().slice(0, 8)), nome: String(c.nome), ativa: true }; e.empresas.push(emp); return emp; }

@@ -1,0 +1,2034 @@
+{
+ "origem": "FAQ_Completo_Terceirizacao.pdf (03/12/2026). Perguntas com \"A validar\" entram como rascunho (publicado: false, a_validar: true).",
+ "produtos": [
+  {
+   "id_externo": "terceirizacao",
+   "nome": "Terceirização Comercial",
+   "descricao": "Time comercial terceirizado (SDR, closer ou vendedor), Silva Connect e WhatsApp comercial. Não inclui IA.",
+   "ordem": 1
+  },
+  {
+   "id_externo": "terceirizacao_marketing",
+   "nome": "Terceirização + Marketing",
+   "descricao": "Tudo da Terceirização Comercial, mais jornada por semanas, Instagram, formulário de qualificação na bio e IA de SDR.",
+   "ordem": 2
+  }
+ ],
+ "artigos": [
+  {
+   "codigo": "J-A",
+   "titulo": "Como funciona a jornada até a operação rodar?",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao"
+   ],
+   "ordem": 10,
+   "resposta": "São 7 etapas:\n1. Boas-vindas: grupo de WhatsApp do projeto, com o caminho dos primeiros dias e a data limite dos documentos.\n2. Envio dos materiais: você sobe os materiais no Drive (ou no grupo) e avisa no grupo.\n3. Estudo do negócio: o time estuda os materiais e, em até 24h, envia a data do onboarding.\n4. Onboarding + Raio-X: cerca de 1h sobre o negócio. O Raio-X é preenchido nessa reunião com o especialista; define a Política Comercial e o perfil do profissional.\n5. Iniciação: 1h focada no produto, normalmente até 3 dias depois do onboarding.\n6. Escolha do profissional: de 15 a 30 dias a partir da Iniciação; o profissional é apresentado no grupo.\n7. Operação rodando: integração com o profissional, atividade diária no Silva Connect e relatório semanal às sextas.",
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-01",
+   "titulo": "Quais são as etapas até a operação rodar?",
+   "resposta": "São 7: boas-vindas no grupo, envio dos materiais, estudo do negócio, onboarding (com o Raio-X), Iniciação, escolha do profissional e operação rodando.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 20,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-02",
+   "titulo": "Qual é o primeiro passo depois que eu contrato?",
+   "resposta": "Você entra no grupo de WhatsApp exclusivo do projeto, onde o time envia as boas-vindas, o caminho dos primeiros dias e a data limite dos documentos.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 30,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-03",
+   "titulo": "Quais materiais preciso enviar?",
+   "resposta": "Apresentação comercial, portfólio ou catálogo e playbook de vendas. Ajudam também tabela de preços, cases, scripts, ICP e as dúvidas mais comuns dos clientes. Envie o que tiver; o resto pode ir depois.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 40,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-04",
+   "titulo": "Onde envio os materiais?",
+   "resposta": "Na pasta exclusiva do Google Drive, liberada para o e-mail que você informar no grupo, ou no próprio grupo. Avise no grupo ao terminar: isso destrava o agendamento do onboarding.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 50,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-05",
+   "titulo": "Não consigo acessar a pasta do Drive. O que faço?",
+   "resposta": "Confirme no grupo o e-mail usado. Pedidos feitos pelo botão do próprio Drive não chegam ao time. Enquanto isso, envie os arquivos no grupo.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 60,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-06",
+   "titulo": "Quando o onboarding é marcado?",
+   "resposta": "Em até 24h depois que os materiais chegam, o time envia a data. O convite chega por e-mail, com o link da videochamada.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 70,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-07",
+   "titulo": "Como é a reunião de onboarding?",
+   "resposta": "Uma conversa de cerca de 1h só sobre o seu negócio, sem precisar preparar apresentação. Nela se definem a Política Comercial e o perfil do profissional.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 80,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-08",
+   "titulo": "O que é o Raio-X? Preciso preencher antes?",
+   "resposta": "É o diagnóstico do seu negócio, preenchido durante o onboarding com o especialista: produto, preços, condições, objeções, ciclo de venda, limites de negociação e pós-venda. Você não precisa preencher nada antes.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 90,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-09",
+   "titulo": "Preciso estar presente no onboarding?",
+   "resposta": "Sua equipe pode participar, mas o ideal é que o dono ou decisor esteja em pelo menos parte da reunião, porque há perguntas sobre a história e o posicionamento do negócio.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 100,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-10",
+   "titulo": "O que é a Iniciação?",
+   "resposta": "Reunião de 1h com o especialista, focada no produto, normalmente até 3 dias depois do onboarding. Define a estratégia, a função contratada e o perfil do profissional.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 110,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-11",
+   "titulo": "Posso remarcar uma reunião?",
+   "resposta": "Sim. Peça no grupo indicando dias e horários possíveis. Remarcações e ausências empurram as etapas seguintes.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 120,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-12",
+   "titulo": "Quem é o meu ponto de contato?",
+   "resposta": "No início, o agente de relacionamento organiza as primeiras reuniões. Depois, o especialista de contas acompanha o projeto e recebe dúvidas, pedidos e reclamações.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 130,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-13",
+   "titulo": "Até quando preciso enviar os documentos?",
+   "resposta": "A data limite está na mensagem de boas-vindas, no caminho dos primeiros dias. Quanto antes os materiais chegarem, antes começam a preparação do profissional e a prospecção.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 140,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-14",
+   "titulo": "O que acontece se algum item do Raio-X ficar pendente?",
+   "resposta": "Itens marcados como parciais viram próximos passos que você precisa enviar antes do início das vendas, como tabela de preços, margens de desconto e número de parcelas.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 150,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-15",
+   "titulo": "A reunião precisa ser em horário comercial?",
+   "resposta": "Os especialistas atendem em horário comercial e também abrem horários à noite e, em urgências, aos sábados. Se você só puder em horário comercial, avise ao marcar.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 160,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-16",
+   "titulo": "O que é a comunidade do Grupo Silva? Preciso entrar?",
+   "resposta": "É uma comunidade no WhatsApp com os avisos importantes e os links das reuniões semanais com especialistas, para donos de negócio. O link chega no grupo depois do onboarding; ao entrar, leia a mensagem fixada.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 170,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-17",
+   "titulo": "Posso enviar materiais confidenciais, como o playbook, antes de assinar o contrato?",
+   "resposta": "A validar: há clientes que preferiram enviar materiais sensíveis só depois da assinatura e passar as informações em reunião.",
+   "secao": "Contratação e Onboarding",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 180,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-18",
+   "titulo": "Quanto tempo até o profissional começar?",
+   "resposta": "De 15 a 30 dias a partir da Iniciação, para escolher, preparar e treinar o profissional com os seus materiais. A validar: marco único de início.",
+   "secao": "Início da operação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 190,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-19",
+   "titulo": "Por que a operação não começa logo depois da assinatura?",
+   "resposta": "Os primeiros dias são de implantação. Começar com pontos em aberto gera reuniões com leads sem perfil, queima leads e derruba a conversão.",
+   "secao": "Início da operação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 200,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-20",
+   "titulo": "O profissional foi apresentado. O que faço agora?",
+   "resposta": "Chame o profissional, forneça o WhatsApp comercial, faça uma reunião sobre o produto, libere os acessos combinados e envie as listas de leads.",
+   "secao": "Início da operação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 210,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-21",
+   "titulo": "Por que não começou se o profissional já foi apresentado?",
+   "resposta": "A operação depende da integração: reunião feita, WhatsApp conectado, acessos liberados e listas enviadas. Confira o item \"O que precisamos de você\" no relatório semanal.",
+   "secao": "Início da operação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 220,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-22",
+   "titulo": "O profissional já chega sabendo tudo do meu negócio?",
+   "resposta": "Ele estuda as gravações das reuniões e os seus materiais, mas os detalhes técnicos que só você conhece precisam ser passados no alinhamento com ele.",
+   "secao": "Início da operação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 230,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-23",
+   "titulo": "Quem faz o quê depois que a venda acontece?",
+   "resposta": "O Grupo Silva cuida de prospecção, negociação e fechamento. Entrega, pós-venda e cobrança ficam com você.",
+   "secao": "Início da operação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 240,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-24",
+   "titulo": "Posso pausar a operação?",
+   "resposta": "Sim, combinando com o especialista de contas. Ele registra no grupo as datas de pausa e retorno, e o contrato é estendido pelos dias pausados.",
+   "secao": "Início da operação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 250,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-25",
+   "titulo": "Posso conversar com o profissional antes do início da operação?",
+   "resposta": "Sim. A pedido do cliente, pode ser marcada uma reunião de alinhamento com o profissional antes da data de início. Peça ao especialista de contas pelo grupo.",
+   "secao": "Início da operação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 260,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-26",
+   "titulo": "Como é o dia a dia do profissional na minha operação?",
+   "resposta": "Ele começa com a reunião diária (daily) com a gestão, faz prospecção, atendimentos, orçamentos e follow-ups, participa dos treinamentos e registra tudo no Silva Connect.",
+   "secao": "Início da operação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 270,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-27",
+   "titulo": "O profissional atende os leads enquanto eu faço outras coisas?",
+   "resposta": "Sim, esse é o objetivo. Com o WhatsApp comercial conectado, você acompanha as conversas em tempo real e pode sinalizar no grupo qualquer abordagem que precise de ajuste.",
+   "secao": "Início da operação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 280,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-28",
+   "titulo": "Qual a diferença entre SDR, closer e vendedor?",
+   "resposta": "O SDR prospecta, qualifica e agenda. O closer negocia e fecha. O vendedor completo faz as duas coisas. O papel contratado está no contrato.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 290,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-29",
+   "titulo": "Preciso participar dos treinamentos do profissional?",
+   "resposta": "Não. Os profissionais têm dailys e treinamentos às terças e quartas, às 17h, com um gestor acompanhando.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 300,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-30",
+   "titulo": "O profissional trabalha presencial ou remoto?",
+   "resposta": "Remoto (home office), com o mesmo padrão de treinamento e acompanhamento.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 310,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-31",
+   "titulo": "Em que horário o profissional trabalha?",
+   "resposta": "Em horário comercial. Horários diferentes, como para campanhas, podem ser combinados no grupo.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 320,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-32",
+   "titulo": "Como o profissional se apresenta aos meus clientes?",
+   "resposta": "Com a identidade da sua empresa, pelo WhatsApp comercial, como parte da sua equipe.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 330,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-33",
+   "titulo": "O profissional pode dar desconto?",
+   "resposta": "Só dentro da tabela de autonomia que você definir. Fora dela, precisa da sua autorização.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 340,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-34",
+   "titulo": "Posso pedir a troca do profissional?",
+   "resposta": "Sim. Registre no grupo o que não está funcionando, marcando o especialista de contas; os gestores decidem os ajustes. A validar: prazo da troca.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 350,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-35",
+   "titulo": "O profissional saiu. Vou recomeçar do zero?",
+   "resposta": "Não. Um novo profissional recebe os materiais e o histórico. Você repete a integração: contato, alinhamento, WhatsApp e acessos.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 360,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-36",
+   "titulo": "E se o profissional faltar a uma reunião com um lead?",
+   "resposta": "Ele avisa no grupo antes do horário e o time reagenda com o lead. Você não precisa remarcar.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 370,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-37",
+   "titulo": "O profissional é exclusivo da minha operação?",
+   "resposta": "O time informa que o projeto prevê um profissional exclusivo, dedicado ao seu produto, sem um segundo profissional de reserva. A validar: há registros de profissionais em mais de uma operação.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 380,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-38",
+   "titulo": "Como o profissional é escolhido? Posso pedir um perfil?",
+   "resposta": "Com base no onboarding e na Iniciação, o time define o perfil ideal e escolhe quem vai atuar. Você pode informar o perfil desejado, como experiência no seu ramo. A validar: se o cliente aprova antes da alocação.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 390,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-39",
+   "titulo": "O profissional depende de mim para dúvidas técnicas e orçamentos?",
+   "resposta": "Em parte. Ele recorre à pessoa de referência indicada no Raio-X. Valores e condições que só você tem dependem de você: reservar um horário curto por dia para as dúvidas dele acelera orçamentos e vendas.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 400,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-40",
+   "titulo": "O profissional não me responde ou faltou a uma reunião comigo. O que faço?",
+   "resposta": "Avise no grupo na hora, marcando o especialista de contas. Ele aciona o gestor do profissional e retorna com uma posição.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 410,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-41",
+   "titulo": "Por que o profissional da minha operação foi trocado?",
+   "resposta": "A troca acontece quando o profissional não está dentro dos parâmetros de desempenho ou deixa a operação. Você é avisado no grupo e um novo profissional, já com os seus materiais, é apresentado. A validar: como fica o tempo de operação durante a troca.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 420,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-42",
+   "titulo": "O que o profissional nunca promete?",
+   "resposta": "Nada fora do escopo, resultado garantido ou condição que você não confirmou por escrito, como garantia, bônus ou desconto.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 430,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-43",
+   "titulo": "E se o profissional ficar doente ou se ausentar?",
+   "resposta": "Você é avisado no grupo e o gestor da operação cobre ou acompanha os contatos durante a ausência. A validar: como os dias de ausência são compensados no contrato.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 440,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-44",
+   "titulo": "Posso incluir o profissional no grupo de WhatsApp do projeto?",
+   "resposta": "O grupo é para assuntos de gestão com o especialista de contas. O contato com o profissional é direto com ele, pelo WhatsApp ou pelo Silva Connect.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 450,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-45",
+   "titulo": "Posso definir a duração das reuniões do profissional?",
+   "resposta": "Você pode pedir, e o especialista alinha com ele. A validar: se existe duração padrão.",
+   "secao": "Equipe e profissional",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 460,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-46",
+   "titulo": "Tráfego pago e produção de conteúdo estão incluídos?",
+   "resposta": "Não fazem parte da Terceirização Comercial, e o tráfego não é obrigatório: o profissional faz prospecção ativa. Se você tiver tráfego, esses leads têm prioridade.",
+   "secao": "Leads e prospecção",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 470,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-47",
+   "titulo": "Preciso fornecer leads?",
+   "resposta": "Não é obrigatório, mas enviar contatos acelera bastante o início e amplia o trabalho.",
+   "secao": "Leads e prospecção",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 480,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-48",
+   "titulo": "De onde vêm os leads trabalhados?",
+   "resposta": "Do que for combinado na Iniciação: sua base, orçamentos em aberto, leads sem conversão do seu CRM, tráfego, listas de prospecção fria, Instagram e LinkedIn.",
+   "secao": "Leads e prospecção",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 490,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-49",
+   "titulo": "Como envio a minha lista de leads?",
+   "resposta": "Em Excel ou CSV, com nome, empresa, telefone e segmento, separada por origem. Avise no grupo e diga qual lista tem prioridade.",
+   "secao": "Leads e prospecção",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 500,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-50",
+   "titulo": "Leads antigos ou de outros vendedores podem ser trabalhados?",
+   "resposta": "Sim. Leads antigos recebem outra abordagem; contatos de outros vendedores, com sua autorização por escrito no grupo.",
+   "secao": "Leads e prospecção",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 510,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-51",
+   "titulo": "Quais canais o profissional usa?",
+   "resposta": "WhatsApp comercial, Instagram, LinkedIn e ligações, conforme o que for liberado e combinado.",
+   "secao": "Leads e prospecção",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 520,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-52",
+   "titulo": "Por que ainda não tive reuniões agendadas?",
+   "resposta": "A prospecção ativa aborda quem ainda não conhece a sua empresa: o ciclo é mais longo. Quando os agendamentos não vêm, o time revisa script e abordagem.",
+   "secao": "Leads e prospecção",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 530,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-53",
+   "titulo": "Como vocês reduzem as faltas nas reuniões?",
+   "resposta": "Com confirmação em três contatos antes da reunião e checagem de quem decide já no agendamento. Se o lead falta, o profissional tenta remarcar.",
+   "secao": "Leads e prospecção",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 540,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-54",
+   "titulo": "O profissional mandou lista e script para validar. Preciso responder?",
+   "resposta": "Sim, o quanto antes. Sem a validação, a prospecção fica mais lenta.",
+   "secao": "Leads e prospecção",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 550,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-55",
+   "titulo": "Posso indicar quais leads ou listas devem ser priorizados?",
+   "resposta": "Sim, e é recomendado. Informe no grupo os perfis, nichos, listas ou funis prioritários. A prioridade é definida em conjunto, começando por quem tem mais chance de fechar.",
+   "secao": "Leads e prospecção",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 560,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-56",
+   "titulo": "Como os leads do meu tráfego chegam ao profissional?",
+   "resposta": "É definido com o especialista. Os formatos usados são planilha, acesso do profissional ao seu CRM ou o lead agendando direto na agenda do closer.",
+   "secao": "Leads e prospecção",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 570,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-57",
+   "titulo": "Recebo indicações todos os dias. Por onde envio?",
+   "resposta": "A validar: já foi orientado enviar direto ao profissional, o que difere da regra de falar pelo especialista de contas. Falta definir o canal oficial.",
+   "secao": "Leads e prospecção",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 580,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-58",
+   "titulo": "O que é o Silva Connect?",
+   "resposta": "A plataforma onde o profissional registra prospecções, reuniões, agenda e relatórios, e onde você acompanha a operação.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 590,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-59",
+   "titulo": "Uso o meu CRM ou o do Grupo Silva?",
+   "resposta": "O profissional registra tudo no Silva Connect. Se você quiser usar o seu CRM, isso pode ser combinado com o especialista.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 600,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-60",
+   "titulo": "Como recebo acesso ao Silva Connect?",
+   "resposta": "Informe no grupo o e-mail; você recebe um convite. Se não chegar, verifique o spam e peça o reenvio no grupo.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 610,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-61",
+   "titulo": "Por que preciso de um WhatsApp comercial?",
+   "resposta": "Para o profissional atender com a identidade da empresa. Ele usa o WhatsApp Web via QR Code, sem tirar o seu acesso, e você vê o histórico em tempo real.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 620,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-62",
+   "titulo": "Posso usar o meu número pessoal?",
+   "resposta": "Não é recomendado. Use um número comercial já aquecido; número novo precisa de aquecimento para não ser bloqueado.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 630,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-63",
+   "titulo": "Como conecto o WhatsApp comercial?",
+   "resposta": "O profissional envia o QR Code e você lê com o celular da empresa em Aparelhos conectados. Depois, avise no grupo.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 640,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-64",
+   "titulo": "Posso usar um número com API oficial?",
+   "resposta": "Não é recomendado: ele só fala por disparos pagos e não conecta como aparelho. Use outro número comum, no WhatsApp Business.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 650,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-65",
+   "titulo": "O número caiu ou foi bloqueado. E agora?",
+   "resposta": "Volume alto de mensagens pode derrubar o número. O profissional segue por outros canais enquanto você faz a verificação e reconecta pelo QR Code.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 660,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-66",
+   "titulo": "Por que vejo poucas prospecções no Silva Connect?",
+   "resposta": "O profissional lança as atividades no fim do dia ou na manhã seguinte. Se o painel continuar vazio depois disso, avise no grupo.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 670,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-67",
+   "titulo": "Já conectei o número. Preciso avisar alguém?",
+   "resposta": "Sim. Avise no grupo para o time confirmar com o profissional e seguir com a operação.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 680,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-68",
+   "titulo": "O que consigo ver no Silva Connect?",
+   "resposta": "Na aba Prospecção: os contatos feitos, por qual canal e quem respondeu ou não; também a agenda e os relatórios diários. A validar: se a plataforma mostra leads qualificados, reuniões realizadas, propostas e fechamentos com valor.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 690,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-69",
+   "titulo": "Posso usar a minha sala de videochamada e a minha agenda do Google?",
+   "resposta": "Sim. A agenda do Google pode ser integrada ao Silva Connect para os agendamentos, e a sua sala de videochamada pode ser usada nas operações que dependem dela.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 700,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-70",
+   "titulo": "O profissional não consegue lançar as vendas. O que faço?",
+   "resposta": "Avise o especialista de contas. Se o erro for no seu sistema, acione o suporte dele; se for no Silva Connect, o time resolve. A validar: quem registra a venda e onde, por padrão.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 710,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-71",
+   "titulo": "Recebi erro de permissão ao entrar no Silva Connect. O que faço?",
+   "resposta": "Avise no grupo. O erro costuma estar no perfil de acesso cadastrado, que o time ajusta.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 720,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-72",
+   "titulo": "O profissional pode preencher a minha planilha de controle?",
+   "resposta": "O registro oficial é o Silva Connect. Uma planilha paralela faria o profissional registrar o mesmo trabalho duas vezes, tempo que ele usaria prospectando.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 730,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-73",
+   "titulo": "Como o profissional acessa o meu sistema de orçamento ou ERP?",
+   "resposta": "Se o sistema exige instalação, o time de tecnologia combina um horário para instalar o acesso. Se é pela internet, basta liberar o login.",
+   "secao": "Silva Connect e WhatsApp comercial",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 740,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-74",
+   "titulo": "Como acompanho o que está sendo feito?",
+   "resposta": "No Silva Connect, todos os dias; na atualização semanal do especialista no grupo; e nos relatórios combinados com o profissional.",
+   "secao": "Resultados e relatórios",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 750,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-75",
+   "titulo": "Quando recebo o relatório semanal?",
+   "resposta": "Toda sexta, no grupo: o que foi feito, onde estamos, próximos passos e o que precisamos de você.",
+   "secao": "Resultados e relatórios",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 760,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-76",
+   "titulo": "Vocês garantem vendas ou reuniões?",
+   "resposta": "Não. O contrato é de meio: executar o serviço com diligência. Não garante vendas, reuniões, conversão ou retorno.",
+   "secao": "Resultados e relatórios",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 770,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-77",
+   "titulo": "Como é medido o serviço prestado?",
+   "resposta": "Pelo Nível de Serviço semanal: primeiro contato com os leads, registro no CRM e envio do reporte. Não é meta de vendas.",
+   "secao": "Resultados e relatórios",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 780,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-78",
+   "titulo": "Como peço ajuste nas abordagens do profissional?",
+   "resposta": "Envie no grupo exemplos do que precisa mudar; o especialista leva ao profissional e ao gestor.",
+   "secao": "Resultados e relatórios",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 790,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-79",
+   "titulo": "O profissional me envia relatórios?",
+   "resposta": "Ele faz relatório diário no Silva Connect e pode enviar relatórios combinados com você, por exemplo com nicho, cidade, quantidade de abordagens e retorno de cada contato.",
+   "secao": "Resultados e relatórios",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 800,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-80",
+   "titulo": "Posso pedir a gravação de uma reunião?",
+   "resposta": "O time pode enviar a transcrição da reunião. A validar: envio do vídeo.",
+   "secao": "Resultados e relatórios",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 810,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-81",
+   "titulo": "Quantos contatos o profissional faz por dia?",
+   "resposta": "A validar: já foram informadas listas de 80 a 100 contatos por dia em uma operação e de 40 a 50 em outras.",
+   "secao": "Resultados e relatórios",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 820,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-82",
+   "titulo": "Posso pedir um relatório de tudo o que foi feito?",
+   "resposta": "Sim, peça ao especialista no grupo. A validar: formato padrão desse relatório.",
+   "secao": "Resultados e relatórios",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 830,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-83",
+   "titulo": "Vocês acompanham comigo a recuperação do valor investido?",
+   "resposta": "A validar: como o contrato não garante retorno, falta definir o que é oferecido.",
+   "secao": "Resultados e relatórios",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 840,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-84",
+   "titulo": "Qual é o canal oficial de comunicação?",
+   "resposta": "O grupo de WhatsApp do projeto, com o especialista de contas. Contrato e cancelamento também passam por e-mail.",
+   "secao": "Comunicação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 850,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-85",
+   "titulo": "Falo com o profissional por onde?",
+   "resposta": "Dúvidas do dia a dia, direto com o profissional. Problemas e reclamações, no grupo com o especialista de contas.",
+   "secao": "Comunicação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 860,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-86",
+   "titulo": "Como peço ajuste ou faço reclamação sobre o serviço?",
+   "resposta": "Escreva no grupo marcando o especialista de contas, com o que aconteceu, as datas e o que você espera.",
+   "secao": "Comunicação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 870,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-87",
+   "titulo": "Em que fuso horário as reuniões são marcadas?",
+   "resposta": "No horário de Brasília. Se estiver em outro fuso, confira o horário no convite.",
+   "secao": "Comunicação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 880,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-88",
+   "titulo": "Posso pedir uma ligação em vez de mensagem?",
+   "resposta": "Sim. Peça no grupo; o especialista de contas liga pelo WhatsApp no horário combinado ou marca uma reunião.",
+   "secao": "Comunicação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 890,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-89",
+   "titulo": "Entrei no link e não havia ninguém. O que faço?",
+   "resposta": "Avise no grupo na hora: o time confere o link e entra com você. Use sempre o link do convite mais recente. A validar: tolerância e regra de remarcação quando o atraso é do time.",
+   "secao": "Comunicação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 900,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-90",
+   "titulo": "O financeiro está tentando falar comigo. Quem trata das cobranças?",
+   "resposta": "O time financeiro, que entra em contato direto. Responda pelo grupo ou retorne o contato.",
+   "secao": "Comunicação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 910,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-91",
+   "titulo": "Por que devo falar pelo grupo e não com quem me vendeu?",
+   "resposta": "Todos os passos do projeto são informados no grupo. Falar por lá garante que o time certo veja e dê continuidade sem atraso.",
+   "secao": "Comunicação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 920,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-92",
+   "titulo": "Como faço para alguém do time ver logo a minha mensagem?",
+   "resposta": "Marque a pessoa com @ no grupo, para ela receber a notificação.",
+   "secao": "Comunicação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 930,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-93",
+   "titulo": "Houve instabilidade no sistema na hora da reunião. E agora?",
+   "resposta": "O time avisa no grupo e propõe um novo horário.",
+   "secao": "Comunicação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 940,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-94",
+   "titulo": "Até que horas o especialista de contas atende?",
+   "resposta": "A validar: em uma conversa foi informado até as 19h.",
+   "secao": "Comunicação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 950,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-95",
+   "titulo": "Existem reuniões semanais de alinhamento comigo?",
+   "resposta": "A validar: falta definir a rotina de reuniões do cliente com o especialista e com o profissional.",
+   "secao": "Comunicação",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 960,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-96",
+   "titulo": "Como assino o contrato?",
+   "resposta": "Pelo link de assinatura eletrônica enviado no grupo ou por e-mail. Depois de assinar, confirme no grupo.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 970,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-97",
+   "titulo": "Posso pedir ajustes no contrato antes de assinar?",
+   "resposta": "Sim. Envie por escrito no grupo ou por e-mail; o jurídico devolve nova versão. A validar: prazo da devolutiva.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 980,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-98",
+   "titulo": "Uma condição combinada na venda vale?",
+   "resposta": "Vale o contrato assinado. Qualquer alteração é feita por aditivo escrito.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 990,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-99",
+   "titulo": "Como o cliente final paga a compra?",
+   "resposta": "Pelo link da sua plataforma ou pelo link do Grupo Silva (Pix ou cartão, com a comissão separada na hora). Combine com o especialista.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1000,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-100",
+   "titulo": "Como funciona a comissão?",
+   "resposta": "Percentual do contrato. No link do Grupo Silva é separada na hora; nos demais casos, há apuração mensal com comprovantes. A validar: base de cálculo.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1010,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-101",
+   "titulo": "O que acontece se a parcela atrasar?",
+   "resposta": "O projeto é pausado e você recebe os dados para pagamento. Ao pagar, envie o comprovante no grupo.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1020,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-102",
+   "titulo": "Como funciona a renovação ou prorrogação?",
+   "resposta": "Por aditivo contratual, enviado para revisão e assinatura digital. A validar: regras de renovação.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1030,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-103",
+   "titulo": "Como solicito o cancelamento?",
+   "resposta": "Registre no grupo marcando o especialista; um gestor avalia e trata com o financeiro. A validar: canal, etapas e prazos.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1040,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-104",
+   "titulo": "Quem define preços, condições e garantia que o profissional apresenta?",
+   "resposta": "Você, na Política Comercial definida no onboarding. Essas informações precisam estar iguais em todos os materiais; se houver divergência, o profissional não promete o ponto até você confirmar.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1050,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-105",
+   "titulo": "A partir de quando conta a vigência do contrato?",
+   "resposta": "A validar: depende da cláusula do seu contrato. Há contratos com cláusula de implantação que não consome o período de operação e o modelo padrão com vigência em data fixa.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1060,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-106",
+   "titulo": "Quando vence cada parcela?",
+   "resposta": "Segundo o time, o prazo segue o contrato e conta a partir do onboarding; atraso no envio de materiais não muda o calendário. A validar: o modelo de contrato não traz data de vencimento.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1070,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-107",
+   "titulo": "Posso suspender um pagamento se achar que a operação atrasou?",
+   "resposta": "Pelo modelo de contrato, não: pagamentos não podem ser retidos por divergência de desempenho. A exceção é o serviço ficar totalmente indisponível por vários dias úteis seguidos por causa do Grupo Silva, após notificação.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1080,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-108",
+   "titulo": "E se o serviço ficar parado por causa do Grupo Silva?",
+   "resposta": "Pelo modelo de contrato, a vigência é prorrogada pelo número de dias úteis sem serviço.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1090,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-109",
+   "titulo": "Posso pedir carência no pagamento?",
+   "resposta": "O pedido é avaliado pelo financeiro e pela gestão, sem garantia de concessão.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1100,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-110",
+   "titulo": "Dá para parcelar no boleto?",
+   "resposta": "Não. A plataforma aceita crédito, boleto, débito e Pix, mas parcela só no cartão.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1110,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-111",
+   "titulo": "Vendas de leads que eu passei geram comissão? E recompras?",
+   "resposta": "Geram comissão vendas de leads repassados por você, registrados no CRM do projeto ou indicados pelo Grupo Silva. Recompras e renovações de clientes antigos podem ser excluídas se sinalizadas e comprovadas na apuração; produto novo para esse cliente gera comissão.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1120,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-112",
+   "titulo": "Meu advogado pode conversar com o jurídico do Grupo Silva?",
+   "resposta": "Sim. O contrato pode ir com cópia para o seu advogado, e uma reunião pode ser solicitada. A validar: como agendar.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1130,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-113",
+   "titulo": "O contrato tem cláusula de garantia?",
+   "resposta": "A validar: em algumas operações o contrato foi enviado com garantia; em outras, não.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1140,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-114",
+   "titulo": "Pedi rescisão e estorno. Em quanto tempo recebo resposta?",
+   "resposta": "A validar: falta definir o prazo de resposta.",
+   "secao": "Contrato e pagamentos",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1150,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-115",
+   "titulo": "Como abro um chamado?",
+   "resposta": "Hoje, pelo grupo do projeto, com o especialista de contas. A validar: canal de chamados na plataforma (novo sistema de tickets).",
+   "secao": "Suporte e segurança",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1160,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "C-116",
+   "titulo": "Onde envio senhas e chaves?",
+   "resposta": "Nunca no grupo nem no Drive. Envie pelo canal privado indicado pelo time. Se algo foi exposto, troque a senha.",
+   "secao": "Suporte e segurança",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1170,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "C-117",
+   "titulo": "Antes de abrir um chamado, o que devo verificar?",
+   "resposta": "Consulte o FAQ e os tutoriais. Para acesso, confira o e-mail cadastrado. Para WhatsApp, verifique se o número segue conectado no WhatsApp Web.",
+   "secao": "Suporte e segurança",
+   "produtos": [
+    "terceirizacao",
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1180,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "J-B",
+   "titulo": "Como funciona a jornada por semanas na Terceirização + Marketing?",
+   "secao": "Jornada e marketing",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1190,
+   "resposta": "Semana 1: onboarding (1h a 1h30) com o Raio-X preenchido na reunião.\nSemana 2: reunião comercial; apresentação e script de vendas enviados para aprovação em até 7 dias.\nSemana 3: formulário de qualificação na bio, IA de SDR e posicionamento no Instagram (Plano de Conteúdo).\nAntes do profissional: reunião de alinhamento para fechar qualificação, base, materiais e CRM. A validar: semana exata em que o profissional começa.",
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "M-01",
+   "titulo": "Como é a jornada na Terceirização + Marketing?",
+   "resposta": "Por semanas: semana 1, onboarding e Raio-X; semana 2, reunião comercial; semana 3, formulário na bio, IA de SDR e posicionamento no Instagram. Antes do profissional começar há uma reunião de alinhamento.",
+   "secao": "Jornada e marketing",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1200,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-02",
+   "titulo": "Quais materiais extras preciso enviar?",
+   "resposta": "Mídia kit, manual de marca, redes sociais, canais de aquisição, prints das métricas do Instagram (90 dias), fotos e vídeos profissionais, dois áudios de cerca de 2 min sobre o negócio e 2 a 3 cases autorizados.",
+   "secao": "Jornada e marketing",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1210,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-03",
+   "titulo": "O que acontece na reunião comercial?",
+   "resposta": "Na semana 2, você alinha produtos, ofertas, objeções e condições. O time envia a apresentação comercial e o script para sua aprovação em até 7 dias.",
+   "secao": "Jornada e marketing",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1220,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-04",
+   "titulo": "Como peço ajustes na apresentação ou no script?",
+   "resposta": "Responda no grupo indicando o que mudar, de preferência num só documento. O especialista envia a nova versão.",
+   "secao": "Jornada e marketing",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1230,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-05",
+   "titulo": "O que é feito no Instagram?",
+   "resposta": "Um Plano Estratégico de Conteúdo, com orientações de bio, assuntos e formatos, e acesso à central de conteúdo.",
+   "secao": "Jornada e marketing",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1240,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-06",
+   "titulo": "Como libero o meu Instagram?",
+   "resposta": "Pelo recurso de colaborador ou passando o login no privado ao profissional ou especialista. Nunca no grupo. Se o profissional sair, troque a senha.",
+   "secao": "Jornada e marketing",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1250,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-07",
+   "titulo": "As minhas postagens ajudam a prospecção?",
+   "resposta": "Sim. Vídeos com o dono do negócio geram mais engajamento, e quem engaja vira contato para o profissional abordar.",
+   "secao": "Jornada e marketing",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1260,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-08",
+   "titulo": "Preciso de reunião de alinhamento antes do início?",
+   "resposta": "Sim. Ela fecha qualificação, base, materiais e operação de CRM antes de o profissional começar.",
+   "secao": "Jornada e marketing",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1270,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-09",
+   "titulo": "O que precisa estar definido antes de o profissional começar?",
+   "resposta": "A qualificação de leads, a prioridade da base atual, a forma como os leads chegam ao profissional, materiais comerciais consistentes (planos, condições e garantia) e os limites de negociação.",
+   "secao": "Jornada e marketing",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1280,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-10",
+   "titulo": "O que é um lead qualificado?",
+   "resposta": "Tem empresa, pode investir no ticket, decide (ou traz quem decide), tem um problema claro e quer implementar agora.",
+   "secao": "Qualificação de leads",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1290,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-11",
+   "titulo": "Meus leads passaram por um formulário. Já estão qualificados?",
+   "resposta": "Não necessariamente. Perguntar só se tem empresa e faturamento filtra, mas não mostra se pode investir, decide ou quer agir agora.",
+   "secao": "Qualificação de leads",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1300,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-12",
+   "titulo": "Quais perguntas o formulário da bio deve ter?",
+   "resposta": "Empresa, papel, decisor, faturamento, tamanho da equipe, área que mais trava, modelo de implementação, prazo e intenção de investir.",
+   "secao": "Qualificação de leads",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1310,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-13",
+   "titulo": "Posso mostrar o preço no formulário ou na bio?",
+   "resposta": "A recomendação é não. A intenção de investir é medida com perguntas que não citam valores.",
+   "secao": "Qualificação de leads",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1320,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-14",
+   "titulo": "O que acontece com o lead que não passa na qualificação?",
+   "resposta": "Vai para nutrição (conteúdo ou evento gratuito) e recebe novo convite depois.",
+   "secao": "Qualificação de leads",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1330,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-15",
+   "titulo": "O que devo informar sobre a minha base atual?",
+   "resposta": "Quantos leads há em cada etapa do funil, a divisão por faturamento e cargo, e as datas de entrada do lead mais antigo e do mais recente.",
+   "secao": "Qualificação de leads",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1340,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-16",
+   "titulo": "E se quem agendou não for o decisor?",
+   "resposta": "O ideal é o decisor participar. Sem ele, o profissional faz uma visão geral, coleta os dados e agenda nova reunião com o decisor.",
+   "secao": "Qualificação de leads",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1350,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-17",
+   "titulo": "O profissional atende qualquer lead?",
+   "resposta": "Não. Ele atende os leads qualificados conforme as regras definidas com você.",
+   "secao": "Qualificação de leads",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1360,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-18",
+   "titulo": "Que dados precisam estar no card do lead?",
+   "resposta": "Empresa, papel, decisor, faixa de faturamento, tamanho da equipe, área que mais trava, modelo de implementação, prazo, intenção de investir e origem (rede e post).",
+   "secao": "Qualificação de leads",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1370,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-19",
+   "titulo": "O que a IA de SDR faz?",
+   "resposta": "Atende e qualifica pelo WhatsApp comercial os leads que entram em contato, inclusive os do formulário da bio, antes de chegarem ao profissional.",
+   "secao": "IA de SDR",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1380,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-20",
+   "titulo": "O que preciso providenciar para a IA?",
+   "resposta": "Um número de WhatsApp exclusivo do comercial, a chave de API da Claude Platform (o time envia passo a passo e vídeo) e a leitura do QR Code. Apresentação e script precisam estar validados.",
+   "secao": "IA de SDR",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1390,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-21",
+   "titulo": "Vocês fornecem o formulário da bio?",
+   "resposta": "Sim, junto com a IA de SDR.",
+   "secao": "IA de SDR",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1400,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-22",
+   "titulo": "Posso usar outra IA, como o GPT?",
+   "resposta": "Não. A IA de SDR funciona com o Claude, por isso é preciso a chave da Claude Platform.",
+   "secao": "IA de SDR",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1410,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-23",
+   "titulo": "Quanto tempo leva para a IA ficar pronta?",
+   "resposta": "Até 7 dias a partir da validação dos materiais. A validar: contratos com prazo próprio.",
+   "secao": "IA de SDR",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1420,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "M-24",
+   "titulo": "Preciso de reunião para implementar a IA?",
+   "resposta": "Normalmente não: os passos são combinados pelo grupo.",
+   "secao": "IA de SDR",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1430,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-25",
+   "titulo": "O roteiro da IA pode ser ajustado para reduzir faltas?",
+   "resposta": "Sim. Ele pode reforçar o comparecimento: agenda limitada, reunião exige preparação e o lead avisa se não puder ir.",
+   "secao": "IA de SDR",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1440,
+   "palavras_chave": [],
+   "publicado": true,
+   "a_validar": false
+  },
+  {
+   "codigo": "M-26",
+   "titulo": "O chatbot da minha empresa se conecta à IA?",
+   "resposta": "Passe o contato do responsável técnico; o time de tecnologia trata direto com ele. A validar: processo completo de integração.",
+   "secao": "IA de SDR",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1450,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  },
+  {
+   "codigo": "M-27",
+   "titulo": "Como a IA é testada antes de falar com meus leads?",
+   "resposta": "A validar: procedimento de teste e retorno ao cliente.",
+   "secao": "IA de SDR",
+   "produtos": [
+    "terceirizacao_marketing"
+   ],
+   "ordem": 1460,
+   "palavras_chave": [],
+   "publicado": false,
+   "a_validar": true
+  }
+ ]
+}

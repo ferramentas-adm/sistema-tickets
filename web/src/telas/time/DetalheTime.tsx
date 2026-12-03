@@ -86,8 +86,9 @@ function fmtValor(tipo: string, v: string | null): string {
 }
 
 export function DetalheTime({ id }: { id: string }) {
-  const { api, me, fuso, ir, voltar } = useSuporte();
-  const gestor = me.perfil === "gestor";
+  const { api, me, fuso, ir, voltar, pode } = useSuporte();
+  // A API exige a permissão chamados.encerrar (não o perfil gestor).
+  const podeEncerrar = pode("chamados.encerrar");
   const t = useCarregar(() => api.get<TicketDetalhe>(`/tickets/${id}`), [id]);
   const apoio = useCarregar(async () => {
     const [respostas, usuarios] = await Promise.all([
@@ -181,7 +182,7 @@ export function DetalheTime({ id }: { id: string }) {
         {c.status === "em_atendimento" && (
           <button type="button" className="botao-secundario" onClick={() => setPainel(painel === "resolver" ? null : "resolver")}>Resolver</button>
         )}
-        {gestor && c.status !== "fechado" && (
+        {podeEncerrar && c.status !== "fechado" && (
           <button type="button" className="botao-perigo" onClick={() => setPainel(painel === "encerrar" ? null : "encerrar")}>Encerrar</button>
         )}
       </div>

@@ -21,6 +21,7 @@ function usePolling(fn: () => void, ms: number, deps: unknown[]) {
 }
 
 function Bolhas({ mensagens, eu }: { mensagens: MensagemChat[]; eu: "cliente" | "atendente" }) {
+  const { fuso } = useSuporte();
   const fim = useRef<HTMLDivElement>(null);
   useEffect(() => { fim.current?.scrollIntoView({ block: "end" }); }, [mensagens.length]);
   return (
@@ -31,7 +32,7 @@ function Bolhas({ mensagens, eu }: { mensagens: MensagemChat[]; eu: "cliente" | 
         <div key={m.id} className={`bolha ${m.autor === eu ? "minha" : "outra"} autor-${m.autor}`}>
           <span className="bolha-autor">{m.autor === "bot" ? "🤖 " : ""}{m.autor_nome ?? m.autor}</span>
           <p>{m.texto}</p>
-          <time>{new Date(m.criado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</time>
+          <time>{new Date(m.criado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: fuso })}</time>
         </div>
       ))}
       <div ref={fim} />
@@ -44,7 +45,7 @@ const espera = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now()
 // ---------------------------------------------------------------- console do consultor
 
 export function ConsoleChat() {
-  const { api, me, ir } = useSuporte();
+  const { api, me, ir, fuso } = useSuporte();
   const [lista, setLista] = useState<{ dados: Chat[]; minha_capacidade: number; meu_status: string } | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [det, setDet] = useState<Detalhe | null>(null);
@@ -58,13 +59,22 @@ export function ConsoleChat() {
     categorias: (await api.get<{ dados: Categoria[] }>("/categorias")).dados,
   }), []);
 
-  usePolling(() => { api.get<typeof lista>("/chats?situacao=ativos").then(setLista).catch(setErro); }, POLL_MS, []);
-  usePolling(() => { if (sel) api.get<Detalhe>(`/chats/${sel}`).then(setDet).catch(setErro); else setDet(null); }, POLL_MS, [sel]);
+  // Erro das consultas periódicas: some sozinho quando a consulta volta a funcionar.
+  // O erro de uma ação (aceitar, enviar, encerrar...) fica até a próxima ação.
+  const [erroConsulta, setErroConsulta] = useState<Error | null>(null);
+  // Conversa selecionada agora: resposta de uma conversa anterior que chega atrasada é descartada.
+  const selAtual = useRef(sel);
+  selAtual.current = sel;
+  const carregarDet = (id: string) => api.get<Detalhe>(`/chats/${id}`).then((d) => { if (selAtual.current === id) setDet(d); });
+
+  useEffect(() => { setDet(null); setPainel(null); }, [sel]);
+  usePolling(() => { api.get<typeof lista>("/chats?situacao=ativos").then((r) => { setLista(r); setErroConsulta(null); }).catch(setErroConsulta); }, POLL_MS, []);
+  usePolling(() => { if (sel) carregarDet(sel).catch(setErroConsulta); }, POLL_MS, [sel]);
 
   const meus = lista?.dados.filter((c) => c.status === "em_atendimento") ?? [];
   const fila = lista?.dados.filter((c) => c.status === "espera") ?? [];
   async function acao(fn: () => Promise<unknown>) {
-    try { await fn(); setErro(null); const r = await api.get<typeof lista>("/chats?situacao=ativos"); setLista(r); if (sel) setDet(await api.get<Detalhe>(`/chats/${sel}`)); } catch (e) { setErro(e as Error); }
+    try { await fn(); setErro(null); const r = await api.get<typeof lista>("/chats?situacao=ativos"); setLista(r); if (sel) await carregarDet(sel); } catch (e) { setErro(e as Error); }
   }
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -80,7 +90,7 @@ export function ConsoleChat() {
       <Cabecalho titulo="Chat ao vivo">
         <span className="discreto">{meus.length} de {lista?.minha_capacidade ?? 3} conversas · status: {lista?.meu_status ?? "—"}</span>
       </Cabecalho>
-      <MensagemErro erro={erro} />
+      <MensagemErro erro={erro ?? erroConsulta} />
       <div className="console-chat">
         <aside className="console-lista">
           <h2 className="faixa faixa-verde">Em atendimento <span>{meus.length}</span></h2>
@@ -167,7 +177,7 @@ export function ConsoleChat() {
                   <dl className="campos-extras">{Object.entries(det.respostas_bot).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
                 </>
               )}
-              <h3>Na fila desde</h3><p className="discreto">{c.entrou_fila_em ? `${dataHora(c.entrou_fila_em, "America/Sao_Paulo")} (${espera(c.entrou_fila_em)} min)` : "—"}</p>
+              <h3>Na fila desde</h3><p className="discreto">{c.entrou_fila_em ? `${dataHora(c.entrou_fila_em, fuso)} (${espera(c.entrou_fila_em)} min)` : "—"}</p>
               <h3>Chamados do cliente</h3>
               <ul className="lista-compacta">
                 {det?.outros_chamados?.map((t) => <li key={t.id}><button type="button" className="botao-link" onClick={() => ir({ nome: "detalhe", id: t.id })}>#{t.numero} {t.assunto}</button></li>)}
@@ -239,7 +249,7 @@ export function HistoricoChat() {
 // ---------------------------------------------------------------- equipe e pausas
 
 export function EquipeChat() {
-  const { api, ir } = useSuporte();
+  const { api, ir, fuso } = useSuporte();
   const [versao, setVersao] = useState(0);
   usePolling(() => setVersao((v) => v + 1), 5000, []);
   const st = useCarregar(() => api.get<{ dados: { id: string; nome: string; status: string; motivo_pausa: string | null; filas: string[]; chats_ativos: number; chamados_abertos: number }[]; fila_espera: number }>("/equipe/status"), [versao]);
@@ -274,7 +284,7 @@ export function EquipeChat() {
           <table className="tabela">
             <thead><tr><th>Atendente</th><th>Motivo</th><th>Início</th><th className="num">Duração</th></tr></thead>
             <tbody>{pausas.dados?.dados.slice(0, 20).map((p) => (
-              <tr key={p.id}><td>{p.usuario_nome}</td><td>{p.motivo}</td><td>{dataHora(p.inicio, "America/Sao_Paulo")}</td><td className="num">{p.fim ? `${p.minutos} min` : <span className="etiqueta st-et-pausa">em andamento · {p.minutos} min</span>}</td></tr>
+              <tr key={p.id}><td>{p.usuario_nome}</td><td>{p.motivo}</td><td>{dataHora(p.inicio, fuso)}</td><td className="num">{p.fim ? `${p.minutos} min` : <span className="etiqueta st-et-pausa">em andamento · {p.minutos} min</span>}</td></tr>
             ))}</tbody>
           </table>
         </section>
@@ -370,7 +380,7 @@ export function WidgetChat() {
             </form>
           )}
           {c && ["bot", "espera", "em_atendimento"].includes(c.status) && (
-            <button type="button" className="botao-link widget-sair" onClick={async () => { await api.post(`/chat/${c.id}/encerrar`); setDet(await api.get<Detalhe>(`/chat/${c.id}`)); }}>Encerrar conversa</button>
+            <button type="button" className="botao-link widget-sair" onClick={async () => { try { await api.post(`/chat/${c.id}/encerrar`); setDet(await api.get<Detalhe>(`/chat/${c.id}`)); setErro(null); } catch (e) { setErro((e as Error).message); } }}>Encerrar conversa</button>
           )}
           {c && (c.status === "encerrado" || c.status === "abandonado") && (c.nota || !c.atendente_id) && (
             <button type="button" className="botao-link widget-sair" onClick={() => { setDet(null); setNota(0); setComentario(""); }}>Nova conversa</button>

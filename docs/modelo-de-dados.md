@@ -1,13 +1,13 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261201000300`). Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261203000100`). Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
 
 ## Regras gerais
 
 - Toda tabela tem `conta_id`, exceto `contas`, que é a própria conta. Em `configuracoes_conta` e `ticket_contadores`, `conta_id` é a chave primária.
 - Chave primária `id` do tipo `uuid` (`gen_random_uuid()`), salvo onde indicado.
 - Datas em `timestamptz` (UTC). Fuso padrão `America/Sao_Paulo`.
-- Todas as tabelas têm `criado_em` e `atualizado_em` (gatilho `definir_atualizado_em`), exceto `ticket_eventos`, `pausas`, `avaliacoes`, `log_acessos` e `relatorios_personalizados`, que são registros e não têm `atualizado_em` (`pausas` nem tem `criado_em`: usa `inicio` e `fim`).
+- Todas as tabelas têm `criado_em` e `atualizado_em` (gatilho `definir_atualizado_em`), exceto `ticket_eventos`, `pausas`, `avaliacoes`, `log_acessos` e `relatorios_personalizados`, que são registros e não têm `atualizado_em` (`pausas` nem tem `criado_em`: usa `inicio` e `fim`). As tabelas de ligação `empresa_produtos` e `artigo_produtos` também não têm `atualizado_em`, nem `id` próprio: a chave primária é o par de ids (`artigo_produtos` não tem `criado_em`).
 - Cada tabela com `conta_id` tem `unique (conta_id, id)`. Ele serve de alvo para chaves estrangeiras compostas `(conta_id, x_id)`. Assim o banco recusa referência a registro de outra conta (erro `23503`).
 - Índices únicos sempre incluem `conta_id`.
 - Row Level Security (RLS) ativa em todas as tabelas, com a política `isolamento_conta`. Veja `docs/arquitetura.md`.
@@ -548,6 +548,82 @@ Relatórios personalizados salvos (fonte, agrupamento, métrica e período). As 
 
 RLS por `conta_id` (política `isolamento_conta`). A API pode ler, inserir e apagar `relatorios_personalizados`; não altera (para mudar, apaga e cria de novo).
 
+## Base de conhecimento (FAQ) por produto
+
+Migration `20261203000100_base_conhecimento.sql`. Quatro tabelas, todas com `conta_id` e RLS (política `isolamento_conta`). As regras de visibilidade e de busca ficam na API (`supabase/functions/_shared/conhecimento.ts`), não no banco: o cliente só vê artigo publicado dos produtos da empresa dele, ou artigo sem produto.
+
+### produtos
+
+Produtos que a conta vende (ex.: "Terceirização Comercial").
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK `contas` |
+| id_externo | text | Código do produto na plataforma de origem (1 a 100 caracteres) |
+| nome | text | 1 a 100 caracteres |
+| descricao | text | Opcional, até 500 caracteres |
+| ativo | boolean | Padrão `true` |
+| ordem | integer | Padrão 0 |
+| criado_em, atualizado_em | timestamptz | |
+
+Únicos: `(conta_id, id_externo)`, `(conta_id, id)`. A API não tem `DELETE` em `produtos` (só `select`, `insert` e `update`): para tirar um produto de circulação, use `ativo = false`.
+
+### empresa_produtos
+
+Produtos que cada empresa cliente tem. Define quais perguntas o cliente vê.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| conta_id | uuid | FK `contas` |
+| empresa_cliente_id | uuid | FK composta `(conta_id, empresa_cliente_id)` para `empresas_clientes`, `on delete cascade` |
+| produto_id | uuid | FK composta `(conta_id, produto_id)` para `produtos`, `on delete cascade` |
+| criado_em | timestamptz | |
+
+PK: `(empresa_cliente_id, produto_id)`. Índice: `empresa_produtos_produto_idx (conta_id, produto_id)`.
+
+### artigos
+
+Perguntas e respostas do FAQ. O `titulo` é a pergunta.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK `contas` |
+| codigo | text | Opcional (1 a 40). Código do FAQ (ex.: `C-01`); a importação usa para atualizar sem duplicar |
+| titulo | text | A pergunta (1 a 300) |
+| resposta | text | 1 a 10000 |
+| secao | text | Opcional, até 100. Seção do FAQ (não é a categoria de chamado) |
+| url | text | Opcional, até 1000. Link do tutorial |
+| categoria_id | uuid | Opcional. FK composta para `categorias`, `on delete set null`. O artigo é sugerido ao abrir chamado nessa categoria |
+| palavras_chave | text[] | Padrão `{}`. Entram na busca |
+| publicado | boolean | Padrão `false`. Só artigo publicado aparece para o cliente |
+| a_validar | boolean | Padrão `false`. A resposta ainda precisa de validação interna |
+| ordem | integer | Padrão 0 |
+| visualizacoes | integer | Padrão 0. Soma quando o cliente abre o artigo |
+| votos_util | integer | Padrão 0 |
+| votos_nao_util | integer | Padrão 0 |
+| atualizado_por | uuid | Opcional. FK composta para `usuarios`, `on delete set null`. Nulo quando quem alterou foi o token da conta |
+| criado_em, atualizado_em | timestamptz | |
+
+Únicos: `(conta_id, codigo)` (vários artigos podem ter `codigo` nulo), `(conta_id, id)`. Índice: `artigos_conta_idx (conta_id, secao, ordem)`. A API pode apagar artigos (`delete`).
+
+### artigo_produtos
+
+Produtos a que cada artigo se aplica. Artigo sem linhas aqui vale para todos os clientes.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| conta_id | uuid | FK `contas` |
+| artigo_id | uuid | FK composta `(conta_id, artigo_id)` para `artigos`, `on delete cascade` |
+| produto_id | uuid | FK composta `(conta_id, produto_id)` para `produtos`, `on delete cascade` |
+
+PK: `(artigo_id, produto_id)`. Índice: `artigo_produtos_produto_idx (conta_id, produto_id)`.
+
+> Divergência do planejado: o escopo previa `artigos_sugeridos` só como lista de links em `categorias`. Os artigos agora têm tabela própria, e `categorias.artigos_sugeridos` continua existindo ao lado.
+
+> A confirmar: o produto ainda não é gravado em `tickets`; não há coluna de produto no chamado.
+
 ## Funções de apoio à API
 
 Migration `20261130000800_api_autenticacao_e_anexos.sql`. As funções do motor de SLA estão em `docs/sla.md`.
@@ -611,4 +687,4 @@ Bucket `ticket-anexos`, criado pela mesma migration. É privado (`public = false
 
 Fase 2: webhooks e webhook_entregas. Ainda não existem no banco. A tabela `avaliacoes` já existe (fase 1 do sistema completo).
 
-Sistema completo (decisão 0009), ainda sem tabelas: artigos, tokens de API com escopos e e-mails recebidos. Relatórios personalizados ganharam tabela na fase 3.
+Sistema completo (decisão 0009), ainda sem tabelas: tokens de API com escopos e e-mails recebidos. Os artigos ganharam tabelas (veja "Base de conhecimento (FAQ) por produto"). Relatórios personalizados ganharam tabela na fase 3.

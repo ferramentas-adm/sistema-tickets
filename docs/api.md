@@ -195,7 +195,7 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
     "papel": "Atendente",
     "permissoes_sistema": ["chamados.atender", "chat.atender", "clientes.ver"],
     "status": "offline",
-    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios"],
+    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos"],
     "usuario": { "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "empresa_cliente_id": null },
     "permissoes": { "abrir_chamado": true, "ver_notas_internas": true, "assumir": true, "escalar": true, "mudar_prioridade": true, "configurar": false, "reabrir_e_confirmar": false }
   }
@@ -225,7 +225,7 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
   ```
 - Erros: `401`.
 
-> Divergência do planejado: a sugestão de artigos (M2) é parcial. A API devolve `artigos_sugeridos` por categoria e a `mensagem_deflexao` da conta. Não há busca de artigos.
+> Divergência do planejado: `artigos_sugeridos` continua sendo só uma lista de links por categoria, e a `mensagem_deflexao` vem da conta. A busca de perguntas e respostas está em `GET /artigos` (seção "Base de conhecimento (FAQ) por produto"). Ainda não há métrica de deflexão por artigo.
 
 ## Chamados
 
@@ -407,17 +407,19 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
 ### POST /empresas-clientes
 
 - Perfis: sistema.
-- Corpo, por item: `id_externo` (obrigatório), `nome` (obrigatório), `ativa` (padrão `true`).
-- Requisição: `curl -X POST $BASE/empresas-clientes -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" -d '{ "dados": [{ "id_externo": "emp-001", "nome": "Empresa Exemplo" }] }'`
-- Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "emp-001", "nome": "Empresa Exemplo", "ativa": true }] }`
-- Erros: `400 validacao`, `403 sem_permissao`.
+- Corpo, por item: `id_externo` (obrigatório), `nome` (obrigatório), `ativa` (padrão `true`) e `produtos` (opcional: lista de códigos de produto, o `id_externo` de `POST /produtos`).
+  - `produtos` enviado **substitui** a lista de produtos da empresa (`[]` tira todos). `produtos` omitido **mantém** a lista que já existe.
+  - Os produtos definem quais perguntas do FAQ os clientes da empresa veem.
+- Requisição: `curl -X POST $BASE/empresas-clientes -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" -d '{ "dados": [{ "id_externo": "emp-001", "nome": "Empresa Exemplo", "produtos": ["terceirizacao"] }] }'`
+- Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "emp-001", "nome": "Empresa Exemplo", "ativa": true, "produtos": ["terceirizacao"] }] }`. `produtos` traz os códigos (`id_externo`) dos produtos da empresa.
+- Erros: `400 validacao` (inclui `produtos` que não é lista de textos), `400 produto_nao_encontrado` (código de produto não cadastrado), `403 sem_permissao`.
 
 ### GET /empresas-clientes
 
 - Perfis: atendente, gestor, sistema.
 - Parâmetros: nenhum. Lista todas as empresas da conta, ordenadas por nome (sem paginação).
 - Requisição: `curl $BASE/empresas-clientes -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "emp-001", "nome": "Empresa Exemplo", "ativa": true }] }`
+- Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "emp-001", "nome": "Empresa Exemplo", "ativa": true, "produtos": ["terceirizacao"] }] }`. `produtos` traz os códigos dos produtos da empresa (lista vazia se não tem nenhum).
 - Erros: `403 sem_permissao` (cliente).
 
 > Divergência do planejado: rota não prevista no escopo. Criada para o filtro de empresa da fila de atendimento.
@@ -823,9 +825,130 @@ Quando a rota devolve "conversa e mensagens", o formato é `{ "chat": { conversa
 - Resposta `200`: `{ "falas": [{ "autor": "bot", "texto": "Vou chamar um consultor." }], "aguardando": null, "acao": { "tipo": "transferir", "fila_id": null } }`. `aguardando` é o bloco que espera resposta; `acao` é a ação final (`transferir`, `abrir_chamado` ou `encerrar`) ou `null`.
 - Erros: `400 validacao` (campo `bot`: rascunho inválido), `403 sem_permissao`, `404`.
 
-> Atenção: o bloco `artigo` mostra só o texto do bloco. A API não resolve o link do artigo, porque não há artigos no back-end.
+O bloco `artigo` mostra o texto do bloco e, em seguida, a pergunta, a resposta e o link do artigo do FAQ (se ele tiver link). Na conversa real, só aparece se o cliente da conversa pode ver o artigo (publicado e do produto da empresa dele, ou geral). Se não puder, ou se o artigo foi apagado, aparece só o texto do bloco. Na simulação (`POST /chatbots/{id}/simular`), que não tem cliente, o artigo aparece sempre.
 
 > Atenção: não há job que marque como `abandonado` uma conversa esquecida na fila. Ela fica em `espera` até o cliente sair ou o time encerrar.
+
+## Base de conhecimento (FAQ) por produto
+
+Cada conta cadastra seus **produtos** (ex.: "Terceirização Comercial") e liga cada empresa cliente a um ou mais deles. Cada **artigo** (pergunta e resposta) vale para os produtos ligados a ele. Artigo sem produto vale para todos os clientes.
+
+Regra de visibilidade do cliente: só vê artigo **publicado** e do produto da empresa dele (ou sem produto). Rascunho e artigo de outro produto nunca aparecem para o cliente, nem na lista, nem ao abrir pelo id (responde `404`). O time vê tudo, inclusive rascunhos.
+
+Permissões: `admin.estrutura` (produtos), `clientes.editar` (produtos da empresa) e `artigos.editar` (artigos). O token da conta tem todas. Ler produtos e artigos não exige permissão do papel: qualquer usuário do time lê, e o cliente lê o que pode ver.
+
+### Objeto produto
+
+`{ "id": "…", "id_externo": "terceirizacao", "nome": "Terceirização Comercial", "descricao": "…", "ativo": true, "ordem": 1 }`
+
+`id_externo` é o código do produto na plataforma de origem e é único por conta.
+
+### Objeto artigo
+
+```json
+{
+  "id": "…", "codigo": "C-01", "titulo": "Como funciona a contratação?",
+  "resposta": "Texto da resposta.", "secao": "Contratação e Onboarding", "url": null,
+  "categoria_id": null, "palavras_chave": ["contrato"], "produtos": ["<id do produto>"],
+  "publicado": true, "a_validar": false, "ordem": 1,
+  "visualizacoes": 12, "votos_util": 5, "votos_nao_util": 1, "util": 83, "atualizado_em": "2026-12-03T12:00:00Z"
+}
+```
+
+- `titulo` é a pergunta. `codigo` (até 40 caracteres, único por conta) serve para reimportar sem duplicar.
+- `secao` é a seção do FAQ (até 100 caracteres), diferente da categoria de chamado. `categoria_id` (opcional) faz o artigo ser sugerido ao abrir chamado nessa categoria.
+- `produtos` é a lista de ids dos produtos. Lista vazia: vale para todos.
+- `a_validar`: a resposta ainda precisa de validação interna. É só um aviso para o time; quem controla a visibilidade é `publicado`.
+- `util` é a porcentagem de votos "ajudou" (`null` se não há votos).
+- **Para o cliente**, o objeto vem sem `publicado`, `a_validar`, `visualizacoes`, `votos_util`, `votos_nao_util` e `util`.
+
+### GET /produtos
+
+- Perfis: time e sistema veem todos; o cliente vê só os produtos ativos da empresa dele.
+- Parâmetros: nenhum. Ordenados por `ordem` e nome.
+- Requisição: `curl $BASE/produtos -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "dados": [ { objeto produto } ] }`
+- Erros: `401`.
+
+### POST /produtos
+
+- Perfis: `admin.estrutura`.
+- Corpo: um produto ou `{ "dados": [ ... ] }` com 1 a 100. Por item: `id_externo` (obrigatório, até 100), `nome` (obrigatório, até 100), `descricao` (até 500), `ativo` (padrão `true`), `ordem` (inteiro, padrão 0). Cria ou atualiza pelo `id_externo`.
+- Requisição: `curl -X POST $BASE/produtos -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" -d '{ "id_externo": "terceirizacao", "nome": "Terceirização Comercial", "ordem": 1 }'`
+- Resposta `200`: `{ "dados": [ { objeto produto } ] }`
+- Erros: `400 validacao`, `403 sem_permissao`.
+
+Ao atualizar um produto que já existe, `descricao`, `ativo` e `ordem` não enviados mantêm o valor atual.
+
+### PATCH /produtos/{id}
+
+- Perfis: `admin.estrutura`.
+- Corpo: qualquer campo de `POST /produtos`; só o que vier é alterado.
+- Resposta `200`: o produto.
+- Erros: `400 validacao` (inclui corpo vazio), `403 sem_permissao`, `404`.
+
+### PUT /empresas-clientes/{id}/produtos
+
+- Perfis: `clientes.editar`.
+- Corpo: `{ "produtos": [ ... ] }`, com até 50 itens. Cada item é o id ou o código (`id_externo`) do produto. A lista enviada substitui a anterior.
+- Requisição: `curl -X PUT $BASE/empresas-clientes/<id>/produtos -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "produtos": ["terceirizacao", "terceirizacao_marketing"] }'`
+- Resposta `200`: `{ "empresa_cliente_id": "…", "produtos": ["<id do produto>", "<id do produto>"] }` (ids, não códigos)
+- Erros: `400 validacao`, `400 produto_nao_encontrado`, `403 sem_permissao`, `404` (empresa).
+
+### GET /artigos
+
+- Perfis: todos. O cliente recebe só o que pode ver, sem campos internos. O time recebe tudo.
+- Parâmetros: `busca` (até 200 caracteres), `produto` (id do produto; só para o time; traz os artigos desse produto e os gerais), `secao` (texto exato), `categoria_id`.
+- Busca: usa os termos com 3 ou mais letras, sem acento. Casar no título vale mais que na palavra-chave, que vale mais que na resposta. Termo raro pesa mais que termo comum. Palavras com 6 ou mais letras perdem as 2 últimas (ex.: "trocar" casa com "troca"). Com `busca`, devolve só quem casou, até 30, do mais relevante ao menos. Sem `busca`, ordena por `ordem` e título.
+- Requisição: `curl "$BASE/artigos?busca=contrato" -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "dados": [ { objeto artigo } ] }` (sem paginação)
+- Erros: `401`, `403 sem_permissao`.
+
+### POST /artigos
+
+- Perfis: `artigos.editar`.
+- Corpo: `titulo` e `resposta` (obrigatórios; até 300 e 10000 caracteres), `codigo`, `secao`, `url` (precisa começar com http:// ou https://, até 1000), `categoria_id`, `palavras_chave` e `produtos` (listas de textos, até 50 itens; `produtos` aceita ids ou códigos), `publicado` e `a_validar` (booleanos, padrão `false`), `ordem` (inteiro de 0 a 100000).
+- Requisição: `curl -X POST $BASE/artigos -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "codigo": "C-01", "titulo": "Como funciona a contratação?", "resposta": "Texto da resposta.", "produtos": ["terceirizacao"], "publicado": true }'`
+- Resposta `201`: o artigo.
+- Erros: `400 validacao`, `400 produto_nao_encontrado`, `403 sem_permissao`, `409 codigo_em_uso`.
+
+### POST /artigos/importar
+
+- Perfis: `artigos.editar`. Se o corpo trouxer `produtos`, também `admin.estrutura`.
+- Corpo: `artigos` (1 a 1000; mesmos campos de `POST /artigos`, com `codigo` obrigatório) e `produtos` (opcional; mesmos campos de `POST /produtos`). Tudo numa transação: se um item falha, nada é gravado.
+- Reimportar atualiza pelo `codigo`, sem duplicar. Os campos do artigo são sobrescritos com o que veio, inclusive `publicado`, `a_validar` e `produtos`. Em produto que já existe, só `nome` e `descricao` mudam.
+- Requisição: `curl -X POST $BASE/artigos/importar -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" -d '{ "produtos": [{ "id_externo": "terceirizacao", "nome": "Terceirização Comercial" }], "artigos": [{ "codigo": "C-01", "titulo": "Pergunta?", "resposta": "Resposta.", "produtos": ["terceirizacao"], "publicado": true }] }'`
+- Resposta `200`: `{ "importados": 1, "produtos": 1 }`
+- Erros: `400 validacao` (o campo vem como `artigos[n].codigo` quando falta o código), `400 produto_nao_encontrado`, `403 sem_permissao`.
+- Como importar o FAQ do Grupo Silva: `docs/como-rodar.md`.
+
+### GET /artigos/{id}
+
+- Perfis: todos. Cliente que não pode ver o artigo recebe `404`. Quando o cliente abre, a API conta uma visualização.
+- Resposta `200`: o artigo (sem campos internos para o cliente).
+- Erros: `401`, `404`.
+
+### PATCH /artigos/{id}
+
+- Perfis: `artigos.editar`.
+- Corpo: qualquer campo de `POST /artigos`; só o que vier é alterado. `produtos` enviado substitui a lista.
+- Resposta `200`: o artigo.
+- Erros: `400 validacao` (inclui corpo vazio), `400 produto_nao_encontrado`, `403 sem_permissao`, `404`, `409 codigo_em_uso`.
+
+### DELETE /artigos/{id}
+
+- Perfis: `artigos.editar`.
+- Resposta `204`. Chatbot com bloco `artigo` que apontava para ele passa a mostrar só o texto do bloco.
+- Erros: `403 sem_permissao`, `404`.
+
+### POST /artigos/{id}/util
+
+- Perfis: todos que podem ver o artigo (a mesma regra de visibilidade; senão `404`). Não conta visualização.
+- Corpo: `{ "util": true }` ou `{ "util": false }` (obrigatório). Soma um voto em `votos_util` ou `votos_nao_util`. Não há controle de voto repetido.
+- Resposta `200`: `{ "ok": true }`
+- Erros: `400 validacao`, `404`.
+
+> A confirmar: o produto da empresa ainda não é gravado no chamado. A API não filtra nem separa chamados por produto.
 
 ## Indicadores e relatórios
 
@@ -967,7 +1090,7 @@ Os tipos de notificação que viram e-mail estão em `docs/arquitetura.md` (seç
 
 A permissão exigida é uma das 16 chaves da matriz de papéis (ex.: `relatorios.ver`). Quando falta a permissão, a API responde `403 sem_permissao`.
 
-Já implementadas na fase 1: `GET /equipe/status`, `PUT /me/status`, `GET /pausas`, `GET /avaliacoes`, `POST /tickets/{id}/avaliar`, `GET /tickets/{id}/avaliacao`, `/admin/equipe`, `/admin/papeis`, `/admin/conta`, `/admin/politicas`, `/admin/seguranca`, `/admin/chat-config`, `/admin/inativos`, `/admin/auditoria` e `/admin/log-acessos`. As outras linhas da tabela continuam só no protótipo. Também já implementadas na fase 2 (seção "Chat ao vivo e chatbots"): todas as rotas de chat e de chatbots. As avaliações de chat entram em `GET /avaliacoes`. Já implementadas na fase 3 (seção "Indicadores e relatórios"): `/painel`, `/inicio`, `/inicio/contadores`, `/relatorios/*`, `/relatorios-personalizados/*`, `/exportar/{chave}` e `GET /equipe/{id}/atividade`.
+Já implementadas na fase 1: `GET /equipe/status`, `PUT /me/status`, `GET /pausas`, `GET /avaliacoes`, `POST /tickets/{id}/avaliar`, `GET /tickets/{id}/avaliacao`, `/admin/equipe`, `/admin/papeis`, `/admin/conta`, `/admin/politicas`, `/admin/seguranca`, `/admin/chat-config`, `/admin/inativos`, `/admin/auditoria` e `/admin/log-acessos`. As outras linhas da tabela continuam só no protótipo. Já implementada a base de conhecimento (seção "Base de conhecimento (FAQ) por produto"): `/produtos`, `/artigos` e `PUT /empresas-clientes/{id}/produtos`. Também já implementadas na fase 2 (seção "Chat ao vivo e chatbots"): todas as rotas de chat e de chatbots. As avaliações de chat entram em `GET /avaliacoes`. Já implementadas na fase 3 (seção "Indicadores e relatórios"): `/painel`, `/inicio`, `/inicio/contadores`, `/relatorios/*`, `/relatorios-personalizados/*`, `/exportar/{chave}` e `GET /equipe/{id}/atividade`.
 
 | Módulo | Rota | O que faz | Permissão |
 | --- | --- | --- | --- |
@@ -982,7 +1105,7 @@ Já implementadas na fase 1: `GET /equipe/status`, `PUT /me/status`, `GET /pausa
 | Equipe | `GET /equipe/status`, `PUT /me/status` (online, pausa com motivo, offline), `GET /pausas` | Status e pausas dos atendentes | `chat.supervisionar` (equipe e pausas) |
 | Chatbot | `GET`, `POST /chatbots`, `PUT`, `DELETE /chatbots/{id}`, `POST /chatbots/{id}/simular` | Construtor e simulador | `chatbot.editar` |
 | Satisfação | `GET /avaliacoes`, `POST /tickets/{id}/avaliar`, `GET /tickets/{id}/avaliacao` | Avaliações (nota, NPS, comentário) | `satisfacao.ver`; avaliar: cliente |
-| Conhecimento | `GET`, `POST /artigos`, `PATCH`, `DELETE /artigos/{id}` | Artigos (o time vê rascunhos) | `artigos.editar` |
+| Conhecimento | `GET /produtos`, `POST /produtos`, `PATCH /produtos/{id}`, `PUT /empresas-clientes/{id}/produtos`, `GET`, `POST /artigos`, `POST /artigos/importar`, `GET`, `PATCH`, `DELETE /artigos/{id}`, `POST /artigos/{id}/util` | FAQ por produto (implementado; o time vê rascunhos) | `artigos.editar`; produtos: `admin.estrutura`; produtos da empresa: `clientes.editar` |
 | Clientes | `GET`, `POST /clientes`, `PATCH /clientes/{id}`, `POST /clientes/importar` | Cadastro e importação CSV | `clientes.ver`, `clientes.editar` |
 | Empresas | `GET`, `POST /empresas`, `PATCH /empresas/{id}` | Cadastro de empresas | `clientes.ver`, `clientes.editar` |
 | Administração | `GET`, `POST`, `PATCH /admin/equipe` | Usuários e acessos (papel, ativo, filas) | `admin.equipe` |

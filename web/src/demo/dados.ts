@@ -47,7 +47,7 @@ export type Exemplo = {
   resp?: string; nota?: string; pergunta?: string; solucao?: string; extras?: Record<string, string>;
 };
 
-export const VERSAO = 3;
+export const VERSAO = 4;
 export const CAL = "cal-1";
 export const FILA = { N1: "fila-basico", N2: "fila-intermediario", N3: "fila-avancado" } as const;
 export const U = { carla: "u-carla", bruno: "u-bruno", andre: "u-andre", gabriela: "u-gabriela" } as const;

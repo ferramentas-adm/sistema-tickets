@@ -10,6 +10,7 @@ import { autenticar, type Contexto, trocarSso } from "./auth.ts";
 import * as admin from "./rotas/admin.ts";
 import { enviarAnexos, urlDoAnexo } from "./rotas/anexos.ts";
 import * as chat from "./rotas/chat.ts";
+import * as conhecimento from "./rotas/conhecimento.ts";
 import { processarEmails } from "./rotas/emails.ts";
 import * as fase1 from "./rotas/fase1.ts";
 import * as gerais from "./rotas/gerais.ts";
@@ -133,6 +134,19 @@ rota("POST", "/relatorios-personalizados/previa", async ({ c, req }) => indicado
 rota("GET", "/relatorios-personalizados/:id/resultado", ({ c, p }) => indicadores.rotasPersonalizados(c, "GET", p.id, {}));
 rota("DELETE", "/relatorios-personalizados/:id", ({ c, p }) => indicadores.rotasPersonalizados(c, "DELETE", p.id, {}));
 rota("GET", "/exportar/:chave", ({ c, p }) => indicadores.exportar(c, p.chave));
+
+// Base de conhecimento (FAQ) por produto
+rota("GET", "/produtos", ({ c }) => conhecimento.listarProdutos(c));
+rota("POST", "/produtos", async ({ c, req }) => conhecimento.salvarProdutos(c, await lerJson(req)));
+rota("PATCH", "/produtos/:id", async ({ c, p, req }) => conhecimento.alterarProduto(c, p.id, await lerJson(req)));
+rota("PUT", "/empresas-clientes/:id/produtos", async ({ c, p, req }) => conhecimento.trocarProdutosDaEmpresa(c, p.id, await lerJson(req)));
+rota("GET", "/artigos", ({ c, url }) => conhecimento.listarArtigos(c, url));
+rota("POST", "/artigos", async ({ c, req }) => conhecimento.criarArtigo(c, await lerJson(req)));
+rota("POST", "/artigos/importar", async ({ c, req }) => conhecimento.importarArtigos(c, await lerJson(req)));
+rota("GET", "/artigos/:id", ({ c, p }) => conhecimento.verArtigo(c, p.id));
+rota("PATCH", "/artigos/:id", async ({ c, p, req }) => conhecimento.alterarArtigo(c, p.id, await lerJson(req)));
+rota("DELETE", "/artigos/:id", ({ c, p }) => conhecimento.apagarArtigo(c, p.id));
+rota("POST", "/artigos/:id/util", async ({ c, p, req }) => conhecimento.votarArtigo(c, p.id, await lerJson(req)));
 
 // LGPD
 rota("GET", "/usuarios/:id/exportacao", ({ c, p }) => lgpd.exportarUsuario(c, p.id));

@@ -6,6 +6,7 @@ import { ehCliente, ehGestor, ehTime, exigir } from "../permissoes.ts";
 import { paginacao, PERFIS, texto } from "../util.ts";
 import { TODAS_PERMISSOES } from "../../_shared/permissoes.ts";
 import { MODULOS } from "./fase1.ts";
+import { definirProdutosDaEmpresa } from "./conhecimento.ts";
 
 // deno-lint-ignore no-explicit-any
 type Linha = Record<string, any>;
@@ -143,6 +144,8 @@ export async function sincronizarEmpresas(c: Contexto, corpo: Linha) {
     id_externo: texto(i, "id_externo", { obrigatorio: true, max: 200 }) ?? `#${n}`,
     nome: texto(i, "nome", { obrigatorio: true, max: 300 })!,
     ativa: i.ativa === undefined ? true : i.ativa === true,
+    // Opcional: códigos dos produtos contratados. Enviado, substitui a lista; omitido, mantém.
+    produtos: i.produtos as unknown,
   }));
   return await comConta(c.contaId, async (tx) => {
     const dados = [];
@@ -152,7 +155,12 @@ export async function sincronizarEmpresas(c: Contexto, corpo: Linha) {
         values (${c.contaId}, ${i.id_externo}, ${i.nome}, ${i.ativa})
         on conflict (conta_id, id_externo) do update set nome = excluded.nome, ativa = excluded.ativa
         returning id, id_externo, nome, ativa`;
-      dados.push(e);
+      if (i.produtos !== undefined) await definirProdutosDaEmpresa(tx, c.contaId, e.id, i.produtos);
+      const [p] = await tx`
+        select coalesce(array_agg(p.id_externo order by p.ordem, p.nome), '{}') as produtos
+        from tickets.empresa_produtos ep join tickets.produtos p on p.id = ep.produto_id
+        where ep.empresa_cliente_id = ${e.id}`;
+      dados.push({ ...e, produtos: p.produtos });
     }
     return { status: 200, corpo: { dados } };
   });
@@ -201,7 +209,11 @@ export async function sincronizarUsuarios(c: Contexto, corpo: Linha) {
 export async function listarEmpresas(c: Contexto) {
   exigir(ehTime(c));
   return await comConta(c.contaId, async (tx) => ({
-    dados: await tx`select id, id_externo, nome, ativa from tickets.empresas_clientes order by nome`,
+    dados: await tx`
+      select e.id, e.id_externo, e.nome, e.ativa,
+        coalesce((select array_agg(p.id_externo order by p.ordem, p.nome) from tickets.empresa_produtos ep
+          join tickets.produtos p on p.id = ep.produto_id where ep.empresa_cliente_id = e.id), '{}') as produtos
+      from tickets.empresas_clientes e order by e.nome`,
   }));
 }
 

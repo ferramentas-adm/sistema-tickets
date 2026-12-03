@@ -518,15 +518,15 @@ export function relatorioPersonalizado(b: Base, cfg: ConfigPersonalizado): Resul
       tmr_horas: media(g.filter((t) => t.resolvido_em).map((t) => (ms(t.resolvido_em) - ms(t.criado_em)) / 3_600_000)),
       tmpr_min: media(g.filter((t) => t.primeira_resposta_em).map((t) => (ms(t.primeira_resposta_em) - ms(t.criado_em)) / 60_000)),
       sla_pct: pct(g.filter((t) => t.resolvido_em && !t.sla_vencido).length, g.filter((t) => t.resolvido_em).length),
-    } as Record<string, number | null>)[cfg.metrica] ?? g.length });
+    } as Record<string, number | null>)[cfg.metrica] ?? null });
   } else if (cfg.fonte === "chats") {
     const xs = b.d.chats.filter((c) => dentro(c.entrou_fila_em, j));
     linhas = agrupar(xs, (c) => (cfg.agrupar_por === "atendente" ? nome(b, c.atendente_id) : cfg.agrupar_por === "dia" ? rotuloDia(diaLocal(b, ms(c.entrou_fila_em))) : b.d.filas.find((fl) => fl.id === c.fila_id)?.nome ?? "—"),
-      { valor: (g) => ({ quantidade: g.length, tme_min: media(g.filter((c) => c.atendido_em).map((c) => (ms(c.atendido_em) - ms(c.entrou_fila_em)) / 60_000)), tma_min: media(g.filter((c) => c.encerrado_em && c.atendido_em).map((c) => (ms(c.encerrado_em) - ms(c.atendido_em)) / 60_000)) } as Record<string, number | null>)[cfg.metrica] ?? g.length });
+      { valor: (g) => ({ quantidade: g.length, tme_min: media(g.filter((c) => c.atendido_em).map((c) => (ms(c.atendido_em) - ms(c.entrou_fila_em)) / 60_000)), tma_min: media(g.filter((c) => c.encerrado_em && c.atendido_em).map((c) => (ms(c.encerrado_em) - ms(c.atendido_em)) / 60_000)) } as Record<string, number | null>)[cfg.metrica] ?? null });
   } else {
     const xs = b.d.avaliacoes.filter((a) => dentro(a.criado_em, j));
     linhas = agrupar(xs, (a) => (cfg.agrupar_por === "atendente" ? a.atendente_nome ?? "—" : cfg.agrupar_por === "empresa" ? a.empresa ?? "—" : cfg.agrupar_por === "dia" ? rotuloDia(diaLocal(b, ms(a.criado_em))) : a.fila_nome ?? "—"),
-      { valor: (g) => ({ quantidade: g.length, nota_media: media(g.map((a) => a.nota)), csat_pct: pct(g.filter((a) => a.nota >= 4).length, g.length) } as Record<string, number | null>)[cfg.metrica] ?? g.length });
+      { valor: (g) => ({ quantidade: g.length, nota_media: media(g.map((a) => a.nota)), csat_pct: pct(g.filter((a) => a.nota >= 4).length, g.length) } as Record<string, number | null>)[cfg.metrica] ?? null });
   }
   if (cfg.agrupar_por !== "dia") linhas.sort((a, z) => ((z.valor as number) ?? 0) - ((a.valor as number) ?? 0));
   else linhas.sort((a, z) => String(a.grupo).slice(3).localeCompare(String(z.grupo).slice(3)) || String(a.grupo).localeCompare(String(z.grupo)));

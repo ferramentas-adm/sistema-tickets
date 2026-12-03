@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guia de Integração · Sistema de Tickets</title>
+<!--
+  Fonte do PDF "Guia de integração". Gerar o PDF (Windows, Edge):
+  msedge --headless --disable-gpu --no-pdf-header-footer --print-to-pdf=guia.pdf docs/guia-integracao.html
+  O contrato completo, com todos os detalhes, continua em docs/api.md. Este guia precisa acompanhar o código.
+-->
+<style>
+  :root { --tinta:#1b2430; --suave:#5b6776; --linha:#d9dee5; --fundo:#f4f6f9; --marca:#1f5fbf; --ok:#1d7a46; --aviso:#9a6200; --erro:#b3261e; }
+  @page { size: A4; margin: 16mm 14mm 18mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: var(--tinta); font-size: 10pt; line-height: 1.45; margin: 0; background:#fff; }
+  h1 { font-size: 26pt; margin: 0 0 6px; color: var(--marca); }
+  h2 { font-size: 16pt; color: var(--marca); border-bottom: 2px solid var(--marca); padding-bottom: 4px; margin: 0 0 12px; break-before: page; }
+  h3 { font-size: 12pt; margin: 18px 0 6px; }
+  h4 { font-size: 10.5pt; margin: 12px 0 4px; }
+  p { margin: 0 0 8px; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 8.8pt; background: var(--fundo); padding: 0 3px; border-radius: 3px; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 8.3pt; background: #0f1722; color: #e6edf3; padding: 9px 11px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; margin: 6px 0 10px; break-inside: avoid; }
+  pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; font-size: 9pt; }
+  th, td { border: 1px solid var(--linha); padding: 4px 6px; text-align: left; vertical-align: top; }
+  th { background: var(--fundo); font-weight: 600; }
+  tr { break-inside: avoid; }
+  ul, ol { margin: 0 0 8px; padding-left: 18px; }
+  li { margin-bottom: 2px; }
+  .capa { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; }
+  .capa .topo { margin-top: 40mm; }
+  .capa .sub { font-size: 14pt; color: var(--suave); margin-bottom: 18px; }
+  .selo { display: inline-block; background: #fff4d6; color: var(--aviso); border: 1px solid #f0d58a; padding: 4px 10px; border-radius: 4px; font-weight: 600; font-size: 9.5pt; }
+  .capa dl { display: grid; grid-template-columns: 34mm 1fr; gap: 4px 10px; font-size: 10pt; }
+  .capa dt { color: var(--suave); }
+  .sumario ol { columns: 2; column-gap: 12mm; font-size: 10.5pt; }
+  .aviso { border-left: 4px solid var(--aviso); background: #fff8e6; padding: 7px 10px; margin: 8px 0 12px; break-inside: avoid; }
+  .info { border-left: 4px solid var(--marca); background: #eef4fd; padding: 7px 10px; margin: 8px 0 12px; break-inside: avoid; }
+  .perigo { border-left: 4px solid var(--erro); background: #fdeeee; padding: 7px 10px; margin: 8px 0 12px; break-inside: avoid; }
+  .rota { border: 1px solid var(--linha); border-radius: 6px; padding: 8px 10px 4px; margin: 0 0 10px; break-inside: avoid; }
+  .rota h4 { margin: 0 0 4px; font-family: Consolas, monospace; font-size: 10pt; }
+  .m { display: inline-block; min-width: 46px; text-align: center; color: #fff; border-radius: 3px; padding: 0 5px; margin-right: 6px; font-size: 8.5pt; font-family: "Segoe UI", Arial, sans-serif; }
+  .GET { background: var(--ok); } .POST { background: var(--marca); } .PATCH { background: #7a4fbf; } .PUT { background: #a35a00; } .DELETE { background: var(--erro); }
+  .rota .q { color: var(--suave); font-size: 9pt; margin: 0 0 4px; }
+  .rota .q b { color: var(--tinta); }
+  .rota p, .rota ul { font-size: 9.2pt; }
+  .passo { counter-increment: passo; }
+  .pequeno { font-size: 8.5pt; color: var(--suave); }
+  .grade2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .caixa { border: 1px solid var(--linha); border-radius: 6px; padding: 8px 10px; break-inside: avoid; }
+  .caixa h4 { margin-top: 0; }
+  .rodape-doc { margin-top: 20px; font-size: 8.5pt; color: var(--suave); border-top: 1px solid var(--linha); padding-top: 6px; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ CAPA -->
+<section class="capa">
+  <div class="topo">
+    <span class="selo">Versão de teste · 03/12/2026</span>
+    <h1 style="margin-top:14px">Guia de Integração</h1>
+    <p class="sub">Sistema de Tickets · API v1, chat ao vivo e componente embutível</p>
+    <p style="max-width:150mm">Este guia mostra como ligar a sua plataforma ao Sistema de Tickets: login dos usuários (SSO), sincronização de empresas e usuários, abertura e acompanhamento de chamados, chat ao vivo com chatbot, indicadores e relatórios. Cada função da API aparece com quem pode usar, o que enviar, o que volta e os erros possíveis.</p>
+  </div>
+  <dl>
+    <dt>Produto</dt><dd>Sistema de Tickets · Grupo Silva</dd>
+    <dt>API</dt><dd>REST + JSON, versão <code>v1</code> (79 rotas)</dd>
+    <dt>Situação</dt><dd>Ambiente de testes. Homologação e produção ainda não publicadas: os endereços deste guia usam <code>&lt;projeto&gt;</code> no lugar do endereço real.</dd>
+    <dt>Referência completa</dt><dd><code>docs/api.md</code> no repositório (este guia é o resumo para integração)</dd>
+  </dl>
+</section>
+
+<!-- ============================================================ SUMÁRIO -->
+<section class="sumario" style="break-before:page">
+  <h2 style="break-before:avoid">Sumário</h2>
+  <ol>
+    <li>Visão geral e formas de integrar</li>
+    <li>O que você recebe para começar</li>
+    <li>Autenticação (token da conta e SSO)</li>
+    <li>Convenções: formato, paginação, erros e limites</li>
+    <li>Passo a passo da integração</li>
+    <li>Integração pelo componente pronto (React)</li>
+    <li>Públicas: saúde e login</li>
+    <li>Usuário, categorias e notificações</li>
+    <li>Sincronização de empresas e usuários</li>
+    <li>Chamados</li>
+    <li>Anexos</li>
+    <li>Chat ao vivo · lado do cliente</li>
+    <li>Chat ao vivo · lado do time</li>
+    <li>Chatbots</li>
+    <li>Equipe, status e pausas</li>
+    <li>Avaliações</li>
+    <li>Configuração da conta</li>
+    <li>Administração (papéis, políticas e logs)</li>
+    <li>Indicadores, relatórios e exportação</li>
+    <li>Base de conhecimento (FAQ) por produto</li>
+    <li>LGPD</li>
+    <li>Permissões</li>
+    <li>Tabela de erros</li>
+    <li>Limitações atuais e o que vem</li>
+    <li>Checklist de integração</li>
+  </ol>
+</section>
+
+<!-- ============================================================ 1 -->
+<h2>1. Visão geral e formas de integrar</h2>
+<p>O Sistema de Tickets é um módulo de atendimento separado da sua plataforma. Ele tem banco, API e telas próprios, é multiempresa (cada cliente do produto é uma <b>conta</b>) e não guarda senhas: o login vem da sua plataforma por <b>SSO</b>.</p>
+
+<table>
+  <tr><th style="width:26%">Forma</th><th>Quando usar</th><th style="width:28%">O que você precisa fazer</th></tr>
+  <tr><td><b>A. Componente pronto</b> <code>&lt;SuporteTickets&gt;</code></td><td>Sua plataforma usa React e você quer tudo pronto: central do cliente, chamados, chat flutuante, console do consultor, relatórios e administração, conforme o papel de cada pessoa.</td><td>Gerar o JWT SSO no seu servidor e colocar o componente numa página (seção 6).</td></tr>
+  <tr><td><b>B. API com telas próprias</b></td><td>Você quer o visual da sua plataforma ou não usa React. Chamadas HTTP com JSON.</td><td>SSO + chamar as rotas das seções 7 a 20.</td></tr>
+  <tr><td><b>C. Servidor a servidor</b></td><td>Sincronizar empresas e usuários, abrir chamados por automação, puxar relatórios e exportações.</td><td>Usar o <b>token da conta</b> (seção 3).</td></tr>
+</table>
+
+<p>As três formas podem ser usadas juntas. O caso mais comum: <b>C</b> para sincronizar empresas e usuários, mais <b>A</b> para as telas.</p>
+
+<h3>Como as peças conversam</h3>
+<pre><code>Sua plataforma (servidor)                    Sistema de Tickets
+ ├─ sincroniza empresas/usuários ──token da conta──▶ POST /empresas-clientes, POST /usuarios
+ └─ assina o JWT SSO do usuário logado
+            │
+            ▼
+Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de sessão (60 min)
+            └────────── demais rotas com "Authorization: Bearer &lt;sessão&gt;" ──▶ API v1</code></pre>
+
+<h3>Conceitos</h3>
+<table>
+  <tr><th style="width:24%">Termo</th><th>Significado</th></tr>
+  <tr><td>Conta</td><td>Cada empresa que usa o produto (ex.: Grupo Silva). Todo dado pertence a uma conta e nunca aparece em outra.</td></tr>
+  <tr><td>Empresa cliente</td><td>Empresa atendida pela conta. Os clientes finais pertencem a uma empresa cliente.</td></tr>
+  <tr><td>Perfil</td><td><code>cliente</code>, <code>atendente</code> ou <code>gestor</code>. O token da conta age como <code>sistema</code>.</td></tr>
+  <tr><td>Papel e permissões</td><td>O time tem um papel (Administrador, Gestor, Supervisor, Atendente ou próprio) com até 16 permissões (seção 22).</td></tr>
+  <tr><td>Nível</td><td>N1, N2 e N3 na API. Na tela: <b>Básico</b>, <b>Intermediário</b> e <b>Avançado</b>. SLA padrão de 24, 48 e 72 horas úteis.</td></tr>
+  <tr><td>Fila</td><td>Grupo de atendentes de um nível. O chamado entra na fila da categoria.</td></tr>
+  <tr><td>Status do chamado</td><td><code>novo</code> → <code>em_atendimento</code> ⇄ <code>aguardando_cliente</code> → <code>resolvido</code> → <code>fechado</code>. Resolvido pode ser reaberto. Em "aguardando cliente" o prazo pausa.</td></tr>
+  <tr><td>Nota interna</td><td>Mensagem do time que <b>nunca</b> aparece para o cliente, nem na API.</td></tr>
+  <tr><td><code>id_externo</code></td><td>O id da empresa ou do usuário na <b>sua</b> plataforma. É a chave da sincronização.</td></tr>
+</table>
+
+<!-- ============================================================ 2 -->
+<h2>2. O que você recebe para começar</h2>
+<p>A equipe do Sistema de Tickets cria a sua conta e entrega, por canal seguro:</p>
+<table>
+  <tr><th style="width:28%">Item</th><th>Uso</th><th style="width:30%">Onde guardar</th></tr>
+  <tr><td>URL base da API</td><td><code>https://&lt;projeto&gt;.supabase.co/functions/v1/api/v1</code></td><td>Configuração da sua aplicação</td></tr>
+  <tr><td>Slug da conta</td><td>Identifica a conta no SSO (claim <code>iss</code>). Ex.: <code>grupo-silva</code></td><td>Configuração</td></tr>
+  <tr><td>Token da conta</td><td>Chamadas servidor a servidor (32+ caracteres)</td><td><b>Só no servidor</b>, em variável de ambiente ou cofre</td></tr>
+  <tr><td>Segredo SSO</td><td>Assinar o JWT SSO dos usuários (HS256, 32+ caracteres)</td><td><b>Só no servidor</b>, em variável de ambiente ou cofre</td></tr>
+</table>
+<div class="perigo"><b>Nunca</b> coloque o token da conta nem o segredo SSO no navegador, no aplicativo móvel ou no repositório de código. Quem tiver o segredo SSO consegue entrar como qualquer usuário da conta.</div>
+
+<!-- ============================================================ 3 -->
+<h2>3. Autenticação</h2>
+<p>Toda rota exige <code>Authorization: Bearer &lt;token&gt;</code>, menos <code>GET /saude</code> e <code>POST /auth/sso</code>. Há dois tipos de token. A API reconhece pelo formato: três partes separadas por ponto é sessão de usuário; qualquer outro valor é token da conta.</p>
+
+<h3>3.1 Token da conta (servidor a servidor)</h3>
+<ul>
+  <li>Age como perfil <code>sistema</code>: tem todas as permissões, mas não é uma pessoa (não recebe notificações, não assume chamados, não atende chat).</li>
+  <li>Chamado aberto com ele fica com origem <code>api</code> e sem autor.</li>
+  <li>O sistema guarda só o hash do token. Se perder, peça um novo.</li>
+</ul>
+<pre><code>curl https://&lt;projeto&gt;.supabase.co/functions/v1/api/v1/me \
+  -H "Authorization: Bearer $TOKEN_CONTA"</code></pre>
+
+<h3>3.2 SSO dos usuários (JWT)</h3>
+<p>O usuário faz login na <b>sua</b> plataforma. O seu <b>servidor</b> gera um JWT assinado com o segredo SSO, e o navegador troca esse JWT por uma sessão em <code>POST /auth/sso</code>. A sessão vale <b>60 minutos</b>; depois, gere outro JWT SSO e troque de novo (o componente pronto faz isso sozinho).</p>
+<table>
+  <tr><th style="width:22%">Claim</th><th style="width:14%">Obrigatória</th><th>Descrição</th></tr>
+  <tr><td><code>iss</code></td><td>Sim</td><td>Slug da conta (ex.: <code>grupo-silva</code>)</td></tr>
+  <tr><td><code>sub</code></td><td>Sim</td><td><code>id_externo</code> do usuário na sua plataforma</td></tr>
+  <tr><td><code>nome</code></td><td>Sim</td><td>Nome do usuário</td></tr>
+  <tr><td><code>email</code></td><td>Sim</td><td>E-mail do usuário</td></tr>
+  <tr><td><code>perfil</code></td><td>Sim</td><td><code>cliente</code>, <code>atendente</code> ou <code>gestor</code></td></tr>
+  <tr><td><code>empresa_id_externo</code></td><td>Só cliente</td><td><code>id_externo</code> da empresa do cliente (já sincronizada, seção 9)</td></tr>
+  <tr><td><code>exp</code></td><td>Sim</td><td>Expiração em segundos Unix. Use prazo curto (ex.: 5 minutos): o JWT SSO só serve para a troca.</td></tr>
+</table>
+<p>Algoritmo: <b>HS256</b>. No primeiro login o usuário é criado; nos seguintes, nome, e-mail, perfil e empresa são atualizados pelo <code>sub</code>.</p>
+
+<h4>Exemplo: gerar o JWT SSO no servidor (Node.js com a biblioteca <code>jose</code>)</h4>
+<pre><code>import { SignJWT } from "jose";
+
+const segredo = new TextEncoder().encode(process.env.TICKETS_SSO_SEGREDO);
+
+export async function tokenSsoDoUsuario(usuario) {
+  return await new SignJWT({
+    nome: usuario.nome,
+    email: usuario.email,
+    perfil: usuario.ehCliente ? "cliente" : "atendente",   // ou "gestor"
+    ...(usuario.ehCliente ? { empresa_id_externo: usuario.empresaId } : {}),
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuer(process.env.TICKETS_SLUG_CONTA)   // iss = slug da conta
+    .setSubject(String(usuario.id))               // sub = id_externo
+    .setExpirationTime("5m")
+    .sign(segredo);
+}
+
+// Rota da SUA plataforma, chamada pelo navegador já logado:
+// GET /suporte/token-sso  →  { "token": "&lt;jwt-sso&gt;" }</code></pre>
+
+<h4>Exemplo: trocar o JWT SSO pela sessão (navegador)</h4>
+<pre><code>const { token } = await fetch("/suporte/token-sso").then(r =&gt; r.json());
+const r = await fetch(`${BASE}/auth/sso`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ token }),
+});
+const sessao = await r.json();   // { token_sessao, expira_em, usuario }
+// Use sessao.token_sessao como "Authorization: Bearer ..." até expira_em.</code></pre>
+<div class="info">Ao receber <code>401 nao_autenticado</code> numa chamada qualquer, gere um novo JWT SSO, troque de novo e repita a chamada uma vez.</div>
+
+<!-- ============================================================ 4 -->
+<h2>4. Convenções</h2>
+<ul>
+  <li>Corpo e resposta em <b>JSON UTF-8</b>, exceto o envio de anexos (<code>multipart/form-data</code>).</li>
+  <li>Datas em <b>ISO 8601, UTC</b> (ex.: <code>2026-12-03T14:00:00Z</code>). Mostre no fuso da conta (<code>conta.fuso_padrao</code> em <code>GET /me</code>).</li>
+  <li>Ids são <b>UUID</b>. Id malformado ou de outra conta responde <code>404</code>.</li>
+  <li>CORS aberto (<code>OPTIONS</code> responde 204).</li>
+  <li>A conta vem sempre do token, nunca do corpo.</li>
+</ul>
+
+<h3>Paginação</h3>
+<p>Em <code>GET /tickets</code>, <code>GET /notificacoes</code> e <code>GET /usuarios</code>: parâmetros <code>pagina</code> (padrão 1) e <code>por_pagina</code> (padrão 25, máximo 100).</p>
+<pre><code>{ "dados": [ ... ], "pagina": 1, "por_pagina": 25, "total": 137 }</code></pre>
+<p>As demais listas respondem <code>{ "dados": [ ... ] }</code>, sem paginação.</p>
+
+<h3>Formato de erro</h3>
+<pre><code>{ "erro": { "codigo": "validacao", "mensagem": "O campo assunto é obrigatório.", "campo": "assunto" } }</code></pre>
+<p><code>campo</code> só aparece em erro de campo. A <code>mensagem</code> está em português e pode ser mostrada ao usuário. Use o <code>codigo</code> para decidir o que fazer (tabela completa na seção 23).</p>
+
+<h3>Limite de requisições</h3>
+<p>Por conta: <b>600 requisições por minuto</b> (padrão, ajustável), somando todos os usuários e o token da conta. Ao passar, a API responde <code>429 limite_requisicoes</code> com o cabeçalho <code>Retry-After</code> (segundos). Espere esse tempo e repita.</p>
+
+<h3>Proteção de senhas</h3>
+<p>Se um texto enviado parecer senha ou chave (ex.: <code>senha: ...</code>, <code>sk-...</code>), a API grava o texto mascarado e acrescenta <code>"aviso": "Não envie senhas ou chaves por aqui."</code> à resposta. Mostre esse aviso ao usuário.</p>
+
+<!-- ============================================================ 5 -->
+<h2>5. Passo a passo da integração</h2>
+<ol>
+  <li><b>Receba as credenciais</b> (seção 2) e guarde token e segredo só no servidor.</li>
+  <li><b>Teste a conexão:</b> <code>GET /saude</code> (sem token) e <code>GET /me</code> com o token da conta.</li>
+  <li><b>Sincronize as empresas clientes</b> com <code>POST /empresas-clientes</code> (até 500 por chamada). Repita sempre que uma empresa for criada ou mudar na sua plataforma.</li>
+  <li><b>Sincronize os usuários</b> com <code>POST /usuarios</code> (opcional: o SSO também cria o usuário no primeiro login, mas a empresa do cliente precisa existir antes).</li>
+  <li><b>Crie a rota de SSO</b> no seu servidor (seção 3.2), que devolve o JWT SSO do usuário logado.</li>
+  <li><b>Escolha a forma de tela:</b> componente pronto (seção 6) ou telas próprias com a API (seções 7 a 21).</li>
+  <li><b>Configure a conta</b> (pelo componente, na área de Configurações, ou pela API): categorias, filas e membros, SLA, horário comercial, feriados, chat e chatbot.</li>
+  <li><b>Link do chamado nos e-mails:</b> defina <code>url_chamado_modelo</code> em <code>PUT /configuracoes</code> com a página da sua plataforma (ex.: <code>https://app.suaempresa.com/suporte/chamados/{id}</code>) e abra o componente com <code>chamadoInicial</code>.</li>
+  <li><b>Monitoramento:</b> aponte um monitor externo para <code>GET /saude</code>.</li>
+  <li><b>Rode o checklist</b> da seção 25.</li>
+</ol>
+
+<!-- ============================================================ 6 -->
+<h2>6. Integração pelo componente pronto (React)</h2>
+<p>O componente <code>&lt;SuporteTickets&gt;</code> é a página inteira de suporte. Ele mostra o que cada pessoa pode ver: o cliente vê a central de ajuda, os próprios chamados e o <b>botão flutuante do chat</b>; o time vê fila, chamados, console do chat, indicadores e, conforme o papel, a administração.</p>
+
+<h3>Instalação</h3>
+<p>A equipe entrega o pacote gerado por <code>build:lib</code> (arquivo <code>suporte-tickets.js</code>, ES module, e o CSS). React 19 e <code>react-dom</code> ficam por conta da sua aplicação. O formato de entrega (pacote npm privado ou arquivo em CDN) é combinado na integração.</p>
+
+<h3>Uso</h3>
+<pre><code>import { SuporteTickets } from "sistema-tickets-web";
+
+export function PaginaSuporte() {
+  return (
+    &lt;SuporteTickets
+      apiUrl="https://&lt;projeto&gt;.supabase.co/functions/v1/api/v1"
+      obterTokenSso={async () =&gt; (await fetch("/suporte/token-sso").then(r =&gt; r.json())).token}
+      chamadoInicial={idDoChamadoNaUrl}          // opcional
+      aoMudarTela={(tela) =&gt; sincronizarUrl(tela)} // opcional
+    /&gt;
+  );
+}</code></pre>
+
+<table>
+  <tr><th style="width:24%">Propriedade</th><th>Descrição</th></tr>
+  <tr><td><code>apiUrl</code></td><td>Base da API, terminando em <code>/api/v1</code>.</td></tr>
+  <tr><td><code>obterTokenSso</code></td><td>Função que devolve o JWT SSO atual (texto ou promessa). É chamada no login e sempre que a sessão expira.</td></tr>
+  <tr><td><code>chamadoInicial</code></td><td>Opcional. Id de um chamado: o componente abre direto no detalhe (ex.: link do e-mail).</td></tr>
+  <tr><td><code>aoMudarTela(tela)</code></td><td>Opcional. Avisa a cada troca de tela (<code>{ nome: "detalhe", id }</code>, <code>{ nome: "fila" }</code>…), para a sua plataforma atualizar a URL.</td></tr>
+  <tr><td><code>api</code></td><td>Opcional. Um cliente de API pronto, no lugar de <code>apiUrl</code> e <code>obterTokenSso</code> (usado em testes e na demonstração).</td></tr>
+</table>
+<ul>
+  <li>O componente traz o próprio CSS e não usa rotas de URL, para não conflitar com o roteador da sua aplicação.</li>
+  <li>O pacote também exporta <code>ApiTickets</code> (cliente da API), <code>ErroApi</code> e os tipos TypeScript da API.</li>
+  <li>O chat flutuante aparece em qualquer tela do componente quando o chat está ligado na conta.</li>
+</ul>
+
+<!-- ============================================================ 7 -->
+<h2>7. Públicas: saúde e login</h2>
+
+<div class="rota"><h4><span class="m GET">GET</span>/saude</h4>
+<p class="q"><b>Quem:</b> público (sem token). Para monitor externo.</p>
+<pre><code>200 { "status": "ok", "versao": "v1", "banco": true,
+      "job_sla": { "ok": true, "ultima_execucao": "2026-12-03T12:00:00+00:00" },
+      "emails": { "atrasados": 0, "falhas_24h": 0 } }</code></pre>
+<p><code>503</code> com <code>"status": "degradado"</code> quando o banco não responde ou o job de prazos parou há mais de 3 minutos.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/auth/sso</h4>
+<p class="q"><b>Quem:</b> público (a segurança é a assinatura do JWT). <b>Corpo:</b> <code>token</code> (JWT SSO).</p>
+<pre><code>200 { "token_sessao": "&lt;jwt-de-sessao&gt;", "expira_em": "2026-12-03T13:00:00.000Z",
+      "usuario": { "id": "…", "nome": "Maria Cliente", "email": "maria@exemplo.com",
+                   "perfil": "cliente", "empresa_cliente_id": "…" } }</code></pre>
+<p><b>Erros:</b> <code>400 validacao</code> (token ausente, perfil inválido, cliente sem empresa), <code>400 empresa_nao_sincronizada</code>, <code>401 nao_autenticado</code> (assinatura, <code>iss</code> ou <code>exp</code> inválidos), <code>403 usuario_inativo</code>. Todo login, com sucesso ou recusado, entra no log de acessos.</p></div>
+
+<!-- ============================================================ 8 -->
+<h2>8. Usuário, categorias e notificações</h2>
+
+<div class="rota"><h4><span class="m GET">GET</span>/me</h4>
+<p class="q"><b>Quem:</b> todos. Use logo após o login para montar a tela.</p>
+<pre><code>200 { "conta": { "id", "nome", "slug", "marca_logo_url", "marca_cor", "fuso_padrao": "America/Sao_Paulo" },
+      "perfil": "atendente", "papel": "Atendente",
+      "permissoes_sistema": ["chamados.atender", "chat.atender", "clientes.ver"],
+      "status": "offline",
+      "modulos": ["chamados", "chat", "chatbots", "inicio", "relatorios", "…"],
+      "usuario": { "id", "nome", "email", "empresa_cliente_id": null },
+      "permissoes": { "abrir_chamado": true, "ver_notas_internas": true, "assumir": true,
+                      "escalar": true, "mudar_prioridade": true, "configurar": false, "reabrir_e_confirmar": false } }</code></pre>
+<p><code>permissoes_sistema</code>: decida o que mostrar na sua tela por estas chaves (seção 22). <code>modulos</code>: módulos que o back-end oferece. Com token da conta, <code>perfil</code> é <code>sistema</code> e <code>usuario</code> é <code>null</code>.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/categorias</h4>
+<p class="q"><b>Quem:</b> todos. <b>Parâmetro:</b> <code>incluir_inativas=true</code> (só gestor e sistema).</p>
+<pre><code>200 { "dados": [{ "id", "nome": "Relatórios", "descricao", "nivel_padrao": "N1", "fila_padrao_id",
+                  "campos_extras_schema": [{ "chave": "modulo", "rotulo": "Módulo", "obrigatorio": false }],
+                  "artigos_sugeridos": [{ "titulo": "Como exportar", "url": "https://…" }],
+                  "ordem": 1, "ativa": true }],
+      "mensagem_deflexao": "Isto resolveu seu problema?" }</code></pre>
+<p>Use <code>campos_extras_schema</code> para montar campos adicionais no formulário de abertura, e <code>artigos_sugeridos</code> para sugerir artigos antes de o cliente abrir o chamado.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/notificacoes</h4>
+<p class="q"><b>Quem:</b> cliente, atendente, gestor (não o token da conta). <b>Parâmetros:</b> <code>lida</code> (<code>true</code>/<code>false</code>), <code>pagina</code>, <code>por_pagina</code>.</p>
+<pre><code>200 { "dados": [{ "id", "tipo": "mensagem_publica", "lida": false, "ticket_id", "ticket_numero": 12,
+                  "ticket_assunto": "Não consigo ver o relatório", "criado_em" }], "pagina": 1, "por_pagina": 25, "total": 1 }</code></pre>
+<p><b>Tipos:</b> <code>chamado_aberto</code>, <code>mensagem_cliente</code>, <code>mensagem_publica</code>, <code>aguardando_cliente</code>, <code>atribuido</code>, <code>escalado</code>, <code>resolvido</code>, <code>confirmado</code>, <code>reaberto</code>, <code>fechado</code>, <code>sla_alerta</code>, <code>sla_vencido</code>, <code>lembrete_resposta</code>, <code>fechado_automaticamente</code>. Quem fez a ação não é notificado. Parte delas também vai por e-mail.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/notificacoes/{id}/lida</h4>
+<p class="q"><b>Quem:</b> dono da notificação. <b>Resposta:</b> <code>200 { "id", "lida": true }</code>.</p></div>
+
+<!-- ============================================================ 9 -->
+<h2>9. Sincronização de empresas e usuários</h2>
+<p>Rotas <code>POST</code> só com o <b>token da conta</b>. Aceitam um objeto ou <code>{ "dados": [ ... ] }</code> com 1 a 500 itens. Criam ou atualizam pelo <code>id_externo</code>, então podem ser chamadas de novo sem duplicar.</p>
+
+<div class="rota"><h4><span class="m POST">POST</span>/empresas-clientes</h4>
+<p class="q"><b>Quem:</b> token da conta. <b>Corpo por item:</b> <code>id_externo</code>*, <code>nome</code>*, <code>ativa</code> (padrão <code>true</code>), <code>produtos</code> (opcional: lista de códigos de produto, veja a seção 20).</p>
+<pre><code>curl -X POST $BASE/empresas-clientes -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" \
+  -d '{ "dados": [{ "id_externo": "emp-001", "nome": "Empresa Exemplo", "produtos": ["terceirizacao"] }] }'
+200 { "dados": [{ "id": "…", "id_externo": "emp-001", "nome": "Empresa Exemplo", "ativa": true, "produtos": ["terceirizacao"] }] }</code></pre>
+<p><code>produtos</code> enviado <b>substitui</b> a lista de produtos da empresa (<code>[]</code> tira todos); omitido, <b>mantém</b> a lista atual. Os produtos definem quais perguntas do FAQ os clientes da empresa veem. <b>Erro:</b> <code>400 produto_nao_encontrado</code> (cadastre o produto antes, em <code>POST /produtos</code>).</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/empresas-clientes</h4>
+<p class="q"><b>Quem:</b> atendente, gestor, token da conta. Lista todas as empresas da conta, por nome. Cada empresa traz <code>produtos</code> (códigos dos produtos).</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/usuarios</h4>
+<p class="q"><b>Quem:</b> token da conta. <b>Corpo por item:</b> <code>id_externo</code>*, <code>nome</code>*, <code>email</code>*, <code>perfil</code>* (<code>cliente</code>, <code>atendente</code>, <code>gestor</code>), <code>empresa_id_externo</code> (obrigatório para cliente), <code>ativo</code> (padrão <code>true</code>).</p>
+<pre><code>200 { "dados": [{ "id", "id_externo": "u-100", "nome": "Maria Cliente", "email": "maria@exemplo.com",
+                  "perfil": "cliente", "empresa_cliente_id": "…", "ativo": true }] }</code></pre>
+<p><b>Erros:</b> <code>400 empresa_nao_sincronizada</code> (envie a empresa antes). Para desligar alguém, envie <code>"ativo": false</code>: a pessoa perde o acesso na próxima chamada.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/usuarios</h4>
+<p class="q"><b>Quem:</b> atendente, gestor, token da conta. <b>Parâmetros:</b> <code>perfil</code>, <code>pagina</code>, <code>por_pagina</code>.</p>
+<p>Lista paginada com <code>id</code>, <code>id_externo</code>, <code>nome</code>, <code>email</code>, <code>perfil</code>, <code>empresa_cliente_id</code>, <code>ativo</code> e <code>ultimo_acesso_em</code>.</p></div>
+
+<!-- ============================================================ 10 -->
+<h2>10. Chamados</h2>
+
+<h3>Objeto chamado</h3>
+<pre><code>{ "id": "…", "numero": 12, "assunto": "Não consigo ver o relatório", "descricao": "…",
+  "status": "em_atendimento", "prioridade": "normal", "nivel": "N1",
+  "fila": { "id", "nome": "Básico" }, "categoria": { "id", "nome": "Relatórios" },
+  "empresa_cliente": { "id", "nome": "Empresa Exemplo" },
+  "aberto_por_id": "…", "aberto_por": { "id", "nome": "Maria Cliente" },
+  "responsavel": { "id", "nome": "Ana Atendente" },        // null sem responsável
+  "campos_extras": {}, "origem": "tela",                    // tela | api | chat
+  "sla": { "vence_em": "2026-12-05T16:00:00Z", "pausado": false, "alerta": false, "vencido": false },
+  "primeira_resposta_em": null, "resolvido_em": null, "fechado_em": null,
+  "motivo_fechamento": null, "reaberto_qtd": 0, "criado_em": "…", "atualizado_em": "…" }</code></pre>
+
+<h3>Quem faz o quê no ciclo de vida</h3>
+<table>
+  <tr><th>Ação</th><th>Cliente</th><th>Time</th><th>Rota</th></tr>
+  <tr><td>Abrir</td><td>Sim</td><td>Sim</td><td><code>POST /tickets</code></td></tr>
+  <tr><td>Assumir</td><td>—</td><td>Sim (com usuário)</td><td><code>POST /tickets/{id}/assumir</code></td></tr>
+  <tr><td>Responder / nota interna</td><td>Só pública</td><td>Sim</td><td><code>POST /tickets/{id}/mensagens</code></td></tr>
+  <tr><td>Pedir retorno do cliente (pausa o prazo)</td><td>—</td><td>Sim</td><td>mensagem com <code>aguardar_cliente</code> ou <code>PATCH</code></td></tr>
+  <tr><td>Escalar de nível</td><td>—</td><td>Sim</td><td><code>POST /tickets/{id}/escalar</code></td></tr>
+  <tr><td>Resolver</td><td>—</td><td>Sim</td><td><code>POST /tickets/{id}/resolver</code></td></tr>
+  <tr><td>Confirmar solução (fecha)</td><td>Sim</td><td>—</td><td><code>POST /tickets/{id}/confirmar</code></td></tr>
+  <tr><td>Reabrir</td><td>Sim</td><td>—</td><td><code>POST /tickets/{id}/reabrir</code></td></tr>
+  <tr><td>Encerrar manualmente</td><td>—</td><td>Com <code>chamados.encerrar</code></td><td><code>PATCH</code> com <code>status: fechado</code></td></tr>
+</table>
+<p>Chamados resolvidos e sem resposta do cliente fecham sozinhos depois de <code>dias_encerramento_auto</code>; a reabertura vale até <code>dias_reabertura</code> (seção 17).</p>
+
+<div class="rota"><h4><span class="m POST">POST</span>/tickets</h4>
+<p class="q"><b>Quem:</b> cliente, atendente, gestor, token da conta.</p>
+<table>
+  <tr><th style="width:26%">Campo</th><th style="width:14%">Obrigatório</th><th>Regra</th></tr>
+  <tr><td><code>categoria_id</code></td><td>Sim</td><td>Categoria ativa. Define nível, fila e prazo</td></tr>
+  <tr><td><code>assunto</code></td><td>Sim</td><td>5 a 150 caracteres</td></tr>
+  <tr><td><code>descricao</code></td><td>Sim</td><td>10 a 20.000 caracteres</td></tr>
+  <tr><td><code>prioridade</code></td><td>Não</td><td><code>baixa</code>, <code>normal</code> (padrão), <code>alta</code>, <code>urgente</code>. Do cliente, só vale se a política permitir</td></tr>
+  <tr><td><code>campos_extras</code></td><td>Não</td><td>Objeto com as chaves de <code>campos_extras_schema</code> da categoria</td></tr>
+  <tr><td><code>empresa_cliente_id</code></td><td>Só time</td><td>O cliente usa a própria empresa</td></tr>
+</table>
+<pre><code>201 { "id": "…", "numero": 12, "status": "novo", "nivel": "N1", "prioridade": "normal",
+      "fila": { "id", "nome": "Básico" }, "sla_vence_em": "2026-12-05T16:00:00Z", "criado_em": "…" }</code></pre>
+<p><b>Efeitos:</b> inicia o prazo e notifica a fila e o cliente. <b>Erros:</b> <code>400 validacao</code>, <code>409 configuracao_incompleta</code> (nível sem política de SLA).</p>
+<div class="aviso">As telas do produto exigem <b>no mínimo 200 caracteres</b> na descrição e, para o cliente, <b>pelo menos uma foto ou vídeo</b>. A API ainda aceita a partir de 10 caracteres e sem anexo. Se você fizer telas próprias, aplique as mesmas regras.</div></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/tickets</h4>
+<p class="q"><b>Quem:</b> cliente (só os da própria empresa), atendente (das suas filas e os atribuídos a ele), gestor e token da conta (todos).</p>
+<p><b>Filtros (opcionais):</b> <code>status</code>, <code>nivel</code>, <code>prioridade</code>, <code>sla</code> (<code>no_prazo</code>, <code>alerta</code>, <code>vencido</code>), <code>fila_id</code>, <code>responsavel_id</code>, <code>empresa_cliente_id</code>, <code>categoria_id</code>, <code>situacao</code> (<code>abertos</code> ou <code>fechados</code>), <code>criado_de</code>, <code>criado_ate</code>, <code>busca</code> (assunto ou número, com ou sem <code>#</code>), <code>ordenar</code> (<code>sla_vence_em</code> padrão, <code>criado_em</code>, <code>atualizado_em</code>, <code>numero</code>, <code>prioridade</code>; <code>-</code> inverte), <code>pagina</code>, <code>por_pagina</code>.</p>
+<pre><code>curl "$BASE/tickets?situacao=abertos&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"
+200 { "dados": [ &lt;objeto chamado&gt; ], "pagina": 1, "por_pagina": 25, "total": 1 }</code></pre></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/tickets/{id}</h4>
+<p class="q"><b>Quem:</b> quem vê o chamado (senão <code>404</code>).</p>
+<p>Objeto chamado mais <code>mensagens</code> (<code>id</code>, <code>tipo</code> <code>publica</code>/<code>nota_interna</code>, <code>corpo</code>, <code>autor_nome</code>, <code>autor_perfil</code>, <code>criado_em</code>), <code>anexos</code> e, só para o time, <code>eventos</code> (histórico). O cliente nunca recebe notas internas nem os anexos delas.</p></div>
+
+<div class="rota"><h4><span class="m PATCH">PATCH</span>/tickets/{id}</h4>
+<p class="q"><b>Quem:</b> atendente, gestor, token da conta. <b>Corpo</b> (opcional, combinável):</p>
+<ul>
+  <li><code>status</code>: <code>em_atendimento</code> (de Novo), <code>aguardando_cliente</code> (de Em atendimento; pausa o prazo) ou <code>fechado</code> (exige <code>motivo</code> e a permissão <code>chamados.encerrar</code>).</li>
+  <li><code>nivel</code>: escala (exige <code>motivo</code>). <code>prioridade</code>: só ordena a fila, não muda o prazo.</li>
+  <li><code>responsavel_id</code>: atendente ou gestor ativo, ou <code>null</code>. O atendente só atribui a si ou a membro da fila.</li>
+</ul>
+<p><b>Resposta:</b> objeto chamado. <b>Erros:</b> <code>400</code>, <code>403</code>, <code>409 transicao_invalida</code>.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/assumir</h4>
+<p class="q"><b>Quem:</b> atendente da fila ou gestor (não o token da conta). Vira responsável; se Novo, passa a Em atendimento.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/escalar</h4>
+<p class="q"><b>Quem:</b> time. <b>Corpo:</b> <code>nivel</code>* (<code>N1</code>, <code>N2</code>, <code>N3</code>), <code>motivo</code>* (até 2.000).</p>
+<p>Só em Novo ou Em atendimento. Vai para a fila do novo nível, sem responsável, o prazo recomeça e o motivo vira nota interna.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/mensagens</h4>
+<p class="q"><b>Quem:</b> cliente (só pública) e time. <b>Corpo:</b> <code>corpo</code>* (1 a 20.000), <code>tipo</code> (<code>publica</code> padrão ou <code>nota_interna</code>), <code>aguardar_cliente</code> (booleano, resposta pública do time), <code>anexo_ids</code> (até 10).</p>
+<pre><code>201 { "mensagem": { "id", "tipo", "corpo", "corpo_mascarado", "autor_id", "criado_em" },
+      "status_ticket": "aguardando_cliente" }</code></pre>
+<p>Resposta do cliente em "aguardando cliente" volta o chamado para Em atendimento e retoma o prazo.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/resolver</h4>
+<p class="q"><b>Quem:</b> time. <b>Corpo:</b> <code>mensagem</code>* (a solução, vai ao cliente). Só de Em atendimento.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/confirmar</h4>
+<p class="q"><b>Quem:</b> cliente. Só de Resolvido. Fecha com <code>motivo_fechamento: "confirmado_pelo_cliente"</code>.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/reabrir</h4>
+<p class="q"><b>Quem:</b> cliente. <b>Corpo:</b> <code>motivo</code>* (1 a 5.000). Só de Resolvido, dentro do prazo de reabertura.</p>
+<p><b>Erros:</b> <code>409 reabertura_desativada</code>, <code>409 prazo_reabertura_expirado</code>.</p></div>
+
+<!-- ============================================================ 11 -->
+<h2>11. Anexos</h2>
+<p>O envio é em duas etapas: primeiro o arquivo, depois a mensagem que o usa.</p>
+
+<div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/anexos</h4>
+<p class="q"><b>Quem:</b> quem vê o chamado. <b>Corpo:</b> <code>multipart/form-data</code>, campo <code>arquivo</code> (1 a 10 arquivos).</p>
+<p><b>Aceitos:</b> imagens, vídeos, PDF, texto, CSV, Office e OpenDocument, até o limite da conta (padrão 20 MB por arquivo). Executáveis e scripts são recusados.</p>
+<pre><code>curl -X POST $BASE/tickets/&lt;id&gt;/anexos -H "Authorization: Bearer $TOKEN" -F "arquivo=@captura.png"
+201 { "dados": [{ "id": "…", "nome_arquivo": "captura.png", "tamanho_bytes": 20480, "tipo_mime": "image/png", "criado_em": "…" }] }
+
+# depois, ligue à mensagem:
+curl -X POST $BASE/tickets/&lt;id&gt;/mensagens -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "corpo": "Segue o print.", "anexo_ids": ["&lt;id-do-anexo&gt;"] }'</code></pre>
+<p><b>Erros:</b> <code>400 validacao</code> (tipo não aceito), <code>413 anexo_grande_demais</code>, <code>502 erro_storage</code>.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/anexos/{id}</h4>
+<p class="q"><b>Quem:</b> quem vê o chamado (o cliente não acessa anexos de nota interna).</p>
+<pre><code>200 { "url": "https://&lt;projeto&gt;…/storage/v1/object/sign/…", "expira_em": "…", "nome_arquivo": "captura.png" }</code></pre>
+<p>Link assinado, válido por <b>5 minutos</b>. Peça um novo a cada abertura; não guarde a URL.</p></div>
+
+<!-- ============================================================ 12 -->
+<h2>12. Chat ao vivo · lado do cliente</h2>
+<p>Rotas <code>/chat/*</code> são do <b>cliente</b> logado por SSO. Não há tempo real: consulte a conversa a cada <b>2 segundos</b> enquanto a janela estiver aberta.</p>
+
+<h3>Objeto conversa</h3>
+<pre><code>{ "id": "…", "numero": 7, "status": "espera",          // bot | espera | em_atendimento | encerrado | abandonado
+  "fila_id", "fila_nome": "Básico", "atendente_id": null, "atendente_nome": null,
+  "entrou_fila_em", "atendido_em": null, "encerrado_em": null, "criado_em",
+  "ticket_id": null, "cliente": { "id", "nome": "Maria Cliente", "empresa": "Empresa Exemplo" },
+  "posicao_fila": 2, "espera_estimada_min": 4, "nota": null, "comentario_nota": null, "nao_lidas": 1 }</code></pre>
+<p><b>Mensagem:</b> <code>{ "id", "chat_id", "autor": "cliente|atendente|bot|sistema", "autor_nome", "texto", "criado_em" }</code>. Mensagens do bot com menu trazem <code>opcoes: [{ "id": "0", "rotulo": "Falar com um consultor" }]</code>. Quando a rota devolve "conversa e mensagens", o formato é <code>{ "chat": {…}, "mensagens": [ … ] }</code>.</p>
+
+<h3>Fluxo do botão flutuante</h3>
+<ol>
+  <li><code>GET /chat/config</code>: se <code>ativo</code> for falso, não mostre o botão. Use <code>cor</code>, <code>titulo</code>, <code>saudacao</code> e <code>posicao</code> no visual.</li>
+  <li><code>GET /chat/ativo</code>: se o cliente já tem conversa aberta, retome.</li>
+  <li><code>POST /chat/iniciar</code> ao clicar em "Iniciar conversa".</li>
+  <li>A cada 2 s, <code>GET /chat/{id}</code>; envie com <code>POST /chat/{id}/mensagens</code> (texto ou <code>opcao_id</code> do menu do bot).</li>
+  <li>Em <code>espera</code>, mostre "Você é o Nº da fila" e a espera estimada.</li>
+  <li>Ao <code>encerrado</code>, ofereça a nota com <code>POST /chat/{id}/avaliar</code>.</li>
+</ol>
+
+<div class="rota"><h4><span class="m GET">GET</span>/chat/config</h4>
+<pre><code>200 { "ativo": true, "cor": "#1f5fbf", "titulo": "Fale com o suporte", "saudacao": "Olá! Como podemos ajudar?",
+      "posicao": "direita", "chatbot_id": null, "mensagem_offline": "…", "horario_inicio": "09:00",
+      "horario_fim": "18:00", "dias": [1,2,3,4,5], "avaliacao_ao_final": true,
+      "online": true, "dentro_horario": true }</code></pre>
+<p><code>online</code>: dentro do horário e com pelo menos um consultor online. Dentro do horário e sem ninguém online, o cliente entra na fila. Fora do horário, mostre <code>mensagem_offline</code>.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/chat/ativo</h4>
+<p>Conversa aberta e mensagens, ou <code>{ "chat": null, "mensagens": [] }</code>. Uma conversa encerrada sem nota continua aparecendo por 10 minutos, para a avaliação.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/chat/iniciar</h4>
+<p class="q"><b>Corpo:</b> <code>{}</code>. <b>Resposta:</b> <code>201</code> com conversa e mensagens (ou <code>200</code> com a conversa já aberta).</p>
+<p>Com chatbot em uso, o bot começa; sem chatbot, o cliente vai para a fila Básico. <b>Erros:</b> <code>409 chat_desativado</code>, <code>409 sem_fila</code>.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/chat/{id}</h4>
+<p>Conversa e mensagens (só do próprio cliente).</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/chat/{id}/mensagens</h4>
+<p class="q"><b>Corpo:</b> <code>texto</code> (até 5.000) <b>ou</b> <code>opcao_id</code>. <b>Resposta:</b> conversa e mensagens, com a resposta do bot quando houver.</p>
+<p><b>Erros:</b> <code>400 validacao</code>, <code>409 transicao_invalida</code> (conversa encerrada).</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/chat/{id}/encerrar</h4>
+<p>Na fila, a conversa vira <code>abandonado</code>; nos outros casos, <code>encerrado</code>.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/chat/{id}/avaliar</h4>
+<p class="q"><b>Corpo:</b> <code>nota</code>* (1 a 5), <code>comentario</code> (até 2.000). Só conversa <code>encerrado</code>.</p>
+<p><b>Erros:</b> <code>409 desativado</code> (avaliação desligada na conta).</p></div>
+
+<!-- ============================================================ 13 -->
+<h2>13. Chat ao vivo · lado do time</h2>
+<p>Rotas <code>/chats/*</code> exigem um <b>usuário do time</b> com a permissão <code>chat.atender</code> (o token da conta não atende chat). Consulte a lista e a conversa aberta a cada 2 segundos.</p>
+
+<div class="rota"><h4><span class="m GET">GET</span>/chats</h4>
+<p class="q"><b>Parâmetros:</b> <code>situacao</code> (<code>ativos</code> padrão, <code>historico</code>, <code>em_atendimento</code>), <code>busca</code>, <code>todos=1</code> (supervisão), <code>meus=1</code> (histórico só do usuário).</p>
+<pre><code>200 { "dados": [ { conversa } ], "minha_capacidade": 3, "meu_status": "online" }</code></pre>
+<p>Sem <code>chat.supervisionar</code>, o atendente vê a fila de espera das filas dele e as próprias conversas.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/chats/{id}</h4>
+<pre><code>200 { "chat": { … }, "mensagens": [ … ], "respostas_bot": { "empresa": "Empresa Exemplo" },
+      "outros_chamados": [{ "id", "numero": 12, "assunto": "…", "status": "novo" }] }</code></pre>
+<p>Se quem lê é o atendente da conversa, ela fica marcada como lida.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/chats/{id}/aceitar</h4>
+<p>Pega a conversa da fila e coloca o atendente como online. <b>Erros:</b> <code>409 transicao_invalida</code> (não está na fila), <code>409 limite_chats</code> (atendente no limite).</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/chats/{id}/mensagens</h4>
+<p class="q"><b>Quem:</b> o atendente da conversa. <b>Corpo:</b> <code>texto</code>* (até 5.000).</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/chats/{id}/transferir</h4>
+<p class="q"><b>Corpo:</b> <code>atendente_id</code> (vai direto para ele) <b>ou</b> <code>fila_id</code> (volta para a fila).</p>
+<p>O atendente transfere se a política <code>atendente.pode_transferir_chat</code> estiver ligada (padrão); a supervisão sempre pode.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/chats/{id}/encerrar</h4>
+<p>Encerra a conversa e, se a conta pede avaliação, convida o cliente a avaliar.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/chats/{id}/converter</h4>
+<p class="q"><b>Corpo:</b> <code>assunto</code> (opcional), <code>categoria_id</code> (opcional).</p>
+<pre><code>201 { "ticket_id": "…", "numero": 13 }</code></pre>
+<p>Cria um chamado com a conversa como descrição, origem <code>chat</code>, já assumido pelo atendente. <b>Erro:</b> <code>409 conflito</code> (a conversa já virou chamado).</p></div>
+
+<!-- ============================================================ 14 -->
+<h2>14. Chatbots</h2>
+<p>Exigem a permissão <code>chatbot.editar</code>. O chatbot em uso atende primeiro no chat e pode transferir para uma fila, abrir chamado ou encerrar.</p>
+
+<h3>Blocos</h3>
+<table>
+  <tr><th style="width:20%">Tipo</th><th>Campos</th><th>O que faz</th></tr>
+  <tr><td><code>mensagem</code></td><td><code>texto</code>, <code>proximo</code></td><td>Envia um texto e segue</td></tr>
+  <tr><td><code>menu</code></td><td><code>texto</code>, <code>opcoes</code> (1 a 12: <code>rotulo</code>, <code>proximo</code>)</td><td>Mostra botões de escolha</td></tr>
+  <tr><td><code>pergunta</code></td><td><code>texto</code>, <code>variavel</code>, <code>proximo</code></td><td>Guarda a resposta (aparece ao atendente em <code>respostas_bot</code>)</td></tr>
+  <tr><td><code>artigo</code></td><td><code>texto</code>, <code>artigo_id</code>, <code>proximo</code></td><td>Mostra a pergunta, a resposta e o link de um artigo do FAQ (só se o cliente puder ver o artigo; senão, só o <code>texto</code>)</td></tr>
+  <tr><td><code>transferir</code></td><td><code>texto</code>, <code>fila_id</code></td><td>Põe o cliente na fila (<code>null</code> = Básico)</td></tr>
+  <tr><td><code>abrir_chamado</code></td><td><code>texto</code>, <code>categoria_id</code></td><td>Abre um chamado com as respostas</td></tr>
+  <tr><td><code>encerrar</code></td><td><code>texto</code></td><td>Encerra a conversa</td></tr>
+</table>
+
+<div class="rota"><h4><span class="m GET">GET</span>/chatbots</h4>
+<pre><code>200 { "dados": [{ "id", "nome": "Triagem", "ativo": true, "canal": "chat", "inicio": "b1", "blocos": [ … ], "atualizado_em" }],
+      "em_uso": "&lt;id do chatbot do widget ou null&gt;" }</code></pre></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/chatbots</h4>
+<p class="q"><b>Corpo:</b> <code>nome</code>, <code>inicio</code>, <code>blocos</code> (até 200). Nasce desativado.</p>
+<pre><code>{ "nome": "Triagem", "inicio": "b1", "blocos": [
+  { "id": "b1", "tipo": "menu", "texto": "Como posso ajudar?",
+    "opcoes": [{ "rotulo": "Falar com um consultor", "proximo": "b2" }] },
+  { "id": "b2", "tipo": "transferir", "texto": "Vou chamar um consultor.", "fila_id": null } ] }</code></pre>
+<p><b>Erro:</b> <code>400 validacao</code> (campo <code>blocos</code>) com o primeiro problema encontrado.</p></div>
+
+<div class="rota"><h4><span class="m PUT">PUT</span>/chatbots/{id}</h4>
+<p class="q"><b>Corpo:</b> <code>nome</code>, <code>ativo</code>, <code>inicio</code>, <code>blocos</code>, <code>usar_no_chat</code>.</p>
+<p><code>"ativo": true, "usar_no_chat": true</code> coloca este bot no widget.</p></div>
+
+<div class="rota"><h4><span class="m DELETE">DELETE</span>/chatbots/{id}</h4>
+<p><code>204</code>. Se estava em uso, sai do widget.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/chatbots/{id}/simular</h4>
+<p class="q"><b>Corpo:</b> <code>bot</code> (rascunho opcional), <code>passo</code>, <code>texto</code> ou <code>opcao_id</code>. Não grava nada.</p>
+<pre><code>200 { "falas": [{ "autor": "bot", "texto": "Vou chamar um consultor." }], "aguardando": null,
+      "acao": { "tipo": "transferir", "fila_id": null } }</code></pre></div>
+
+<!-- ============================================================ 15 -->
+<h2>15. Equipe, status e pausas</h2>
+
+<div class="rota"><h4><span class="m PUT">PUT</span>/me/status</h4>
+<p class="q"><b>Quem:</b> usuário do time. <b>Corpo:</b> <code>status</code>* (<code>online</code>, <code>pausa</code>, <code>offline</code>), <code>motivo</code> (só pausa, até 60).</p>
+<p>Só quem está <b>online</b> conta para o chat. Cada pausa fica registrada.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/equipe/status</h4>
+<pre><code>200 { "dados": [{ "id", "nome": "Ana Atendente", "status": "online", "motivo_pausa": null,
+                  "filas": ["Básico"], "chats_ativos": 1, "chamados_abertos": 3 }], "fila_espera": 2 }</code></pre></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/equipe/{id}/atividade</h4>
+<p class="q"><b>Quem:</b> o próprio atendente, ou quem tem <code>chamados.ver_todos</code> ou <code>chat.supervisionar</code>.</p>
+<p>Resumo (abertos, aguardando, vencidos, resolvidos em 30 dias, TMR, nota média, chats ativos), chamados em aberto com prazo, últimas 30 respostas e últimas 10 conversas do atendente.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/pausas</h4>
+<p class="q"><b>Quem:</b> <code>chat.supervisionar</code>. Últimas 200 pausas (<code>fim</code> nulo = em andamento).</p></div>
+
+<!-- ============================================================ 16 -->
+<h2>16. Avaliações</h2>
+
+<div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/avaliar</h4>
+<p class="q"><b>Quem:</b> cliente. <b>Corpo:</b> <code>nota</code>* (1 a 5), <code>nps</code> (0 a 10), <code>comentario</code> (até 2.000).</p>
+<p>Só chamado Resolvido ou Fechado; uma avaliação por chamado (a nova substitui). <b>Erro:</b> <code>409 desativado</code>.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/tickets/{id}/avaliacao</h4>
+<p>A avaliação do chamado ou <code>null</code>.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/avaliacoes</h4>
+<p class="q"><b>Quem:</b> <code>satisfacao.ver</code>. <b>Parâmetros:</b> <code>dias</code> (1 a 365), <code>origem</code> (<code>chamado</code>/<code>chat</code>), <code>atendente_id</code>.</p>
+<p>Lista (até 200), total, KPIs (CSAT, nota média, NPS, com o período anterior) e a distribuição das notas.</p></div>
+
+<!-- ============================================================ 17 -->
+<h2>17. Configuração da conta</h2>
+<p>Escrita para gestor e token da conta. Cada recurso tem <code>GET /recurso</code> (lista), <code>POST /recurso</code> (cria, <code>201</code>) e <code>PATCH /recurso/{id}</code> (envie só o que muda). Desativar é <code>PATCH</code> com <code>"ativa": false</code>.</p>
+<table>
+  <tr><th style="width:22%">Recurso</th><th style="width:12%">Lê</th><th>Campos (* = obrigatório ao criar)</th><th style="width:10%">DELETE</th></tr>
+  <tr><td><code>/filas</code></td><td>time</td><td><code>nome</code>*, <code>nivel</code>*, <code>ativa</code></td><td>Não</td></tr>
+  <tr><td><code>/categorias</code></td><td>todos</td><td><code>nome</code>*, <code>descricao</code>, <code>nivel_padrao</code>*, <code>fila_padrao_id</code>*, <code>campos_extras_schema</code>, <code>artigos_sugeridos</code>, <code>ordem</code>, <code>ativa</code></td><td>Não</td></tr>
+  <tr><td><code>/politicas-sla</code></td><td>time</td><td><code>nivel</code>*, <code>prioridade</code>, <code>prazo_resolucao_min</code>*, <code>prazo_primeira_resposta_min</code>, <code>alerta_percentual</code>, <code>calendario_id</code>*, <code>ativa</code></td><td>Não</td></tr>
+  <tr><td><code>/calendarios</code></td><td>gestor</td><td><code>nome</code>*, <code>fuso</code>, <code>padrao</code></td><td>Não</td></tr>
+  <tr><td><code>/feriados</code></td><td>gestor</td><td><code>calendario_id</code>*, <code>data</code>* (AAAA-MM-DD), <code>descricao</code>*, <code>recorrente_anual</code></td><td>Sim</td></tr>
+  <tr><td><code>/respostas-padrao</code></td><td>time</td><td><code>titulo</code>*, <code>corpo</code>*, <code>categoria_id</code>, <code>ativa</code> (variáveis <code>{{cliente_nome}}</code> e <code>{{numero}}</code>)</td><td>Sim</td></tr>
+</table>
+
+<div class="rota"><h4><span class="m GET">GET</span> <span class="m POST">POST</span> <span class="m DELETE">DELETE</span>/filas/{id}/membros</h4>
+<p>Lista, inclui (<code>usuario_id</code>) e remove (<code>/filas/{id}/membros/{usuario_id}</code>) atendentes da fila. Só membros da fila recebem os chamados e chats dela.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span> <span class="m POST">POST</span> <span class="m DELETE">DELETE</span>/calendarios/{id}/turnos</h4>
+<p>Horário comercial: <code>dia_semana</code> (0 = domingo a 6 = sábado), <code>inicio</code> e <code>fim</code> (<code>hh:mm</code>). O prazo conta só dentro desses turnos e pula feriados. Não cadastre turnos sobrepostos.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span> <span class="m PUT">PUT</span>/configuracoes</h4>
+<pre><code>{ "dias_encerramento_auto": 5, "dias_reabertura": 7, "tamanho_max_anexo_mb": 20,
+  "limite_requisicoes_min": 600, "mensagem_deflexao": null,
+  "url_chamado_modelo": "https://app.suaempresa.com/suporte/chamados/{id}" }</code></pre>
+<p><code>url_chamado_modelo</code>: link do chamado nos e-mails, com <code>{id}</code> no lugar do id.</p></div>
+
+<!-- ============================================================ 18 -->
+<h2>18. Administração (papéis, políticas e logs)</h2>
+
+<div class="rota"><h4><span class="m GET">GET</span> <span class="m POST">POST</span>/admin/papeis · <span class="m PUT">PUT</span> <span class="m DELETE">DELETE</span>/admin/papeis/{id}</h4>
+<p class="q"><b>Quem:</b> <code>admin.equipe</code>. <b>Corpo:</b> <code>nome</code>*, <code>descricao</code>, <code>permissoes</code> (chaves da seção 21).</p>
+<p>Papéis padrão não podem ser apagados; papel com usuários também não (<code>409 conflito</code>).</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span> <span class="m POST">POST</span>/admin/equipe · <span class="m PATCH">PATCH</span>/admin/equipe/{id}</h4>
+<p class="q"><b>Quem:</b> <code>admin.equipe</code>. <b>POST:</b> <code>nome</code>*, <code>email</code>*, <code>papel_id</code>, <code>filas</code>, <code>id_externo</code> (o <code>sub</code> do SSO). <b>PATCH:</b> <code>ativo</code>, <code>papel_id</code>, <code>filas</code>.</p>
+<p>Use o mesmo <code>id_externo</code> que vai no <code>sub</code> do SSO, para não duplicar o usuário.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span> <span class="m PUT">PUT</span>/admin/politicas · /admin/conta · /admin/chat-config · /admin/seguranca · /admin/inativos</h4>
+<p class="q"><b>Quem:</b> <code>admin.conta</code> (políticas, conta, segurança) ou <code>admin.estrutura</code> (chat-config, inativos). O PUT mescla só as chaves enviadas.</p>
+<ul>
+  <li><b>politicas:</b> ex.: <code>cliente.pode_definir_prioridade</code>, <code>reabertura.permitida</code>, <code>geral.remover_avaliacao_ao_reabrir</code>, <code>avaliacao.chamado_ao_finalizar</code>, <code>atendente.pode_transferir_chat</code>.</li>
+  <li><b>conta:</b> <code>nome</code>, <code>fuso</code>, <code>marca_cor</code> (<code>#RRGGBB</code>), <code>marca_logo_url</code> e dados de contato.</li>
+  <li><b>chat-config:</b> <code>ativo</code>, aparência, <code>horario_inicio</code>/<code>horario_fim</code>, <code>dias</code>, <code>limite_chats_por_atendente</code> (1 a 20), <code>chatbot_id</code>, <code>avaliacao_ao_final</code>.</li>
+  <li><b>inativos:</b> <code>aguardando_cliente_dias</code> e <code>resolvido_dias</code>.</li>
+</ul></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/admin/log-acessos · /admin/auditoria</h4>
+<p class="q"><b>Quem:</b> <code>admin.logs</code>.</p>
+<p>Últimos 300 logins (com IP, dispositivo e sucesso) e últimos 300 eventos de chamados (quem, quando, ação, de/para).</p></div>
+
+<!-- ============================================================ 19 -->
+<h2>19. Indicadores, relatórios e exportação</h2>
+<p><b>Filtros</b> de <code>/painel</code> e <code>/relatorios/{chave}</code>: <code>dias</code> (1 a 90, padrão 30), <code>fila_id</code>, <code>atendente_id</code>, <code>empresa_id</code>, <code>categoria_id</code>, <code>nivel</code>.</p>
+
+<div class="rota"><h4><span class="m GET">GET</span>/painel</h4>
+<p class="q"><b>Quem:</b> <code>relatorios.ver</code>.</p>
+<p>16 KPIs (criados, resolvidos, backlog, SLA, TMR, TMPR, 1º contato, reabertura, escalação, CSAT, nota, NPS, TME, TMA, abandono, autoatendimento), cada um com o período anterior, mais 6 gráficos e a tabela da equipe.</p>
+<pre><code>{ "kpis": [{ "chave": "tmr", "rotulo": "TMR", "valor": 18.4, "formato": "horas", "anterior": 20.1,
+             "maior_melhor": false, "definicao": "…" }], "criados_resolvidos": { … }, "equipe": [ … ] }</code></pre></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/inicio · /inicio/contadores</h4>
+<p class="q"><b>Quem:</b> time.</p>
+<p>Tela inicial: KPIs de 7 dias, gráfico de 14 dias e contadores (<code>meus_abertos</code>, <code>meus_aguardando</code>, <code>sem_responsavel</code>, <code>vencidos</code>, <code>chats_espera</code>). <code>/inicio/contadores</code> é a versão leve, para consultar a cada 10 s.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/relatorios/catalogo · /relatorios/{chave}</h4>
+<p class="q"><b>Quem:</b> <code>relatorios.ver</code> (os de acesso pedem também <code>admin.logs</code>).</p>
+<p>30 relatórios prontos. Resposta: <code>{ id, titulo, descricao, colunas, linhas, grafico?, totais? }</code>.</p></div>
+
+<div class="rota"><h4>Relatórios personalizados</h4>
+<p><span class="m GET">GET</span><code>/relatorios-personalizados</code> · <span class="m POST">POST</span><code>/relatorios-personalizados</code> · <span class="m POST">POST</span><code>/relatorios-personalizados/previa</code> · <span class="m GET">GET</span><code>/relatorios-personalizados/{id}/resultado</code> · <span class="m DELETE">DELETE</span><code>/relatorios-personalizados/{id}</code></p>
+<table>
+  <tr><th>Fonte</th><th><code>agrupar_por</code></th><th><code>metrica</code></th></tr>
+  <tr><td><code>chamados</code></td><td>empresa, categoria, atendente, fila, nivel, prioridade, status, dia</td><td>quantidade, tmr_horas, tmpr_min, sla_pct</td></tr>
+  <tr><td><code>chats</code></td><td>atendente, fila, dia</td><td>quantidade, tme_min, tma_min</td></tr>
+  <tr><td><code>avaliacoes</code></td><td>atendente, empresa, fila, dia</td><td>quantidade, nota_media, csat_pct</td></tr>
+</table>
+<p>Corpo: <code>nome</code>, <code>fonte</code>, <code>agrupar_por</code>, <code>metrica</code>, <code>periodo_dias</code> (1 a 90), <code>visualizacao</code> (<code>grafico</code>/<code>tabela</code>). Grupo sem dados para a métrica volta com <code>valor: null</code>.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/exportar/{chave}</h4>
+<p class="q"><b>Quem:</b> <code>relatorios.exportar</code> (o <code>backup</code> pede também <code>admin.conta</code>).</p>
+<p>Chaves: <code>clientes</code>, <code>chamados</code>, <code>chats</code>, <code>avaliacoes</code> (CSV com <code>;</code>) e <code>backup</code> (JSON). Até 50 mil linhas.</p>
+<pre><code>200 { "nome_arquivo": "chamados-2026-12-03.csv", "tipo": "text/csv", "conteudo": "numero;assunto;…" }</code></pre></div>
+
+<!-- ============================================================ 20 -->
+<h2>20. Base de conhecimento (FAQ) por produto</h2>
+<p>Cada conta cadastra os seus <b>produtos</b> (ex.: Terceirização Comercial) e liga cada empresa cliente a um ou mais deles. Cada <b>artigo</b> (pergunta e resposta) vale para os produtos ligados a ele; artigo sem produto vale para todos os clientes.</p>
+<p><b>O que o cliente vê:</b> só artigo <b>publicado</b> e do produto da empresa dele (ou sem produto). Rascunho e artigo de outro produto não aparecem na lista, e abrir pelo id responde <code>404</code>. Para o cliente, o artigo vem sem os campos internos (<code>publicado</code>, <code>a_validar</code>, <code>visualizacoes</code>, <code>votos_util</code>, <code>votos_nao_util</code> e <code>util</code>). O time vê tudo.</p>
+<p><b>Permissões:</b> produtos pedem <code>admin.estrutura</code>; produtos da empresa pedem <code>clientes.editar</code>; artigos pedem <code>artigos.editar</code>. O token da conta tem todas. Ler produtos e artigos não pede permissão de papel.</p>
+
+<h3>Objetos</h3>
+<pre><code>Produto: { "id": "…", "id_externo": "terceirizacao", "nome": "Terceirização Comercial",
+           "descricao": "…", "ativo": true, "ordem": 1 }
+
+Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contratação?",   // titulo = a pergunta
+           "resposta": "Texto da resposta.", "secao": "Contratação e Onboarding", "url": null,
+           "categoria_id": null, "palavras_chave": ["contrato"], "produtos": ["&lt;id do produto&gt;"],
+           "publicado": true, "a_validar": false, "ordem": 1,
+           "visualizacoes": 12, "votos_util": 5, "votos_nao_util": 1, "util": 83, "atualizado_em": "…" }</code></pre>
+<p><code>id_externo</code> do produto é o código dele na sua plataforma. <code>codigo</code> do artigo (único por conta) permite reimportar sem duplicar. <code>produtos</code> do artigo é a lista de ids; lista vazia vale para todos. <code>a_validar</code> é um aviso interno de que a resposta precisa de validação; quem decide se o cliente vê é <code>publicado</code>.</p>
+
+<div class="rota"><h4><span class="m GET">GET</span>/produtos</h4>
+<p class="q"><b>Quem:</b> time e token da conta veem todos; o cliente vê só os produtos ativos da empresa dele.</p>
+<pre><code>200 { "dados": [ { produto } ] }</code></pre></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/produtos · <span class="m PATCH">PATCH</span>/produtos/{id}</h4>
+<p class="q"><b>Quem:</b> <code>admin.estrutura</code>. <b>Corpo (POST):</b> um produto ou <code>{ "dados": [ ... ] }</code> (1 a 100), com <code>id_externo</code>* (até 100), <code>nome</code>* (até 100), <code>descricao</code> (até 500), <code>ativo</code> (padrão <code>true</code>) e <code>ordem</code> (padrão 0). Cria ou atualiza pelo <code>id_externo</code>. O <code>PATCH</code> altera só o que for enviado.</p>
+<pre><code>curl -X POST $BASE/produtos -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" \
+  -d '{ "id_externo": "terceirizacao", "nome": "Terceirização Comercial", "ordem": 1 }'
+200 { "dados": [ { produto } ] }</code></pre>
+<p>No <code>POST</code> de um produto que já existe, <code>descricao</code>, <code>ativo</code> e <code>ordem</code> não enviados mantêm o valor atual. <b>Erros:</b> <code>400 validacao</code>, <code>403 sem_permissao</code>, <code>404</code> (PATCH).</p></div>
+
+<div class="rota"><h4><span class="m PUT">PUT</span>/empresas-clientes/{id}/produtos</h4>
+<p class="q"><b>Quem:</b> <code>clientes.editar</code>. <b>Corpo:</b> <code>{ "produtos": [ ... ] }</code> (até 50), com ids ou códigos. A lista enviada substitui a anterior.</p>
+<pre><code>curl -X PUT $BASE/empresas-clientes/&lt;id&gt;/produtos -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "produtos": ["terceirizacao", "terceirizacao_marketing"] }'
+200 { "empresa_cliente_id": "…", "produtos": ["&lt;id&gt;", "&lt;id&gt;"] }</code></pre>
+<p><b>Erros:</b> <code>400 validacao</code>, <code>400 produto_nao_encontrado</code>, <code>403 sem_permissao</code>, <code>404</code> (empresa). Para manter a lista pela sincronização, use o campo <code>produtos</code> de <code>POST /empresas-clientes</code> (seção 9).</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/artigos</h4>
+<p class="q"><b>Quem:</b> todos (o cliente recebe só o que pode ver). <b>Parâmetros:</b> <code>busca</code> (até 200 caracteres), <code>produto</code> (id; só para o time; traz os do produto e os gerais), <code>secao</code> (texto exato), <code>categoria_id</code>.</p>
+<p>A busca usa termos com 3 ou mais letras, sem acento. Casar na pergunta vale mais que na palavra-chave, que vale mais que na resposta; termo raro pesa mais que termo comum. Palavras com 6 ou mais letras perdem as 2 últimas, para casar "trocar" com "troca". Com <code>busca</code>, volta só quem casou (até 30), do mais relevante ao menos. Sem paginação.</p>
+<pre><code>curl "$BASE/artigos?busca=contrato" -H "Authorization: Bearer $TOKEN"
+200 { "dados": [ { artigo } ] }</code></pre></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/artigos/{id}</h4>
+<p class="q"><b>Quem:</b> todos. Cliente que não pode ver o artigo recebe <code>404</code>. Quando o cliente abre, a API conta uma visualização.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/artigos · <span class="m PATCH">PATCH</span>/artigos/{id} · <span class="m DELETE">DELETE</span>/artigos/{id}</h4>
+<p class="q"><b>Quem:</b> <code>artigos.editar</code>. <b>Corpo (POST):</b> <code>titulo</code>* (até 300) e <code>resposta</code>* (até 10000); opcionais: <code>codigo</code> (até 40), <code>secao</code> (até 100), <code>url</code> (http:// ou https://), <code>categoria_id</code> (o artigo é sugerido ao abrir chamado nessa categoria), <code>palavras_chave</code> e <code>produtos</code> (listas de até 50; produtos aceitam ids ou códigos), <code>publicado</code> e <code>a_validar</code> (padrão <code>false</code>), <code>ordem</code> (0 a 100000). O <code>PATCH</code> altera só o que for enviado; <code>produtos</code> enviado substitui a lista.</p>
+<pre><code>curl -X POST $BASE/artigos -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "codigo": "C-01", "titulo": "Como funciona a contratação?", "resposta": "Texto da resposta.",
+        "produtos": ["terceirizacao"], "publicado": true }'
+201 { artigo }          (PATCH: 200 { artigo }; DELETE: 204)</code></pre>
+<p><b>Erros:</b> <code>400 validacao</code>, <code>400 produto_nao_encontrado</code>, <code>403 sem_permissao</code>, <code>404</code>, <code>409 codigo_em_uso</code>.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/artigos/importar</h4>
+<p class="q"><b>Quem:</b> <code>artigos.editar</code> (com <code>produtos</code> no corpo, também <code>admin.estrutura</code>). <b>Corpo:</b> <code>artigos</code>* (1 a 1000, com os campos de <code>POST /artigos</code> e <code>codigo</code> obrigatório) e <code>produtos</code> (opcional, como em <code>POST /produtos</code>).</p>
+<pre><code>curl -X POST $BASE/artigos/importar -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" \
+  -d '{ "produtos": [{ "id_externo": "terceirizacao", "nome": "Terceirização Comercial" }],
+        "artigos": [{ "codigo": "C-01", "titulo": "Pergunta?", "resposta": "Resposta.",
+                      "produtos": ["terceirizacao"], "publicado": true }] }'
+200 { "importados": 1, "produtos": 1 }</code></pre>
+<p>Tudo numa transação: se um item falha, nada é gravado. Reimportar atualiza pelo <code>codigo</code>, sem duplicar, e sobrescreve os campos do artigo com o que veio, inclusive <code>publicado</code>, <code>a_validar</code> e <code>produtos</code>. Em produto que já existe, só <code>nome</code> e <code>descricao</code> mudam. <b>Erros:</b> <code>400 validacao</code> (campo <code>artigos[n].codigo</code> quando falta o código), <code>400 produto_nao_encontrado</code>, <code>403 sem_permissao</code>.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/artigos/{id}/util</h4>
+<p class="q"><b>Quem:</b> todos que podem ver o artigo (senão <code>404</code>). <b>Corpo:</b> <code>{ "util": true }</code> ou <code>{ "util": false }</code>*. Soma um voto; não há controle de voto repetido. Não conta visualização.</p>
+<pre><code>200 { "ok": true }</code></pre></div>
+
+<!-- ============================================================ 21 -->
+<h2>21. LGPD</h2>
+
+<div class="rota"><h4><span class="m GET">GET</span>/usuarios/{id}/exportacao</h4>
+<p class="q"><b>Quem:</b> gestor e token da conta.</p>
+<p>Dados do usuário: cadastro, chamados abertos, mensagens escritas, anexos enviados, notificações e e-mails.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/usuarios/{id}/anonimizar</h4>
+<p class="q"><b>Quem:</b> gestor e token da conta.</p>
+<p>Troca nome, e-mail e <code>id_externo</code> e desativa o usuário. O histórico dos chamados é mantido. <b>Erro:</b> <code>409 transicao_invalida</code> (já anonimizado).</p></div>
+<div class="aviso">Hoje a exportação não inclui conversas de chat, avaliações e log de acessos, e a anonimização não altera o texto de mensagens nem o nome gravado nas mensagens de chat. Correção prevista.</div>
+
+<!-- ============================================================ 22 -->
+<h2>22. Permissões</h2>
+<p>O time recebe um papel. O token da conta tem todas as permissões. Clientes não têm papel: veem só os próprios chamados e os da sua empresa.</p>
+<table>
+  <tr><th style="width:30%">Chave</th><th>O que libera</th></tr>
+  <tr><td><code>chamados.atender</code></td><td>Atender chamados</td></tr>
+  <tr><td><code>chamados.ver_todos</code></td><td>Ver chamados de todas as filas</td></tr>
+  <tr><td><code>chamados.encerrar</code></td><td>Encerrar chamados manualmente</td></tr>
+  <tr><td><code>chat.atender</code></td><td>Atender no chat ao vivo</td></tr>
+  <tr><td><code>chat.supervisionar</code></td><td>Ver todas as conversas, equipe e pausas; transferir sempre</td></tr>
+  <tr><td><code>chatbot.editar</code></td><td>Criar e editar chatbots</td></tr>
+  <tr><td><code>clientes.ver</code> / <code>clientes.editar</code></td><td>Ver e editar clientes e empresas</td></tr>
+  <tr><td><code>artigos.editar</code></td><td>Criar, editar, apagar e importar artigos do FAQ</td></tr>
+  <tr><td><code>satisfacao.ver</code></td><td>Avaliações e NPS</td></tr>
+  <tr><td><code>relatorios.ver</code> / <code>relatorios.exportar</code></td><td>Painel, relatórios e exportação</td></tr>
+  <tr><td><code>admin.estrutura</code></td><td>Filas, categorias, SLA, chat, inativos e produtos</td></tr>
+  <tr><td><code>admin.equipe</code></td><td>Usuários e papéis</td></tr>
+  <tr><td><code>admin.conta</code></td><td>Dados da conta, políticas, segurança e backup</td></tr>
+  <tr><td><code>admin.logs</code></td><td>Log de acessos e auditoria</td></tr>
+</table>
+<p>Papéis padrão: <b>Administrador</b> (todas), <b>Gestor</b>, <b>Supervisor</b> e <b>Atendente</b>. Na sua tela, mostre ou esconda ações conforme <code>permissoes_sistema</code> de <code>GET /me</code>; a API recusa com <code>403</code> o que não for permitido.</p>
+
+<!-- ============================================================ 23 -->
+<h2>23. Tabela de erros</h2>
+<table>
+  <tr><th style="width:9%">HTTP</th><th style="width:28%">Código</th><th>Quando</th><th style="width:26%">O que fazer</th></tr>
+  <tr><td>400</td><td><code>validacao</code></td><td>Campo ausente ou inválido (veja <code>campo</code>)</td><td>Mostrar a mensagem no campo</td></tr>
+  <tr><td>400</td><td><code>json_invalido</code></td><td>Corpo não é objeto JSON</td><td>Corrigir a chamada</td></tr>
+  <tr><td>400</td><td><code>referencia_invalida</code></td><td>Aponta para registro que não existe</td><td>Conferir o id</td></tr>
+  <tr><td>400</td><td><code>empresa_nao_sincronizada</code></td><td>Empresa do usuário ainda não enviada</td><td>Enviar em <code>POST /empresas-clientes</code></td></tr>
+  <tr><td>400</td><td><code>produto_nao_encontrado</code></td><td>Código ou id de produto não cadastrado</td><td>Cadastrar em <code>POST /produtos</code></td></tr>
+  <tr><td>401</td><td><code>nao_autenticado</code></td><td>Token ausente, inválido ou expirado</td><td>Refazer o SSO e repetir</td></tr>
+  <tr><td>403</td><td><code>sem_permissao</code></td><td>Perfil ou papel sem permissão</td><td>Esconder a ação</td></tr>
+  <tr><td>403</td><td><code>usuario_inativo</code></td><td>Usuário desativado</td><td>Avisar o usuário</td></tr>
+  <tr><td>404</td><td><code>nao_encontrado</code></td><td>Não existe, é de outra conta ou o perfil não vê</td><td>Tratar como inexistente</td></tr>
+  <tr><td>409</td><td><code>transicao_invalida</code></td><td>Status não permite a ação</td><td>Recarregar o chamado ou a conversa</td></tr>
+  <tr><td>409</td><td><code>codigo_em_uso</code></td><td>Já existe artigo com esse código</td><td>Usar outro código ou alterar o artigo existente</td></tr>
+  <tr><td>409</td><td><code>conflito</code></td><td>Registro duplicado</td><td>Mostrar a mensagem</td></tr>
+  <tr><td>409</td><td><code>prazo_reabertura_expirado</code></td><td>Passou o prazo de reabertura</td><td>Sugerir novo chamado</td></tr>
+  <tr><td>409</td><td><code>reabertura_desativada</code></td><td>Reabertura desligada na conta</td><td>Sugerir novo chamado</td></tr>
+  <tr><td>409</td><td><code>configuracao_incompleta</code></td><td>Falta política de SLA ou fila do nível</td><td>Avisar o administrador</td></tr>
+  <tr><td>409</td><td><code>desativado</code></td><td>Recurso desligado por política</td><td>Esconder a ação</td></tr>
+  <tr><td>409</td><td><code>chat_desativado</code> / <code>sem_fila</code></td><td>Chat desligado ou sem fila ativa</td><td>Esconder o botão do chat</td></tr>
+  <tr><td>409</td><td><code>limite_chats</code></td><td>Atendente no limite de conversas</td><td>Encerrar uma conversa antes</td></tr>
+  <tr><td>413</td><td><code>anexo_grande_demais</code> / <code>muito_grande</code></td><td>Arquivo ou exportação acima do limite</td><td>Reduzir o tamanho</td></tr>
+  <tr><td>429</td><td><code>limite_requisicoes</code></td><td>Passou o limite por minuto</td><td>Esperar <code>Retry-After</code></td></tr>
+  <tr><td>500</td><td><code>erro_interno</code></td><td>Erro não tratado</td><td>Repetir depois; avisar o suporte</td></tr>
+  <tr><td>502</td><td><code>erro_storage</code></td><td>Falha no armazenamento de anexos</td><td>Repetir o envio</td></tr>
+</table>
+
+<!-- ============================================================ 24 -->
+<h2>24. Limitações atuais e o que vem</h2>
+<table>
+  <tr><th style="width:32%">Item</th><th>Hoje</th><th style="width:24%">Previsto</th></tr>
+  <tr><td>Webhooks (avisar a sua plataforma quando algo muda)</td><td>Não existem. Consulte a API (ex.: <code>GET /tickets?ordenar=-atualizado_em</code>).</td><td>Fase 5</td></tr>
+  <tr><td>Tokens de API com escopos</td><td>Um único token por conta, com acesso total.</td><td>Fase 5</td></tr>
+  <tr><td>Receber chamados por e-mail</td><td>O sistema só envia e-mails.</td><td>Fase 5</td></tr>
+  <tr><td>Tempo real</td><td>Consulta periódica (chat a cada 2 s).</td><td>Avaliar Supabase Realtime</td></tr>
+  <tr><td>Widget de chat para qualquer site (script)</td><td>O chat flutuante vem dentro do componente React, ou é feito pela API.</td><td>Em avaliação</td></tr>
+  <tr><td>WhatsApp</td><td>Não há integração.</td><td>Em avaliação</td></tr>
+  <tr><td>Regra de abertura (200 caracteres + foto/vídeo)</td><td>Só nas telas; a API aceita 10 caracteres sem anexo.</td><td>Correção prevista</td></tr>
+  <tr><td>Perfil no SSO</td><td>Cada login atualiza o perfil enviado no JWT. Envie sempre o perfil correto da pessoa.</td><td>Em definição</td></tr>
+  <tr><td>Clientes e empresas pela tela</td><td>Só na demonstração; a sincronização pela API já funciona.</td><td>Fase 4</td></tr>
+  <tr><td>Perguntas do FAQ "a validar"</td><td>Entram como rascunho e o cliente não as vê, até a validação interna.</td><td>Validação do time</td></tr>
+  <tr><td>Links dos tutoriais (WIKI-001 a WIKI-026)</td><td>As respostas do FAQ ainda não têm o link, porque os vídeos não foram gravados.</td><td>Após a gravação</td></tr>
+  <tr><td>Produto no chamado</td><td>O produto da empresa não é gravado no chamado; a API não filtra chamados por produto.</td><td>Em definição</td></tr>
+</table>
+
+<!-- ============================================================ 25 -->
+<h2>25. Checklist de integração</h2>
+<table>
+  <tr><th style="width:6%">✓</th><th>Item</th></tr>
+  <tr><td>☐</td><td>Token da conta e segredo SSO guardados só no servidor, fora do repositório</td></tr>
+  <tr><td>☐</td><td><code>GET /saude</code> responde <code>ok</code> e <code>GET /me</code> responde com o token da conta</td></tr>
+  <tr><td>☐</td><td>Empresas clientes sincronizadas (e rotina para manter atualizadas)</td></tr>
+  <tr><td>☐</td><td>Rota de SSO no servidor gerando o JWT com <code>iss</code>, <code>sub</code>, <code>nome</code>, <code>email</code>, <code>perfil</code>, <code>empresa_id_externo</code> e <code>exp</code> curto</td></tr>
+  <tr><td>☐</td><td>Login testado com um cliente, um atendente e um gestor</td></tr>
+  <tr><td>☐</td><td>Cliente não vê chamados de outra empresa nem notas internas</td></tr>
+  <tr><td>☐</td><td>Sessão expirada (60 min) renovada sem o usuário perceber</td></tr>
+  <tr><td>☐</td><td>Categorias, filas, membros, SLA, horário e feriados configurados</td></tr>
+  <tr><td>☐</td><td>Produtos cadastrados, empresas ligadas aos produtos e FAQ importado; cliente de cada produto vê só as perguntas dele</td></tr>
+  <tr><td>☐</td><td>Chat ligado, horário definido e (opcional) chatbot em uso; conversa testada de ponta a ponta</td></tr>
+  <tr><td>☐</td><td><code>url_chamado_modelo</code> configurado e link do e-mail abrindo o chamado certo</td></tr>
+  <tr><td>☐</td><td>Tratamento de <code>401</code>, <code>403</code>, <code>409</code> e <code>429</code> na sua aplicação</td></tr>
+  <tr><td>☐</td><td>Monitor externo apontado para <code>/saude</code></td></tr>
+</table>
+<p class="rodape-doc">Guia gerado a partir do código e de <code>docs/api.md</code> em 03/12/2026. Versão de teste: os endereços reais serão informados quando a homologação for publicada. Dados de exemplo são fictícios.</p>
+
+</body>
+</html>

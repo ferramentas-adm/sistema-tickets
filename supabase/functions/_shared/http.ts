@@ -27,15 +27,19 @@ export function respostaErro(
 }
 
 /** Erro de negócio: a API responde com o status e o código informados. */
+// Campos declarados por extenso (sem "parameter properties") para o módulo rodar também
+// nos testes unitários do Node, que só removem tipos.
 export class ErroApi extends Error {
-  constructor(
-    public status: number,
-    public codigo: string,
-    mensagem: string,
-    public campo?: string,
-    public cabecalhos: Record<string, string> = {},
-  ) {
+  status: number;
+  codigo: string;
+  campo?: string;
+  cabecalhos: Record<string, string>;
+  constructor(status: number, codigo: string, mensagem: string, campo?: string, cabecalhos: Record<string, string> = {}) {
     super(mensagem);
+    this.status = status;
+    this.codigo = codigo;
+    this.campo = campo;
+    this.cabecalhos = cabecalhos;
   }
 }
 

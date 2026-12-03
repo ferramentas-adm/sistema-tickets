@@ -499,7 +499,8 @@ function alterarTicket(u: Eu, t: TicketDemo, c: Corpo) {
     if (t.status === "novo" && status === "em_atendimento") mudarStatus(t, u.id, status);
     else if (t.status === "em_atendimento" && status === "aguardando_cliente") { mudarStatus(t, u.id, status); slaPausar(t, Date.now()); notificarCliente(t, "aguardando_cliente"); }
     else if (status === "fechado" && t.status !== "fechado") {
-      if (!ehGestor(u)) throw semPermissao("Só o gestor encerra chamados manualmente.");
+      // Como a API real: exige a permissão chamados.encerrar do papel.
+      if (!permissoesDe(estado.sistema!, u).permissoes.includes("chamados.encerrar")) throw semPermissao("Seu papel não tem permissão para encerrar chamados.");
       if (!motivo) throw invalido("motivo", "O motivo do encerramento é obrigatório.");
       t.fechado_em = agoraIso();
       t.motivo_fechamento = motivo;

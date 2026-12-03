@@ -3,11 +3,12 @@
 // Gerador com semente fixa: todos veem os mesmos números.
 import type { Nivel, Prioridade, Status } from "../api/tipos";
 import type {
-  Artigo, Avaliacao, Chat, Chatbot, ConfigChat, DadosConta, LogAcesso, MensagemChat, Papel, Politicas,
+  Artigo, Avaliacao, Produto, Chat, Chatbot, ConfigChat, DadosConta, LogAcesso, MensagemChat, Papel, Politicas,
   RelatorioPersonalizado, StatusAtendente,
 } from "../api/tiposSistema";
 import { PERMISSOES } from "../api/tiposSistema";
 import type { Estado, TicketDemo } from "./dados";
+import FAQ from "../../../dados/faq-grupo-silva.json";
 
 export type ChatDemo = Omit<Chat, "fila_nome" | "atendente_nome" | "posicao_fila" | "espera_estimada_min" | "cliente" | "nao_lidas"> & {
   cliente_id: string;
@@ -28,6 +29,9 @@ export type EstadoSistema = {
   chatbots: Chatbot[];
   avaliacoes: Avaliacao[];
   artigos: Artigo[];
+  produtos: Produto[];
+  /** Empresa cliente → ids dos produtos contratados. */
+  produtosDaEmpresa: Record<string, string[]>;
   logAcessos: LogAcesso[];
   politicas: Politicas;
   configChat: ConfigChat;
@@ -283,10 +287,15 @@ export function gerarSistema(estado: Estado, slaVence: (inicioMs: number, nivel:
     };
   }).sort((a, b) => b.criado_em.localeCompare(a.criado_em));
 
-  const artigos: Artigo[] = estado.categorias.flatMap((c) => c.artigos_sugeridos.map((a, k) => ({
-    id: `art-${c.id}-${k}`, titulo: a.titulo, resumo: `Passo a passo: ${a.titulo.toLowerCase()}.`, url: a.url,
-    categoria_id: c.id, publicado: true, visualizacoes: 40 + Math.floor(r() * 400), util: 60 + Math.floor(r() * 35),
-  })));
+  // FAQ real do Grupo Silva (dados/faq-grupo-silva.json), o mesmo arquivo importado no banco.
+  const produtos: Produto[] = FAQ.produtos.map((p) => ({ id: `prod-${p.id_externo}`, id_externo: p.id_externo, nome: p.nome, descricao: p.descricao, ativo: true, ordem: p.ordem }));
+  const artigos: Artigo[] = FAQ.artigos.map((a) => ({
+    id: `art-${a.codigo}`, codigo: a.codigo, titulo: a.titulo, resposta: a.resposta, secao: a.secao, url: null, categoria_id: null,
+    palavras_chave: a.palavras_chave, produtos: a.produtos.map((p) => `prod-${p}`), ordem: a.ordem, publicado: a.publicado, a_validar: a.a_validar,
+    visualizacoes: a.publicado ? 5 + Math.floor(r() * 120) : 0, util: a.publicado ? 60 + Math.floor(r() * 38) : null,
+  }));
+  // Carla (Empresa Demonstração) tem só a Terceirização Comercial; Bruno (Loja Exemplo), a Terceirização + Marketing.
+  const produtosDaEmpresa: Record<string, string[]> = { [estado.empresas[0].id]: ["prod-terceirizacao"], [estado.empresas[1].id]: ["prod-terceirizacao_marketing"] };
 
   const chatbot: Chatbot = {
     id: "bot-1", nome: "Triagem do suporte", ativo: true, canal: "chat", inicio: "b-boas-vindas", atualizado_em: iso(agora - 5 * 86_400_000),
@@ -297,9 +306,9 @@ export function gerarSistema(estado: Estado, slaVence: (inicioMs: number, nivel:
         { rotulo: "Relatórios", proximo: "b-relatorio" },
         { rotulo: "Falar com um consultor", proximo: "b-nome" },
       ] },
-      { id: "b-whats", tipo: "artigo", texto: "Este artigo resolve a maioria dos casos de desconexão:", artigo_id: "art-cat-4-0", proximo: "b-resolveu" },
-      { id: "b-acesso", tipo: "artigo", texto: "Veja como recuperar o acesso:", artigo_id: "art-cat-1-1", proximo: "b-resolveu" },
-      { id: "b-relatorio", tipo: "artigo", texto: "Veja como ler e exportar o relatório:", artigo_id: "art-cat-3-0", proximo: "b-resolveu" },
+      { id: "b-whats", tipo: "artigo", texto: "Veja o que fazer quando o número cai:", artigo_id: "art-C-65", proximo: "b-resolveu" },
+      { id: "b-acesso", tipo: "artigo", texto: "Veja como resolver o acesso:", artigo_id: "art-C-71", proximo: "b-resolveu" },
+      { id: "b-relatorio", tipo: "artigo", texto: "Sobre o relatório semanal:", artigo_id: "art-C-75", proximo: "b-resolveu" },
       { id: "b-resolveu", tipo: "menu", texto: "Isso resolveu?", opcoes: [
         { rotulo: "Sim, resolveu", proximo: "b-fim" },
         { rotulo: "Não, quero falar com alguém", proximo: "b-nome" },
@@ -323,7 +332,7 @@ export function gerarSistema(estado: Estado, slaVence: (inicioMs: number, nivel:
     status: { [EQUIPE.andre]: "online", [EQUIPE.juliana]: "online", [EQUIPE.marcos]: "pausa", [EQUIPE.patricia]: "online", [EQUIPE.gabriela]: "offline", [EQUIPE.rafael]: "offline" },
     pausaMotivo: { [EQUIPE.marcos]: "Almoço" },
     pausas: [{ id: "pausa-1", usuario_id: EQUIPE.marcos, motivo: "Almoço", inicio: iso(agora - 25 * 60_000), fim: null }],
-    chats, mensagensChat, ultimoChat: chats.length, chatbots: [chatbot], avaliacoes, artigos, logAcessos,
+    chats, mensagensChat, ultimoChat: chats.length, chatbots: [chatbot], avaliacoes, artigos, produtos, produtosDaEmpresa, logAcessos,
     politicas: {
       "cliente.pode_definir_prioridade": false,
       "cliente.ver_historico_status": true,

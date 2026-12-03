@@ -54,7 +54,16 @@ export type Avaliacao = {
   criado_em: string;
 };
 
-export type Artigo = { id: string; titulo: string; resumo: string; url: string; categoria_id: string | null; publicado: boolean; visualizacoes: number; util: number };
+// Base de conhecimento (FAQ) por produto. O cliente recebe só os publicados do produto da
+// empresa dele, sem os campos internos (publicado, a_validar, visualizacoes, util).
+export type Produto = { id: string; id_externo: string; nome: string; descricao: string | null; ativo: boolean; ordem: number };
+export type Artigo = {
+  id: string; codigo: string | null; titulo: string; resposta: string; secao: string | null; url: string | null;
+  categoria_id: string | null; palavras_chave: string[];
+  /** Ids dos produtos. Vazio = artigo geral (todos os clientes). */
+  produtos: string[];
+  ordem: number; publicado?: boolean; a_validar?: boolean; visualizacoes?: number; util?: number | null;
+};
 
 // Indicadores e relatórios: tipos do módulo compartilhado com a API (supabase/functions/_shared/metricas.ts).
 import type { Grafico, Kpi } from "../../../supabase/functions/_shared/metricas.ts";

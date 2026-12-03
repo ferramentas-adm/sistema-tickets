@@ -28,12 +28,15 @@ export type AcaoBot =
   | { tipo: "abrir_chamado"; categoria_id: string | null }
   | { tipo: "encerrar" };
 
+export type ArtigoDoBot = { id: string; titulo: string; resposta: string; url: string | null };
+
 /** Executa blocos a partir de `passo` até precisar de uma resposta do cliente. */
 export function executarBot(
   bot: Pick<Chatbot, "blocos">,
   passo: string | null,
   dizer: (texto: string, opcoes?: OpcaoBot[]) => void,
-  artigos: { id: string; titulo: string; url: string }[] = [],
+  /** Artigos do FAQ que este cliente pode ver (quem chama já filtra por produto). */
+  artigos: ArtigoDoBot[] = [],
 ): { aguardando: string | null; acao: AcaoBot } {
   let atual = passo;
   for (let guarda = 0; atual && guarda < 30; guarda++) {
@@ -43,7 +46,7 @@ export function executarBot(
       case "mensagem": dizer(b.texto); atual = b.proximo; break;
       case "artigo": {
         const a = artigos.find((x) => x.id === b.artigo_id);
-        dizer(a ? `${b.texto}\n📄 ${a.titulo} — ${a.url}` : b.texto);
+        dizer(a ? `${b.texto}\n\n📄 ${a.titulo}\n${a.resposta}${a.url ? `\n${a.url}` : ""}` : b.texto);
         atual = b.proximo; break;
       }
       case "menu": dizer(b.texto, b.opcoes.map((o, i) => ({ id: String(i), rotulo: o.rotulo }))); return { aguardando: b.id, acao: null };

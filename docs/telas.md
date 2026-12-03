@@ -16,8 +16,8 @@ As telas das etapas 6 e 7 estão em `web/` (React 19, TypeScript e Vite). Elas s
 
 | Tela | O que mostra |
 | --- | --- |
-| Central de ajuda | Busca nos artigos sugeridos, atalhos por categoria, até 3 chamados abertos mais recentes e botão "Abrir chamado" |
-| Abrir chamado | 3 passos: categoria (com artigos sugeridos), assunto e descrição (com artigos relacionados enquanto digita), campos extras e anexos (até 10). A mensagem de deflexão aparece acima de "Enviar chamado". A confirmação mostra o número e "Previsão de retorno até ..." |
+| Central de ajuda | Busca nas perguntas frequentes do produto da empresa do cliente (`GET /artigos`) e nos links sugeridos das categorias, bloco "Perguntas frequentes" por seção, atalhos por categoria, até 3 chamados abertos mais recentes e botão "Abrir chamado". Cada pergunta abre e mostra a resposta, o link do tutorial (se houver) e "Isso ajudou?" (Sim/Não). Abrir a pergunta conta uma visualização |
+| Abrir chamado | 3 passos: categoria (com artigos sugeridos e até 5 perguntas do FAQ ligadas à categoria), assunto e descrição (com artigos relacionados e até 5 perguntas do FAQ parecidas com o assunto, enquanto digita), campos extras e anexos (até 10). A mensagem de deflexão aparece acima de "Enviar chamado". A confirmação mostra o número e "Previsão de retorno até ..." |
 | Meus chamados | Lista com número, assunto, status e última atualização, com abas Abertos e Fechados, paginada (20 por página) |
 | Detalhe do chamado | Status, previsão, conversa com anexos, caixa de resposta. Em Resolvido: "Confirmar solução" e "Reabrir" (com motivo). Em Fechado: "Abrir novo chamado" |
 
@@ -35,7 +35,7 @@ Os níveis aparecem com o nome (Básico, Intermediário e Avançado). Veja `docs
 | Tela | O que mostra |
 | --- | --- |
 | Fila de atendimento | Abas "Meus chamados", uma por fila ativa e, só para o gestor, "Todos". Colunas: número, empresa, assunto, categoria, status, prioridade, responsável e SLA. Filtros: busca, status, prioridade, categoria, empresa, responsável (fora de "Meus chamados") e SLA. Ordenada pelo vencimento mais próximo, paginada (50) e atualizada a cada 60 segundos. Por padrão mostra só abertos |
-| Detalhe do chamado | Resumo (empresa, status, nível e fila, prioridade e responsável editáveis, SLA). Ações: Assumir, Escalar (nível e motivo), Resolver (mensagem de solução) e, só para o gestor, Encerrar (motivo). Conversa com abas "Resposta ao cliente" e "Nota interna", resposta padrão (com `{{cliente_nome}}` e `{{numero}}` substituídos), opção "Aguardar resposta do cliente" e anexos. Lateral: cliente, outros chamados da empresa e histórico de eventos. O histórico traduz nível e status para os nomes, e o cabeçalho não repete o nome quando a fila tem o mesmo nome do nível |
+| Detalhe do chamado | Resumo (empresa, status, nível e fila, prioridade e responsável editáveis, SLA). Ações: Assumir, Escalar (nível e motivo), Resolver (mensagem de solução) e, só para quem tem a permissão `chamados.encerrar` (`pode()`), Encerrar (motivo). Conversa com abas "Resposta ao cliente" e "Nota interna", resposta padrão (com `{{cliente_nome}}` e `{{numero}}` substituídos), opção "Aguardar resposta do cliente" e anexos. Lateral: cliente, outros chamados da empresa e histórico de eventos. O histórico traduz nível e status para os nomes, e o cabeçalho não repete o nome quando a fila tem o mesmo nome do nível |
 
 SLA na fila: a cor vem com ícone e texto (no prazo, perto de vencer, vencido ou pausado). O "tempo restante" é a diferença em horas corridas até o vencimento, como aproximação. O vencimento em si é calculado em horas úteis pelo banco.
 
@@ -85,7 +85,7 @@ import { SuporteTickets } from "sistema-tickets-web"; // nome do pacote: ver a p
 Um arquivo HTML único (cerca de 550 KB com o sistema completo) que mostra as telas reais sem servidor, sem banco e sem internet. Gere com `npm --prefix web run build:demo` (sai em `web/dist-demo/sistema-tickets-demonstracao.html`, pasta no `.gitignore`) e abra com dois cliques. Para desenvolver, `npm --prefix web run dev:demo`.
 
 - Usa a prop `api` do `SuporteTickets` com uma API em memória (`web/src/demo/apiDemo.ts`) que imita a real: perfis e visibilidade, transições de status, SLA em horas úteis (fuso fixo -03:00), pausa em "Aguardando cliente", escalação, reabertura, nota interna escondida do cliente, mascaramento de senhas e chaves, notificações e um job de SLA que roda a cada chamada.
-- Dados fictícios (`web/src/demo/dados.ts`): Carla e Bruno são clientes de empresas diferentes; André atende as filas Básico e Intermediário; Gabriela é gestora. Há 5 chamados de exemplo e 2 respostas padrão.
+- Dados fictícios (`web/src/demo/dados.ts`): Carla e Bruno são clientes de empresas diferentes; André atende as filas Básico e Intermediário; Gabriela é gestora. Há 5 chamados de exemplo e 2 respostas padrão. O FAQ da demonstração é o mesmo arquivo importado no banco (`dados/faq-grupo-silva.json`, 146 perguntas e 2 produtos). Carla (Empresa Demonstração) tem só Terceirização Comercial e vê 90 perguntas; Bruno (Loja Exemplo) tem Terceirização + Marketing e vê 113. A versão dos dados da demonstração (`VERSAO`) subiu para 4: quem já tinha a demonstração aberta recomeça com os dados novos.
 - A demonstração abre como Gabriela (administradora), para o sistema completo aparecer de cara. Na barra do topo aparece "Versão de teste · data e hora do build" (valor definido em `web/vite.demo.config.ts`, horário de Brasília), para conferir se o arquivo aberto é o mais novo.
 - A barra do topo troca de perfil, tem "Como testar" (roteiro curto) e "Recomeçar" (apaga os dados e volta ao início).
 - Os dados ficam no `localStorage` do navegador. Anexos só valem na mesma sessão.
@@ -100,14 +100,14 @@ Um arquivo HTML único (cerca de 550 KB com o sistema completo) que mostra as te
 
 ## Sistema completo (protótipo)
 
-> Atenção: protótipo navegável. A **fase 1 do back-end já existe** (papéis, equipe, status e pausas, políticas e dados da conta, avaliação do chamado, log de acessos e auditoria). A **fase 2 também existe** (chat ao vivo com fila, chatbots e avaliação do chat). A **fase 3 também existe** (Início, Indicadores, relatórios, relatórios personalizados e exportação). O resto (clientes, artigos, e-mail recebido, tokens e webhooks) continua só na demonstração. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`. No modo real, as telas aparecem conforme o campo `modulos` de `GET /me`; na demonstração, todas aparecem.
+> Atenção: protótipo navegável. A **fase 1 do back-end já existe** (papéis, equipe, status e pausas, políticas e dados da conta, avaliação do chamado, log de acessos e auditoria). A **fase 2 também existe** (chat ao vivo com fila, chatbots e avaliação do chat). A **fase 3 também existe** (Início, Indicadores, relatórios, relatórios personalizados e exportação). A **base de conhecimento (FAQ por produto) também existe** no back-end. O resto (clientes, e-mail recebido, tokens e webhooks) continua só na demonstração. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`. No modo real, as telas aparecem conforme o campo `modulos` de `GET /me`; na demonstração, todas aparecem.
 
 Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referências de outro help desk, sem copiar. Como abrir: `docs/como-rodar.md` (demonstração).
 
 ### Estrutura
 
 - **Menu lateral** (`web/src/sistema/Shell.tsx`) com grupos, e cada item só aparece se o papel do usuário tem a permissão. Na barra superior: busca global (menus e `#número` do chamado), status do atendente (online, pausa com motivo ou offline), contador da fila do chat e sininho.
-- Menu, seções de Configurações e telas aparecem conforme `me.modulos` (`temModulo(modulo)` no contexto, em `web/src/contexto.tsx`) e conforme a permissão do papel (`pode`). Item sem módulo associado aparece sempre. Módulos do back-end de hoje: `chamados`, `kanban`, `papeis`, `equipe`, `status`, `politicas`, `conta`, `avaliacoes`, `auditoria`, `chat`, `chatbots`, `inicio` e `relatorios`. Com a API real, o time abre no Início.
+- Menu, seções de Configurações e telas aparecem conforme `me.modulos` (`temModulo(modulo)` no contexto, em `web/src/contexto.tsx`) e conforme a permissão do papel (`pode`). Item sem módulo associado aparece sempre. Módulos do back-end de hoje: `chamados`, `kanban`, `papeis`, `equipe`, `status`, `politicas`, `conta`, `avaliacoes`, `auditoria`, `chat`, `chatbots`, `inicio`, `relatorios` e `artigos`. Com a API real, o time abre no Início.
 - A tela atual no contexto virou `{ nome, id?, preset?, secao? }`, com `navegar()` e `pode(permissao)`. `GET /me` ganhou `papel`, `permissoes_sistema`, `status` e `demonstracao`.
 
 ### Mapa do menu
@@ -121,7 +121,7 @@ Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referên
 | Clientes | Clientes, Empresas, Importar clientes | `clientes.ver`; importar: `clientes.editar` |
 | Satisfação | Avaliações, Chatbots | `satisfacao.ver`, `chatbot.editar` |
 | Relatórios | Indicadores (KPIs), Relatórios, Relatórios personalizados, Exportar dados | `relatorios.ver`; exportar: `relatorios.exportar`. Existem no real (módulo `relatorios`) |
-| Base de conhecimento | Artigos | Só demonstração |
+| Base de conhecimento | Artigos (perguntas e respostas por produto) | `artigos.editar` para criar, editar e apagar; quem não tem só lê. Existe no real (módulo `artigos`) |
 | Administração | Equipe (usuários e acessos, papéis e permissões), Estrutura (filas, categorias, prazos, horários e feriados, respostas padrão), Conta e sistema (configurações da conta e gerais) | `admin.equipe`, `admin.estrutura`, `admin.conta` |
 
 ### Módulos
@@ -132,13 +132,17 @@ Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referên
   - "Meus chamados em aberto" mostra só Novo, Em atendimento e Aguardando cliente.
   - O contador do menu (meus abertos, aguardando, sem responsável, vencidos e chats em espera) consulta `GET /inicio/contadores` a cada 10 segundos.
 - **Relatórios** (`Relatorios.tsx`): catálogo de 30 relatórios por grupo (Chamados: operação, clientes e empresas, SLA, produtividade; Satisfação; Chat ao vivo: volume e horários, tempos e pausas; Canais e integrações; Outros: acessos). Cada relatório alterna Tabela ⇄ Gráfico e exporta CSV. Relatórios personalizados (fonte chamados, chats ou avaliações; agrupamento; métrica; período), com prévia e salvos na conta. Exportação de dados (clientes, chamados, chats e avaliações em CSV) e backup em JSON (só com `admin.conta`). O período vai até 90 dias. O relatório de e-mails recebidos vem vazio até a fase 5.
-- **Chat ao vivo** (`Chat.tsx`): console do consultor com abas Em atendimento e Em espera. Ações: aceitar, responder, respostas rápidas, transferir, abrir chamado a partir da conversa e encerrar. Histórico e a tela Equipe e pausas (status de cada atendente, capacidade e pausas). **Widget flutuante do cliente** (canto inferior direito): chatbot, fila com posição e tempo estimado, e nota de 1 a 5 ao final do atendimento.
+- **Chat ao vivo** (`Chat.tsx`): console do consultor com abas Em atendimento e Em espera. Ações: aceitar, responder, respostas rápidas, transferir, abrir chamado a partir da conversa e encerrar. Ao trocar de conversa, o detalhe e o painel são limpos e a resposta atrasada da conversa anterior é descartada. O erro das consultas periódicas some quando a consulta volta a funcionar; o erro de uma ação fica até a próxima ação. Horários das mensagens, "Na fila desde" e "Pausas recentes" usam o fuso da conta. Histórico e a tela Equipe e pausas (status de cada atendente, capacidade e pausas). **Widget flutuante do cliente** (canto inferior direito): chatbot, fila com posição e tempo estimado, e nota de 1 a 5 ao final do atendimento. "Encerrar conversa" mostra erro se a API falhar.
   - Com a API real (fase 2), o console e o widget usam as rotas `/chats/*` e `/chat/*` (veja `docs/api.md`). O menu mostra "Chat ao vivo" e "Chatbots" quando `me.modulos` traz `chat` e `chatbots`.
   - O widget recarrega a configuração (`GET /chat/config`) cada vez que é aberto. No horário de atendimento, sem ninguém online, mostra "Consultores ocupados: você entra na fila". Fora do horário, mostra "Fora do horário de atendimento".
   - Console vazio no modo real: "Ninguém esperando. Novas conversas aparecem aqui sozinhas."
   - As telas **consultam a API de tempos em tempos (polling)**. Não há tempo real (Realtime): a mensagem pode demorar alguns segundos para aparecer.
-- **Satisfação** (`Satisfacao.tsx`): avaliações (CSAT, NPS, distribuição das notas, comentários), construtor de chatbot com 7 tipos de bloco e simulador, e base de conhecimento (artigos). O motor do chatbot é o mesmo da API: a demonstração importa `supabase/functions/_shared/chatbot.ts` (por isso `web/vite.config.ts` libera `fs.allow: [".."]`).
-- **Clientes** (`Clientes.tsx`): clientes, empresas e importação por CSV em 3 passos.
+- **Satisfação** (`Satisfacao.tsx`): avaliações (CSAT, NPS, distribuição das notas, comentários), construtor de chatbot com 7 tipos de bloco e simulador, e base de conhecimento (FAQ por produto, descrita abaixo). O motor do chatbot é o mesmo da API: a demonstração importa `supabase/functions/_shared/chatbot.ts` (por isso `web/vite.config.ts` libera `fs.allow: [".."]`).
+- **Base de conhecimento (FAQ)** (`Satisfacao.tsx`, componente de artigos). Mostra o total de perguntas, quantas estão publicadas e quantas estão "a validar" (rascunho: o cliente não vê). Filtros: busca (a partir de 3 letras, mesma regra da API), produto, seção e situação (publicadas, rascunhos, a validar). A tabela traz código, pergunta com trecho da resposta, seção, produtos ("Todos" quando não há produto), visualizações, "achou útil" (%) e situação. Quem tem `artigos.editar` vê "Nova pergunta" e "editar". O formulário tem código, pergunta, resposta, seção do FAQ (com sugestão das seções que já existem), link opcional, categoria em que a pergunta é sugerida ao abrir chamado, produtos (nenhum marcado = todos os clientes), palavras-chave, "Publicada (o cliente vê)" e "Resposta a validar". Se a pergunta está publicada e a validar ao mesmo tempo, a tela avisa que o cliente vai ver. "Apagar" pede confirmação.
+- **Perguntas frequentes do cliente** (`telas/cliente/Faq.tsx`, novo, usado por `CentralAjuda.tsx` e `AbrirChamado.tsx`): carrega `GET /artigos` (a API já devolve só o que o cliente pode ver). Se a consulta falhar, a tela segue sem FAQ. Agrupa por seção; sem seção, vai para "Outras perguntas".
+- **Clientes** (`Clientes.tsx`): clientes, empresas e importação por CSV em 3 passos. Em Empresas, a coluna "Produtos" mostra os produtos contratados; quem tem `clientes.editar` marca e desmarca (`PUT /empresas-clientes/{id}/produtos`). Empresa sem produto mostra "Nenhum produto: os clientes só veem perguntas gerais". Normalmente os produtos chegam do Silva Connect na sincronização (`POST /empresas-clientes`).
+
+> Atenção: o módulo `clientes` ainda não existe no back-end real, então a coluna "Produtos" de Empresas só aparece na demonstração. > A confirmar: com a API real, `GET /empresas-clientes` devolve os produtos como códigos (`id_externo`) e `GET /produtos` devolve os ids; a tela compara com os ids. Isso precisa ser ajustado quando o módulo existir no back-end.
 - **Kanban** (`Kanban.tsx`): quadro por status. Arrastar um cartão segue as regras de transição da API.
 - **Administração** (`Admin.tsx`), Configurações com submenu e busca:
   - dados da empresa, logotipo e cores;
@@ -192,8 +196,11 @@ Quatro papéis padrão: Administrador (tudo), Gestor, Supervisor e Atendente. As
 ## Pendências
 
 - O visual "padrão do Silva Connect" não foi aplicado. As telas têm estilo próprio, com a cor da marca da conta.
-- Busca de artigos só nos títulos dos `artigos_sugeridos` das categorias, porque não existe API de busca do FAQ.
-- A deflexão (autoatendimento) conta só conversas resolvidas pelo chatbot; não há artigos no back-end.
+- Os links sugeridos das categorias (`artigos_sugeridos`) continuam sendo buscados só no título. A busca de perguntas do FAQ usa `GET /artigos`.
+- A deflexão (autoatendimento) conta só conversas resolvidas pelo chatbot; abrir ou votar em artigo ainda não entra na métrica.
+- As perguntas "a validar" (32) precisam de validação interna antes de publicar. Estão como rascunho, e o cliente não vê.
+- Os tutoriais WIKI-001 a WIKI-026 citados no FAQ ainda não têm link, porque os vídeos não foram gravados. As respostas aparecem sem o link do tutorial.
+- O produto da empresa ainda não é gravado no chamado.
 - Início personalizável salvo só no navegador (não acompanha a pessoa em outro computador).
 - Não há testes automatizados de componentes. A verificação foi manual no navegador.
 - Falta definir o formato de entrega do pacote ao Silva Connect (pacote npm privado, CDN interno etc.). O build como biblioteca já existe (`build:lib`).

@@ -5,6 +5,7 @@
 // fila das filas de que é membro, aceita até o limite de conversas, responde, transfere,
 // encerra e abre chamado a partir da conversa. As telas consultam por polling.
 import { executarBot, proximoBloco, rotuloDaOpcao, validarChatbot, type AcaoBot, type Chatbot } from "../../_shared/chatbot.ts";
+import { artigosParaBot } from "./conhecimento.ts";
 import { ErroApi, invalido, naoEncontrado, transicaoInvalida } from "../../_shared/http.ts";
 import { mascararSegredos } from "../../_shared/mascarar.ts";
 import type { Contexto } from "../auth.ts";
@@ -121,7 +122,8 @@ async function botDaConversa(tx: Tx, ch: Linha): Promise<Chatbot | null> {
 
 async function rodarBot(tx: Tx, c: Contexto, ch: Linha, bot: Chatbot, passo: string | null) {
   const falas: { texto: string; opcoes?: unknown }[] = [];
-  const r = executarBot(bot, passo, (texto, opcoes) => falas.push({ texto, opcoes }));
+  const artigos = await artigosParaBot(tx, bot, ch.cliente_id);
+  const r = executarBot(bot, passo, (texto, opcoes) => falas.push({ texto, opcoes }), artigos);
   for (const f of falas) await dizer(tx, c, ch.id, "bot", f.texto, { autorNome: NOME_BOT, opcoes: f.opcoes });
   await tx`update tickets.chats set bot_passo = ${r.aguardando} where id = ${ch.id}`;
   await aplicarAcao(tx, c, ch, r.acao);
@@ -505,7 +507,7 @@ export async function simularChatbot(c: Contexto, id: string, corpo: Linha) {
     const falas: { autor: string; texto: string; opcoes?: unknown }[] = [];
     let passo: string | null = corpo.passo ? String(corpo.passo) : rascunho.inicio;
     if (corpo.passo) passo = proximoBloco(rascunho, passo!, String(corpo.texto ?? ""), corpo.opcao_id === undefined ? undefined : String(corpo.opcao_id)).proximo;
-    const r = executarBot(rascunho, passo, (texto, opcoes) => falas.push({ autor: "bot", texto, opcoes }));
+    const r = executarBot(rascunho, passo, (texto, opcoes) => falas.push({ autor: "bot", texto, opcoes }), await artigosParaBot(tx, rascunho, null));
     return { falas, aguardando: r.aguardando, acao: r.acao };
   });
 }

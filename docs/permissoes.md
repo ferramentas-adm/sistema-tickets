@@ -66,7 +66,7 @@ Cada usuário do time (atendente ou gestor) tem um **papel**, e cada papel tem u
 | `chatbot.editar` | Criar, editar, simular e publicar chatbots |
 | `relatorios.ver` | Ver indicadores e relatórios |
 | `relatorios.exportar` | Exportar dados e backup |
-| `artigos.editar` | Criar e editar artigos |
+| `artigos.editar` | Criar, editar, apagar e importar artigos da base de conhecimento |
 | `admin.equipe` | Gerenciar usuários e papéis |
 | `admin.estrutura` | Filas, categorias, prazos e horários |
 | `admin.conta` | Dados da conta, aparência, políticas e segurança |
@@ -89,7 +89,7 @@ Papéis padrão de toda conta (`sistema = true`, não podem ser apagados; o nome
 
 > Atenção: as rotas antigas de configuração (filas, categorias, SLA, calendários, feriados, `GET/PUT /configuracoes`, LGPD) ainda checam o **perfil** (gestor), não as chaves `admin.*`. Só as rotas da fase 1 usam as permissões do papel.
 
-> A confirmar: as chaves `clientes.*` e `artigos.editar` só existem na lista; ainda não protegem rota nenhuma, porque esses módulos não existem no back-end. Desde a fase 2, `chat.atender`, `chat.supervisionar` e `chatbot.editar` protegem as rotas do chat e dos chatbots. Desde a fase 3, `relatorios.ver` e `relatorios.exportar` protegem indicadores, relatórios e exportação.
+> A confirmar: as chaves `clientes.ver` e `clientes.editar` ainda não protegem as rotas de clientes, porque esse módulo não existe no back-end. `clientes.editar` já protege `PUT /empresas-clientes/{id}/produtos`. Desde a base de conhecimento, `artigos.editar` protege `POST`, `PATCH`, `DELETE /artigos` e `POST /artigos/importar`, e `admin.estrutura` protege `POST` e `PATCH /produtos` (a importação com produtos exige as duas). Desde a fase 2, `chat.atender`, `chat.supervisionar` e `chatbot.editar` protegem as rotas do chat e dos chatbots. Desde a fase 3, `relatorios.ver` e `relatorios.exportar` protegem indicadores, relatórios e exportação.
 
 Regras dos indicadores (fase 3):
 

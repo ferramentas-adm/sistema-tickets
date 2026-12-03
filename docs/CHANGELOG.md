@@ -2,6 +2,49 @@
 
 ## [Não publicado]
 
+- Base de conhecimento (FAQ) por produto (03/12/2026). Funcionalidade nova, concluída no back-end e nas telas. Sem quebra de compatibilidade da API.
+  - Banco: migration `20261203000100_base_conhecimento.sql` com as tabelas `produtos`, `empresa_produtos`, `artigos` e `artigo_produtos`, todas com `conta_id` e RLS. Documentado em `docs/modelo-de-dados.md`.
+  - API (`rotas/conhecimento.ts`, `_shared/conhecimento.ts`): `GET`, `POST /produtos`, `PATCH /produtos/{id}`, `PUT /empresas-clientes/{id}/produtos`, `GET`, `POST /artigos`, `POST /artigos/importar`, `GET`, `PATCH`, `DELETE /artigos/{id}` e `POST /artigos/{id}/util`. Permissões: `admin.estrutura` (produtos), `clientes.editar` (produtos da empresa) e `artigos.editar` (artigos). O cliente só vê artigo publicado do produto da empresa dele (ou sem produto), sem campos internos; abrir artigo escondido responde `404`. Busca com peso por termo raro e raiz simples da palavra. Documentado em `docs/api.md`.
+  - `POST /empresas-clientes` aceita `produtos` (códigos; enviado substitui, omitido mantém) e devolve `produtos`. `GET /empresas-clientes` também devolve `produtos`. Campo novo, sem quebra para quem já integra.
+  - Chatbot: o bloco `artigo` agora mostra a pergunta, a resposta e o link do FAQ, só se o cliente da conversa pode ver o artigo (`artigosParaBot`). Isso resolve a "Atenção" antiga de que o bloco mostrava só o texto. Removida a "Atenção" de `docs/api.md` e de `docs/arquitetura.md`. A "Divergência" sobre a busca de artigos em `GET /categorias` foi reescrita: `artigos_sugeridos` continua sendo só links, e a busca está em `GET /artigos`.
+  - `GET /me`: `modulos` passa a incluir `artigos` (`MODULOS` em `fase1.ts`), então a tela aparece fora da demonstração.
+  - `_shared/http.ts`: `ErroApi` reescrito sem parameter properties, com o mesmo comportamento, para rodar nos testes do Node. Sem mudança para quem usa a API.
+  - Telas: tela "Base de conhecimento (FAQ)" do time (filtros por produto, seção, situação e busca; edição com produtos e "a validar"), perguntas frequentes na Central de ajuda e em "Abrir chamado" (`Faq.tsx`, novo), produtos por empresa na tela Empresas. Documentado em `docs/telas.md`.
+  - Demonstração: usa o mesmo `dados/faq-grupo-silva.json`. Carla (Empresa Demonstração) tem só Terceirização Comercial e vê 90 perguntas; Bruno (Loja Exemplo) tem Terceirização + Marketing e vê 113. `VERSAO` dos dados subiu para 4.
+  - Dados: `dados/faq-grupo-silva.json` traz o FAQ do Grupo Silva (PDF FAQ_Completo_Terceirizacao de 03/12/2026): 2 produtos e 146 artigos (117 `C-xx` para os dois produtos, 27 `M-xx` só para Terceirização + Marketing, mais as jornadas J-A e J-B). `scripts/importar-faq.mjs` importa pela API; reimportar atualiza pelo código, sem duplicar, e sobrescreve `publicado` e `a_validar` com o arquivo. Como usar: `docs/como-rodar.md`.
+  - Permissões: `artigos.editar` e `clientes.editar` agora protegem rotas (veja `docs/permissoes.md`). Guia de integração (`docs/guia-integracao.html`) ganhou a seção 20 e as seções seguintes foram renumeradas.
+  - Testes (informado pelo desenvolvedor; não reexecutei): 27 unitários (11 de `conhecimento`, 3 de `chatbot`), 71 pgTAP (8 novos em `06_base_conhecimento.test.sql`) e 42 de API (9 novos em `conhecimento.test.mjs`), todos passando.
+  - Funcionalidade marcada em `docs/funcionalidades.md`. Não criei registro em `docs/decisoes/`: não há nova dependência, troca de banco, mudança de autenticação nem quebra de contrato.
+  - Verificação dos princípios: nenhum quebrado. As tabelas têm `conta_id` e RLS, o produto é cadastro por conta e as telas só usam a API. As telas importam as funções puras de `_shared/conhecimento.ts` (busca e visibilidade), sem acessar tabelas, como já é feito com o motor do chatbot.
+  - Pendências:
+    - As 32 perguntas "A validar" precisam de validação interna antes de publicar. Estão como rascunho (`publicado` falso, `a_validar` verdadeiro) e o cliente não as vê. > Atenção: reimportar o arquivo desfaz uma publicação feita pela tela.
+    - Os tutoriais WIKI-001 a WIKI-026 ainda não têm link, porque não foram gravados. As respostas saem sem o link do tutorial.
+    - O produto ainda não fica gravado no chamado (não há coluna de produto em `tickets`).
+    - > Atenção: a busca roda em memória (a API carrega os artigos da conta). Serve para algumas centenas de artigos.
+    - > A confirmar: na tela Empresas, a marcação de produtos compara ids de `GET /produtos` com os códigos que `GET /empresas-clientes` devolve. Hoje só funciona na demonstração, porque o módulo `clientes` não existe no back-end real.
+    - A deflexão (autoatendimento) ainda não conta abertura nem voto em artigo.
+
+- Correções da revisão de código (02/12/2026). Sem mudança de contrato da API nem de banco.
+  - Relatórios personalizados (`_shared/metricas.ts`, `relatorioPersonalizado`): quando a métrica do grupo não tem dados (`tmr`, `tmpr_min`, `sla_pct`, `tme_min`, `tma_min`, `nota_media`), o valor é `null` (vazio). Antes o código trocava por `g.length` e mostrava a quantidade como métrica (ex.: "TMR 3 h" para 3 chamados abertos). Teste novo "grupo sem dados para a métrica fica vazio" em `tests/unit/metricas.test.ts`; total de 13 testes unitários passando (informado pelo desenvolvedor; não reexecutei).
+  - Console do chat (`Chat.tsx`): resposta atrasada da conversa anterior é descartada ao trocar de conversa (antes o atendente podia encerrar ou transferir a conversa errada); detalhe e painel são limpos na troca; erro das consultas periódicas some quando voltam a funcionar, e erro de ação fica até a próxima ação; horários das bolhas, "Na fila desde" e "Pausas recentes" usam o fuso da conta (antes, navegador ou `America/Sao_Paulo` fixo); "Encerrar conversa" no widget do cliente mostra erro se a API falhar.
+  - `DetalheTime.tsx`: o botão "Encerrar" aparece por `pode("chamados.encerrar")`, não mais pelo perfil gestor, igual à API.
+  - `web/src/demo/apiDemo.ts`: encerrar chamado na demonstração exige `chamados.encerrar` do papel, como a API real.
+  - Verificado (informado pelo desenvolvedor): typecheck do web ok; `build:demo` ok (569 KB); na demonstração, Gabriela (administradora) vê "Encerrar" e André (atendente) não; troca rápida de conversas mostra a conversa selecionada; sem erros no console.
+  - Documentado `docs/telas.md` (detalhe do chamado e chat). `docs/funcionalidades.md` não tinha texto afetado.
+  - Pendências da revisão, ainda não corrigidas:
+    - > Atenção: o SSO (`auth.ts`) e `POST /usuarios` sobrescrevem `perfil` a cada login, desfazendo o perfil definido em `PATCH /admin/equipe`. Como as rotas antigas checam o perfil gestor, quem foi rebaixado pode recuperar acesso de configuração.
+    - > Atenção: `chamados.atender` não é checada (assumir, mensagens, resolver e `PATCH` usam só `ehTime`).
+    - > Atenção: `notificarFila` (`eventos.ts`) notifica membros de fila que viraram cliente; eles podem ver o assunto de chamados de outra empresa.
+    - > Atenção: anexos aceitam `image/svg+xml` (possível script ao abrir).
+    - > Atenção: `criado_de` e `criado_ate` de `GET /tickets` ignoram o fuso da conta.
+    - > Atenção: `PUT /admin/conta` aceita fuso inválido, que quebra e-mails, chat e painel da conta.
+    - > Atenção: quem tem `admin.equipe` pode dar a si mesmo qualquer permissão (`PUT /admin/papeis` sem limite).
+    - > Atenção: a anonimização LGPD deixa `chat_mensagens.autor_nome` e `log_acessos` (nome e IP). A exportação não inclui chats, avaliações nem log de acessos.
+    - > Atenção: transferir chat de volta para a fila não limpa `atendido_em`: TME negativo e chat contado como atendido e abandonado.
+    - > Atenção: `verChatTime` mostra `outros_chamados` do cliente sem o filtro de visibilidade do atendente.
+    - > Atenção (banco): turnos sobrepostos contam em dobro no SLA; `tickets_api` tem `update` em `ticket_mensagens` e `ticket_contadores`; `consumir_requisicao` não confere a conta; o e-mail pode sair duas vezes após reserva vencida.
+    - > Atenção (telas): a lista de responsáveis mostra todo o time, inclusive quem não é da fila; a avaliação do chamado aparece mesmo com `avaliacao.chamado_ao_finalizar` desligada. A regra de 200 caracteres e foto ou vídeo continua só na tela (já registrada abaixo).
+
 - Skills do Claude Code no projeto (sem mudança em código do sistema, API, banco ou telas).
   - Foram adicionadas as 40 skills de [mattpocock/skills](https://github.com/mattpocock/skills), instaladas com `npx skills add mattpocock/skills`. Os arquivos ficam em `.agents/skills/` e as versões travadas em `skills-lock.json`. Os dois vão para o Git.
   - `.claude/skills/` contém atalhos (junctions no Windows) para `.agents/skills/`. Entrou no `.gitignore`, porque o Git seguiria os atalhos e duplicaria os arquivos. Em outro computador, `npx skills install` recria os atalhos.

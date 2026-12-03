@@ -111,6 +111,12 @@ test("relatório personalizado: validação e agrupamento", () => {
   assert.deepEqual(r.linhas, [{ grupo: "Empresa 1", valor: 2 }]);
 });
 
+test("relatório personalizado: grupo sem dados para a métrica fica vazio, não com a quantidade", () => {
+  // 3 chamados abertos e nenhum resolvido: não existe TMR, e não "TMR 3 h".
+  const r = M.relatorioPersonalizado(base({ tickets: [ticket({}), ticket({}), ticket({})] }), { nome: "X", fonte: "chamados", agrupar_por: "empresa", metrica: "tmr_horas", periodo_dias: 30 });
+  assert.deepEqual(r.linhas, [{ grupo: "Empresa 1", valor: null }]);
+});
+
 test("fuso e CSV", () => {
   assert.equal(M.offsetDoFuso("America/Sao_Paulo", AGORA), -3 * 3600_000);
   assert.equal(M.offsetDoFuso("UTC", AGORA), 0);

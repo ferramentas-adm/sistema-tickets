@@ -11,7 +11,7 @@ import { UUID } from "../util.ts";
 type Linha = Record<string, any>;
 
 /** Módulos que já existem no back-end real (as telas mostram só estes fora da demonstração). */
-export const MODULOS = ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios"];
+export const MODULOS = ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos"];
 
 // Valores padrão das configurações guardadas em JSON (mesmos da demonstração).
 export const POLITICAS_PADRAO: Linha = {

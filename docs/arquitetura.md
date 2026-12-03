@@ -57,6 +57,7 @@ supabase/
     _shared/mascarar.ts   Mascara senhas e chaves em textos (sem dependências)
     _shared/chatbot.ts    Motor do chatbot (funções puras), usado pela API e pela demonstração
     _shared/metricas.ts   KPIs, gráficos, 30 relatórios, personalizados e CSV (funções puras), usado pela API e pela demonstração
+    _shared/conhecimento.ts Regras do FAQ por produto (visibilidade, busca e validação; funções puras), usado pela API e pela demonstração
     api/
       index.ts            Função única da API: roteador e lista de rotas
       auth.ts             Token da conta, SSO e sessão
@@ -71,6 +72,7 @@ supabase/
       rotas/fase1.ts      Papéis, equipe, status, pausas, políticas e avaliações
       rotas/chat.ts       Chat ao vivo (cliente e time) e chatbots
       rotas/indicadores.ts Início, painel, relatórios, personalizados e exportação
+      rotas/conhecimento.ts Base de conhecimento (FAQ): produtos, produtos da empresa e artigos
       rotas/emails.ts     Rota interna que envia os e-mails da fila (chamada pelo pg_cron)
       deno.json           Importações da função
 web/                      Telas (React): componente embutível SuporteTickets
@@ -81,6 +83,8 @@ web/                      Telas (React): componente embutível SuporteTickets
   src/componentes/        Conversa, sininho e peças comuns
   src/demo/               Demonstração sem servidor (API em memória, veja docs/telas.md)
 scripts/sso-local.mjs     Link de acesso local às telas (só ambiente local)
+scripts/importar-faq.mjs  Importa o FAQ (dados/faq-grupo-silva.json) pela API
+dados/                    Dados de conteúdo (FAQ do Grupo Silva), usados pela importação e pela demonstração
 tests/
   unit/                   Testes unitários (npm run test:unit)
   api/                    Testes de integração da API (npm run test:api)
@@ -200,7 +204,7 @@ A fase 2 implementou o chat com consulta periódica (polling), sem Supabase Real
 
 ### Pendências do back-end real
 
-- tokens de API com escopos, webhooks e entregas, e-mails recebidos, artigos (papéis, avaliações, pausas e log de acessos: fase 1; chat e chatbots: fase 2; KPIs e relatórios: fase 3);
+- tokens de API com escopos, webhooks e entregas, e-mails recebidos (papéis, avaliações, pausas e log de acessos: fase 1; chat e chatbots: fase 2; KPIs e relatórios: fase 3);
 - provedor de e-mail com webhook de entrada, para abrir e responder chamados por e-mail (a definir);
 - tempo real do chat (hoje é polling) e job que marque como abandonada a conversa esquecida na fila;
 - aplicar as demais políticas da administração (hoje só 4 são aplicadas; as outras são salvas);
@@ -224,7 +228,7 @@ Migration `20261201000200_chat_chatbots.sql`, `supabase/functions/api/rotas/chat
 - **Motor do chatbot** (`_shared/chatbot.ts`: `executarBot`, `proximoBloco`, `rotuloDaOpcao`, `validarChatbot`). São funções puras, usadas pela API (Deno) e pela demonstração (web), que importa o mesmo arquivo. Tipos de bloco: `mensagem`, `menu`, `pergunta` (grava a resposta em `bot_respostas`), `artigo`, `transferir`, `abrir_chamado` e `encerrar`. Executa até 30 blocos por vez e aceita no máximo 200 blocos por chatbot.
 - **Princípios.** As telas só falam com a API. Todas as tabelas novas têm `conta_id` e RLS.
 
-> Atenção: o bloco `artigo` na API mostra só o texto do bloco, sem o link do artigo, porque ainda não há artigos no back-end (o motor aceita a lista de artigos, mas a API passa uma lista vazia).
+O bloco `artigo` mostra a pergunta, a resposta e o link do FAQ. A API carrega os artigos citados no chatbot (`artigosParaBot`, em `rotas/conhecimento.ts`) e passa ao motor só os que o cliente da conversa pode ver (publicados e do produto da empresa dele, ou gerais). Na simulação, sem cliente, passa todos.
 
 > Atenção: não há job que marque como `abandonado` uma conversa esquecida na fila. Só o cliente, ao sair, ou o time, ao encerrar, mudam o status. Conversa esquecida fica em `espera` e ocupa a posição da fila.
 
@@ -318,6 +322,18 @@ O job dispara quando há e-mail `pendente` vencido ou preso em `enviando` há ma
 - Local: Supabase em Docker (`npm run db:start`). Veja `docs/como-rodar.md`.
 - Homologação: projeto Supabase de homologação. Ainda não foi ligado ao repositório.
 - Produção: [A DEFINIR]
+
+## Base de conhecimento (FAQ) por produto
+
+Migration `20261203000100_base_conhecimento.sql`, `supabase/functions/api/rotas/conhecimento.ts` e `supabase/functions/_shared/conhecimento.ts`. Tabelas: `produtos`, `empresa_produtos`, `artigos` e `artigo_produtos` (`docs/modelo-de-dados.md`). Rotas: `docs/api.md`.
+
+- **Visibilidade.** A regra fica na API, em `visivelParaCliente`: o cliente só vê artigo publicado dos produtos da empresa dele, ou artigo sem produto. O banco só isola por conta (RLS).
+- **Busca.** `buscarArtigos` roda em memória (a API carrega os artigos da conta e filtra), pensada para algumas centenas de artigos. A demonstração e as telas usam a mesma função.
+- **Produtos da empresa.** Chegam na sincronização (`POST /empresas-clientes`, campo `produtos`) ou pela tela de Empresas.
+- **Importação.** `scripts/importar-faq.mjs` envia `dados/faq-grupo-silva.json` para `POST /artigos/importar`. Veja `docs/como-rodar.md`.
+- **Princípios.** As telas só falam com a API. Todas as tabelas novas têm `conta_id` e RLS.
+
+> Atenção: a busca em memória pode ficar lenta com milhares de artigos por conta. Nesse caso, trocar por busca de texto do Postgres.
 
 ## Pendências de arquitetura
 

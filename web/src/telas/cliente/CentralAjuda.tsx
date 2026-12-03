@@ -1,12 +1,15 @@
-// Central de ajuda (escopo 11.1): busca no FAQ/tutoriais, atalhos por categoria,
-// "Meus chamados abertos" (até 3) e botão "Abrir chamado" no fim.
+/// Central de ajuda (escopo 11.1): busca no FAQ do produto do cliente e nos tutoriais,
+// perguntas frequentes por seção, atalhos por categoria, "Meus chamados abertos" (até 3)
+// e botão "Abrir chamado" no fim.
 import { useMemo, useState } from "react";
+import { buscarArtigos as buscarFaq } from "../../../../supabase/functions/_shared/conhecimento.ts";
 import type { Artigo, Categoria, Pagina, Ticket } from "../../api/tipos";
 import { Cabecalho, Carregando, EtiquetaStatus, MensagemErro } from "../../componentes/comuns";
 import { useCarregar, useSuporte } from "../../contexto";
 import { relativo } from "../../util/formato";
+import { ListaFaq, porSecao, useFaq } from "./Faq";
 
-/** Busca simples: todos os termos (sem acento) presentes no título. */
+/** Links de tutoriais das categorias: todos os termos (sem acento) presentes no título. */
 export function buscarArtigos(categorias: Categoria[], termo: string): Artigo[] {
   const normalizar = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
   const palavras = normalizar(termo).split(/\s+/).filter((p) => p.length >= 3);
@@ -28,11 +31,14 @@ export function CentralAjuda() {
   const { api, ir } = useSuporte();
   const [busca, setBusca] = useState("");
   const cats = useCarregar(() => api.get<{ dados: Categoria[] }>("/categorias"), []);
+  const faq = useFaq();
   const abertos = useCarregar(
     () => api.get<Pagina<Ticket>>("/tickets?situacao=abertos&ordenar=-atualizado_em&por_pagina=3"),
     [],
   );
   const resultados = useMemo(() => buscarArtigos(cats.dados?.dados ?? [], busca), [cats.dados, busca]);
+  const perguntas = useMemo(() => buscarFaq(faq.dados ?? [], busca, 8), [faq.dados, busca]);
+  const secoes = useMemo(() => porSecao(faq.dados ?? []), [faq.dados]);
 
   return (
     <div className="tela">
@@ -45,23 +51,40 @@ export function CentralAjuda() {
             type="search"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Busque no FAQ e nos tutoriais (ex.: relatório, WhatsApp)"
+            placeholder="Busque nas perguntas frequentes e nos tutoriais (ex.: relatório, WhatsApp)"
           />
         </label>
         {busca.trim().length >= 3 && (
           <div className="resultados-busca" aria-live="polite">
-            {resultados.length === 0 ? (
-              <p className="discreto">Nenhum artigo encontrado. Se não resolver, abra um chamado.</p>
+            {resultados.length === 0 && perguntas.length === 0 ? (
+              <p className="discreto">Nada encontrado. Se não resolver, abra um chamado.</p>
             ) : (
-              <ul className="lista-artigos">
-                {resultados.map((a) => (
-                  <li key={a.url}><a href={a.url} target="_blank" rel="noopener noreferrer">{a.titulo}</a></li>
-                ))}
-              </ul>
+              <>
+                {perguntas.length > 0 && <ListaFaq artigos={perguntas} />}
+                {resultados.length > 0 && (
+                  <ul className="lista-artigos">
+                    {resultados.map((a) => (
+                      <li key={a.url}><a href={a.url} target="_blank" rel="noopener noreferrer">{a.titulo}</a></li>
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
           </div>
         )}
       </section>
+
+      {secoes.length > 0 && (
+        <section className="bloco" aria-labelledby="titulo-faq">
+          <h2 id="titulo-faq">Perguntas frequentes</h2>
+          {secoes.map(([secao, lista]) => (
+            <details key={secao} className="secao-faq">
+              <summary>{secao} <span className="discreto">({lista.length})</span></summary>
+              <ListaFaq artigos={lista} />
+            </details>
+          ))}
+        </section>
+      )}
 
       <section className="bloco" aria-labelledby="titulo-categorias">
         <h2 id="titulo-categorias">Assuntos</h2>

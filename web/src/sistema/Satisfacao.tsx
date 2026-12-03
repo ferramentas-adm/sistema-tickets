@@ -1,7 +1,8 @@
 // Satisfação (avaliações), construtor de chatbot com simulador e base de conhecimento.
 import { useEffect, useState } from "react";
 import type { Categoria, Fila, Pagina, Usuario } from "../api/tipos";
-import type { Artigo, Avaliacao, BlocoChatbot, Chatbot, Grafico, Kpi } from "../api/tiposSistema";
+import type { Artigo, Avaliacao, BlocoChatbot, Chatbot, Grafico, Kpi, Produto } from "../api/tiposSistema";
+import { buscarArtigos } from "../../../supabase/functions/_shared/conhecimento.ts";
 import { Aviso, Cabecalho, Carregando, MensagemErro } from "../componentes/comuns";
 import { useCarregar, useSuporte } from "../contexto";
 import { relativo } from "../util/formato";
@@ -214,42 +215,110 @@ function Simulador({ bot }: { bot: Chatbot }) {
 export function Artigos() {
   const { api, pode } = useSuporte();
   const lista = useCarregar(() => api.get<{ dados: Artigo[] }>("/artigos"), []);
+  const prods = useCarregar(() => api.get<{ dados: Produto[] }>("/produtos"), []);
   const cats = useCarregar(() => api.get<{ dados: Categoria[] }>("/categorias"), []);
   const [edit, setEdit] = useState<Partial<Artigo> | null>(null);
   const [erro, setErro] = useState<Error | null>(null);
+  const [busca, setBusca] = useState("");
+  const [produto, setProduto] = useState("");
+  const [secao, setSecao] = useState("");
+  const [situacao, setSituacao] = useState("");
+  const podeEditar = pode("artigos.editar");
+  const produtos = prods.dados?.dados ?? [];
+  const nomeProduto = (id: string) => produtos.find((p) => p.id === id)?.nome ?? "?";
+  const todos = lista.dados?.dados ?? [];
+  const secoes = [...new Set(todos.map((a) => a.secao).filter(Boolean) as string[])];
+
+  let filtrados = todos.filter((a) =>
+    (!produto || a.produtos.length === 0 || a.produtos.includes(produto)) && (!secao || a.secao === secao) &&
+    (!situacao || (situacao === "publicado" ? a.publicado : situacao === "a_validar" ? a.a_validar : !a.publicado)));
+  if (busca.trim().length >= 3) filtrados = buscarArtigos(filtrados, busca, 200);
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
-    try { if (edit!.id) await api.patch(`/artigos/${edit!.id}`, edit); else await api.post("/artigos", edit); setEdit(null); lista.recarregar(); } catch (x) { setErro(x as Error); }
+    setErro(null);
+    const { id, visualizacoes: _v, util: _u, ...corpo } = edit!;
+    try {
+      if (id) await api.patch(`/artigos/${id}`, corpo); else await api.post("/artigos", corpo);
+      setEdit(null); lista.recarregar();
+    } catch (x) { setErro(x as Error); }
   }
+  async function apagar(a: Partial<Artigo>) {
+    if (!confirm(`Apagar a pergunta "${a.titulo}"? Não dá para desfazer.`)) return;
+    try { await api.apagar(`/artigos/${a.id}`); setEdit(null); lista.recarregar(); } catch (x) { setErro(x as Error); }
+  }
+  const alternarProduto = (id: string) => {
+    const atual = edit!.produtos ?? [];
+    setEdit({ ...edit, produtos: atual.includes(id) ? atual.filter((p) => p !== id) : [...atual, id] });
+  };
+  const publicados = todos.filter((a) => a.publicado).length;
+  const aValidar = todos.filter((a) => a.a_validar).length;
+  const novo = () => setEdit({ titulo: "", resposta: "", secao: secao || null, produtos: produto ? [produto] : [], palavras_chave: [], publicado: false, a_validar: false, url: null, codigo: null, categoria_id: null });
+
   return (
     <div className="pagina">
-      <Cabecalho titulo="Base de conhecimento">
-        {pode("artigos.editar") && <button type="button" className="botao-principal" onClick={() => setEdit({ titulo: "", resumo: "", url: "", publicado: true })}><Icone nome="mais" /> Novo artigo</button>}
+      <Cabecalho titulo="Base de conhecimento (FAQ)">
+        {podeEditar && <button type="button" className="botao-principal" onClick={novo}><Icone nome="mais" /> Nova pergunta</button>}
       </Cabecalho>
-      <p className="discreto">Os artigos aparecem na central de ajuda, na abertura de chamado e no chatbot. O conteúdo completo continua no FAQ do Silva Connect (link).</p>
-      <MensagemErro erro={erro} />
+      <p className="discreto">
+        Cada pergunta vale para os produtos marcados; sem produto marcado, vale para todos os clientes. O cliente só vê as
+        publicadas do produto da empresa dele, na central de ajuda, ao abrir chamado e no chatbot.
+      </p>
+      {lista.dados && <p className="discreto">{todos.length} perguntas · {publicados} publicadas · {aValidar} a validar (rascunho: o cliente não vê)</p>}
+      <MensagemErro erro={erro ?? lista.erro} />
+
       {edit && (
         <form className="cartao" onSubmit={salvar}>
-          <label className="campo"><span>Título</span><input value={edit.titulo} required onChange={(e) => setEdit({ ...edit, titulo: e.target.value })} /></label>
-          <label className="campo"><span>Resumo</span><input value={edit.resumo} onChange={(e) => setEdit({ ...edit, resumo: e.target.value })} /></label>
           <div className="linha-campos">
-            <label className="campo"><span>Link</span><input type="url" value={edit.url} placeholder="https://" onChange={(e) => setEdit({ ...edit, url: e.target.value })} /></label>
-            <label className="campo"><span>Categoria</span><select value={edit.categoria_id ?? ""} onChange={(e) => setEdit({ ...edit, categoria_id: e.target.value || null })}><option value="">Geral</option>{cats.dados?.dados.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
-            <label className="campo-check"><input type="checkbox" checked={!!edit.publicado} onChange={(e) => setEdit({ ...edit, publicado: e.target.checked })} /> Publicado</label>
+            <label className="campo" style={{ flex: "0 0 120px" }}><span>Código</span><input value={edit.codigo ?? ""} maxLength={40} placeholder="C-01" onChange={(e) => setEdit({ ...edit, codigo: e.target.value || null })} /></label>
+            <label className="campo"><span>Pergunta</span><input value={edit.titulo ?? ""} required maxLength={300} onChange={(e) => setEdit({ ...edit, titulo: e.target.value })} /></label>
           </div>
-          <div className="acoes"><button type="button" className="botao-secundario" onClick={() => setEdit(null)}>Cancelar</button><button type="submit" className="botao-principal">Salvar</button></div>
+          <label className="campo"><span>Resposta</span><textarea rows={5} value={edit.resposta ?? ""} required maxLength={10000} onChange={(e) => setEdit({ ...edit, resposta: e.target.value })} /></label>
+          <div className="linha-campos">
+            <label className="campo"><span>Seção do FAQ</span><input list="secoes-faq" value={edit.secao ?? ""} maxLength={100} onChange={(e) => setEdit({ ...edit, secao: e.target.value || null })} />
+              <datalist id="secoes-faq">{secoes.map((x) => <option key={x} value={x} />)}</datalist></label>
+            <label className="campo"><span>Link (opcional)</span><input type="url" value={edit.url ?? ""} placeholder="https://" onChange={(e) => setEdit({ ...edit, url: e.target.value || null })} /></label>
+            <label className="campo"><span>Sugerir ao abrir chamado em</span><select value={edit.categoria_id ?? ""} onChange={(e) => setEdit({ ...edit, categoria_id: e.target.value || null })}><option value="">Nenhuma categoria</option>{cats.dados?.dados.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
+          </div>
+          <fieldset><legend>Produtos (nenhum marcado = todos os clientes)</legend>
+            {produtos.map((p) => <label key={p.id} className="campo-check"><input type="checkbox" checked={(edit.produtos ?? []).includes(p.id)} onChange={() => alternarProduto(p.id)} /> {p.nome}</label>)}
+          </fieldset>
+          <label className="campo"><span>Palavras-chave para a busca (separadas por vírgula)</span><input value={(edit.palavras_chave ?? []).join(", ")} onChange={(e) => setEdit({ ...edit, palavras_chave: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} /></label>
+          <div className="linha-campos">
+            <label className="campo-check"><input type="checkbox" checked={!!edit.publicado} onChange={(e) => setEdit({ ...edit, publicado: e.target.checked })} /> Publicada (o cliente vê)</label>
+            <label className="campo-check"><input type="checkbox" checked={!!edit.a_validar} onChange={(e) => setEdit({ ...edit, a_validar: e.target.checked })} /> Resposta a validar</label>
+          </div>
+          {edit.publicado && edit.a_validar && <p className="aviso aviso-atencao">Esta resposta está marcada como "a validar" e vai aparecer para o cliente.</p>}
+          <div className="acoes">
+            {edit.id && <button type="button" className="botao-secundario" onClick={() => apagar(edit)}>Apagar</button>}
+            <button type="button" className="botao-secundario" onClick={() => setEdit(null)}>Cancelar</button><button type="submit" className="botao-principal">Salvar</button>
+          </div>
         </form>
       )}
+
+      <div className="filtros">
+        <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar pergunta ou resposta" aria-label="Buscar" />
+        <select value={produto} onChange={(e) => setProduto(e.target.value)} aria-label="Produto"><option value="">Todos os produtos</option>{produtos.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</select>
+        <select value={secao} onChange={(e) => setSecao(e.target.value)} aria-label="Seção"><option value="">Todas as seções</option>{secoes.map((x) => <option key={x} value={x}>{x}</option>)}</select>
+        <select value={situacao} onChange={(e) => setSituacao(e.target.value)} aria-label="Situação"><option value="">Todas as situações</option><option value="publicado">Publicadas</option><option value="rascunho">Rascunhos</option><option value="a_validar">A validar</option></select>
+      </div>
+      {lista.carregando && <Carregando />}
       <div className="tabela-rolagem cartao">
         <table className="tabela">
-          <thead><tr><th>Artigo</th><th>Categoria</th><th className="num">Visualizações</th><th className="num">Achou útil</th><th>Situação</th><th /></tr></thead>
-          <tbody>{lista.dados?.dados.map((a) => (
-            <tr key={a.id}><td><a href={a.url} target="_blank" rel="noopener noreferrer">{a.titulo}</a><br /><small className="discreto">{a.resumo}</small></td>
-              <td>{cats.dados?.dados.find((c) => c.id === a.categoria_id)?.nome ?? "Geral"}</td><td className="num">{a.visualizacoes}</td><td className="num">{a.util}%</td>
-              <td>{a.publicado ? "Publicado" : "Rascunho"}</td>
-              <td>{pode("artigos.editar") && <button type="button" className="botao-link" onClick={() => setEdit(a)}>editar</button>}</td></tr>
+          <thead><tr><th>Código</th><th>Pergunta</th><th>Seção</th><th>Produtos</th><th className="num">Visualizações</th><th className="num">Achou útil</th><th>Situação</th><th /></tr></thead>
+          <tbody>{filtrados.map((a) => (
+            <tr key={a.id}>
+              <td>{a.codigo ?? "—"}</td>
+              <td><strong>{a.titulo}</strong><br /><small className="discreto">{a.resposta.length > 140 ? a.resposta.slice(0, 140) + "…" : a.resposta}</small></td>
+              <td>{a.secao ?? "—"}</td>
+              <td>{a.produtos.length === 0 ? <span className="selo-canal">Todos</span> : a.produtos.map((p) => <span key={p} className="selo-canal">{nomeProduto(p)}</span>)}</td>
+              <td className="num">{a.visualizacoes ?? 0}</td><td className="num">{a.util == null ? "—" : `${a.util}%`}</td>
+              <td>{a.publicado ? "Publicada" : "Rascunho"}{a.a_validar && <><br /><span className="selo-tipo">A validar</span></>}</td>
+              <td>{podeEditar && <button type="button" className="botao-link" onClick={() => setEdit(a)}>editar</button>}</td>
+            </tr>
           ))}</tbody>
         </table>
+        {lista.dados && filtrados.length === 0 && <p className="discreto">Nenhuma pergunta com esses filtros.</p>}
       </div>
     </div>
   );

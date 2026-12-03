@@ -7,7 +7,9 @@ import type { Categoria } from "../../api/tipos";
 import { Aviso, Cabecalho, Carregando, MensagemErro } from "../../componentes/comuns";
 import { useCarregar, useSuporte } from "../../contexto";
 import { previsao, tamanho } from "../../util/formato";
+import { buscarArtigos as buscarFaq } from "../../../../supabase/functions/_shared/conhecimento.ts";
 import { buscarArtigos } from "./CentralAjuda";
+import { ListaFaq, useFaq } from "./Faq";
 
 type Criado = { id: string; numero: number; sla_vence_em: string | null } & AvisoSegredo;
 
@@ -36,6 +38,10 @@ export function AbrirChamado({ categoriaInicial }: { categoriaInicial?: string }
   const categorias = cats.dados?.dados ?? [];
   const categoria = categorias.find((c) => c.id === categoriaId);
   const sugestoes = useMemo(() => buscarArtigos(categorias, assunto), [categorias, assunto]);
+  // Perguntas frequentes do produto do cliente: ligadas à categoria e parecidas com o assunto.
+  const faq = useFaq();
+  const faqDaCategoria = useMemo(() => (faq.dados ?? []).filter((a) => a.categoria_id && a.categoria_id === categoriaId).slice(0, 5), [faq.dados, categoriaId]);
+  const faqDoAssunto = useMemo(() => buscarFaq(faq.dados ?? [], assunto, 5), [faq.dados, assunto]);
 
   const assuntoOk = assunto.trim().length >= 5 && assunto.trim().length <= 150;
   const faltam = Math.max(0, DESCRICAO_MINIMA - descricao.trim().length);
@@ -126,9 +132,10 @@ export function AbrirChamado({ categoriaInicial }: { categoriaInicial?: string }
               </button>
             ))}
           </div>
-          {categoria && categoria.artigos_sugeridos.length > 0 && (
+          {categoria && (categoria.artigos_sugeridos.length > 0 || faqDaCategoria.length > 0) && (
             <div className="sugestoes">
               <h3>Talvez isto ajude</h3>
+              {faqDaCategoria.length > 0 && <ListaFaq artigos={faqDaCategoria} />}
               <ul className="lista-artigos">
                 {categoria.artigos_sugeridos.map((a) => (
                   <li key={a.url}><a href={a.url} target="_blank" rel="noopener noreferrer">{a.titulo}</a></li>
@@ -153,9 +160,10 @@ export function AbrirChamado({ categoriaInicial }: { categoriaInicial?: string }
               placeholder="Ex.: WhatsApp comercial desconectou" aria-describedby="ajuda-assunto" />
             <small id="ajuda-assunto" className="dica">Entre 5 e 150 caracteres.</small>
           </label>
-          {sugestoes.length > 0 && (
+          {(sugestoes.length > 0 || faqDoAssunto.length > 0) && (
             <div className="sugestoes" aria-live="polite">
-              <h3>Artigos relacionados</h3>
+              <h3>Perguntas e artigos relacionados</h3>
+              {faqDoAssunto.length > 0 && <ListaFaq artigos={faqDoAssunto} />}
               <ul className="lista-artigos">
                 {sugestoes.map((a) => <li key={a.url}><a href={a.url} target="_blank" rel="noopener noreferrer">{a.titulo}</a></li>)}
               </ul>
