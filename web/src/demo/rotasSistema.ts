@@ -2,6 +2,7 @@
 // back-end real vai seguir (docs/api.md, seção "Protótipo").
 import { executarBot, proximoBloco } from "../../../supabase/functions/_shared/chatbot.ts";
 import { buscarArtigos, validarArtigo, visivelParaCliente } from "../../../supabase/functions/_shared/conhecimento.ts";
+import { validarEmail } from "../../../supabase/functions/_shared/email.ts";
 import type { Artigo, BlocoChatbot, Chat, Chatbot, Painel, UsuarioEquipe } from "../api/tiposSistema";
 import type { Estado, TicketDemo, UsuarioDemo } from "./dados";
 import type { ChatDemo, EstadoSistema } from "./dadosSistema";
@@ -535,7 +536,9 @@ export function rotearSistema(ctx: Ctx, metodo: string, partes: string[], q: URL
       const linhas = (c.linhas as { nome?: string; email?: string; empresa?: string }[]) ?? [];
       let criados = 0, atualizados = 0; const erros: string[] = [];
       linhas.forEach((l, i) => {
-        if (!l.nome || !l.email || !/^\S+@\S+\.\S+$/.test(l.email)) { erros.push(`Linha ${i + 2}: nome e e-mail válidos são obrigatórios.`); return; }
+        const em = validarEmail(l.email);
+        if (!l.nome || !em.ok) { erros.push(`Linha ${i + 2}: nome e e-mail válidos são obrigatórios.`); return; }
+        l.email = em.email;
         let emp = e.empresas.find((x) => x.nome.toLowerCase() === (l.empresa ?? "").toLowerCase());
         if (!emp) { emp = { id: ctx.id(), id_externo: ctx.id().slice(0, 8), nome: l.empresa || "Sem empresa", ativa: true }; e.empresas.push(emp); }
         const ex = e.usuarios.find((x) => x.email.toLowerCase() === l.email!.toLowerCase());

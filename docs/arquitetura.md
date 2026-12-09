@@ -57,6 +57,8 @@ supabase/
     _shared/mascarar.ts   Mascara senhas e chaves em textos (sem dependências)
     _shared/chatbot.ts    Motor do chatbot (funções puras), usado pela API e pela demonstração
     _shared/metricas.ts   KPIs, gráficos, 30 relatórios, personalizados e CSV (funções puras), usado pela API e pela demonstração
+    _shared/email.ts      Validação e normalização de e-mail (função pura), usada pela API e pela demonstração
+    _shared/arquivos.ts   Conferência do conteúdo dos anexos pela assinatura dos primeiros bytes (função pura)
     _shared/conhecimento.ts Regras do FAQ por produto (visibilidade, busca e validação; funções puras), usado pela API e pela demonstração
     api/
       index.ts            Função única da API: roteador e lista de rotas
@@ -129,6 +131,13 @@ O `verify_jwt` do Supabase está desligado de propósito: a autenticação é da
 | `EMAIL_REMETENTE` | Endereço do remetente. O nome exibido é o da conta |
 | `EMAIL_API_KEY` | Chave do provedor (só `resend`) |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` | Injetadas pelo Supabase. A chave de serviço só fala com o Storage |
+
+### Segurança de entrada
+
+- E-mail: toda entrada passa por `validarEmail` (`_shared/email.ts`) e é gravada sem espaços e em minúsculas. Detalhes em `docs/api.md`, seção "Validação de e-mail".
+- Anexos: além do tipo e da extensão, a API confere a assinatura dos primeiros bytes (`_shared/arquivos.ts`). SVG, HTML e extensões de página são sempre recusados, e o link assinado força o download.
+- Permissões: quem administra a equipe só concede o que o próprio papel tem, e ninguém troca o próprio papel (`docs/permissoes.md`). Decisão em `docs/decisoes/0011-permissoes-por-papel-nas-rotas-de-gestao.md`.
+- Fuso da conta: `PUT /admin/conta` recusa fuso que o sistema não conhece.
 
 ### Anexos
 

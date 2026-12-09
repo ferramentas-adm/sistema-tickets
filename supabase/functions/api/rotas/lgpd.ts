@@ -4,11 +4,11 @@
 import { naoEncontrado, transicaoInvalida } from "../../_shared/http.ts";
 import type { Contexto } from "../auth.ts";
 import { comConta } from "../db.ts";
-import { ehGestor, exigir } from "../permissoes.ts";
+import { exigirPerm } from "../permissoes.ts";
 
 /** GET /usuarios/{id}/exportacao — tudo o que o sistema guarda sobre o usuário. */
 export async function exportarUsuario(c: Contexto, id: string) {
-  exigir(ehGestor(c), "Só o gestor exporta dados de usuários.");
+  exigirPerm(c, "admin.equipe");
   return await comConta(c.contaId, async (tx) => {
     const [usuario] = await tx`
       select u.id, u.id_externo, u.nome, u.email, u.perfil, u.ativo, u.ultimo_acesso_em, u.criado_em,
@@ -49,7 +49,7 @@ export async function exportarUsuario(c: Contexto, id: string) {
 
 /** POST /usuarios/{id}/anonimizar — troca nome, e-mail e id externo, e desativa o usuário. */
 export async function anonimizarUsuario(c: Contexto, id: string) {
-  exigir(ehGestor(c), "Só o gestor anonimiza usuários.");
+  exigirPerm(c, "admin.equipe");
   return await comConta(c.contaId, async (tx) => {
     const [u] = await tx`select id, id_externo from tickets.usuarios where id = ${id} for update`;
     if (!u) throw naoEncontrado("Usuário não encontrado.");

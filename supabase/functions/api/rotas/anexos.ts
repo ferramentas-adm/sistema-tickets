@@ -3,6 +3,7 @@ import { ErroApi, invalido, naoEncontrado } from "../../_shared/http.ts";
 import type { Contexto } from "../auth.ts";
 import { comConta } from "../db.ts";
 import { autorId, carregarTicket, ehCliente } from "../permissoes.ts";
+import { conteudoConfere } from "../../_shared/arquivos.ts";
 
 const BUCKET = "ticket-anexos";
 const MAX_POR_ENVIO = 10;
@@ -67,6 +68,11 @@ export async function enviarAnexos(c: Contexto, ticketId: string, req: Request) 
       if (EXTENSOES_BLOQUEADAS.has(extensao) || !tipoAceito(a.type)) {
         throw invalido("arquivo", `Tipo de arquivo não aceito: ${a.name}.`);
       }
+      // O tipo vem do navegador e pode ser falso: confere a assinatura do arquivo (SVG e HTML nunca entram).
+      const inicio = new Uint8Array(await a.slice(0, 512).arrayBuffer());
+      if (!conteudoConfere(a.type, a.name, inicio)) {
+        throw invalido("arquivo", `O conteúdo de ${a.name} não confere com o tipo do arquivo ou não é aceito.`);
+      }
     }
 
     const criados = [];
@@ -119,7 +125,8 @@ export async function urlDoAnexo(c: Contexto, id: string) {
     }
     const { signedURL } = await resp.json();
     return {
-      url: `${publica}/storage/v1${signedURL}`,
+      // download: o navegador baixa o arquivo em vez de abri-lo como página (defesa extra contra script).
+      url: `${publica}/storage/v1${signedURL}&download=${encodeURIComponent(a.nome_arquivo)}`,
       expira_em: new Date(Date.now() + VALIDADE_URL_SEG * 1000).toISOString(),
       nome_arquivo: a.nome_arquivo,
     };

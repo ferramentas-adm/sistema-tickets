@@ -8,7 +8,7 @@ import { decodeJwt, jwtVerify, SignJWT } from "jose";
 import { ErroApi, invalido } from "../_shared/http.ts";
 import { comConta, semConta } from "./db.ts";
 import { permissoesPorPerfil } from "../_shared/permissoes.ts";
-import { PERFIS, texto } from "./util.ts";
+import { email as emailValido, PERFIS, texto } from "./util.ts";
 
 export type Perfil = "cliente" | "atendente" | "gestor";
 
@@ -130,7 +130,7 @@ export async function trocarSso(corpo: Record<string, unknown>, req?: Request) {
   }
 
   const nome = texto(claims as Record<string, unknown>, "nome", { obrigatorio: true, max: 200 })!;
-  const email = texto(claims as Record<string, unknown>, "email", { obrigatorio: true, max: 320 })!;
+  const email = emailValido((claims as Record<string, unknown>).email);
   const perfil = claims.perfil as Perfil;
   if (!PERFIS.includes(perfil)) throw invalido("perfil", "Perfil do token SSO inválido.");
   const empresaExterna = claims.empresa_id_externo as string | undefined;
@@ -155,8 +155,15 @@ export async function trocarSso(corpo: Record<string, unknown>, req?: Request) {
       values (${conta.conta_id}, ${String(claims.sub)}, ${empresaId}, ${nome}, ${email}, ${perfil}, now())
       on conflict (conta_id, id_externo) do update set
         empresa_cliente_id = excluded.empresa_cliente_id, nome = excluded.nome, email = excluded.email,
-        perfil = excluded.perfil, ultimo_acesso_em = now()
+        ultimo_acesso_em = now(),
+        -- Perfil: o SSO só diz se é cliente ou do time; dentro do time vale o papel do Ticket.
+        perfil = case
+          when excluded.perfil = 'cliente' then excluded.perfil
+          when tickets.usuarios.perfil = 'cliente' then 'atendente'::tickets.perfil_usuario
+          else tickets.usuarios.perfil end,
+        papel_id = case when excluded.perfil = 'cliente' then null else tickets.usuarios.papel_id end
       returning id, nome, email, perfil, empresa_cliente_id, ativo`;
+    if (u.perfil === "cliente") await tx`delete from tickets.fila_membros where usuario_id = ${u.id}`;
     return u;
   });
   if (!usuario.ativo) {

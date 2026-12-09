@@ -64,6 +64,15 @@ Só `GET /tickets`: parâmetro `ordenar`. Valores: `sla_vence_em` (padrão), `cr
 
 `campo` só aparece quando o erro é de um campo.
 
+### Validação de e-mail
+
+Todo e-mail recebido pela API passa por `validarEmail` (`_shared/email.ts`, helper `email()` em `api/util.ts`). Vale em `POST /usuarios`, no SSO (`POST /auth/sso`) e em `POST /admin/equipe`. A importação CSV de clientes da demonstração usa a mesma regra.
+
+- O e-mail é gravado sem espaços nas pontas e em minúsculas.
+- Recusa (`400 validacao`, `campo: "email"`): vazio, sem `@`, mais de um `@`, espaço no meio, domínio sem ponto, ponto no começo, no fim ou repetido na parte local, rótulo de domínio inválido, final do domínio com menos de 2 letras, e caracteres como `<`, `>`, vírgula, ponto e vírgula e aspas.
+- Limites: parte local até 64 caracteres e total até 254.
+- Só confere o formato. Não consulta DNS nem confirma que a caixa existe.
+
 ### Códigos HTTP
 
 | Status | Código | Quando |
@@ -176,7 +185,9 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
   }
   ```
 - Efeito: cada login com sucesso e cada recusa (assinatura ou `exp` inválidos, usuário desativado) entra no log de acessos (`GET /admin/log-acessos`), com IP (`X-Forwarded-For`) e dispositivo (`User-Agent`). Falha ao gravar o log não impede o login.
-- Erros: `400 validacao` (`token` ausente, `perfil` inválido, cliente sem `empresa_id_externo`), `400 empresa_nao_sincronizada`, `401 nao_autenticado` (JWT malformado, sem `iss`, conta sem SSO, assinatura ou `exp` inválidos), `403 usuario_inativo`, `500 configuracao_ausente`.
+- Perfil: o SSO só diz se a pessoa é cliente ou do time. Para quem já é do time, o perfil e o papel definidos no Ticket são mantidos (o SSO não promove a gestor). Cliente que passa a ser do time entra como atendente, sem papel. Quem vira cliente perde o papel e sai de todas as filas.
+- E-mail: a claim `email` é validada e gravada sem espaços e em minúsculas (seção "Validação de e-mail").
+- Erros: `400 validacao` (`token` ausente, `perfil` inválido, `email` inválido, cliente sem `empresa_id_externo`), `400 empresa_nao_sincronizada`, `401 nao_autenticado` (JWT malformado, sem `iss`, conta sem SSO, assinatura ou `exp` inválidos), `403 usuario_inativo`, `500 configuracao_ausente`.
 
 > Divergência do planejado: cliente cuja empresa não foi sincronizada recebe `400 empresa_nao_sincronizada`. A API não cria a empresa sozinha.
 
@@ -204,12 +215,13 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
   - `status`: `online`, `pausa` ou `offline` (status de atendimento; o token da conta fica `offline`).
   - `modulos`: módulos que o back-end já oferece. As telas escondem o que não está na lista. O objeto `permissoes` (`abrir_chamado` etc.) continua como antes.
   Com token da conta, `perfil` é `sistema` e `usuario` é `null`.
+  - `permissoes.configurar` é `true` para quem tem `admin.estrutura`.
 - Erros: `401`.
 
 ### GET /categorias
 
 - Perfis: todos.
-- Parâmetros: `incluir_inativas=true` (só gestor e sistema; para os outros é ignorado).
+- Parâmetros: `incluir_inativas=true` (só com a permissão `admin.estrutura` e token da conta; para os outros é ignorado).
 - Requisição: `curl $BASE/categorias -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`:
   ```json
@@ -334,11 +346,12 @@ Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `doc
 
 - Perfis: cliente, atendente, gestor, sistema (quem vê o chamado).
 - Corpo: `multipart/form-data`, campo `arquivo` (de 1 a 10 arquivos).
-- Limites: tamanho máximo por arquivo em `tamanho_max_anexo_mb` da conta (padrão 20 MB). Aceitos: imagens, vídeos, PDF, texto e CSV, documentos Office (`.doc`, `.xls`, `.ppt`, `openxmlformats`) e OpenDocument. Extensões bloqueadas: exe, bat, cmd, com, msi, scr, dll, ps1, vbs, js, jar, sh, apk, app, reg, lnk.
+- Limites: tamanho máximo por arquivo em `tamanho_max_anexo_mb` da conta (padrão 20 MB). Aceitos: imagens (png, jpeg, gif, webp, bmp, heic, heif, avif), vídeos (mp4, mov, webm, mkv, avi), PDF, texto e CSV, documentos Office (`.doc`, `.xls`, `.ppt`, `openxmlformats`) e OpenDocument. Extensões bloqueadas: exe, bat, cmd, com, msi, scr, dll, ps1, vbs, js, jar, sh, apk, app, reg, lnk. Também são sempre recusados SVG, HTML e extensões de página (html, htm, xhtml, shtml, svg, svgz, xml, xsl, mht, mhtml, hta).
+- Conferência do conteúdo: o tipo informado pelo navegador pode ser falso. Por isso a API lê os primeiros 512 bytes e confere a assinatura do arquivo com o tipo declarado (`conteudoConfere`, em `_shared/arquivos.ts`). Texto e CSV não podem ter marcação HTML nem bytes nulos. Arquivo cujo conteúdo não bate com o tipo é recusado.
 - Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/anexos -H "Authorization: Bearer $TOKEN" -F "arquivo=@captura.png"`
 - Resposta `201`: `{ "dados": [{ "id": "…", "nome_arquivo": "captura.png", "tamanho_bytes": 20480, "tipo_mime": "image/png", "criado_em": "…" }] }`
 - O anexo fica solto até ser ligado a uma mensagem com `anexo_ids` em `POST /tickets/{id}/mensagens`. Só quem enviou liga o anexo.
-- Erros: `400 validacao` (sem arquivo, mais de 10, tipo não aceito), `404`, `409 transicao_invalida` (chamado fechado), `413 anexo_grande_demais`, `502 erro_storage`.
+- Erros: `400 validacao` (sem arquivo, mais de 10, tipo não aceito, conteúdo que não confere com o tipo), `404`, `409 transicao_invalida` (chamado fechado), `413 anexo_grande_demais`, `502 erro_storage`.
 
 > Divergência do planejado: o escopo previa o arquivo junto da mensagem. O envio é separado e depois ligado por `anexo_ids`.
 
@@ -346,7 +359,7 @@ Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `doc
 
 - Perfis: quem pode ver o chamado. Cliente não acessa anexo de nota interna nem anexo solto de outra pessoa.
 - Requisição: `curl $BASE/anexos/9a2b3c4d-0000-4000-8000-000000000009 -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: `{ "url": "http://127.0.0.1:44321/storage/v1/object/sign/ticket-anexos/…?token=<assinatura>", "expira_em": "2026-12-01T12:05:00.000Z", "nome_arquivo": "captura.png" }`. A URL vale 5 minutos.
+- Resposta `200`: `{ "url": "http://127.0.0.1:44321/storage/v1/object/sign/ticket-anexos/…?token=<assinatura>", "expira_em": "2026-12-01T12:05:00.000Z", "nome_arquivo": "captura.png" }`. A URL vale 5 minutos e força o download (parâmetro `download=` com o nome do arquivo), para o navegador não abrir o arquivo como página.
 - Erros: `404`, `502 erro_storage`.
 
 ### POST /tickets/{id}/resolver
@@ -428,13 +441,14 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
 
 - Perfis: sistema.
 - Corpo, por item: `id_externo`, `nome`, `email`, `perfil` (`cliente`, `atendente`, `gestor`), `empresa_id_externo` (obrigatório para cliente; a empresa já precisa estar sincronizada), `ativo` (padrão `true`).
+- E-mail: validado e gravado sem espaços e em minúsculas. Perfil: a plataforma de origem só define se a pessoa é cliente ou do time. Para quem já é do time, o perfil e o papel do Ticket são mantidos; cliente que passa a ser do time entra como atendente (sem papel); quem vira cliente perde o papel e sai de todas as filas.
 - Requisição: `curl -X POST $BASE/usuarios -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" -d '{ "id_externo": "u-100", "nome": "Maria Cliente", "email": "maria@exemplo.com", "perfil": "cliente", "empresa_id_externo": "emp-001" }'`
 - Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "u-100", "nome": "Maria Cliente", "email": "maria@exemplo.com", "perfil": "cliente", "empresa_cliente_id": "…", "ativo": true }] }`
-- Erros: `400 validacao`, `400 empresa_nao_sincronizada`, `403 sem_permissao`.
+- Erros: `400 validacao` (inclui `email` inválido), `400 empresa_nao_sincronizada`, `403 sem_permissao`.
 
 ### GET /usuarios/{id}/exportacao
 
-- Perfis: gestor e sistema (LGPD, escopo seção 12).
+- Perfis: permissão `admin.equipe` (e token da conta). LGPD, escopo seção 12.
 - Parâmetros: `id` do usuário na rota.
 - Requisição: `curl $BASE/usuarios/2b7e1c3a-0000-4000-8000-000000000002/exportacao -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`:
@@ -452,7 +466,7 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
 
 ### POST /usuarios/{id}/anonimizar
 
-- Perfis: gestor e sistema.
+- Perfis: permissão `admin.equipe` (e token da conta).
 - Corpo: nenhum.
 - Requisição: `curl -X POST $BASE/usuarios/2b7e1c3a-0000-4000-8000-000000000002/anonimizar -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "id": "…", "nome": "Usuário anonimizado 2b7e1c3a", "email": "anonimizado+2b7e1c3a@anonimizado.invalid", "ativo": false, "observacao": "…" }`
@@ -473,15 +487,15 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
 
 ## Configuração
 
-Escrita só para gestor e sistema. Leitura: veja a coluna "Lê". Desativar é `PATCH` com `"ativa": false`. `DELETE` só existe onde indicado e responde `204`.
+Escrita só com a permissão `admin.estrutura` (e token da conta). Leitura: veja a coluna "Lê". Desativar é `PATCH` com `"ativa": false`. `DELETE` só existe onde indicado e responde `204`.
 
 | Recurso | Lê | Campos (obrigatórios em negrito na criação) | DELETE |
 | --- | --- | --- | --- |
 | `/filas` | time | **nome**, **nivel**, ativa | Não |
 | `/categorias` | todos (`GET` em "Usuário e categorias") | **nome**, descricao, **nivel_padrao**, **fila_padrao_id**, campos_extras_schema (lista), artigos_sugeridos (lista), ordem, ativa | Não |
 | `/politicas-sla` | time | **nivel**, prioridade (ou `null`), **prazo_resolucao_min**, prazo_primeira_resposta_min, alerta_percentual, **calendario_id**, ativa | Não |
-| `/calendarios` | gestor | **nome**, fuso (ex.: `America/Sao_Paulo`), padrao | Não |
-| `/feriados` | gestor (filtro `calendario_id`) | **calendario_id**, **data** (AAAA-MM-DD), **descricao**, recorrente_anual | Sim |
+| `/calendarios` | `admin.estrutura` | **nome**, fuso (ex.: `America/Sao_Paulo`), padrao | Não |
+| `/feriados` | `admin.estrutura` (filtro `calendario_id`) | **calendario_id**, **data** (AAAA-MM-DD), **descricao**, recorrente_anual | Sim |
 | `/respostas-padrao` | time | **titulo**, **corpo**, categoria_id, ativa | Sim |
 
 Cada recurso tem: `GET /recurso` (lista, `{ "dados": [...] }`), `POST /recurso` (`201`, devolve a linha), `PATCH /recurso/{id}` (`200`, devolve a linha; envie só o que muda) e, quando indicado, `DELETE /recurso/{id}`. Marcar um calendário como `padrao` desmarca o anterior.
@@ -496,7 +510,7 @@ Cada recurso tem: `GET /recurso` (lista, `{ "dados": [...] }`), `POST /recurso` 
 
 ### GET /filas/{id}/membros, POST /filas/{id}/membros, DELETE /filas/{id}/membros/{usuario_id}
 
-- Perfis: GET time; POST e DELETE gestor e sistema.
+- Perfis: GET time; POST e DELETE com `admin.estrutura` (e token da conta).
 - Corpo do POST: `usuario_id` (atendente ou gestor ativo). Se já foi membro, reativa.
 - Requisição: `curl -X POST $BASE/filas/<fila_id>/membros -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "usuario_id": "…" }'`
 - Respostas: GET `200 { "dados": [{ "id", "nome", "email", "perfil", "ativo" }] }`; POST `201 { "fila_id", "usuario_id", "ativo": true }`; DELETE `204`.
@@ -504,7 +518,7 @@ Cada recurso tem: `GET /recurso` (lista, `{ "dados": [...] }`), `POST /recurso` 
 
 ### GET /calendarios/{id}/turnos, POST /calendarios/{id}/turnos, DELETE /calendarios/{id}/turnos/{turno_id}
 
-- Perfis: gestor e sistema.
+- Perfis: permissão `admin.estrutura` (e token da conta).
 - Corpo do POST: `dia_semana` (0 domingo a 6 sábado), `inicio` e `fim` (`hh:mm`; `fim` depois de `inicio`).
 - Requisição: `curl -X POST $BASE/calendarios/<id>/turnos -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "dia_semana": 6, "inicio": "09:00", "fim": "13:00" }'`
 - Respostas: GET `200 { "dados": [{ "id", "dia_semana", "inicio", "fim" }] }`; POST `201 { "id", "dia_semana": 6, "inicio": "09:00", "fim": "13:00" }`; DELETE `204`.
@@ -512,14 +526,14 @@ Cada recurso tem: `GET /recurso` (lista, `{ "dados": [...] }`), `POST /recurso` 
 
 ### GET /configuracoes
 
-- Perfis: gestor e sistema.
+- Perfis: permissão `admin.estrutura` (e token da conta).
 - Requisição: `curl $BASE/configuracoes -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "dias_encerramento_auto": 5, "dias_reabertura": 7, "tamanho_max_anexo_mb": 20, "limite_requisicoes_min": 600, "mensagem_deflexao": null, "url_chamado_modelo": null, "atualizado_em": "…" }`
 - Erros: `403 sem_permissao`.
 
 ### PUT /configuracoes
 
-- Perfis: gestor e sistema.
+- Perfis: permissão `admin.estrutura` (e token da conta).
 - Corpo (envie só o que muda, ao menos um): `dias_encerramento_auto`, `dias_reabertura`, `tamanho_max_anexo_mb`, `limite_requisicoes_min` (inteiros positivos; o último é o limite de requisições por minuto da conta, padrão 600), `mensagem_deflexao` (1 a 1000 caracteres), `url_chamado_modelo` (URL http(s) com `{id}` no lugar do id do chamado, ou `null` para remover).
 - Requisição: `curl -X PUT $BASE/configuracoes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "dias_reabertura": 10 }'`
 - Resposta `200`: as configurações atualizadas, como no GET.
@@ -573,25 +587,28 @@ Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rot
 
 - Perfis: permissão `admin.equipe`.
 - Corpo do POST: `nome` (obrigatório), `descricao`, `permissoes` (lista de chaves válidas). O PUT aceita os mesmos campos; em papel padrão o nome não muda.
+- Limite de concessão: quem não é o token da conta só concede permissões que o próprio papel já tem (no POST e no PUT), e não edita nem apaga papel que tenha permissões que ele não tem.
 - Requisição: `curl -X POST $BASE/admin/papeis -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nome": "Auditor", "permissoes": ["relatorios.ver", "admin.logs"] }'`
 - Resposta: `GET` `200` com `{ "dados": [{ "id": "…", "nome": "Atendente", "descricao": "…", "sistema": true, "permissoes": ["chamados.atender"], "usuarios": 4 }] }` (`usuarios` é quantos usam o papel). `POST` `201` com o papel. `PUT` `200` com o papel. `DELETE` `204`.
-- Erros: `400 validacao` (nome vazio ou chave de permissão inexistente), `403 sem_permissao`, `404` (papel), `409 conflito` (apagar papel padrão; apagar papel com usuários; tirar `admin.equipe` do Administrador; nome já usado na conta).
+- Erros: `400 validacao` (nome vazio ou chave de permissão inexistente), `403 sem_permissao` (inclui conceder permissão que o seu papel não tem e mexer em papel com permissões que o seu papel não tem), `404` (papel), `409 conflito` (apagar papel padrão; apagar papel com usuários; tirar `admin.equipe` do Administrador; nome já usado na conta).
 
 ### GET, POST /admin/equipe e PATCH /admin/equipe/{id}
 
 - Perfis: permissão `admin.equipe`.
 - Corpo do POST: `nome` e `email` (obrigatórios), `papel_id`, `filas` (lista de ids de fila), `id_externo` (o `sub` do SSO; se faltar, usa o e-mail). O PATCH aceita `ativo`, `papel_id` e `filas` (troca a lista inteira).
+- E-mail do POST: validado e gravado sem espaços e em minúsculas (`400` no campo `email`). Nome vazio dá `400` no campo `nome`.
+- Limites de quem administra: só atribui papel cujas permissões o próprio papel tem; não ativa, desativa nem troca o papel de usuário que tenha permissões que ele não tem; ninguém troca o próprio papel. O token da conta pode tudo.
 - O `perfil` do usuário segue o papel: `gestor` se o papel tem `admin.equipe`, `admin.estrutura` ou `admin.conta`; senão `atendente`.
 - Requisição: `curl -X PATCH $BASE/admin/equipe/3b7e0000-0000-4000-8000-000000000003 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "ativo": false }'`
 - Resposta: `GET` `200` com `{ "dados": [{ "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "perfil": "atendente", "papel_id": "…", "papel_nome": "Atendente", "ativo": true, "status": "online", "filas": ["…"], "ultimo_acesso_em": "…", "chamados_abertos": 3, "chats_ativos": 1, "limite_chats": 3 }] }`. `POST` `201` e `PATCH` `200` devolvem o usuário nesse formato.
-- Erros: `400 validacao` (e-mail, `papel_id` ou `filas` inválidos), `403 sem_permissao`, `404`, `409 conflito` (desativar o próprio acesso; e-mail ou `id_externo` já usado).
+- Erros: `400 validacao` (e-mail, `papel_id` ou `filas` inválidos), `403 sem_permissao` (inclui os limites acima e trocar o próprio papel), `404`, `409 conflito` (desativar o próprio acesso; e-mail ou `id_externo` já usado).
 
 ### GET, PUT /admin/politicas, /admin/conta, /admin/chat-config, /admin/seguranca e /admin/inativos
 
 - Perfis: `admin.conta` para `politicas`, `conta` e `seguranca`; `admin.estrutura` para `chat-config` e `inativos`.
 - O GET devolve os valores padrão misturados com os gravados. O PUT aceita só chaves conhecidas, mescla com o que já existe e devolve o resultado. Tipo diferente do padrão dá `400 validacao` (com `campo`).
 - `politicas`: chaves como `cliente.pode_definir_prioridade`, `avaliacao.nps`, `reabertura.permitida`, `geral.remover_avaliacao_ao_reabrir`, `geral.anexo_max_mb`. Lista completa em `POLITICAS_PADRAO` (`rotas/fase1.ts`).
-- `conta`: `nome`, `responsavel`, `email`, `telefone`, `site`, `segmento`, `colaboradores`, `idioma`, `fuso`, `formato_data`, `marca_cor` (`#RRGGBB`), `marca_logo_url`. O PUT também atualiza nome, marca e fuso da própria conta.
+- `conta`: `nome`, `responsavel`, `email`, `telefone`, `site`, `segmento`, `colaboradores`, `idioma`, `fuso` (fuso IANA, como `America/Sao_Paulo`; fuso inválido dá `400` no campo `fuso`), `formato_data`, `marca_cor` (`#RRGGBB`), `marca_logo_url`. O PUT também atualiza nome, marca e fuso da própria conta.
 - `chat-config`: aparência, horário, limite de chats por atendente e motivos de pausa do chat. Desde a fase 2 o PUT valida `chatbot_id` (uuid de um chatbot da conta, ou `null`), `horario_inicio` e `horario_fim` (`HH:MM`), `limite_chats_por_atendente` (inteiro de 1 a 20) e `dias` (inteiros de 0, domingo, a 6, sábado). O chat usa esses valores (seção "Chat ao vivo e chatbots").
 - `seguranca`: `sessao_minutos`, `exigir_2fa_admin`, `bloquear_apos_tentativas`.
 - `inativos`: `ativo`, `aguardando_cliente_dias` (grava `dias_encerramento_auto`) e `resolvido_dias` (grava `dias_reabertura`); inteiros positivos.

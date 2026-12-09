@@ -1,5 +1,13 @@
 // Leitura e validação de entrada.
 import { ErroApi, invalido } from "../_shared/http.ts";
+import { validarEmail } from "../_shared/email.ts";
+
+/** E-mail válido e normalizado (sem espaços, minúsculo); senão 400 no campo. */
+export function email(valor: unknown, campo = "email"): string {
+  const r = validarEmail(valor);
+  if (!r.ok) throw invalido(campo, r.motivo);
+  return r.email;
+}
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

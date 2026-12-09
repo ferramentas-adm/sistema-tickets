@@ -2,8 +2,8 @@
 import { ErroApi, invalido, naoEncontrado } from "../../_shared/http.ts";
 import type { Contexto } from "../auth.ts";
 import { comConta } from "../db.ts";
-import { ehCliente, ehGestor, ehTime, exigir } from "../permissoes.ts";
-import { paginacao, PERFIS, texto } from "../util.ts";
+import { ehCliente, ehTime, exigir, exigirPerm, tem } from "../permissoes.ts";
+import { email, paginacao, PERFIS, texto } from "../util.ts";
 import { TODAS_PERMISSOES } from "../../_shared/permissoes.ts";
 import { MODULOS } from "./fase1.ts";
 import { definirProdutosDaEmpresa } from "./conhecimento.ts";
@@ -32,7 +32,7 @@ export async function me(c: Contexto) {
         assumir: !!c.usuario && ehTime(c),
         escalar: ehTime(c),
         mudar_prioridade: ehTime(c),
-        configurar: ehGestor(c),
+        configurar: tem(c, "admin.estrutura"),
         reabrir_e_confirmar: ehCliente(c),
       },
     };
@@ -40,7 +40,7 @@ export async function me(c: Contexto) {
 }
 
 export async function listarCategorias(c: Contexto, url: URL) {
-  const todas = url.searchParams.get("incluir_inativas") === "true" && ehGestor(c);
+  const todas = url.searchParams.get("incluir_inativas") === "true" && tem(c, "admin.estrutura");
   return await comConta(c.contaId, async (tx) => {
     const dados = await tx`
       select id, nome, descricao, nivel_padrao, fila_padrao_id, campos_extras_schema, artigos_sugeridos, ordem, ativa
@@ -88,7 +88,7 @@ export async function marcarLida(c: Contexto, id: string) {
 const CAMPOS_CONFIG = ["dias_encerramento_auto", "dias_reabertura", "tamanho_max_anexo_mb", "limite_requisicoes_min"] as const;
 
 export async function lerConfiguracoes(c: Contexto) {
-  exigir(ehGestor(c));
+  exigirPerm(c, "admin.estrutura");
   return await comConta(c.contaId, async (tx) => {
     const [cfg] = await tx`
       select dias_encerramento_auto, dias_reabertura, tamanho_max_anexo_mb, limite_requisicoes_min, mensagem_deflexao, url_chamado_modelo, atualizado_em
@@ -98,7 +98,7 @@ export async function lerConfiguracoes(c: Contexto) {
 }
 
 export async function salvarConfiguracoes(c: Contexto, corpo: Linha) {
-  exigir(ehGestor(c));
+  exigirPerm(c, "admin.estrutura");
   const dados: Linha = {};
   for (const campo of CAMPOS_CONFIG) {
     if (corpo[campo] === undefined) continue;
@@ -177,7 +177,7 @@ export async function sincronizarUsuarios(c: Contexto, corpo: Linha) {
     return {
       id_externo: texto(i, "id_externo", { obrigatorio: true, max: 200 })!,
       nome: texto(i, "nome", { obrigatorio: true, max: 200 })!,
-      email: texto(i, "email", { obrigatorio: true, max: 320 })!,
+      email: email(i.email),
       perfil,
       empresa: perfil === "cliente" ? empresa! : null,
       ativo: i.ativo === undefined ? true : i.ativo === true,
@@ -197,8 +197,16 @@ export async function sincronizarUsuarios(c: Contexto, corpo: Linha) {
         values (${c.contaId}, ${i.id_externo}, ${empresaId}, ${i.nome}, ${i.email}, ${i.perfil}, ${i.ativo})
         on conflict (conta_id, id_externo) do update set
           empresa_cliente_id = excluded.empresa_cliente_id, nome = excluded.nome, email = excluded.email,
-          perfil = excluded.perfil, ativo = excluded.ativo
+          ativo = excluded.ativo,
+          -- Perfil: a origem só diz se é cliente ou do time; dentro do time vale o papel do Ticket.
+          perfil = case
+            when excluded.perfil = 'cliente' then excluded.perfil
+            when tickets.usuarios.perfil = 'cliente' then 'atendente'::tickets.perfil_usuario
+            else tickets.usuarios.perfil end,
+          papel_id = case when excluded.perfil = 'cliente' then null else tickets.usuarios.papel_id end
         returning id, id_externo, nome, email, perfil, empresa_cliente_id, ativo`;
+      // Quem virou cliente sai das filas (não recebe mais chamados nem avisos do time).
+      if (u.perfil === "cliente") await tx`delete from tickets.fila_membros where usuario_id = ${u.id}`;
       dados.push(u);
     }
     return { status: 200, corpo: { dados } };

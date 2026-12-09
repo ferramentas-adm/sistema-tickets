@@ -215,7 +215,7 @@ test("e-mails: rota interna exige o segredo e entrega no Mailpit", async () => {
 
   const busca = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`subject:"${sufixo}"`)}`);
   const mensagens = (await busca.json()).messages;
-  const doCliente = mensagens.find((m) => m.To.some((x) => x.Address === `cliA-${sufixo}@exemplo.com`));
+  const doCliente = mensagens.find((m) => m.To.some((x) => x.Address === `clia-${sufixo}@exemplo.com`));
   assert.ok(doCliente, "e-mail de confirmação de abertura não chegou ao cliente");
   assert.match(doCliente.Subject, new RegExp(`Chamado #${t.corpo.numero} aberto`));
 });

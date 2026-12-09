@@ -5,7 +5,7 @@
 import { invalido, naoEncontrado } from "../../_shared/http.ts";
 import type { Contexto } from "../auth.ts";
 import { comConta, type Tx } from "../db.ts";
-import { ehGestor, ehTime, exigir } from "../permissoes.ts";
+import { ehTime, exigir, exigirPerm } from "../permissoes.ts";
 import { NIVEIS, PRIORIDADES, UUID } from "../util.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -155,7 +155,7 @@ const ORDENS: Record<string, (tx: Tx) => ReturnType<Tx>> = {
 
 export async function listarRecurso(c: Contexto, nome: string, url: URL) {
   const r = RECURSOS[nome];
-  exigir(r.leituraPeloTime ? ehTime(c) : ehGestor(c));
+  if (r.leituraPeloTime) exigir(ehTime(c)); else exigirPerm(c, "admin.estrutura");
   const calendario = url.searchParams.get("calendario_id");
   if (calendario && !UUID.test(calendario)) throw invalido("calendario_id", "calendario_id inválido.");
   return await comConta(c.contaId, async (tx) => {
@@ -169,7 +169,7 @@ export async function listarRecurso(c: Contexto, nome: string, url: URL) {
 
 export async function criarRecurso(c: Contexto, nome: string, corpo: Linha) {
   const r = RECURSOS[nome];
-  exigir(ehGestor(c));
+  exigirPerm(c, "admin.estrutura");
   return await comConta(c.contaId, async (tx) => {
     const dados = lerCampos(tx, corpo, r.campos, true);
     if (nome === "calendarios" && dados.padrao === true) {
@@ -183,7 +183,7 @@ export async function criarRecurso(c: Contexto, nome: string, corpo: Linha) {
 
 export async function alterarRecurso(c: Contexto, nome: string, id: string, corpo: Linha) {
   const r = RECURSOS[nome];
-  exigir(ehGestor(c));
+  exigirPerm(c, "admin.estrutura");
   return await comConta(c.contaId, async (tx) => {
     const dados = lerCampos(tx, corpo, r.campos, false);
     if (nome === "calendarios" && dados.padrao === true) {
@@ -197,7 +197,7 @@ export async function alterarRecurso(c: Contexto, nome: string, id: string, corp
 
 export async function apagarRecurso(c: Contexto, nome: string, id: string) {
   const r = RECURSOS[nome];
-  exigir(ehGestor(c));
+  exigirPerm(c, "admin.estrutura");
   if (!r.podeApagar) throw naoEncontrado("Rota não encontrada.");
   return await comConta(c.contaId, async (tx) => {
     const [linha] = await tx`delete from tickets.${tx(r.tabela)} where id = ${id} returning id`;
@@ -222,7 +222,7 @@ export async function listarMembros(c: Contexto, filaId: string) {
 }
 
 export async function adicionarMembro(c: Contexto, filaId: string, corpo: Linha) {
-  exigir(ehGestor(c));
+  exigirPerm(c, "admin.estrutura");
   const usuarioId = corpo.usuario_id;
   if (typeof usuarioId !== "string" || !UUID.test(usuarioId)) throw invalido("usuario_id", "usuario_id inválido.");
   return await comConta(c.contaId, async (tx) => {
@@ -240,7 +240,7 @@ export async function adicionarMembro(c: Contexto, filaId: string, corpo: Linha)
 }
 
 export async function removerMembro(c: Contexto, filaId: string, usuarioId: string) {
-  exigir(ehGestor(c));
+  exigirPerm(c, "admin.estrutura");
   return await comConta(c.contaId, async (tx) => {
     const [m] = await tx`delete from tickets.fila_membros where fila_id = ${filaId} and usuario_id = ${usuarioId} returning usuario_id`;
     if (!m) throw naoEncontrado("Membro não encontrado.");
@@ -257,7 +257,7 @@ const CAMPOS_TURNO: Record<string, Campo> = {
 };
 
 export async function listarTurnos(c: Contexto, calendarioId: string) {
-  exigir(ehGestor(c));
+  exigirPerm(c, "admin.estrutura");
   return await comConta(c.contaId, async (tx) => {
     const [cal] = await tx`select id from tickets.calendarios where id = ${calendarioId}`;
     if (!cal) throw naoEncontrado("Calendário não encontrado.");
@@ -269,7 +269,7 @@ export async function listarTurnos(c: Contexto, calendarioId: string) {
 }
 
 export async function criarTurno(c: Contexto, calendarioId: string, corpo: Linha) {
-  exigir(ehGestor(c));
+  exigirPerm(c, "admin.estrutura");
   return await comConta(c.contaId, async (tx) => {
     const dados = lerCampos(tx, corpo, CAMPOS_TURNO, true);
     if ((dados.dia_semana as number) < 0 || (dados.dia_semana as number) > 6) {
@@ -286,7 +286,7 @@ export async function criarTurno(c: Contexto, calendarioId: string, corpo: Linha
 }
 
 export async function apagarTurno(c: Contexto, calendarioId: string, turnoId: string) {
-  exigir(ehGestor(c));
+  exigirPerm(c, "admin.estrutura");
   return await comConta(c.contaId, async (tx) => {
     const [t] = await tx`
       delete from tickets.calendario_turnos where id = ${turnoId} and calendario_id = ${calendarioId} returning id`;

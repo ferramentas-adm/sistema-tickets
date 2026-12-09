@@ -67,8 +67,8 @@ Cada usuário do time (atendente ou gestor) tem um **papel**, e cada papel tem u
 | `relatorios.ver` | Ver indicadores e relatórios |
 | `relatorios.exportar` | Exportar dados e backup |
 | `artigos.editar` | Criar, editar, apagar e importar artigos da base de conhecimento |
-| `admin.equipe` | Gerenciar usuários e papéis |
-| `admin.estrutura` | Filas, categorias, prazos e horários |
+| `admin.equipe` | Gerenciar usuários e papéis; exportar e anonimizar dados de usuário (LGPD) |
+| `admin.estrutura` | Filas, categorias, prazos, horários, calendários, turnos e membros de fila; ver categorias inativas |
 | `admin.conta` | Dados da conta, aparência, políticas e segurança |
 | `admin.logs` | Ver log de acessos e auditoria |
 
@@ -83,11 +83,15 @@ Papéis padrão de toda conta (`sistema = true`, não podem ser apagados; o nome
 
 - Conta nova nasce com os quatro papéis. Gestores que já existiam viraram Administrador e atendentes viraram Atendente, para manter o acesso de antes.
 - Usuário novo sem papel recebe Administrador (se for gestor) ou Atendente (se for atendente). O SSO não define papel.
+- Perfil vindo do SSO e de `POST /usuarios`: a plataforma de origem só define se a pessoa é cliente ou do time. Para quem já é do time, o perfil e o papel definidos no Ticket são mantidos (o SSO não promove a gestor). Cliente que passa a ser do time entra como atendente, sem papel. Quem vira cliente perde o papel e sai de todas as filas.
 - Usuário sem papel (caso raro) cai nas permissões do perfil: gestor tem todas; atendente tem `chamados.atender`, `chat.atender` e `clientes.ver`.
 - Em `POST` e `PATCH /admin/equipe`, o perfil do usuário muda junto com o papel: `gestor` se o papel tem `admin.equipe`, `admin.estrutura` ou `admin.conta`; senão `atendente`.
 - O Administrador não pode perder `admin.equipe`. Papel com usuários não é apagado. Ninguém desativa o próprio acesso.
+- Limites de quem tem `admin.equipe` (o token da conta pode tudo): só concede permissões que o próprio papel tem (`403` caso contrário); não edita nem apaga papel que tenha permissões que ele não tem; não ativa, desativa nem troca o papel de usuário que tenha permissões que ele não tem; ninguém troca o próprio papel. Sem isso, quem só tinha `admin.equipe` podia se dar todas as outras permissões.
 
-> Atenção: as rotas antigas de configuração (filas, categorias, SLA, calendários, feriados, `GET/PUT /configuracoes`, LGPD) ainda checam o **perfil** (gestor), não as chaves `admin.*`. Só as rotas da fase 1 usam as permissões do papel.
+As rotas antigas que exigiam o perfil "gestor" agora exigem a permissão do papel: cadastros de estrutura (filas, categorias, políticas de SLA, calendários, feriados, turnos, membros de fila, respostas padrão, `GET` e `PUT /configuracoes`) pedem `admin.estrutura`; exportação e anonimização LGPD pedem `admin.equipe`. Também dependem de `admin.estrutura` o parâmetro `incluir_inativas` de `GET /categorias` e a flag `configurar` de `GET /me`. Nos papéis padrão o acesso continua igual ao de antes.
+
+> Divergência do planejado: a tabela de ações acima ainda usa a coluna "Gestor". Na API, a regra é a permissão do papel, não o perfil.
 
 > A confirmar: as chaves `clientes.ver` e `clientes.editar` ainda não protegem as rotas de clientes, porque esse módulo não existe no back-end. `clientes.editar` já protege `PUT /empresas-clientes/{id}/produtos`. Desde a base de conhecimento, `artigos.editar` protege `POST`, `PATCH`, `DELETE /artigos` e `POST /artigos/importar`, e `admin.estrutura` protege `POST` e `PATCH /produtos` (a importação com produtos exige as duas). Desde a fase 2, `chat.atender`, `chat.supervisionar` e `chatbot.editar` protegem as rotas do chat e dos chatbots. Desde a fase 3, `relatorios.ver` e `relatorios.exportar` protegem indicadores, relatórios e exportação.
 

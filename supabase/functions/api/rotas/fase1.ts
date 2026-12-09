@@ -1,11 +1,11 @@
 // Sistema completo · Fase 1: papéis e permissões, equipe, status e pausas, políticas e
 // configurações da conta, avaliações, log de acessos e auditoria.
-import { ErroApi, invalido, naoEncontrado } from "../../_shared/http.ts";
-import { TODAS_PERMISSOES } from "../../_shared/permissoes.ts";
+import { ErroApi, invalido, naoEncontrado, semPermissao } from "../../_shared/http.ts";
+import { permissoesPorPerfil, TODAS_PERMISSOES } from "../../_shared/permissoes.ts";
 import type { Contexto } from "../auth.ts";
 import { comConta, type Tx } from "../db.ts";
 import { carregarTicket, ehCliente, ehTime, exigir, exigirPerm, tem } from "../permissoes.ts";
-import { UUID } from "../util.ts";
+import { email as emailValido, UUID } from "../util.ts";
 
 // deno-lint-ignore no-explicit-any
 type Linha = Record<string, any>;
@@ -155,6 +155,18 @@ export async function listarPausas(c: Contexto) {
 
 // ---------------------------------------------------------------- papéis
 
+/**
+ * Quem administra a equipe só concede (ou mexe em) permissões que o próprio papel já tem.
+ * Sem isso, quem tem só "admin.equipe" se dava todas as outras. O token da conta pode tudo.
+ */
+function exigirDentroDoQueTem(c: Contexto, permissoes: string[], mensagem: string) {
+  if (c.sistema) return;
+  const minhas = c.usuario?.permissoes ?? [];
+  if (permissoes.some((p) => !minhas.includes(p))) throw semPermissao(mensagem);
+}
+const NAO_CONCEDE = "Você só pode conceder permissões que o seu papel já tem.";
+const NAO_MEXE = "Este papel ou usuário tem permissões que o seu papel não tem.";
+
 export async function rotasPapeis(c: Contexto, metodo: string, id: string | undefined, corpo: Linha) {
   exigirPerm(c, "admin.equipe");
   return await comConta(c.contaId, async (tx) => {
@@ -170,13 +182,16 @@ export async function rotasPapeis(c: Contexto, metodo: string, id: string | unde
     if (!id && metodo === "POST") {
       const nome = String(corpo.nome ?? "").trim();
       if (!nome) throw invalido("nome", "O nome do papel é obrigatório.");
+      exigirDentroDoQueTem(c, (permissoes as string[]) ?? [], NAO_CONCEDE);
       const [p] = await tx`insert into tickets.papeis (conta_id, nome, descricao, permissoes) values (${c.contaId}, ${nome}, ${String(corpo.descricao ?? "")}, ${permissoes ?? []}) returning *`;
       return { status: 201, corpo: p };
     }
     if (!id || !UUID.test(id)) throw naoEncontrado("Papel não encontrado.");
     const [p] = await tx`select * from tickets.papeis where id = ${id}`;
     if (!p) throw naoEncontrado("Papel não encontrado.");
+    if (metodo === "PUT" || metodo === "DELETE") exigirDentroDoQueTem(c, p.permissoes as string[], NAO_MEXE);
     if (metodo === "PUT") {
+      exigirDentroDoQueTem(c, (permissoes as string[]) ?? [], NAO_CONCEDE);
       if (p.nome === "Administrador" && permissoes && !permissoes.includes("admin.equipe")) {
         throw new ErroApi(409, "conflito", "O Administrador precisa manter a gestão de usuários.");
       }
@@ -223,6 +238,8 @@ export async function rotasEquipe(c: Contexto, metodo: string, id: string | unde
       if (!UUID.test(papelId)) throw invalido("papel_id", "Papel inválido.");
       const [p] = await tx`select nome, permissoes from tickets.papeis where id = ${papelId}`;
       if (!p) throw invalido("papel_id", "Papel não encontrado.");
+      if (!c.sistema && id && id === c.usuario?.id) throw semPermissao("Você não pode trocar o próprio papel.");
+      exigirDentroDoQueTem(c, p.permissoes as string[], NAO_CONCEDE);
       // Perfil "gestor" para papéis com administração; o resto é "atendente".
       perfil = (p.permissoes as string[]).some((x) => ["admin.equipe", "admin.estrutura", "admin.conta"].includes(x)) ? "gestor" : "atendente";
     }
@@ -230,8 +247,9 @@ export async function rotasEquipe(c: Contexto, metodo: string, id: string | unde
     if (filas !== undefined && (!Array.isArray(filas) || filas.some((x) => typeof x !== "string" || !UUID.test(x)))) throw invalido("filas", "Lista de filas inválida.");
 
     if (!id && metodo === "POST") {
-      const nome = String(corpo.nome ?? "").trim(), email = String(corpo.email ?? "").trim().toLowerCase();
-      if (!nome || !/^\S+@\S+\.\S+$/.test(email)) throw invalido("email", "Nome e e-mail válidos são obrigatórios.");
+      const nome = String(corpo.nome ?? "").trim();
+      if (!nome) throw invalido("nome", "Informe o nome.");
+      const email = emailValido(corpo.email);
       // id_externo: o mesmo que o Silva Connect manda no SSO (sub). Sem ele, usa o e-mail.
       const idExterno = String(corpo.id_externo || email);
       const [u] = await tx`
@@ -241,8 +259,11 @@ export async function rotasEquipe(c: Contexto, metodo: string, id: string | unde
       return { status: 201, corpo: (await equipeSaida(tx, u.id))[0] };
     }
     if (!id || !UUID.test(id)) throw naoEncontrado("Usuário não encontrado.");
-    const [alvo] = await tx`select id, perfil from tickets.usuarios where id = ${id} and perfil <> 'cliente'`;
+    const [alvo] = await tx`
+      select u.id, u.perfil, p.permissoes from tickets.usuarios u left join tickets.papeis p on p.id = u.papel_id
+      where u.id = ${id} and u.perfil <> 'cliente'`;
     if (!alvo) throw naoEncontrado("Usuário não encontrado.");
+    exigirDentroDoQueTem(c, (alvo.permissoes as string[] | null) ?? permissoesPorPerfil(alvo.perfil), NAO_MEXE);
     if (metodo === "PATCH") {
       if (typeof corpo.ativo === "boolean") {
         if (!corpo.ativo && id === c.usuario?.id) throw new ErroApi(409, "conflito", "Você não pode desativar o próprio acesso.");
@@ -260,6 +281,17 @@ export async function rotasEquipe(c: Contexto, metodo: string, id: string | unde
 }
 
 // ---------------------------------------------------------------- configurações em JSON
+
+/** Fuso IANA que o sistema conhece (ex.: America/Sao_Paulo). */
+function fusoValido(fuso: unknown): boolean {
+  if (typeof fuso !== "string" || !/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(fuso)) return false;
+  try {
+    new Intl.DateTimeFormat("pt-BR", { timeZone: fuso });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const CONTA_PADRAO = (nome: string): Linha => ({
   nome, responsavel: "", email: "", telefone: "", site: "", segmento: "", colaboradores: "1 a 9",
@@ -285,6 +317,8 @@ export async function rotasConfigJson(c: Contexto, metodo: string, qual: string,
       if (metodo === "PUT") {
         const novo = { ...atual, ...filtrarChaves(corpo, CONTA_PADRAO("")) };
         if (novo.marca_cor && !/^#[0-9a-fA-F]{6}$/.test(novo.marca_cor)) throw invalido("marca_cor", "Use uma cor no formato #RRGGBB.");
+        // Fuso inválido derrubava o chat e o painel (o banco não sabe converter a hora).
+        if (novo.fuso && !fusoValido(novo.fuso)) throw invalido("fuso", "Fuso inválido. Use um fuso como America/Sao_Paulo.");
         await tx`update tickets.configuracoes_conta set dados_conta = ${tx.json(novo)} where conta_id = ${c.contaId}`;
         // Nome, marca e fuso também ficam na conta (usados pelas telas e e-mails).
         await tx`update tickets.contas set nome = ${novo.nome || conta.nome}, marca_cor = ${novo.marca_cor || null}, marca_logo_url = ${novo.marca_logo_url || null}, fuso_padrao = ${novo.fuso || conta.fuso_padrao}`;
