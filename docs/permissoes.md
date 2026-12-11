@@ -7,7 +7,7 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 | Ação | Cliente | Atendente | Gestor | Sistema |
 | --- | --- | --- | --- | --- |
 | Abrir chamado | Sim (própria empresa; prioridade normal, a não ser que a política `cliente.pode_definir_prioridade` esteja ligada) | Sim (informa a empresa) | Sim | Sim (informa a empresa) |
-| Ver chamados | Só da própria empresa | Filas de que é membro e atribuídos a ele, a não ser que o papel tenha `chamados.ver_todos` | Todos da conta (papel Administrador, Gestor e Supervisor têm `chamados.ver_todos`) | Todos da conta |
+| Ver chamados | Só da própria empresa | Os atribuídos a ele e os sem responsável das filas de que é membro, a não ser que o papel tenha `chamados.ver_todos`. Não vê chamado de outro atendente, mesmo da mesma fila | Todos da conta (papel Administrador, Gestor e Supervisor têm `chamados.ver_todos`) | Todos da conta |
 | Responder (mensagem pública) | Sim | Sim | Sim | Sim |
 | Nota interna (criar e ver) | Não, nem vê | Sim | Sim | Sim |
 | Ver eventos (histórico) do chamado | Não | Sim | Sim | Sim |
@@ -33,11 +33,13 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 | Chat e chamados inativos (`/admin/chat-config`, `/admin/inativos`) | Não | Só com `admin.estrutura` | Só com `admin.estrutura` | Sim |
 | Log de acessos e auditoria | Não | Só com `admin.logs` | Só com `admin.logs` | Sim |
 | Ver a atividade de um atendente (`GET /equipe/{id}/atividade`) | Não | Só a própria, a não ser que o papel tenha `chamados.ver_todos` ou `chat.supervisionar` | Igual ao atendente: vê qualquer um com `chamados.ver_todos` ou `chat.supervisionar` | Não (precisa de usuário) |
+| Distribuição automática (`/admin/distribuicao`: ver, mudar e distribuir agora) | Não | Só com `admin.estrutura` | Só com `admin.estrutura` | Sim |
+| Aba Cliente do chamado (`GET /tickets/{id}/cliente`) | Não | Sim, em chamado que vê | Sim | Sim |
 | Início do time (`/inicio`, `/inicio/contadores`) | Não | Sim. Sem `chamados.ver_todos`, só os próprios números | Sim | Sim |
 | Painel, catálogo e relatórios (`/painel`, `/relatorios/*`, `/relatorios-personalizados/*`) | Não | Só com `relatorios.ver`. Relatórios `ace-*` pedem também `admin.logs` | Só com `relatorios.ver` (e `admin.logs` nos `ace-*`) | Sim |
 | Exportar dados (`/exportar/*`) | Não | Só com `relatorios.exportar` | Só com `relatorios.exportar` | Sim |
 | Backup da conta (`/exportar/backup`) | Não | Só com `relatorios.exportar` e `admin.conta` | Só com `relatorios.exportar` e `admin.conta` | Sim |
-| Ler filas, políticas de SLA e respostas padrão | Não | Sim | Sim | Sim |
+| Ler filas, políticas de SLA e respostas padrão (só pela API; as telas não usam respostas padrão desde 10/12/2026) | Não | Sim | Sim | Sim |
 | Configurar filas, categorias, SLA, calendários, feriados, turnos, membros, respostas padrão e configurações da conta | Não | Não | Sim | Sim |
 | Listar usuários (`GET /usuarios`) | Não | Sim | Sim | Sim |
 | Exportar e anonimizar dados de um usuário (LGPD) | Não | Não | Sim | Sim |
@@ -47,7 +49,7 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 
 > Divergência do planejado: a tabela inicial dizia que atendente e gestor reabrem. No código só o cliente reabre e confirma.
 
-> Divergência do planejado: a tabela inicial dizia "da sua fila". O atendente vê as filas de que é membro e também os chamados atribuídos a ele.
+> Divergência do planejado: a tabela inicial dizia "da sua fila". Até 09/12/2026 o atendente via todos os chamados das filas dele e os atribuídos a ele. Desde 10/12/2026 vê os atribuídos a ele e só os **sem responsável** das filas dele. Quando outro atendente assume, o chamado some da lista dos demais (decisão 0013).
 
 ## Papéis e permissões
 
@@ -100,7 +102,7 @@ Regras dos indicadores (fase 3):
 - Quem não tem `chamados.ver_todos` vê no Início só os próprios números (a API filtra por `atendente_id` do próprio usuário). O Painel, os relatórios e a exportação não têm esse filtro automático: quem tem `relatorios.ver` vê os dados da conta inteira.
 - Relatórios do log de acessos (`ace-equipe` e `ace-clientes`) pedem `relatorios.ver` e `admin.logs`.
 - O backup em JSON inclui notas internas dos chamados; por isso pede também `admin.conta`.
-- Na tela, o atendente (sem `chamados.ver_todos`) não vê no menu Resolvidos, Fechados, Perto de vencer, Urgente, Alta e Quadro (kanban). Isso é só menu: a visibilidade dos chamados na API continua como na seção "Visibilidade de chamados".
+- Na tela, Chamados é um item único do menu para todo o time (desde 10/12/2026 não há mais submenus que dependam de `chamados.ver_todos`; "Meus chamados" saiu). A tela tem as abas "Sem responsável" e "Com responsável"; para quem não tem `chamados.ver_todos` a segunda se chama "Comigo" e o filtro Responsável não aparece. A seção Distribuição da Administração exige `admin.estrutura`. O que o atendente vê vem da API, como na seção "Visibilidade de chamados". Em Relatórios, a aba Satisfação exige `satisfacao.ver`, o botão de exportar exige `relatorios.exportar` e o backup em JSON exige `admin.conta`.
 - A tela "Acompanhamento do atendente" usa `GET /equipe/{id}/atividade`: a API só responde para quem tem `chamados.ver_todos` ou `chat.supervisionar`, ou para o próprio atendente.
 
 Regras do chat (fase 2):
@@ -113,9 +115,9 @@ Regras do chat (fase 2):
 
 ## Visibilidade de chamados
 
-- A API aplica o filtro em toda leitura e ação sobre um chamado (`filtroVisibilidade`). Quem tem `chamados.ver_todos` (ou o token da conta) vê todos os chamados da conta. Cliente vê os da empresa. Os demais veem as filas de que são membros e os atribuídos a eles.
+- A API aplica o filtro em toda leitura e ação sobre um chamado (`filtroVisibilidade`). Quem tem `chamados.ver_todos` (ou o token da conta) vê todos os chamados da conta. Cliente vê os da empresa. Os demais (atendente sem `chamados.ver_todos`) veem os chamados em que são o responsável e os que estão **sem responsável** nas filas de que são membros. Chamado de outro atendente, mesmo da mesma fila, só aparece com `chamados.ver_todos`.
 - Chamado que o perfil não vê responde **404**, nunca 403. A API não revela que ele existe. O mesmo vale para chamado de outra conta e para id malformado.
-- 403 (`sem_permissao`) aparece só quando o usuário vê o chamado mas não pode fazer a ação (ex.: atendente que vê o chamado só por estar atribuído, mas não é membro da fila, tentando assumir; ou cliente enviando nota interna).
+- 403 (`sem_permissao`) aparece só quando o usuário vê o chamado mas não pode fazer a ação (ex.: atendente que vê o chamado por ser o responsável, mas não é membro da fila, tentando assumir; ou cliente enviando nota interna).
 - Nota interna nunca sai para o cliente, nem na tela nem na API: filtrada no detalhe e nos anexos.
 
 ## Nível de banco

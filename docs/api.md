@@ -97,6 +97,7 @@ Todo e-mail recebido pela API passa por `validarEmail` (`_shared/email.ts`, help
 | 409 | `chat_desativado` | O chat está desligado na conta (`chat_config.ativo`) |
 | 409 | `sem_fila` | A conta não tem fila ativa para receber a conversa |
 | 409 | `limite_chats` | O atendente já está no limite de conversas simultâneas |
+| 409 | `distribuicao_desativada` | `POST /admin/distribuicao/executar` com a distribuição automática desligada |
 | 429 | `limite_requisicoes` | Conta passou do limite de requisições por minuto. Vem com `Retry-After` |
 | 413 | `anexo_grande_demais` | Arquivo acima do limite da conta |
 | 500 | `erro_interno` | Erro não tratado (o log não guarda corpo nem cabeçalhos) |
@@ -111,6 +112,8 @@ Nos endpoints abaixo, os erros 401 e 404 de rota/id valem para todos e só apare
 
 ## Objeto chamado
 
+> `empresa_cliente.id_externo` e `aberto_por.id_externo` são os códigos da empresa e da pessoa na plataforma de origem (ou `null`, se não houver). Aparecem na lista, no detalhe e na resposta da abertura. A plataforma usa esses códigos para achar o chamado (veja `GET /tickets`).
+
 Usado nas respostas de chamado (`GET /tickets`, `GET /tickets/{id}` e ações):
 
 ```json
@@ -124,9 +127,9 @@ Usado nas respostas de chamado (`GET /tickets`, `GET /tickets/{id}` e ações):
   "nivel": "N1",
   "fila": { "id": "…", "nome": "Básico" },
   "categoria": { "id": "…", "nome": "Relatórios" },
-  "empresa_cliente": { "id": "…", "nome": "Empresa Exemplo" },
+  "empresa_cliente": { "id": "…", "nome": "Empresa Exemplo", "id_externo": "emp-100" },
   "aberto_por_id": "…",
-  "aberto_por": { "id": "…", "nome": "Maria Cliente" },
+  "aberto_por": { "id": "…", "nome": "Maria Cliente", "id_externo": "u-100" },
   "responsavel": { "id": "…", "nome": "Ana Atendente" },
   "campos_extras": {},
   "origem": "tela",
@@ -206,7 +209,7 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
     "papel": "Atendente",
     "permissoes_sistema": ["chamados.atender", "chat.atender", "clientes.ver"],
     "status": "offline",
-    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos"],
+    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos", "distribuicao"],
     "usuario": { "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "empresa_cliente_id": null },
     "permissoes": { "abrir_chamado": true, "ver_notas_internas": true, "assumir": true, "escalar": true, "mudar_prioridade": true, "configurar": false, "reabrir_e_confirmar": false }
   }
@@ -263,20 +266,27 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
 - Resposta `201`:
   ```json
   { "id": "…", "numero": 12, "status": "novo", "nivel": "N1", "prioridade": "normal",
-    "fila": { "id": "…", "nome": "Básico" }, "sla_vence_em": "2026-12-03T16:00:00Z", "criado_em": "2026-12-01T12:00:00Z" }
+    "fila": { "id": "…", "nome": "Básico" }, "responsavel": null, "sla_vence_em": "2026-12-03T16:00:00Z", "criado_em": "2026-12-01T12:00:00Z" }
   ```
-- Efeitos: inicia o SLA, grava o evento `criado` e notifica os membros da fila e o cliente que abriu (`chamado_aberto`).
+- `responsavel` é `{ "id", "nome" }` quando a distribuição automática da conta já escolheu alguém, ou `null`.
+- Efeitos: inicia o SLA, grava o evento `criado` e notifica o cliente que abriu (`chamado_aberto`). Com a distribuição automática ligada e alguém apto na fila, o chamado já nasce com responsável: a API grava o evento `responsavel` e notifica só essa pessoa (`atribuido`). Sem distribuição, ou se ninguém pode receber, notifica todos os membros da fila (`chamado_aberto`). O status continua `novo`. Veja "GET, PUT /admin/distribuicao e POST /admin/distribuicao/executar".
 - Erros: `400 validacao` (campos, categoria, empresa), `409 configuracao_incompleta` (sem política de SLA do nível).
 
 > Divergência do planejado: por padrão o cliente não escolhe prioridade e todo chamado dele nasce `normal`. A conta pode liberar com a política `cliente.pode_definir_prioridade`.
 
 ### GET /tickets
 
-- Perfis: cliente (só da própria empresa), atendente (filas de que é membro e atribuídos a ele), gestor e sistema (todos). Veja `docs/permissoes.md`.
-- Parâmetros (todos opcionais): `status`, `nivel` (N1, N2, N3), `prioridade`, `sla` (`no_prazo`, `alerta`, `vencido`), `fila_id`, `responsavel_id`, `empresa_cliente_id`, `categoria_id`, `situacao` (`abertos`: tudo que não está Fechado, inclusive Resolvido; `fechados`: só Fechado), `criado_de` e `criado_ate` (data ISO 8601), `busca` (trecho do assunto ou número, com ou sem `#`), `ordenar`, `pagina`, `por_pagina`.
+- Perfis: cliente (só da própria empresa), atendente sem `chamados.ver_todos` (os atribuídos a ele e os sem responsável das filas de que é membro; não vê chamado de outro atendente, mesmo da mesma fila), gestor e sistema (todos). Veja `docs/permissoes.md`.
+- Parâmetros (todos opcionais): `status`, `nivel` (N1, N2, N3), `prioridade`, `sla` (`no_prazo`, `alerta`, `vencido`), `fila_id`, `responsavel_id`, `atribuicao` (`sem_responsavel` ou `com_responsavel`), `empresa_cliente_id`, `numero` (número exato do chamado; aceita `123` ou `#123`), `cliente_id_externo` (`id_externo` de quem abriu o chamado), `empresa_id_externo` (`id_externo` da empresa cliente), `categoria_id`, `situacao` (`abertos`: tudo que não está Fechado, inclusive Resolvido; `fechados`: só Fechado), `criado_de` e `criado_ate` (data ISO 8601), `busca` (trecho do assunto ou número, com ou sem `#`), `ordenar`, `pagina`, `por_pagina`.
 - Requisição: `curl "$BASE/tickets?status=novo&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "dados": [<objeto chamado>], "pagina": 1, "por_pagina": 25, "total": 1 }`
-- Erros: `400 validacao` (filtro, data ou `ordenar` inválidos).
+- Erros: `400 validacao` (filtro, data ou `ordenar` inválidos; `atribuicao` fora dos dois valores; `numero` que não seja de 1 a 9 dígitos, com `#` opcional, com `campo` `numero`; `cliente_id_externo` ou `empresa_id_externo` vazios ou com mais de 200 caracteres).
+
+Para a plataforma de origem localizar um chamado: `GET /tickets?numero=123`, `GET /tickets?cliente_id_externo=u-100` ou `GET /tickets?empresa_id_externo=emp-100`. Os filtros somam com os outros e respeitam a visibilidade: o cliente só acha os chamados da própria empresa, mesmo com o número de outra. Chame com o token da conta, a partir do servidor (nunca do navegador).
+
+```bash
+curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization: Bearer $TOKEN_DA_CONTA"
+```
 
 > Se `status` e `situacao` vierem juntos, os dois filtros valem.
 
@@ -293,6 +303,26 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
 - Erros: `404`.
 
 > Divergência do planejado: o escopo mostra eventos no detalhe. A API só os devolve ao time. O cliente vê mensagens públicas e os anexos delas.
+
+### GET /tickets/{id}/cliente
+
+- Perfis: só o time (atendente, gestor, sistema). Cliente recebe `403`. Chamado que o perfil não vê responde `404`.
+- Parâmetros: `id` na rota.
+- Requisição: `curl $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/cliente -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  {
+    "cliente": { "id": "…", "nome": "Maria Cliente", "email": "maria@exemplo.com.br", "ativo": true,
+                 "criado_em": "2026-10-02T13:00:00Z", "ultimo_acesso_em": "2026-12-09T18:30:00Z" },
+    "empresa": { "id": "…", "nome": "Empresa Exemplo", "ativa": true, "produtos": [{ "id": "…", "nome": "Terceirização Comercial" }] },
+    "resumo": { "chamados": 7, "abertos": 2, "resolvidos": 5, "reabertos": 1, "chats": 3, "nota_media": 4.5, "avaliacoes": 4 },
+    "chamados": [{ "id": "…", "numero": 9, "assunto": "Relatório não abre", "status": "fechado", "criado_em": "2026-11-20T12:00:00Z", "categoria": "Relatórios" }],
+    "chats": [{ "id": "…", "numero": 4, "status": "encerrado", "criado_em": "2026-12-01T14:00:00Z", "atendente": "Ana Atendente", "nota": 5 }]
+  }
+  ```
+- `cliente` é `null` quando o chamado foi aberto pelo time ou pela API. Nesse caso `chats` vem vazio e o `resumo` e a nota média contam a empresa inteira, não uma pessoa.
+- `chamados`: até 10 chamados recentes da mesma pessoa (ou da empresa), sem repetir o atual. Respeitam a visibilidade de quem consulta (atendente sem `chamados.ver_todos` não vê os de outro atendente). Os números do `resumo` são só contagens e não passam por esse filtro. `chats`: até 5 conversas recentes. `produtos` traz só produtos ativos.
+- Erros: `403 sem_permissao` (cliente), `404`.
 
 ### PATCH /tickets/{id}
 
@@ -327,7 +357,7 @@ Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `doc
 - Corpo: `nivel` (`N1`, `N2` ou `N3`, obrigatório), `motivo` (obrigatório, até 2000).
 - Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/escalar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nivel": "N2", "motivo": "Depende de ajuste na integração" }'`
 - Resposta `200`: objeto chamado.
-- Efeitos: só em Novo ou Em atendimento. Vai para a primeira fila ativa do nível (ordem de nome), limpa o responsável, reinicia o SLA com o prazo do novo nível, grava uma nota interna com o motivo, o evento `nivel` e notifica a fila (`escalado`). O status não muda.
+- Efeitos: só em Novo ou Em atendimento. Vai para a primeira fila ativa do nível (ordem de nome), limpa o responsável, reinicia o SLA com o prazo do novo nível, grava uma nota interna com o motivo e o evento `nivel`. Se a conta ligou a distribuição automática (e `ao_escalar`), já entrega o chamado a alguém da nova fila (evento `responsavel`, notificação `atribuido`); senão notifica a fila toda (`escalado`). O status não muda.
 - Erros: `400 validacao` (sem motivo, mesmo nível), `404`, `409 transicao_invalida`, `409 configuracao_incompleta` (sem fila ativa do nível).
 
 ### POST /tickets/{id}/mensagens
@@ -616,7 +646,59 @@ Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rot
 - Resposta `200`: `{ "cliente.pode_definir_prioridade": false, "reabertura.permitida": false, "…": "…" }`
 - Erros: `400 validacao`, `403 sem_permissao`.
 
-> Atenção: hoje a API **aplica** só estas políticas: `cliente.pode_definir_prioridade`, `reabertura.permitida`, `geral.remover_avaliacao_ao_reabrir` e `avaliacao.chamado_ao_finalizar`. As outras são só salvas. `seguranca` também é só salva (por exemplo, `sessao_minutos` não muda a duração da sessão, que continua 60 minutos).
+> Atenção: hoje a API **aplica** só estas políticas: `cliente.pode_definir_prioridade`, `reabertura.permitida`, `geral.remover_avaliacao_ao_reabrir` e `avaliacao.chamado_ao_finalizar` e as chaves da distribuição automática (`geral.atribuicao_automatica` e `distribuicao.*`, editadas em Administração › Distribuição). As outras são só salvas. `seguranca` também é só salva (por exemplo, `sessao_minutos` não muda a duração da sessão, que continua 60 minutos).
+
+### GET, PUT /admin/distribuicao e POST /admin/distribuicao/executar
+
+- Perfis: `admin.estrutura` nas três rotas (o token da conta também). Sem a permissão: `403`.
+- Configuração (campo `config` do `GET` e corpo do `PUT`; só os campos enviados mudam):
+
+| Campo | Regra |
+| --- | --- |
+| `modo` | `desativada` (padrão), `rodizio` ou `menos_ocupado` |
+| `somente_online` | Booleano. Se verdadeiro, só recebe quem está com status Online. Padrão `false` |
+| `limite_por_atendente` | Inteiro de 0 a 500. É o máximo de chamados abertos (Novo, Em atendimento, Aguardando cliente) por pessoa. `0` = sem limite. Padrão `0` |
+| `ao_escalar` | Booleano. Se verdadeiro, ao escalar o chamado já vai para alguém da nova fila. Padrão `true` |
+
+- Regras de escolha (as mesmas da API e da demonstração, em `supabase/functions/_shared/distribuicao.ts`):
+  - Candidatos: membros ativos da fila, com usuário ativo e perfil atendente ou gestor, depois dos filtros `somente_online` e `limite_por_atendente`.
+  - `rodizio`: recebe quem pegou chamado há mais tempo. Quem nunca recebeu vem primeiro; em empate, ordem de nome.
+  - `menos_ocupado`: recebe quem tem menos chamados abertos; empate segue o rodízio.
+  - O "último recebido" vem do último evento `responsavel` em que a pessoa foi a nova responsável (atribuição automática ou manual).
+- Quando roda: ao abrir chamado (`POST /tickets`, pela tela ou pela API), ao abrir chamado a partir do chat sem atendente definido, ao escalar (se `ao_escalar`) e em `POST /admin/distribuicao/executar`. Só vale para chamado aberto e sem responsável. A API usa um bloqueio por fila (advisory lock) para dois chamados simultâneos não caírem na mesma vez do rodízio. A distribuição não muda o status do chamado.
+- Evento gravado: `responsavel`, sem autor (aparece como "sistema"), com `de` vazio, `para` = id do escolhido e `dados` = `{ "automatico": true, "modo": "rodizio", "gatilho": "abertura", "motivo": "Distribuição automática" }`. `gatilho` é `abertura`, `escalacao` ou `manual` (botão "Distribuir agora"). O escolhido recebe a notificação `atribuido`.
+- Onde fica: em `configuracoes_conta.politicas`, nas chaves `geral.atribuicao_automatica` (modo), `distribuicao.somente_online`, `distribuicao.limite_por_atendente` e `distribuicao.ao_escalar`. Padrões em `POLITICAS_PADRAO` (`rotas/fase1.ts`). Sem migration.
+
+#### GET /admin/distribuicao
+
+- Requisição: `curl $BASE/admin/distribuicao -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  {
+    "config": { "modo": "rodizio", "somente_online": true, "limite_por_atendente": 10, "ao_escalar": true },
+    "filas": [{
+      "id": "…", "nome": "Básico", "nivel": "N1", "sem_responsavel": 2,
+      "proximo": { "id": "…", "nome": "Ana Atendente" },
+      "membros": [{ "id": "…", "nome": "Ana Atendente", "status": "online", "abertos": 3,
+                    "ultima_atribuicao": "2026-12-10T12:00:00Z", "pode_receber": true }]
+    }]
+  }
+  ```
+- Só filas ativas, ordenadas por nível e nome. `proximo` é `null` quando a distribuição está desligada ou ninguém pode receber. `pode_receber` é falso para quem não passa em `somente_online` ou `limite_por_atendente`. `sem_responsavel` conta os chamados abertos da fila sem responsável.
+
+#### PUT /admin/distribuicao
+
+- Requisição: `curl -X PUT $BASE/admin/distribuicao -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "modo": "menos_ocupado", "limite_por_atendente": 10 }'`
+- Resposta `200`: o mesmo corpo do `GET`, já com a configuração nova.
+- Erros: `400 validacao` com o `campo` certo (`modo` fora da lista, `somente_online` ou `ao_escalar` que não são booleanos, `limite_por_atendente` fora de 0 a 500 ou não inteiro), `403 sem_permissao`.
+
+#### POST /admin/distribuicao/executar
+
+- Distribui agora os chamados abertos que estão sem responsável, do prazo mais próximo para o mais distante (até 500 por chamada).
+- Corpo (opcional): `{ "fila_id": "…" }` para distribuir só os daquela fila.
+- Requisição: `curl -X POST $BASE/admin/distribuicao/executar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "fila_id": "6f1c0a52-0000-4000-8000-0000000000f1" }'`
+- Resposta `200`: `{ "distribuidos": 2, "sem_responsavel": 1, "config": { … }, "filas": [ … ] }`. `sem_responsavel` é quantos continuam sem ninguém (ninguém pode receber agora). `config` e `filas` seguem o formato do `GET`.
+- Erros: `400 validacao` (`fila_id` inválido), `403 sem_permissao`, `409 distribuicao_desativada` ("Ative a distribuição automática antes de distribuir.").
 
 ### POST /tickets/{id}/avaliar
 

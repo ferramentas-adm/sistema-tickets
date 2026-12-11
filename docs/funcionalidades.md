@@ -13,11 +13,13 @@ Status: **Planejado**, **Em desenvolvimento** ou **Pronto**. O documentador atua
 | Pausa do SLA em "Aguardando cliente" | Em desenvolvimento (API pronta, tela pendente) |
 | Escalonamento de nível e alertas de prazo | Em desenvolvimento (API pronta, tela pendente). Escalonamento na API; alertas pelo job de SLA |
 | Fila do atendente ordenada pelo SLA | Pronto: API e tela (falta embutir no Silva Connect) |
-| Notas internas, histórico e respostas padrão | Pronto: API e telas (notas, histórico, escalar, resolver e respostas padrão com variáveis `{{cliente_nome}}` e `{{numero}}`) |
+| Notas internas, histórico e respostas padrão | Pronto: API e telas de notas, histórico, escalar e resolver. Respostas padrão: só API e banco (CRUD em `/respostas-padrao`). Desde 10/12/2026 as telas não usam mais (sem cadastro, seletor no chamado nem resposta rápida no chat) |
 | Painel do cliente: acompanhar, responder e reabrir | Pronto: API e telas (acompanhar, responder, confirmar e reabrir) (falta embutir no Silva Connect) |
 | Encerramento automático de chamado parado aguardando o cliente | Pronto no back-end (job de SLA desde a etapa 3) |
 | Notificações por e-mail e na plataforma | Em desenvolvimento (e-mail e API prontos; sininho na plataforma pronto nas telas. Pendente: e-mail de nova mensagem do cliente [A DEFINIR], modelos de texto por conta e marca no e-mail) |
 | API REST | Pronto (inclui limite de requisições por conta, 600 por minuto por padrão) |
+| Botão flutuante de suporte para o cliente em qualquer página da plataforma (`<MenuSuporte>`: Abrir chamado, Meus chamados e Chat ao vivo, com aviso `aoCriarChamado`) | Pronto (telas e biblioteca). Falta embutir no Silva Connect |
+| Plataforma localizar o chamado pelo número ou pelo `id_externo` do cliente ou da empresa (`GET /tickets`) | Pronto (API) |
 | Perfis e permissões | Pronto: API e telas por perfil |
 | Multiempresa (`conta_id`) | Pronto |
 | Configurações do gestor (filas, categorias, SLA, calendários, feriados, membros) | Pronto: API e tela de Configurações |
@@ -28,7 +30,7 @@ Status: **Planejado**, **Em desenvolvimento** ou **Pronto**. O documentador atua
 | Função | Status |
 | --- | --- |
 | Avaliação do atendimento | Planejado |
-| Atribuição automática em rodízio | Planejado |
+| Atribuição automática em rodízio | Pronto (10/12/2026): modos Desligada, Rodízio e Menos ocupado, com filtro de quem está online, limite de chamados abertos por pessoa e opção de distribuir ao escalar. Roda ao abrir chamado (tela, API e chat), ao escalar e no botão "Distribuir agora". Tela em Administração › Distribuição. Não há distribuição por habilidade (fase 3) |
 | Justificativa de SLA não cumprido | Planejado |
 | Dashboard do gestor | Planejado |
 | Webhooks | Planejado |
@@ -57,9 +59,11 @@ Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no f
 | Início personalizável (atalhos, indicadores e blocos por pessoa) | Pronto (tela). Escolha salva no navegador |
 | Acompanhamento do atendente (resumo, chamados em aberto, tratativas e chats) | Pronto (back-end, fase 3, `GET /equipe/{id}/atividade`, e tela) |
 | Relatórios (30 relatórios, tabela e gráfico) | Pronto (back-end, fase 3). O relatório de e-mails recebidos vem vazio até a fase 5 |
-| Relatórios personalizados (fonte, agrupamento, métrica e período) | Pronto (back-end, fase 3) |
+| Relatórios personalizados (fonte, agrupamento, métrica e período) | Pronto (back-end, fase 3). Fora das telas desde 10/12/2026; a rota continua na API |
 | Exportação em CSV (clientes, chamados, chats, avaliações) e backup em JSON | Pronto (back-end, fase 3). Limite de 50 mil linhas; backup só com `admin.conta` |
 | WhatsApp | Planejado. Não há integração: as respostas saem pelo portal e por e-mail |
+| Aba Cliente do chamado (quem é, empresa e produtos, resumo, chamados e chats recentes) | Pronto (back-end e tela, 10/12/2026, `GET /tickets/{id}/cliente`) |
+| Janelas de chat flutuantes para o atendente (conversas em atendimento, em qualquer tela) | Pronto (tela, 10/12/2026). Usa polling; o estado fica salvo no navegador |
 | Kanban de chamados | Protótipo (demonstração). O quadro usa as regras da API; falta aplicar no modo real |
 | Integração por e-mail (abrir e responder chamados por e-mail, modelos, logs) | Protótipo (demonstração), back-end pendente. Notificações por e-mail já existem (M11) |
 | API: tokens com escopos | Protótipo (demonstração), back-end pendente. Hoje existe só o token da conta |

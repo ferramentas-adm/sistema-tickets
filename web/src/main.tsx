@@ -30,7 +30,7 @@ function Dev() {
       <div className="suporte">
         <main className="tela">
           <h1>Suporte · ambiente local</h1>
-          <p>Gere um link de acesso com <code>npm run web:sso -- cliente</code> (ou <code>atendente</code>, <code>gestor</code>) na raiz do projeto, ou cole um JWT SSO:</p>
+          <p>Entre pelo simulador do Silva Connect (<code>npm run local:connect</code>, depois abra <a href="http://localhost:5180">localhost:5180</a>): lá você cria empresas e pessoas e clica em Entrar. Também dá para gerar um link com <code>npm run web:sso -- cliente</code> (ou <code>atendente</code>, <code>gestor</code>) ou colar um JWT SSO:</p>
           <form onSubmit={(e) => { e.preventDefault(); try { sessionStorage.setItem(CHAVE, colado); } catch { /* ignora */ } setToken(colado); }}>
             <label className="campo"><span>JWT SSO</span><textarea rows={4} value={colado} onChange={(e) => setColado(e.target.value)} /></label>
             <button type="submit" className="botao-principal" disabled={!colado.trim()}>Entrar</button>

@@ -1,10 +1,10 @@
 // Chat ao vivo: console do consultor, histórico, equipe e pausas, e o widget flutuante do cliente.
 import { useEffect, useRef, useState } from "react";
-import type { Categoria, Fila, Pagina, RespostaPadrao, Usuario } from "../api/tipos";
+import type { Categoria, Fila, Pagina, Usuario } from "../api/tipos";
 import type { Chat, ConfigChat, MensagemChat } from "../api/tiposSistema";
 import { Cabecalho, Carregando, MensagemErro } from "../componentes/comuns";
 import { useCarregar, useSuporte } from "../contexto";
-import { aplicarVariaveis, dataHora, relativo } from "../util/formato";
+import { dataHora, relativo } from "../util/formato";
 import { formatar } from "./graficos";
 import { Icone } from "./icones";
 
@@ -20,7 +20,7 @@ function usePolling(fn: () => void, ms: number, deps: unknown[]) {
   }, deps);
 }
 
-function Bolhas({ mensagens, eu }: { mensagens: MensagemChat[]; eu: "cliente" | "atendente" }) {
+export function Bolhas({ mensagens, eu }: { mensagens: MensagemChat[]; eu: "cliente" | "atendente" }) {
   const { fuso } = useSuporte();
   const fim = useRef<HTMLDivElement>(null);
   useEffect(() => { fim.current?.scrollIntoView({ block: "end" }); }, [mensagens.length]);
@@ -53,7 +53,6 @@ export function ConsoleChat() {
   const [erro, setErro] = useState<Error | null>(null);
   const [painel, setPainel] = useState<null | "transferir" | "converter">(null);
   const apoio = useCarregar(async () => ({
-    respostas: (await api.get<{ dados: RespostaPadrao[] }>("/respostas-padrao")).dados.filter((r) => r.ativa),
     filas: (await api.get<{ dados: Fila[] }>("/filas")).dados,
     time: (await api.get<Pagina<Usuario>>("/usuarios?por_pagina=100")).dados.filter((u) => u.perfil !== "cliente" && u.ativo),
     categorias: (await api.get<{ dados: Categoria[] }>("/categorias")).dados,
@@ -152,9 +151,6 @@ export function ConsoleChat() {
               <Bolhas mensagens={det!.mensagens} eu="atendente" />
               {meu ? (
                 <form className="caixa-chat" onSubmit={enviar}>
-                  <select aria-label="Resposta rápida" value="" onChange={(e) => { const r = apoio.dados?.respostas.find((x) => x.id === e.target.value); if (r) setTexto(aplicarVariaveis(r.corpo, { aberto_por: { id: "", nome: c.cliente.nome }, numero: c.numero } as never)); }}>
-                    <option value="">Resposta rápida…</option>{apoio.dados?.respostas.map((r) => <option key={r.id} value={r.id}>{r.titulo}</option>)}
-                  </select>
                   <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Escreva e tecle Enter…" aria-label="Mensagem" autoFocus />
                   <button type="submit" className="botao-principal" aria-label="Enviar"><Icone nome="enviar" /></button>
                 </form>
@@ -248,6 +244,7 @@ export function HistoricoChat() {
 
 // ---------------------------------------------------------------- equipe e pausas
 
+/** Equipe e pausas: status de cada atendente agora e pausas recentes. Fica em Administração › Atendimento online. */
 export function EquipeChat() {
   const { api, ir, fuso } = useSuporte();
   const [versao, setVersao] = useState(0);
@@ -256,8 +253,8 @@ export function EquipeChat() {
   const pausas = useCarregar(() => api.get<{ dados: { id: string; usuario_nome: string; motivo: string; inicio: string; fim: string | null; minutos: number }[] }>("/pausas"), [versao]);
   const conta = (s: string) => st.dados?.dados.filter((x) => x.status === s).length ?? 0;
   return (
-    <div className="pagina">
-      <Cabecalho titulo="Equipe e pausas" />
+    <div>
+      <div className="secao-topo"><div><h2>Equipe e pausas</h2><p className="discreto">Quem está online, em pausa ou offline agora, e as pausas recentes. Atualiza a cada 5 segundos.</p></div></div>
       <div className="atalhos">
         <div className="atalho"><strong>{st.dados?.dados.length ?? "—"}</strong><span>Atendentes</span></div>
         <div className="atalho"><strong>{conta("online")}</strong><span><span className="ponto-status st-online" /> Online</span></div>
@@ -295,9 +292,15 @@ export function EquipeChat() {
 
 // ---------------------------------------------------------------- widget do cliente
 
-export function WidgetChat() {
+/**
+ * Chat do cliente. Sozinho, tem o próprio botão flutuante. Com controle (usado pelo menu
+ * flutuante <MenuSuporte>), quem abre e fecha é o menu e o botão próprio não aparece.
+ */
+export function WidgetChat({ controle }: { controle?: { aberto: boolean; definir: (v: boolean) => void; posicao?: "direita" | "esquerda" } } = {}) {
   const { api } = useSuporte();
-  const [aberto, setAberto] = useState(false);
+  const [abertoLocal, setAbertoLocal] = useState(false);
+  const aberto = controle ? controle.aberto : abertoLocal;
+  const setAberto = controle ? controle.definir : setAbertoLocal;
   const [cfg, setCfg] = useState<(ConfigChat & { online: boolean; dentro_horario: boolean }) | null>(null);
   const [det, setDet] = useState<Detalhe | null>(null);
   const [texto, setTexto] = useState("");
@@ -328,7 +331,7 @@ export function WidgetChat() {
   }
 
   return (
-    <div className={`widget-chat pos-${cfg.posicao}`} style={{ "--cor-widget": cfg.cor } as React.CSSProperties}>
+    <div className={`widget-chat pos-${controle?.posicao ?? cfg.posicao}${controle ? " controlado" : ""}`} style={{ "--cor-widget": cfg.cor } as React.CSSProperties}>
       {aberto && (
         <section className="widget-janela" role="dialog" aria-label={cfg.titulo}>
           <header className="widget-topo">
@@ -387,10 +390,10 @@ export function WidgetChat() {
           )}
         </section>
       )}
-      <button type="button" className="widget-botao" aria-label={aberto ? "Fechar chat" : "Abrir chat com o suporte"} aria-expanded={aberto} onClick={() => { if (!aberto) api.get<typeof cfg>("/chat/config").then(setCfg).catch(() => undefined); setAberto(!aberto); }}>
+      {!controle && <button type="button" className="widget-botao" aria-label={aberto ? "Fechar chat" : "Abrir chat com o suporte"} aria-expanded={aberto} onClick={() => { if (!aberto) api.get<typeof cfg>("/chat/config").then(setCfg).catch(() => undefined); setAberto(!aberto); }}>
         <Icone nome={aberto ? "fechar" : "chat"} tamanho={26} />
         {!aberto && c && ["espera", "em_atendimento"].includes(c.status) && <span className="widget-ponto" />}
-      </button>
+      </button>}
     </div>
   );
 }

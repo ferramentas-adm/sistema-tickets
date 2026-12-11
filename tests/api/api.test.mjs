@@ -208,10 +208,14 @@ test("e-mails: rota interna exige o segredo e entrega no Mailpit", async () => {
 
   const t = await abrir(s.clienteA.token_sessao, { assunto: `Teste de e-mail ${sufixo}` });
   assert.equal(t.status, 201);
-  const r = await fetch(`${BASE}/interno/emails`, { method: "POST", headers: { "X-Tickets-Cron": SEGREDO_CRON } });
-  const resultado = await r.json();
-  assert.equal(r.status, 200, JSON.stringify(resultado));
-  assert.equal(resultado.falhas, 0);
+  // O job envia em lotes de 50: no banco local de testes a fila acumula, então esvazia até zerar.
+  for (let i = 0; i < 40; i++) {
+    const r = await fetch(`${BASE}/interno/emails`, { method: "POST", headers: { "X-Tickets-Cron": SEGREDO_CRON } });
+    const resultado = await r.json();
+    assert.equal(r.status, 200, JSON.stringify(resultado));
+    assert.equal(resultado.falhas, 0);
+    if (resultado.enviados < 50) break;
+  }
 
   const busca = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`subject:"${sufixo}"`)}`);
   const mensagens = (await busca.json()).messages;

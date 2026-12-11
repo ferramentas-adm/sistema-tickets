@@ -4,6 +4,7 @@
 // do cliente, mascaramento de senhas/chaves e notificações. Os dados ficam no navegador (localStorage).
 // Não substitui os testes da API real: serve para navegar e entender as telas.
 import { AVISO_SEGREDO, mascararSegredos } from "../../../supabase/functions/_shared/mascarar.ts";
+import { type Candidato, type ConfigDistribuicao, DISTRIBUICAO_PADRAO, elegiveis, escolherResponsavel, validarDistribuicao } from "../../../supabase/functions/_shared/distribuicao.ts";
 import { ErroApi, type ClienteApi } from "../api/cliente";
 import type { Nivel, Prioridade, Status } from "../api/tipos";
 import { CAL, estadoInicial, type Estado, type TicketDemo, VERSAO } from "./dados";
@@ -120,6 +121,52 @@ function notificar(usuario: string | null, t: TicketDemo, tipo: string, exceto?:
 function notificarFila(t: TicketDemo, filaId: string, tipo: string, exceto?: string | null) {
   estado.membros.filter((m) => m.fila_id === filaId && m.ativo).forEach((m) => notificar(m.usuario_id, t, tipo, exceto));
 }
+// ---------------------------------------------------------------- distribuição automática (mesma regra da API)
+
+const CHAVES_DIST = { modo: "geral.atribuicao_automatica", somente_online: "distribuicao.somente_online", limite_por_atendente: "distribuicao.limite_por_atendente", ao_escalar: "distribuicao.ao_escalar" } as const;
+function configDist(): ConfigDistribuicao {
+  const p = (estado.sistema?.politicas ?? {}) as Record<string, unknown>;
+  const entrada = Object.fromEntries(Object.entries(CHAVES_DIST).filter(([, k]) => p[k] !== undefined).map(([c, k]) => [c, p[k]]));
+  return validarDistribuicao(entrada).cfg ?? { ...DISTRIBUICAO_PADRAO };
+}
+const ABERTOS_DIST = ["novo", "em_atendimento", "aguardando_cliente"];
+function candidatosDist(filaId: string): Candidato[] {
+  return estado.membros.filter((m) => m.fila_id === filaId && m.ativo).map((m) => estado.usuarios.find((x) => x.id === m.usuario_id && x.ativo && x.perfil !== "cliente"))
+    .filter((x): x is NonNullable<typeof x> => !!x)
+    .map((x) => ({
+      id: x.id, nome: x.nome, status: (estado.sistema?.status[x.id] ?? "offline") as Candidato["status"],
+      abertos: estado.tickets.filter((t) => t.responsavel_id === x.id && ABERTOS_DIST.includes(t.status)).length,
+      ultima_atribuicao: estado.eventos.filter((e) => e.tipo === "responsavel" && e.para === x.id).map((e) => e.criado_em).sort().pop() ?? null,
+    }));
+}
+/** Entrega o chamado para alguém da fila. Devolve true se entregou. */
+function distribuir(t: TicketDemo, gatilho: string, cfg = configDist()): boolean {
+  if (t.responsavel_id || !ABERTOS_DIST.includes(t.status)) return false;
+  const quem = escolherResponsavel(candidatosDist(t.fila_id), cfg);
+  if (!quem) return false;
+  t.responsavel_id = quem.id;
+  evento(t, null, "responsavel", null, quem.id, { automatico: true, modo: cfg.modo, gatilho, motivo: "Distribuição automática" });
+  notificar(quem.id, t, "atribuido");
+  return true;
+}
+function painelDist() {
+  const cfg = configDist();
+  return {
+    config: cfg,
+    filas: estado.filas.filter((f) => f.ativa !== false).map((f) => {
+      const cand = candidatosDist(f.id);
+      const pode = new Set(elegiveis(cand, cfg).map((x) => x.id));
+      const prox = escolherResponsavel(cand, cfg);
+      return {
+        id: f.id, nome: f.nome, nivel: f.nivel,
+        sem_responsavel: estado.tickets.filter((t) => t.fila_id === f.id && !t.responsavel_id && ABERTOS_DIST.includes(t.status)).length,
+        proximo: prox ? { id: prox.id, nome: prox.nome } : null,
+        membros: cand.map((x) => ({ ...x, pode_receber: pode.has(x.id) })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+      };
+    }),
+  };
+}
+
 function notificarResponsavelOuFila(t: TicketDemo, tipo: string, exceto?: string | null) {
   if (t.responsavel_id) notificar(t.responsavel_id, t, tipo, exceto);
   else notificarFila(t, t.fila_id, tipo, exceto);
@@ -214,7 +261,7 @@ function novoTicket(dados: { categoria_id: string; empresa: string; autor: strin
   estado.tickets.push(t);
   slaIniciar(t, dados.quando, "abertura", dados.autor);
   evento(t, dados.autor, "criado", null, "novo", { origem: dados.origem }, iso);
-  notificarFila(t, t.fila_id, "chamado_aberto", dados.autor);
+  if (!distribuir(t, "abertura")) notificarFila(t, t.fila_id, "chamado_aberto", dados.autor);
   notificarCliente(t, "chamado_aberto");
   return t;
 }
@@ -264,7 +311,9 @@ const membro = (uid: string, fila: string) => estado.membros.some((m) => m.fila_
 function visivel(u: Eu, t: TicketDemo) {
   if (u.perfil === "gestor") return true;
   if (u.perfil === "cliente") return t.empresa_cliente_id === u.empresa_cliente_id;
-  return t.responsavel_id === u.id || membro(u.id, t.fila_id);
+  // Atendente sem "ver todos": os dele e os sem responsável das filas dele (igual à API).
+  if (permissoesDe(estado.sistema!, u).permissoes.includes("chamados.ver_todos")) return true;
+  return t.responsavel_id === u.id || (!t.responsavel_id && membro(u.id, t.fila_id));
 }
 function ticket(u: Eu, tid: string) {
   const t = estado.tickets.find((x) => x.id === tid);
@@ -277,8 +326,10 @@ function saida(t: TicketDemo) {
   const ref = (lista: { id: string; nome: string }[], i: string | null) => (i ? { id: i, nome: lista.find((x) => x.id === i)?.nome ?? "" } : null);
   return {
     id: t.id, numero: t.numero, assunto: t.assunto, descricao: t.descricao, status: t.status, prioridade: t.prioridade, nivel: t.nivel,
-    fila: ref(estado.filas, t.fila_id), categoria: ref(estado.categorias, t.categoria_id), empresa_cliente: ref(estado.empresas, t.empresa_cliente_id),
-    aberto_por_id: t.aberto_por_id, aberto_por: t.aberto_por_id ? { id: t.aberto_por_id, nome: nome(t.aberto_por_id) } : null,
+    fila: ref(estado.filas, t.fila_id), categoria: ref(estado.categorias, t.categoria_id),
+    empresa_cliente: { ...ref(estado.empresas, t.empresa_cliente_id)!, id_externo: estado.empresas.find((x) => x.id === t.empresa_cliente_id)?.id_externo ?? null },
+    aberto_por_id: t.aberto_por_id,
+    aberto_por: t.aberto_por_id ? { id: t.aberto_por_id, nome: nome(t.aberto_por_id), id_externo: estado.usuarios.find((x) => x.id === t.aberto_por_id)?.id_externo ?? null } : null,
     responsavel: t.responsavel_id ? { id: t.responsavel_id, nome: nome(t.responsavel_id) } : null,
     campos_extras: t.campos_extras, origem: t.origem,
     sla: { vence_em: t.sla_vence_em, pausado: t.sla_pausado_em !== null, alerta: t.sla_alerta_enviado, vencido: t.sla_vencido },
@@ -310,6 +361,15 @@ function listar(u: Eu, q: URLSearchParams) {
   let lista = estado.tickets.filter((t) => visivel(u, t));
   if (p.situacao === "abertos") lista = lista.filter((t) => t.status !== "fechado");
   if (p.situacao === "fechados") lista = lista.filter((t) => t.status === "fechado");
+  // Para a plataforma achar o chamado: número e os códigos dela (id_externo), como na API.
+  if (p.numero) {
+    if (!/^#?\d{1,9}$/.test(p.numero)) throw invalido("numero", "numero precisa ser o número do chamado (ex.: 123).");
+    lista = lista.filter((t) => t.numero === Number(p.numero.replace(/^#/, "")));
+  }
+  if (p.cliente_id_externo) lista = lista.filter((t) => estado.usuarios.find((x) => x.id === t.aberto_por_id)?.id_externo === p.cliente_id_externo);
+  if (p.empresa_id_externo) lista = lista.filter((t) => estado.empresas.find((x) => x.id === t.empresa_cliente_id)?.id_externo === p.empresa_id_externo);
+  if (p.atribuicao === "sem_responsavel") lista = lista.filter((t) => !t.responsavel_id);
+  if (p.atribuicao === "com_responsavel") lista = lista.filter((t) => !!t.responsavel_id);
   for (const campo of ["status", "nivel", "prioridade", "fila_id", "responsavel_id", "empresa_cliente_id", "categoria_id"] as const) {
     if (p[campo]) lista = lista.filter((t) => String((t as Record<string, unknown>)[campo]) === p[campo]);
   }
@@ -383,7 +443,8 @@ function escalar(u: Eu, t: TicketDemo, nivel: Nivel, motivoBruto: string | undef
   slaIniciar(t, Date.now(), "escalacao", u.id);
   mensagem(t, u.id, "nota_interna", `Escalado de ${NOME_NIVEL[anterior]} para ${NOME_NIVEL[nivel]}. Motivo: ${motivo}`, avisos.m);
   evento(t, u.id, "nivel", anterior, nivel, { motivo });
-  notificarFila(t, fila.id, "escalado", u.id);
+  const cfg = configDist();
+  if (!(cfg.ao_escalar && distribuir(t, "escalacao", cfg))) notificarFila(t, fila.id, "escalado", u.id);
 }
 
 function atribuir(u: Eu, t: TicketDemo, novo: string | null) {
@@ -578,6 +639,51 @@ async function rotear(uid: string, metodo: string, caminho: string, corpo: unkno
   const partes = url.pathname.split("/").filter(Boolean);
   const c = (corpo && !(corpo instanceof FormData) ? corpo : {}) as Corpo;
   const [a, b, d, e] = partes;
+
+  // Administração › Distribuição.
+  if (a === "admin" && b === "distribuicao") {
+    if (!permissoesDe(estado.sistema!, u).permissoes.includes("admin.estrutura")) throw erro(403, "sem_permissao", "Seu papel não tem permissão para esta ação.");
+    if (!d && metodo === "GET") return painelDist();
+    if (!d && metodo === "PUT") {
+      const v = validarDistribuicao({ ...configDist(), ...c });
+      if (v.erro) throw invalido(v.erro.campo, v.erro.mensagem);
+      Object.entries(CHAVES_DIST).forEach(([campo, chave]) => { (estado.sistema!.politicas as Record<string, unknown>)[chave] = v.cfg![campo as keyof ConfigDistribuicao]; });
+      return painelDist();
+    }
+    if (d === "executar" && metodo === "POST") {
+      const cfg = configDist();
+      if (cfg.modo === "desativada") throw erro(409, "distribuicao_desativada", "Ligue a distribuição (Rodízio ou Menos ocupado) antes de distribuir.");
+      const fila = typeof c.fila_id === "string" ? c.fila_id : null;
+      const pendentes = estado.tickets.filter((t) => !t.responsavel_id && ABERTOS_DIST.includes(t.status) && (!fila || t.fila_id === fila)).sort((x, y) => x.criado_em.localeCompare(y.criado_em));
+      let distribuidos = 0;
+      for (const t of pendentes) if (distribuir(t, "manual", cfg)) { distribuidos++; t.atualizado_em = agoraIso(); }
+      return { distribuidos, sem_responsavel: pendentes.length - distribuidos, ...painelDist() };
+    }
+  }
+  // Aba Cliente do detalhe do chamado.
+  if (a === "tickets" && b && d === "cliente" && metodo === "GET") {
+    if (!ehTime(u)) throw erro(403, "sem_permissao", "Só para o time.");
+    const t = ticket(u, b);
+    const sis = estado.sistema!;
+    const cli = estado.usuarios.find((x) => x.id === t.aberto_por_id && x.perfil === "cliente") ?? null;
+    const emp = estado.empresas.find((x) => x.id === t.empresa_cliente_id)!;
+    const doCliente = (x: TicketDemo) => (cli ? x.aberto_por_id === cli.id : x.empresa_cliente_id === t.empresa_cliente_id);
+    const deles = estado.tickets.filter(doCliente);
+    const notas = sis.avaliacoes.filter((x) => (cli ? x.cliente_nome === cli.nome : x.empresa === emp.nome));
+    const chats = cli ? sis.chats.filter((x) => x.cliente_id === cli.id).sort((x, y) => y.criado_em.localeCompare(x.criado_em)) : [];
+    return {
+      cliente: cli ? { id: cli.id, nome: cli.nome, email: cli.email, ativo: cli.ativo, criado_em: deles.map((x) => x.criado_em).sort()[0] ?? t.criado_em, ultimo_acesso_em: null } : null,
+      empresa: { id: emp.id, nome: emp.nome, ativa: true, produtos: (sis.produtosDaEmpresa[emp.id] ?? []).map((pid) => sis.produtos.find((p) => p.id === pid)).filter(Boolean).map((p) => ({ id: p!.id, nome: p!.nome })) },
+      resumo: {
+        chamados: deles.length, abertos: deles.filter((x) => ABERTOS_DIST.includes(x.status)).length, resolvidos: deles.filter((x) => x.status === "resolvido" || x.status === "fechado").length,
+        reabertos: deles.filter((x) => x.reaberto_qtd > 0).length, chats: chats.length,
+        nota_media: notas.length ? Math.round((notas.reduce((n, x) => n + x.nota, 0) / notas.length) * 10) / 10 : null, avaliacoes: notas.length,
+      },
+      chamados: deles.filter((x) => x.id !== t.id && visivel(u, x)).sort((x, y) => y.criado_em.localeCompare(x.criado_em)).slice(0, 10)
+        .map((x) => ({ id: x.id, numero: x.numero, assunto: x.assunto, status: x.status, criado_em: x.criado_em, categoria: estado.categorias.find((k) => k.id === x.categoria_id)?.nome ?? "" })),
+      chats: chats.slice(0, 5).map((x) => ({ id: x.id, numero: x.numero, status: x.status, criado_em: x.criado_em, atendente: nome(x.atendente_id), nota: x.nota })),
+    };
+  }
 
   // Módulos do sistema completo (chat, chatbot, satisfação, administração...).
   const sist = rotearSistema({

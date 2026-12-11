@@ -32,6 +32,7 @@ Regras:
 - Resolver só vale a partir de Em atendimento.
 - Chamado Fechado não recebe mensagem nem anexo (`409`). Cliente não responde em chamado Resolvido: precisa reabrir ou confirmar.
 - Escalar (`POST .../escalar` ou `PATCH` com `nivel`) só vale em Novo e Em atendimento e exige motivo.
+- A distribuição automática só define o responsável (evento `responsavel`, sem autor). Não muda o status: o chamado distribuído continua Novo até o atendente começar a atender (ou responder).
 - Cada mudança grava o evento `status` com o gatilho nos dados, quando houver.
 
 > Divergência do planejado: o gestor também encerra manualmente chamados Resolvidos. O escopo falava só em chamados abertos.

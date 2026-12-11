@@ -1,13 +1,17 @@
-// Administração: usuários e acessos, papéis e permissões e configurações da conta (submenu).
+// Administração: usuários e acessos, papéis e permissões, estrutura dos chamados, atendimento online
+// (chat, chatbots, equipe e pausas), canais, integrações e auditoria (submenu).
 import { useEffect, useMemo, useState } from "react";
 import type { Fila } from "../api/tipos";
-import type { Chatbot, ConfigChat, DadosConta, LogAcesso, Papel, Politicas, UsuarioEquipe } from "../api/tiposSistema";
+import type { Chatbot, ConfigChat, LogAcesso, Papel, Politicas, UsuarioEquipe } from "../api/tiposSistema";
 import { PERMISSOES } from "../api/tiposSistema";
 import { Aviso, Cabecalho, Carregando, MensagemErro } from "../componentes/comuns";
 import { useCarregar, useSuporte } from "../contexto";
 import { Configuracoes } from "../telas/gestor/Configuracoes";
 import { dataHora, relativo } from "../util/formato";
+import { EquipeChat } from "./Chat";
+import { Distribuicao } from "./Distribuicao";
 import { Icone } from "./icones";
+import { Chatbots } from "./Satisfacao";
 
 const FUSO = "America/Sao_Paulo";
 
@@ -220,7 +224,6 @@ const POLITICAS: Record<string, { titulo: string; descricao: string; campos: Cam
   geral: { titulo: "Geral", descricao: "Demais comportamentos dos chamados.", campos: [
     ["geral.mascarar_senhas", "Mascarar senhas e chaves digitadas em mensagens"],
     ["geral.remover_avaliacao_ao_reabrir", "Remover a avaliação do cliente ao reabrir"],
-    ["geral.atribuicao_automatica", "Atribuição automática de atendentes", { opcoes: [["desativada", "Desativada"], ["rodizio", "Rodízio entre os membros da fila"], ["menos_ocupado", "Para quem tem menos chamados abertos"]] }],
     ["geral.anexo_max_mb", "Tamanho máximo de anexo (MB)", "num"],
     ["geral.mensagem_finalizacao", "Mensagem padrão ao resolver", "texto"],
   ] },
@@ -530,22 +533,18 @@ export function Administracao({ secao }: { secao: string }) {
   const { pode: podePerm, navegar, temModulo } = useSuporte();
   // Seção só aparece se o papel tiver a permissão e o back-end já oferecer o módulo.
   const MODULO_DA_SECAO: Partial<Record<string, string>> = {
-    dados: "conta", aparencia: "conta", seguranca: "conta", inativos: "conta", politicas: "politicas",
-    chat: "chat", chatbots: "chatbots", email: "email", api: "api", webhooks: "webhooks",
+    inativos: "conta", politicas: "politicas", distribuicao: "distribuicao",
+    chat: "chat", "chat-equipe": "chat", chatbots: "chatbots", email: "email", api: "api", webhooks: "webhooks",
     blacklist: "seguranca_avancada", ips: "seguranca_avancada", equipe: "equipe", papeis: "papeis", auditoria: "auditoria",
   };
   const [busca, setBusca] = useState("");
   const grupos: GrupoSecao[] = [
-    { titulo: "Conta e identidade", secoes: [
-      { id: "dados", rotulo: "Dados da empresa", perm: "admin.conta", render: () => <FormObjeto<DadosConta> titulo="Dados da empresa" descricao="Identificação e contato da conta." rota="/admin/conta" campos={[["nome", "Nome da empresa"], ["responsavel", "Responsável"], ["email", "E-mail principal"], ["telefone", "Telefone"], ["site", "Site"], ["segmento", "Segmento"], ["colaboradores", "Colaboradores", { opcoes: [["1 a 9", "1 a 9"], ["10 a 49", "10 a 49"], ["50 a 199", "50 a 199"], ["200+", "200 ou mais"]] }], ["idioma", "Idioma", { opcoes: [["Português (Brasil)", "Português (Brasil)"]] }], ["fuso", "Fuso horário", { opcoes: [["America/Sao_Paulo", "(GMT-03:00) São Paulo"], ["America/Manaus", "(GMT-04:00) Manaus"]] }], ["formato_data", "Formato de data", { opcoes: [["DD/MM/AAAA", "DD/MM/AAAA"]] }]]} /> },
-      { id: "aparencia", rotulo: "Logotipo e cores", perm: "admin.conta", render: () => <FormObjeto<DadosConta> titulo="Logotipo e cores" descricao="Aparece no menu, no painel do cliente e nos e-mails." rota="/admin/conta" campos={[["marca_cor", "Cor principal", "cor"], ["marca_logo_url", "Endereço do logotipo (URL)"]]} /> },
-    ] },
     { titulo: "Chamados", secoes: [
       { id: "politicas", rotulo: "Políticas de chamados", perm: "admin.conta", render: () => <PoliticasTela /> },
+      { id: "distribuicao", rotulo: "Distribuição", perm: "admin.estrutura", render: () => <Distribuicao /> },
       { id: "inativos", rotulo: "Chamados inativos", perm: "admin.estrutura", render: () => <FormObjeto titulo="Chamados inativos" descricao="Encerramento automático de chamados parados." rota="/admin/inativos" campos={[["ativo", "Encerrar chamados parados automaticamente", "bool"], ["aguardando_cliente_dias", "“Aguardando cliente” sem resposta por (dias úteis)", "num"], ["resolvido_dias", "“Resolvido” sem confirmação por (dias corridos)", "num"]]} /> },
       { id: "filas", rotulo: "Filas e membros", perm: "admin.estrutura", render: () => <Configuracoes abaInicial="filas" semAbas /> },
       { id: "categorias", rotulo: "Categorias", perm: "admin.estrutura", render: () => <Configuracoes abaInicial="categorias" semAbas /> },
-      { id: "respostas", rotulo: "Respostas padrão", perm: "admin.estrutura", render: () => <Configuracoes abaInicial="respostas" semAbas /> },
       { id: "geral", rotulo: "Configurações gerais", perm: "admin.estrutura", render: () => <Configuracoes abaInicial="geral" semAbas /> },
     ] },
     { titulo: "Horários e SLA", secoes: [
@@ -554,7 +553,8 @@ export function Administracao({ secao }: { secao: string }) {
     ] },
     { titulo: "Atendimento online", secoes: [
       { id: "chat", rotulo: "Personalizar chat", perm: "admin.estrutura", render: () => <ConfigChatTela /> },
-      { id: "chatbots", rotulo: "Chatbots", perm: "chatbot.editar", render: () => { navegar({ nome: "chatbots" }); return null; } },
+      { id: "chatbots", rotulo: "Chatbots", perm: "chatbot.editar", render: () => <Chatbots /> },
+      { id: "chat-equipe", rotulo: "Equipe e pausas", perm: "chat.supervisionar", render: () => <EquipeChat /> },
     ] },
     { titulo: "Canais de comunicação", secoes: [{ id: "email", rotulo: "E-mail", perm: "admin.conta", render: () => <EmailTela /> }] },
     { titulo: "Integrações", secoes: [
@@ -564,7 +564,6 @@ export function Administracao({ secao }: { secao: string }) {
     { titulo: "Segurança e acessos", secoes: [
       { id: "equipe", rotulo: "Usuários e acessos", perm: "admin.equipe", render: () => <Equipe /> },
       { id: "papeis", rotulo: "Papéis e permissões", perm: "admin.equipe", render: () => <Papeis /> },
-      { id: "seguranca", rotulo: "Sessão e login", perm: "admin.conta", render: () => <FormObjeto titulo="Sessão e login" descricao="O login vem do Silva Connect (SSO via JWT). Aqui ficam as regras da sessão no suporte." rota="/admin/seguranca" campos={[["sessao_minutos", "Duração da sessão (minutos)", "num"], ["exigir_2fa_admin", "Exigir verificação em duas etapas para administradores (no SSO)", "bool"], ["bloquear_apos_tentativas", "Bloquear após tentativas recusadas", "num"]]} /> },
       { id: "blacklist", rotulo: "Lista de bloqueio", perm: "admin.conta", render: () => <ListaSimples titulo="Lista de bloqueio" descricao="E-mails e domínios que não podem abrir chamados por e-mail." rota="/admin/blacklist" campo="valor" placeholder="email@dominio.com ou dominio.com" /> },
       { id: "ips", rotulo: "IPs de acesso", perm: "admin.conta", render: () => <ListaSimples titulo="IPs de acesso do time" descricao="Se a lista tiver itens, o time só acessa a partir dessas faixas." rota="/admin/ips" campo="faixa" placeholder="177.10.0.0/16" /> },
     ] },

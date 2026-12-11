@@ -17,6 +17,7 @@
     "web:dev": "npm --prefix web run dev",
     "web:build": "npm --prefix web run build",
     "web:sso": "node scripts/sso-local.mjs",
+    "local:connect": "node scripts/silva-connect-local.mjs",
     "homolog:link": "node scripts/homolog.mjs link",
     "homolog:migrations": "node scripts/homolog.mjs migrations",
     "homolog:deploy": "node scripts/homolog.mjs deploy"

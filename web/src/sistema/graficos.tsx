@@ -154,11 +154,12 @@ function MapaCalor({ g }: { g: Extract<Grafico, { tipo: "mapa_calor" }> }) {
   );
 }
 
-export function KpiCard({ k, onClick }: { k: Kpi; onClick?: () => void }) {
+export function KpiCard({ k, onClick, ativo }: { k: Kpi; onClick?: () => void; ativo?: boolean }) {
   const delta = k.valor !== null && k.anterior !== null && k.anterior !== 0 ? ((k.valor - k.anterior) / Math.abs(k.anterior)) * 100 : null;
   const bom = delta === null ? null : (delta >= 0) === k.maior_melhor;
   return (
-    <div className={`kpi ${onClick ? "kpi-clicavel" : ""}`} onClick={onClick} title={k.definicao}>
+    <div className={`kpi ${onClick ? "kpi-clicavel" : ""} ${ativo ? "kpi-ativo" : ""}`} onClick={onClick} title={k.definicao}
+      {...(onClick ? { role: "button", tabIndex: 0, "aria-pressed": !!ativo, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } } : {})}>
       <span className="kpi-rotulo">{k.rotulo} <span className="kpi-info" aria-label={k.definicao}>ⓘ</span></span>
       <strong className="kpi-valor">{formatar(k.valor, k.formato)}</strong>
       {delta !== null && Math.abs(delta) >= 0.5 ? (

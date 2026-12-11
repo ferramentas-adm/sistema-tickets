@@ -10,42 +10,45 @@ import { KpiCard } from "./graficos";
 import { Icone } from "./icones";
 import { Cartao, GraficoComTabela } from "./Painel";
 
-export function Avaliacoes() {
+/** Avaliações dos clientes. Fica dentro de Relatórios › Satisfação (embutido): período e atendente vêm da tela de relatórios. */
+export function Avaliacoes({ embutido = false, dias: diasFora, atendente: atendenteFora }: { embutido?: boolean; dias?: number; atendente?: string } = {}) {
   const { api } = useSuporte();
-  const [dias, setDias] = useState(30);
+  const [diasProprio, setDias] = useState(30);
   const [origem, setOrigem] = useState("");
-  const [atendente, setAtendente] = useState("");
+  const [atendenteProprio, setAtendente] = useState("");
+  const dias = diasFora ?? diasProprio;
+  const atendente = atendenteFora ?? atendenteProprio;
   const [nota, setNota] = useState(0);
   const time = useCarregar(async () => (await api.get<Pagina<Usuario>>("/usuarios?por_pagina=100")).dados.filter((u) => u.perfil !== "cliente"), []);
   const r = useCarregar(() => api.get<{ dados: Avaliacao[]; kpis: Kpi[]; distribuicao: Grafico; total: number }>(`/avaliacoes?dias=${dias}&origem=${origem}&atendente_id=${atendente}`), [dias, origem, atendente]);
   const lista = (r.dados?.dados ?? []).filter((a) => !nota || a.nota === nota);
   return (
-    <div className="pagina">
-      <Cabecalho titulo="Avaliações dos clientes" />
+    <div className={embutido ? "" : "pagina"}>
+      {embutido ? <h2 className="titulo-secao">Avaliações dos clientes</h2> : <Cabecalho titulo="Avaliações dos clientes" />}
       <div className="filtros-barra">
-        <div className="alternador" role="group" aria-label="Período">{[7, 30, 90].map((d) => <button key={d} type="button" aria-pressed={dias === d} onClick={() => setDias(d)}>{d} dias</button>)}</div>
+        {!embutido && <div className="alternador" role="group" aria-label="Período">{[7, 30, 90].map((d) => <button key={d} type="button" aria-pressed={dias === d} onClick={() => setDias(d)}>{d} dias</button>)}</div>}
         <select aria-label="Origem" value={origem} onChange={(e) => setOrigem(e.target.value)}><option value="">Chamados e chats</option><option value="chamado">Só chamados</option><option value="chat">Só chats</option></select>
-        <select aria-label="Atendente" value={atendente} onChange={(e) => setAtendente(e.target.value)}><option value="">Toda a equipe</option>{time.dados?.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select>
+        {!embutido && <select aria-label="Atendente" value={atendente} onChange={(e) => setAtendente(e.target.value)}><option value="">Toda a equipe</option>{time.dados?.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select>}
         <select aria-label="Nota" value={nota} onChange={(e) => setNota(Number(e.target.value))}><option value={0}>Todas as notas</option>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{"★".repeat(n)} ({n})</option>)}</select>
       </div>
       {r.carregando && !r.dados && <Carregando />}
       <MensagemErro erro={r.erro} aoTentar={r.recarregar} />
       {r.dados && (
         <>
-          <div className="grade-kpis">{r.dados.kpis.map((k) => <KpiCard key={k.chave} k={k} />)}
+          {!embutido && <div className="grade-kpis">{r.dados.kpis.map((k) => <KpiCard key={k.chave} k={k} />)}
             <div className="kpi"><span className="kpi-rotulo">Avaliações recebidas</span><strong className="kpi-valor">{r.dados.total}</strong><span className="kpi-delta neutro">no período</span></div>
-          </div>
-          <div className="grade-2">
+          </div>}
+          {!embutido && <div className="grade-2">
             <Cartao titulo="Distribuição das notas"><GraficoComTabela g={r.dados.distribuicao} titulo="Notas" /></Cartao>
             <Cartao titulo="Como funciona">
               <ul className="lista-check">
                 <li>Ao <strong>resolver um chamado</strong>, o cliente recebe o pedido de nota (1 a 5) e, se ligado, a pergunta de NPS (0 a 10).</li>
                 <li>Ao <strong>encerrar um chat</strong>, o widget mostra as estrelas e o campo de comentário.</li>
-                <li>Configure em Administração › Configurações da conta › Políticas › Avaliação.</li>
+                <li>Configure em Administração › Políticas de chamados › Avaliação.</li>
               </ul>
             </Cartao>
-          </div>
-          <Cartao titulo="Avaliações" subtitulo={`${lista.length} no filtro`}>
+          </div>}
+          <Cartao titulo={embutido ? "Comentários e notas" : "Avaliações"} subtitulo={`${lista.length} no filtro · ${r.dados.total} no período`}>
             <ul className="lista-avaliacoes">
               {lista.slice(0, 60).map((a) => (
                 <li key={a.id}>
@@ -83,6 +86,7 @@ const novoBloco = (tipo: BlocoChatbot["tipo"], id: string): BlocoChatbot => {
   }
 };
 
+/** Construtor de chatbot. Fica em Administração › Atendimento online › Chatbots. */
 export function Chatbots() {
   const { api } = useSuporte();
   const lista = useCarregar(() => api.get<{ dados: Chatbot[]; em_uso: string | null }>("/chatbots"), []);
@@ -111,13 +115,14 @@ export function Chatbots() {
   );
 
   return (
-    <div className="pagina">
-      <Cabecalho titulo="Chatbots">
+    <div>
+      <div className="secao-topo"><div><h2>Chatbots</h2><p className="discreto">Fluxo automático do chat do site: responde, sugere artigos e passa para um consultor.</p></div>
+      <div className="acoes-inline">
         <select aria-label="Chatbot" value={bot?.id ?? ""} onChange={(e) => setBot(structuredClone(lista.dados!.dados.find((x) => x.id === e.target.value)!))}>
           {lista.dados?.dados.map((b) => <option key={b.id} value={b.id}>{b.nome}{lista.dados?.em_uso === b.id ? " (no ar)" : ""}</option>)}
         </select>
         <button type="button" className="botao-secundario" onClick={async () => { const n = await api.post<Chatbot>("/chatbots", { nome: "Novo chatbot" }); await lista.recarregar(); setBot(n); }}><Icone nome="mais" /> Novo</button>
-      </Cabecalho>
+      </div></div>
       <MensagemErro erro={erro} /><Aviso texto={ok} tipo="sucesso" />
       {lista.carregando && !bot && <Carregando />}
       {bot && (

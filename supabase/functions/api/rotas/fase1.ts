@@ -11,7 +11,7 @@ import { email as emailValido, UUID } from "../util.ts";
 type Linha = Record<string, any>;
 
 /** Módulos que já existem no back-end real (as telas mostram só estes fora da demonstração). */
-export const MODULOS = ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos"];
+export const MODULOS = ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos", "distribuicao"];
 
 // Valores padrão das configurações guardadas em JSON (mesmos da demonstração).
 export const POLITICAS_PADRAO: Linha = {
@@ -25,6 +25,8 @@ export const POLITICAS_PADRAO: Linha = {
   "email.notificar_resolvido": true, "email.notificar_reaberto": true,
   "reabertura.permitida": true, "reabertura.dias": 7,
   "geral.mascarar_senhas": true, "geral.remover_avaliacao_ao_reabrir": true, "geral.atribuicao_automatica": "desativada", "geral.anexo_max_mb": 20,
+  // Distribuição automática (editada em Administração › Distribuição; ver api/distribuicao.ts).
+  "distribuicao.somente_online": false, "distribuicao.limite_por_atendente": 0, "distribuicao.ao_escalar": true,
   "geral.mensagem_finalizacao": "Chamado finalizado. Obrigado por falar com a gente!",
 };
 export const CHAT_PADRAO: Linha = {

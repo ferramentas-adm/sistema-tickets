@@ -1,32 +1,33 @@
-// Quadro (kanban) dos chamados por status. Arrastar um cartão chama a mesma API das telas,
+// Quadro (kanban) dos chamados por status, mostrado dentro da tela Chamados (visualização "Quadro").
+// Usa os mesmos filtros da lista. Arrastar um cartão chama a mesma API das telas,
 // então valem as regras de transição (ex.: para Resolvido é obrigatório escrever a solução).
 import { useState } from "react";
-import type { Fila, Pagina, Status, Ticket } from "../api/tipos";
-import { Aviso, Cabecalho, Carregando, EtiquetaSla, MensagemErro } from "../componentes/comuns";
+import { consulta } from "../api/cliente";
+import type { Pagina, Status, Ticket } from "../api/tipos";
+import { Aviso, Carregando, EtiquetaSla, MensagemErro } from "../componentes/comuns";
 import { useCarregar, useSuporte } from "../contexto";
 import { nomeNivel, relativo, STATUS_ICONE, STATUS_TEXTO, tempoRestante } from "../util/formato";
 
 const COLUNAS: Status[] = ["novo", "em_atendimento", "aguardando_cliente", "resolvido", "fechado"];
 
-export function Kanban() {
-  const { api, me, ir } = useSuporte();
-  const [fila, setFila] = useState("");
-  const [meus, setMeus] = useState(false);
+type Parametros = Record<string, string | undefined>;
+
+export function Kanban({ parametros }: { parametros: Parametros }) {
+  const { api, ir } = useSuporte();
   const [arrastando, setArrastando] = useState<Ticket | null>(null);
   const [sobre, setSobre] = useState<Status | null>(null);
   const [resolver, setResolver] = useState<Ticket | null>(null);
   const [solucao, setSolucao] = useState("");
   const [erro, setErro] = useState<Error | null>(null);
   const [ok, setOk] = useState<string | null>(null);
-  const filas = useCarregar(() => api.get<{ dados: Fila[] }>("/filas"), []);
+  const chave = JSON.stringify(parametros);
   const dados = useCarregar(async () => {
-    const q = `fila_id=${fila}${meus ? `&responsavel_id=${me.usuario?.id}` : ""}`;
     const [abertos, fechados] = await Promise.all([
-      api.get<Pagina<Ticket>>(`/tickets?situacao=abertos&por_pagina=100&ordenar=sla_vence_em&${q}`),
-      api.get<Pagina<Ticket>>(`/tickets?status=fechado&por_pagina=15&ordenar=-atualizado_em&${q}`),
+      api.get<Pagina<Ticket>>(`/tickets${consulta({ ...parametros, situacao: "abertos", por_pagina: 100, ordenar: "sla_vence_em" })}`),
+      api.get<Pagina<Ticket>>(`/tickets${consulta({ ...parametros, status: "fechado", por_pagina: 15, ordenar: "-atualizado_em" })}`),
     ]);
     return [...abertos.dados, ...fechados.dados];
-  }, [fila, meus]);
+  }, [chave]);
 
   async function mover(t: Ticket, para: Status) {
     setErro(null); setOk(null);
@@ -41,11 +42,7 @@ export function Kanban() {
   }
 
   return (
-    <div className="pagina pagina-kanban">
-      <Cabecalho titulo="Quadro de chamados">
-        <select aria-label="Fila" value={fila} onChange={(e) => setFila(e.target.value)}><option value="">Todas as filas</option>{filas.dados?.dados.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}</select>
-        <label className="campo-check"><input type="checkbox" checked={meus} onChange={(e) => setMeus(e.target.checked)} /> Só os meus</label>
-      </Cabecalho>
+    <>
       <p className="discreto">Arraste os cartões entre as colunas (ou use o menu do cartão). As regras são as mesmas do chamado: resolver pede a mensagem de solução, e encerrar direto é só para gestor.</p>
       <MensagemErro erro={erro} /><Aviso texto={ok} tipo="sucesso" />
       {resolver && (
@@ -86,6 +83,6 @@ export function Kanban() {
           );
         })}
       </div>
-    </div>
+    </>
   );
 }

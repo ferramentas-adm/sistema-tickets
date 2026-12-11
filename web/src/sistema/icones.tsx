@@ -18,6 +18,7 @@ const P: Record<string, string> = {
   bot: "M5 9h14v10H5zM12 5v4M9 13h.01M15 13h.01M9 17h6",
   baixar: "M12 3v12M7 10l5 5 5-5M5 21h14",
   fechar: "M6 6l12 12M18 6L6 18",
+  ajuda: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01",
   enviar: "M22 2L11 13M22 2l-7 20-4-9-9-4z",
 };
 

@@ -286,6 +286,51 @@ export function PaginaSuporte() {
   <li>O chat flutuante aparece em qualquer tela do componente quando o chat está ligado na conta.</li>
 </ul>
 
+<h3>Botão flutuante para o cliente: <code>&lt;MenuSuporte&gt;</code></h3>
+<p>Para o cliente pedir ajuda sem sair da página em que está, coloque o <code>&lt;MenuSuporte&gt;</code> em qualquer tela da sua plataforma. É um botão redondo no canto, com o menu <b>Abrir chamado</b>, <b>Meus chamados</b> e <b>Chat ao vivo</b>. Chamado e lista abrem num painel lateral sobre a página (Esc ou clique na sombra fecham). O chat abre a janela de sempre.</p>
+<pre><code>import { MenuSuporte } from "sistema-tickets-web";
+
+export function Layout({ children }) {
+  return (
+    &lt;&gt;
+      {children}
+      &lt;MenuSuporte
+        apiUrl="https://&lt;projeto&gt;.supabase.co/functions/v1/api/v1"
+        obterTokenSso={async () =&gt; (await fetch("/suporte/token-sso").then(r =&gt; r.json())).token}
+        posicao="direita"
+        aoCriarChamado={(chamado) =&gt; {
+          // chamado = { id, numero, assunto, status }
+          fetch("/suporte/chamados", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(chamado) });
+        }}
+      /&gt;
+    &lt;/&gt;
+  );
+}</code></pre>
+<table>
+  <tr><th style="width:24%">Propriedade</th><th>Descrição</th></tr>
+  <tr><td><code>apiUrl</code></td><td>Base da API, terminando em <code>/api/v1</code>.</td></tr>
+  <tr><td><code>obterTokenSso</code></td><td>Devolve o JWT SSO do cliente logado (texto ou promessa).</td></tr>
+  <tr><td><code>api</code></td><td>Opcional. Cliente de API pronto, no lugar de <code>apiUrl</code> e <code>obterTokenSso</code>.</td></tr>
+  <tr><td><code>posicao</code></td><td>Opcional. <code>"direita"</code> (padrão) ou <code>"esquerda"</code>.</td></tr>
+  <tr><td><code>aoCriarChamado(chamado)</code></td><td>Opcional. Chamada logo depois que o cliente abre um chamado pelo menu, com <code>{ id, numero, assunto, status }</code>. Um erro dentro dessa função não quebra o suporte.</td></tr>
+</table>
+<ul>
+  <li>O botão só aparece para o perfil <b>cliente</b>. Sem login válido, ou para o time, não renderiza nada (o time usa <code>&lt;SuporteTickets&gt;</code>).</li>
+  <li>"Chat ao vivo" só aparece se o chat estiver ativo na conta.</li>
+  <li>Usa a cor da marca da conta. O CSS vem no mesmo arquivo de estilo da biblioteca (<code>sistema-tickets-web.css</code>).</li>
+  <li>O pacote exporta também os tipos <code>PropsMenuSuporte</code> e <code>ChamadoCriado</code>.</li>
+</ul>
+
+<h3>Fluxo: do clique do cliente até o chamado na tela do time</h3>
+<ol>
+  <li>O cliente abre o chamado pelo menu.</li>
+  <li><code>aoCriarChamado</code> entrega o <code>id</code> e o <code>numero</code> para a sua plataforma.</li>
+  <li>A sua plataforma guarda os dois (por exemplo, junto do registro do cliente).</li>
+  <li>Para achar o chamado depois, o <b>servidor</b> da plataforma chama <code>GET /tickets?numero=…</code> ou <code>GET /tickets?cliente_id_externo=…</code> (seção 10) com o token da conta.</li>
+  <li>Para abrir o chamado na tela do time, use <code>&lt;SuporteTickets chamadoInicial={id} /&gt;</code>.</li>
+</ol>
+<div class="aviso"><b>O token da conta é só do servidor.</b> Nunca coloque o token da conta no navegador, nem no código do componente. No navegador, só vai o JWT SSO do próprio usuário. A busca por <code>numero</code> ou <code>cliente_id_externo</code> deve ser feita pelo seu servidor, que devolve à tela só o que ela precisa.</div>
+
 <!-- ============================================================ 7 -->
 <h2>7. Públicas: saúde e login</h2>
 
@@ -367,8 +412,8 @@ export function PaginaSuporte() {
 <pre><code>{ "id": "…", "numero": 12, "assunto": "Não consigo ver o relatório", "descricao": "…",
   "status": "em_atendimento", "prioridade": "normal", "nivel": "N1",
   "fila": { "id", "nome": "Básico" }, "categoria": { "id", "nome": "Relatórios" },
-  "empresa_cliente": { "id", "nome": "Empresa Exemplo" },
-  "aberto_por_id": "…", "aberto_por": { "id", "nome": "Maria Cliente" },
+  "empresa_cliente": { "id", "nome": "Empresa Exemplo", "id_externo": "emp-100" },
+  "aberto_por_id": "…", "aberto_por": { "id", "nome": "Maria Cliente", "id_externo": "u-100" },   // id_externo: código na sua plataforma
   "responsavel": { "id", "nome": "Ana Atendente" },        // null sem responsável
   "campos_extras": {}, "origem": "tela",                    // tela | api | chat
   "sla": { "vence_em": "2026-12-05T16:00:00Z", "pausado": false, "alerta": false, "vencido": false },
@@ -408,9 +453,14 @@ export function PaginaSuporte() {
 
 <div class="rota"><h4><span class="m GET">GET</span>/tickets</h4>
 <p class="q"><b>Quem:</b> cliente (só os da própria empresa), atendente (das suas filas e os atribuídos a ele), gestor e token da conta (todos).</p>
-<p><b>Filtros (opcionais):</b> <code>status</code>, <code>nivel</code>, <code>prioridade</code>, <code>sla</code> (<code>no_prazo</code>, <code>alerta</code>, <code>vencido</code>), <code>fila_id</code>, <code>responsavel_id</code>, <code>empresa_cliente_id</code>, <code>categoria_id</code>, <code>situacao</code> (<code>abertos</code> ou <code>fechados</code>), <code>criado_de</code>, <code>criado_ate</code>, <code>busca</code> (assunto ou número, com ou sem <code>#</code>), <code>ordenar</code> (<code>sla_vence_em</code> padrão, <code>criado_em</code>, <code>atualizado_em</code>, <code>numero</code>, <code>prioridade</code>; <code>-</code> inverte), <code>pagina</code>, <code>por_pagina</code>.</p>
+<p><b>Filtros (opcionais):</b> <code>status</code>, <code>nivel</code>, <code>prioridade</code>, <code>sla</code> (<code>no_prazo</code>, <code>alerta</code>, <code>vencido</code>), <code>fila_id</code>, <code>responsavel_id</code>, <code>empresa_cliente_id</code>, <code>numero</code> (número exato; aceita <code>123</code> ou <code>#123</code>; inválido dá <code>400</code> no campo <code>numero</code>), <code>cliente_id_externo</code> (código, na sua plataforma, de quem abriu), <code>empresa_id_externo</code> (código da empresa na sua plataforma), <code>categoria_id</code>, <code>situacao</code> (<code>abertos</code> ou <code>fechados</code>), <code>criado_de</code>, <code>criado_ate</code>, <code>busca</code> (assunto ou número, com ou sem <code>#</code>), <code>ordenar</code> (<code>sla_vence_em</code> padrão, <code>criado_em</code>, <code>atualizado_em</code>, <code>numero</code>, <code>prioridade</code>; <code>-</code> inverte), <code>pagina</code>, <code>por_pagina</code>.</p>
 <pre><code>curl "$BASE/tickets?situacao=abertos&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"
-200 { "dados": [ &lt;objeto chamado&gt; ], "pagina": 1, "por_pagina": 25, "total": 1 }</code></pre></div>
+200 { "dados": [ &lt;objeto chamado&gt; ], "pagina": 1, "por_pagina": 25, "total": 1 }
+
+# achar um chamado pelo número ou pelos códigos da sua plataforma (do servidor, com o token da conta)
+curl "$BASE/tickets?numero=123" -H "Authorization: Bearer $TOKEN_DA_CONTA"
+curl "$BASE/tickets?cliente_id_externo=u-100&amp;situacao=abertos" -H "Authorization: Bearer $TOKEN_DA_CONTA"</code></pre>
+<p>Os filtros respeitam a visibilidade: um cliente só acha os chamados da própria empresa.</p></div>
 
 <div class="rota"><h4><span class="m GET">GET</span>/tickets/{id}</h4>
 <p class="q"><b>Quem:</b> quem vê o chamado (senão <code>404</code>).</p>
@@ -825,8 +875,10 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td>409</td><td><code>desativado</code></td><td>Recurso desligado por política</td><td>Esconder a ação</td></tr>
   <tr><td>409</td><td><code>chat_desativado</code> / <code>sem_fila</code></td><td>Chat desligado ou sem fila ativa</td><td>Esconder o botão do chat</td></tr>
   <tr><td>409</td><td><code>limite_chats</code></td><td>Atendente no limite de conversas</td><td>Encerrar uma conversa antes</td></tr>
+  <tr><td>409</td><td><code>distribuicao_desativada</code></td><td>Pediu "Distribuir agora" com a distribuição automática desligada</td><td>Ligar a distribuição em Administração › Distribuição</td></tr>
   <tr><td>413</td><td><code>anexo_grande_demais</code> / <code>muito_grande</code></td><td>Arquivo ou exportação acima do limite</td><td>Reduzir o tamanho</td></tr>
   <tr><td>429</td><td><code>limite_requisicoes</code></td><td>Passou o limite por minuto</td><td>Esperar <code>Retry-After</code></td></tr>
+  <tr><td>500</td><td><code>configuracao_ausente</code></td><td>Falta uma configuração do servidor (segredo de sessão ou armazenamento)</td><td>Avisar o suporte; não adianta repetir</td></tr>
   <tr><td>500</td><td><code>erro_interno</code></td><td>Erro não tratado</td><td>Repetir depois; avisar o suporte</td></tr>
   <tr><td>502</td><td><code>erro_storage</code></td><td>Falha no armazenamento de anexos</td><td>Repetir o envio</td></tr>
 </table>

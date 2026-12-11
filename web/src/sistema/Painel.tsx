@@ -1,7 +1,8 @@
-// Início do time e painel de indicadores (KPIs).
+// Início do time e blocos reaproveitados pelas outras telas (cartão e gráfico com tabela).
+// Os indicadores completos ficam em Relatórios.
 import { useState } from "react";
-import type { Fila, Pagina, Ticket, Usuario } from "../api/tipos";
-import type { Grafico, Kpi, Painel as TPainel } from "../api/tiposSistema";
+import type { Pagina, Ticket } from "../api/tipos";
+import type { Grafico, Kpi } from "../api/tiposSistema";
 import { Cabecalho, Carregando, EtiquetaSla, EtiquetaStatus, MensagemErro } from "../componentes/comuns";
 import { useCarregar, useSuporte } from "../contexto";
 import { tempoRestante } from "../util/formato";
@@ -185,67 +186,6 @@ export function Inicio() {
             </Cartao>
           )}
         </div>
-      )}
-    </div>
-  );
-}
-
-export function Indicadores() {
-  const { api, ir } = useSuporte();
-  const [dias, setDias] = useState(30);
-  const [fila, setFila] = useState("");
-  const [atendente, setAtendente] = useState("");
-  const apoio = useCarregar(async () => ({
-    filas: (await api.get<{ dados: Fila[] }>("/filas")).dados,
-    time: (await api.get<Pagina<Usuario>>("/usuarios?por_pagina=100")).dados.filter((u) => u.perfil !== "cliente"),
-  }), []);
-  const p = useCarregar(() => api.get<TPainel>(`/painel?dias=${dias}&fila_id=${fila}&atendente_id=${atendente}`), [dias, fila, atendente]);
-  const STATUS = { online: "Online", pausa: "Em pausa", offline: "Offline" };
-
-  return (
-    <div className="pagina">
-      <Cabecalho titulo="Indicadores">
-        <span className="discreto">Passe o mouse em cada indicador para ver como é calculado.</span>
-      </Cabecalho>
-      <div className="filtros-barra" role="group" aria-label="Filtros">
-        <div className="alternador" role="group" aria-label="Período">
-          {[7, 30, 90].map((d) => <button key={d} type="button" aria-pressed={dias === d} onClick={() => setDias(d)}>{d} dias</button>)}
-        </div>
-        <select aria-label="Fila" value={fila} onChange={(e) => setFila(e.target.value)}>
-          <option value="">Todas as filas</option>{apoio.dados?.filas.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
-        </select>
-        <select aria-label="Atendente" value={atendente} onChange={(e) => setAtendente(e.target.value)}>
-          <option value="">Toda a equipe</option>{apoio.dados?.time.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
-        </select>
-      </div>
-      {p.carregando && !p.dados && <Carregando />}
-      <MensagemErro erro={p.erro} aoTentar={p.recarregar} />
-      {p.dados && (
-        <>
-          <h2 className="titulo-secao">Chamados</h2>
-          <div className="grade-kpis">{p.dados.kpis.filter((k) => ["criados", "resolvidos", "backlog", "sla", "tmpr", "tmr", "fcr", "reabertura", "escalacao"].includes(k.chave)).map((k) => <KpiCard key={k.chave} k={k} />)}</div>
-          <h2 className="titulo-secao">Satisfação, chat e autoatendimento</h2>
-          <div className="grade-kpis">{p.dados.kpis.filter((k) => ["csat", "nota", "nps", "tme", "tma", "abandono", "deflexao"].includes(k.chave)).map((k) => <KpiCard key={k.chave} k={k} />)}</div>
-          <div className="grade-2">
-            <Cartao titulo="Criados × resolvidos" subtitulo="Se a linha de criados fica acima por muitos dias, a fila está crescendo."><GraficoComTabela g={p.dados.criados_resolvidos} titulo="Criados e resolvidos" /></Cartao>
-            <Cartao titulo="SLA cumprido por nível" subtitulo="% resolvidos dentro do prazo"><GraficoComTabela g={p.dados.sla_por_nivel} titulo="SLA por nível" /></Cartao>
-            <Cartao titulo="Idade do backlog" subtitulo="Há quanto tempo os chamados abertos esperam"><GraficoComTabela g={p.dados.backlog_idade} titulo="Idade do backlog" /></Cartao>
-            <Cartao titulo="Notas dos clientes" subtitulo="Avaliações de 1 a 5 (chamados e chats)"><GraficoComTabela g={p.dados.satisfacao} titulo="Distribuição das notas" /></Cartao>
-            <Cartao titulo="Horários de pico" subtitulo="Chamados e chats por dia da semana e hora"><GraficoComTabela g={p.dados.horario_pico} titulo="Horários de pico" /></Cartao>
-            <Cartao titulo="Assuntos que mais geram chamados"><GraficoComTabela g={p.dados.categorias} titulo="Categorias" /></Cartao>
-          </div>
-          <Cartao titulo="Produtividade da equipe" subtitulo={`Últimos ${dias} dias`}>
-            <div className="tabela-rolagem">
-              <table className="tabela tabela-relatorio">
-                <thead><tr><th>Atendente</th><th>Status</th><th className="num">Em aberto</th><th className="num">Resolvidos</th><th className="num">TMR</th><th className="num">Nota média</th><th className="num">Chats agora</th></tr></thead>
-                <tbody>{p.dados.equipe.map((u) => (
-                  <tr key={u.id}><td><button type="button" className="botao-link" title="Ver chamados, tratativas e tempos" onClick={() => ir({ nome: "atendente", id: u.id })}>{u.nome}</button></td><td><span className={`ponto-status st-${u.status}`} /> {STATUS[u.status]}</td><td className="num">{u.abertos}</td>
-                    <td className="num">{u.resolvidos}</td><td className="num">{formatar(u.tmr_horas, "horas")}</td><td className="num">{formatar(u.nota, "nota")}</td><td className="num">{u.chats_ativos}</td></tr>
-                ))}</tbody>
-              </table>
-            </div>
-          </Cartao>
-        </>
       )}
     </div>
   );

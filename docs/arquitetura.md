@@ -60,6 +60,7 @@ supabase/
     _shared/email.ts      Validação e normalização de e-mail (função pura), usada pela API e pela demonstração
     _shared/arquivos.ts   Conferência do conteúdo dos anexos pela assinatura dos primeiros bytes (função pura)
     _shared/conhecimento.ts Regras do FAQ por produto (visibilidade, busca e validação; funções puras), usado pela API e pela demonstração
+    _shared/distribuicao.ts Regra da distribuição automática (validação, quem pode receber e quem é o próximo; funções puras), usada pela API e pela demonstração
     api/
       index.ts            Função única da API: roteador e lista de rotas
       auth.ts             Token da conta, SSO e sessão
@@ -73,18 +74,24 @@ supabase/
       rotas/admin.ts      Configurações do gestor (filas, SLA, calendários, etc.)
       rotas/fase1.ts      Papéis, equipe, status, pausas, políticas e avaliações
       rotas/chat.ts       Chat ao vivo (cliente e time) e chatbots
+      distribuicao.ts     Distribuição automática: lê a configuração, carrega os candidatos, grava a atribuição e as rotas `/admin/distribuicao`
       rotas/indicadores.ts Início, painel, relatórios, personalizados e exportação
       rotas/conhecimento.ts Base de conhecimento (FAQ): produtos, produtos da empresa e artigos
       rotas/emails.ts     Rota interna que envia os e-mails da fila (chamada pelo pg_cron)
       deno.json           Importações da função
 web/                      Telas (React): componente embutível SuporteTickets
-  src/SuporteTickets.tsx  Componente raiz
+  src/SuporteTickets.tsx  Componente raiz (exporta também TelasCliente)
+  src/MenuSuporte.tsx     Menu flutuante do cliente (Abrir chamado, Meus chamados, Chat ao vivo), exportado pela biblioteca
+  src/index.ts            Ponto de entrada da biblioteca (SuporteTickets, MenuSuporte, ApiTickets, tipos)
+  plataforma.html         Só ambiente local: página de exemplo da plataforma com o MenuSuporte
+  src/plataforma.tsx      Só ambiente local: código da página de exemplo (lista o que chega em aoCriarChamado)
   src/contexto.tsx        API, usuário logado e navegação por estado
   src/api/                Cliente HTTP e tipos da API
   src/telas/              cliente/, time/ e gestor/
   src/componentes/        Conversa, sininho e peças comuns
   src/demo/               Demonstração sem servidor (API em memória, veja docs/telas.md)
 scripts/sso-local.mjs     Link de acesso local às telas (só ambiente local)
+scripts/silva-connect-local.mjs  Simulador local do Silva Connect (só ambiente local; veja docs/como-rodar.md)
 scripts/importar-faq.mjs  Importa o FAQ (dados/faq-grupo-silva.json) pela API
 dados/                    Dados de conteúdo (FAQ do Grupo Silva), usados pela importação e pela demonstração
 tests/
@@ -164,7 +171,7 @@ Os detalhes de cada endpoint ficam em `docs/api.md`.
 Detalhes em `docs/telas.md`.
 
 - A pasta `web/` é um projeto próprio (React 19, TypeScript 7 e Vite 8), com o `package.json` dele. Só fala com a API: o princípio 1 vale para as telas.
-- O produto é o componente `<SuporteTickets apiUrl obterTokenSso>`, que a plataforma de origem embute. O `main.tsx` é só uma página de desenvolvimento.
+- O produto são dois componentes que a plataforma de origem embute: `<SuporteTickets apiUrl obterTokenSso>` (página inteira de suporte) e `<MenuSuporte apiUrl obterTokenSso aoCriarChamado>` (botão flutuante do cliente). O `main.tsx` é só uma página de desenvolvimento. O `plataforma.html` e o `plataforma.tsx` são só do ambiente local.
 - A navegação é por estado (pilha de telas no contexto), sem rotas de URL, para não brigar com o roteador do host.
 - O JWT SSO é gerado no servidor da plataforma. O componente o troca por uma sessão em `POST /auth/sso` e renova sozinho.
 - O CORS da API está aberto, então a plataforma pode chamar a API de qualquer origem.
@@ -217,7 +224,7 @@ A fase 2 implementou o chat com consulta periódica (polling), sem Supabase Real
 - provedor de e-mail com webhook de entrada, para abrir e responder chamados por e-mail (a definir);
 - tempo real do chat (hoje é polling) e job que marque como abandonada a conversa esquecida na fila;
 - aplicar as demais políticas da administração (hoje só 4 são aplicadas; as outras são salvas);
-- atribuição automática e cronômetros;
+- cronômetros (a atribuição automática já existe: veja "Distribuição automática" abaixo);
 - testes dos módulos que ainda faltam.
 
 ### Fase 1 do back-end (implementada)
@@ -343,6 +350,18 @@ Migration `20261203000100_base_conhecimento.sql`, `supabase/functions/api/rotas/
 - **Princípios.** As telas só falam com a API. Todas as tabelas novas têm `conta_id` e RLS.
 
 > Atenção: a busca em memória pode ficar lenta com milhares de artigos por conta. Nesse caso, trocar por busca de texto do Postgres.
+
+## Distribuição automática de chamados
+
+`supabase/functions/api/distribuicao.ts` e `supabase/functions/_shared/distribuicao.ts`. Sem migration: a configuração fica em `configuracoes_conta.politicas` (JSON). Rotas: `docs/api.md`. Decisão: `docs/decisoes/0013-distribuicao-automatica-e-visibilidade-do-atendente.md`.
+
+- **Regra pura.** `_shared/distribuicao.ts` (`validarDistribuicao`, `elegiveis`, `escolherResponsavel`) não acessa banco. A API carrega os membros da fila (status, chamados abertos, último chamado recebido) e a demonstração monta os mesmos dados em memória.
+- **Gatilhos.** `distribuirTicket` é chamada em `criarTicket`, `abrirTicketDoChat` (sem atendente definido) e `escalar` (se `ao_escalar`), e pelo botão "Distribuir agora". Se ninguém é escolhido, a notificação à fila inteira segue como antes.
+- **Concorrência.** Cada fila tem um `pg_advisory_xact_lock` dentro da transação, para dois chamados abertos ao mesmo tempo não pegarem a mesma vez do rodízio.
+- **Registro.** Evento `responsavel` sem autor, com `dados.automatico = true`. O "último recebido" do rodízio é lido desses eventos.
+- **Princípios.** Tudo roda dentro da conta (RLS e `conta_id`). A configuração é por conta (princípio 5). A tela só usa a API.
+
+> Atenção: o "último recebido" e os chamados abertos são calculados por subconsulta a cada distribuição. Em filas com muitos membros e muitos eventos, isso pode pesar. Não medi.
 
 ## Pendências de arquitetura
 

@@ -64,9 +64,9 @@ function Demo() {
           <ol>
             <li><strong>Chat:</strong> como <strong>Carla</strong>, clique no botão redondo no canto inferior direito, passe pelo chatbot e escolha "Falar com um consultor". Troque para <strong>André</strong> › Chat ao vivo, aceite a conversa e responda. Volte para a Carla, encerre e dê a nota.</li>
             <li><strong>Chamados:</strong> como Carla, abra um chamado (escreva "senha: 123" para ver o mascaramento). Como André, assuma, grave nota interna e responda pedindo retorno.</li>
-            <li><strong>Quadro:</strong> André › Chamados › Quadro (kanban): arraste cartões entre as colunas.</li>
-            <li><strong>Indicadores e relatórios:</strong> como <strong>Patrícia</strong> ou <strong>Gabriela</strong>, abra Relatórios › Indicadores e um relatório; alterne Gráfico ⇄ Tabela e exporte.</li>
-            <li><strong>Satisfação:</strong> Satisfação › Avaliações e Chatbots (edite o fluxo e teste no simulador).</li>
+            <li><strong>Quadro:</strong> em Chamados, troque a visualização para Quadro (no alto da tela) e arraste cartões entre as colunas. Os filtros ficam na própria tela.</li>
+            <li><strong>Indicadores e relatórios:</strong> como <strong>Patrícia</strong> ou <strong>Gabriela</strong>, abra Relatórios, clique num indicador para abrir o relatório dele, alterne Gráfico ⇄ Tabela e use Exportar dados para escolher as colunas.</li>
+            <li><strong>Satisfação:</strong> Relatórios › Satisfação (indicadores e avaliações). Chatbots ficam em Administração › Atendimento online (edite o fluxo e teste no simulador).</li>
             <li><strong>Administração:</strong> como Gabriela, Administração › Configurações da conta: políticas, e-mail (simule um e-mail chegando), API e tokens, webhooks, papéis e permissões.</li>
           </ol>
           <p className="discreto">{DICA[usuario]}</p>

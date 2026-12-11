@@ -1,9 +1,11 @@
-// Detalhe do chamado para o time (escopo 11.2): cabeçalho com relógio do SLA, conversa com abas
-// "Resposta ao cliente" e "Nota interna", respostas padrão, ações (assumir, escalar, aguardar cliente,
-// resolver, prioridade, responsável, encerrar) e lateral com cliente, outros chamados e histórico.
+// Detalhe do chamado para o time (escopo 11.2). No topo, a solicitação do cliente explicada (motivo,
+// quem pediu, por onde, a descrição inteira, o que ele preencheu e as provas) e o relógio do SLA.
+// Depois, o resumo com prioridade e responsável e as ações (assumir, escalar, resolver, encerrar).
+// Embaixo, abas: Conversa (com "Resposta ao cliente" e "Nota interna"), Cliente (quem é, empresa,
+// produtos, números e chamados recentes) e Histórico.
 import { useState } from "react";
 import type { AvisoSegredo } from "../../api/cliente";
-import type { Anexo, Nivel, Pagina, Prioridade, RespostaPadrao, Ticket, TicketDetalhe, Usuario } from "../../api/tipos";
+import type { Anexo, Categoria, Nivel, Pagina, Prioridade, TicketDetalhe, Usuario } from "../../api/tipos";
 import { Aviso, Cabecalho, Carregando, EtiquetaSla, EtiquetaStatus, MensagemErro, TempoCorrendo } from "../../componentes/comuns";
 import { CaixaResposta, Conversa } from "../../componentes/conversa";
 import { useCarregar, useSuporte } from "../../contexto";
@@ -15,14 +17,19 @@ const EVENTO_TEXTO: Record<string, string> = {
   reaberto: "Reaberto", mensagem: "Mensagem",
 };
 
+/** Por onde o cliente pediu, em palavras. */
+const ORIGEM_TEXTO: Record<string, string> = { tela: "Portal de suporte", chat: "Chat ao vivo", email: "E-mail", api: "Integração (API)" };
+const PRIORIDADE_TEXTO: Record<string, string> = { baixa: "Baixa", normal: "Normal", alta: "Alta", urgente: "Urgente" };
+
 type Painel = null | "escalar" | "resolver" | "encerrar";
+type Aba = "conversa" | "cliente" | "historico";
 
 /**
- * Topo do chamado: a solicitação do cliente inteira (quem pediu, empresa, assunto, explicação e
- * provas), o tempo que o chamado está correndo e a última resposta enviada ao cliente.
- * Fica acima de tudo para o atendente entender o pedido sem rolar a conversa.
+ * Topo do chamado: o que o cliente está pedindo, de forma clara. Motivo (categoria e o que ela
+ * significa), quem pediu e por onde, o assunto, a descrição inteira (com as quebras de linha), as
+ * informações que ele preencheu (com o nome de cada campo), as provas e a última resposta enviada.
  */
-function SolicitacaoCliente({ c }: { c: TicketDetalhe }) {
+function SolicitacaoCliente({ c, categoria }: { c: TicketDetalhe; categoria?: Categoria }) {
   const { api, fuso } = useSuporte();
   const [erro, setErro] = useState<Error | null>(null);
   const encerradoEm = c.status === "fechado" ? c.fechado_em : c.status === "resolvido" ? c.resolvido_em : null;
@@ -30,6 +37,10 @@ function SolicitacaoCliente({ c }: { c: TicketDetalhe }) {
   const doCliente = new Set(c.mensagens.filter((m) => m.autor_perfil === "cliente" || (c.aberto_por && m.autor_id === c.aberto_por.id)).map((m) => m.id));
   const provas = c.anexos.filter((a) => !a.mensagem_id || doCliente.has(a.mensagem_id));
   const ultimaAoCliente = [...c.mensagens].reverse().find((m) => m.tipo === "publica" && m.autor_perfil !== "cliente");
+  const respostasDoCliente = c.mensagens.filter((m) => m.tipo === "publica" && doCliente.has(m.id)).length;
+  // Nome legível de cada campo extra (o rótulo vem da configuração da categoria).
+  const rotulo = (chave: string) => categoria?.campos_extras_schema.find((s) => s.chave === chave)?.rotulo ?? chave.replaceAll("_", " ");
+  const extras = Object.entries(c.campos_extras).filter(([, v]) => v !== "" && v !== null && v !== undefined);
   async function abrir(a: Anexo) {
     try { window.open((await api.get<{ url: string }>(`/anexos/${a.id}`)).url, "_blank", "noopener"); } catch (e) { setErro(e as Error); }
   }
@@ -38,23 +49,40 @@ function SolicitacaoCliente({ c }: { c: TicketDetalhe }) {
     <section className="bloco solicitacao" aria-label="Solicitação do cliente">
       <div className="solicitacao-topo">
         <div>
-          <span className="rotulo">Solicitação do cliente</span>
+          <span className="rotulo">O que o cliente está pedindo</span>
           <h2>{c.assunto}</h2>
-          <p className="discreto">
-            <strong>{c.aberto_por?.nome ?? "Sistema (API)"}</strong> · {c.empresa_cliente.nome} · {c.categoria.nome} · aberto em {dataHora(c.criado_em, fuso)}
-          </p>
         </div>
         <div className={`relogio ${encerradoEm ? "" : c.sla.vencido ? "critico" : c.sla.alerta ? "atencao" : ""}`} title="Tempo desde a abertura do chamado">
           <span className="rotulo">{encerradoEm ? "Tempo total" : "Em aberto há"}</span>
           <strong><TempoCorrendo desde={c.criado_em} ate={encerradoEm} /></strong>
         </div>
       </div>
-      <p className="solicitacao-texto">{c.descricao}</p>
-      {Object.keys(c.campos_extras).length > 0 && (
-        <dl className="campos-extras">
-          {Object.entries(c.campos_extras).map(([k, v]) => <div key={k}><dt>{k.replaceAll("_", " ")}</dt><dd>{v}</dd></div>)}
-        </dl>
+
+      <dl className="solicitacao-fatos">
+        <div className="fato-motivo">
+          <dt>Motivo do chamado</dt>
+          <dd><strong>{c.categoria.nome}</strong>{categoria?.descricao && <span className="discreto"> — {categoria.descricao}</span>}</dd>
+        </div>
+        <div><dt>Quem pediu</dt><dd>{c.aberto_por?.nome ?? "Sistema (API)"}<span className="discreto"> · {c.empresa_cliente.nome}</span></dd></div>
+        <div><dt>Por onde</dt><dd>{ORIGEM_TEXTO[c.origem] ?? c.origem}</dd></div>
+        <div><dt>Quando</dt><dd>{dataHora(c.criado_em, fuso)}</dd></div>
+        <div><dt>Nível e prioridade</dt><dd>{nomeNivel(c.nivel)} · {PRIORIDADE_TEXTO[c.prioridade] ?? c.prioridade}</dd></div>
+      </dl>
+
+      <div className="solicitacao-descricao">
+        <span className="rotulo">Descrição do cliente, nas palavras dele</span>
+        <p className="solicitacao-texto">{c.descricao}</p>
+      </div>
+
+      {extras.length > 0 && (
+        <div>
+          <span className="rotulo">Informações que o cliente preencheu</span>
+          <dl className="campos-extras">
+            {extras.map(([k, v]) => <div key={k}><dt>{rotulo(k)}</dt><dd>{v}</dd></div>)}
+          </dl>
+        </div>
       )}
+
       <div className="solicitacao-provas">
         <span className="rotulo">Prints e provas ({provas.length})</span>
         {provas.length ? (
@@ -69,9 +97,81 @@ function SolicitacaoCliente({ c }: { c: TicketDetalhe }) {
         {ultimaAoCliente
           ? <>Última resposta ao cliente: <strong>{ultimaAoCliente.autor_nome}</strong>, {relativo(ultimaAoCliente.criado_em)} (portal e e-mail)</>
           : <>Ainda sem resposta ao cliente.</>}
+        {respostasDoCliente > 0 && <> · o cliente escreveu {respostasDoCliente} vez{respostasDoCliente > 1 ? "es" : ""} depois de abrir</>}
       </p>
       <MensagemErro erro={erro} />
     </section>
+  );
+}
+
+type InfoCliente = {
+  cliente: { id: string; nome: string; email: string; ativo: boolean; criado_em: string; ultimo_acesso_em: string | null } | null;
+  empresa: { id: string; nome: string; ativa: boolean; produtos: { id: string; nome: string }[] };
+  resumo: { chamados: number; abertos: number; resolvidos: number; reabertos: number; chats: number; nota_media: number | null; avaliacoes: number };
+  chamados: { id: string; numero: number; assunto: string; status: keyof typeof STATUS_TEXTO; criado_em: string; categoria: string }[];
+  chats: { id: string; numero: number; status: string; criado_em: string; atendente: string | null; nota: number | null }[];
+};
+const CHAT_STATUS: Record<string, string> = { bot: "Com o chatbot", espera: "Na fila", em_atendimento: "Em atendimento", encerrado: "Encerrado", abandonado: "Saiu da fila" };
+
+/** Aba Cliente: quem é, a empresa e os produtos contratados, números e o que pediu antes. */
+function ClienteDoChamado({ id }: { id: string }) {
+  const { api, fuso, ir } = useSuporte();
+  const r = useCarregar(() => api.get<InfoCliente>(`/tickets/${id}/cliente`), [id]);
+  if (!r.dados) return r.carregando ? <Carregando /> : <MensagemErro erro={r.erro} aoTentar={r.recarregar} />;
+  const { cliente, empresa, resumo, chamados, chats } = r.dados;
+  return (
+    <div className="info-cliente">
+      <div className="info-cliente-topo">
+        <section className="bloco">
+          <span className="rotulo">{cliente ? "Cliente" : "Aberto pelo time ou pela API"}</span>
+          {cliente ? (
+            <>
+              <h3>{cliente.nome} {!cliente.ativo && <span className="etiqueta">inativo</span>}</h3>
+              <p><a href={`mailto:${cliente.email}`}>{cliente.email}</a></p>
+              <p className="discreto">Cliente desde {dataHora(cliente.criado_em, fuso)}{cliente.ultimo_acesso_em ? ` · último acesso ${relativo(cliente.ultimo_acesso_em)}` : ""}</p>
+            </>
+          ) : <p className="discreto">Este chamado não tem uma pessoa cliente como autora.</p>}
+        </section>
+        <section className="bloco">
+          <span className="rotulo">Empresa</span>
+          <h3>{empresa.nome} {!empresa.ativa && <span className="etiqueta">inativa</span>}</h3>
+          <span className="rotulo">Produtos contratados</span>
+          {empresa.produtos.length
+            ? <ul className="chips-produtos">{empresa.produtos.map((p) => <li key={p.id}>{p.nome}</li>)}</ul>
+            : <p className="discreto">Nenhum produto informado pela plataforma de origem.</p>}
+        </section>
+      </div>
+      <div className="atalhos">
+        <div className="atalho"><strong>{resumo.chamados}</strong><span>Chamados no total</span></div>
+        <div className={`atalho ${resumo.abertos > 1 ? "atencao" : ""}`}><strong>{resumo.abertos}</strong><span>Em aberto</span></div>
+        <div className="atalho"><strong>{resumo.resolvidos}</strong><span>Resolvidos</span></div>
+        <div className="atalho"><strong>{resumo.chats}</strong><span>Chats</span></div>
+        <div className="atalho"><strong>{resumo.nota_media ?? "—"}</strong><span>Nota média{resumo.avaliacoes ? ` (${resumo.avaliacoes})` : ""}</span></div>
+      </div>
+      <div className="grade-2">
+        <section className="bloco">
+          <h3>Outros chamados {cliente ? "desta pessoa" : "da empresa"}</h3>
+          <ul className="lista-compacta">
+            {chamados.map((o) => (
+              <li key={o.id}>
+                <button type="button" className="botao-link" onClick={() => ir({ nome: "detalhe", id: o.id })}>#{o.numero} {o.assunto}</button>
+                <span className="discreto"> · {o.categoria} · {STATUS_TEXTO[o.status]} · {relativo(o.criado_em)}</span>
+              </li>
+            ))}
+            {chamados.length === 0 && <li className="discreto">Nenhum outro chamado que você possa ver.</li>}
+          </ul>
+        </section>
+        <section className="bloco">
+          <h3>Chats recentes</h3>
+          <ul className="lista-compacta">
+            {chats.map((x) => (
+              <li key={x.id}>Chat #{x.numero} <span className="discreto">· {CHAT_STATUS[x.status] ?? x.status}{x.atendente ? ` · ${x.atendente}` : ""}{x.nota ? ` · nota ${x.nota}` : ""} · {relativo(x.criado_em)}</span></li>
+            ))}
+            {chats.length === 0 && <li className="discreto">Nenhum chat.</li>}
+          </ul>
+        </section>
+      </div>
+    </div>
   );
 }
 
@@ -86,22 +186,19 @@ function fmtValor(tipo: string, v: string | null): string {
 }
 
 export function DetalheTime({ id }: { id: string }) {
-  const { api, me, fuso, ir, voltar, pode } = useSuporte();
+  const { api, me, fuso, voltar, pode } = useSuporte();
   // A API exige a permissão chamados.encerrar (não o perfil gestor).
   const podeEncerrar = pode("chamados.encerrar");
   const t = useCarregar(() => api.get<TicketDetalhe>(`/tickets/${id}`), [id]);
   const apoio = useCarregar(async () => {
-    const [respostas, usuarios] = await Promise.all([
-      api.get<{ dados: RespostaPadrao[] }>("/respostas-padrao"),
+    const [usuarios, categorias] = await Promise.all([
       api.get<Pagina<Usuario>>("/usuarios?por_pagina=100"),
+      api.get<{ dados: Categoria[] }>("/categorias?incluir_inativas=true").catch(() => ({ dados: [] as Categoria[] })),
     ]);
-    return { respostas: respostas.dados.filter((r) => r.ativa), time: usuarios.dados.filter((u) => u.perfil !== "cliente" && u.ativo) };
+    return { time: usuarios.dados.filter((u) => u.perfil !== "cliente" && u.ativo), categorias: categorias.dados };
   }, []);
-  const outros = useCarregar(async () => {
-    if (!t.dados) return null;
-    return api.get<Pagina<Ticket>>(`/tickets?empresa_cliente_id=${t.dados.empresa_cliente.id}&por_pagina=6&ordenar=-criado_em`);
-  }, [t.dados?.empresa_cliente.id]);
 
+  const [aba, setAba] = useState<Aba>("conversa");
   const [painel, setPainel] = useState<Painel>(null);
   const [texto, setTexto] = useState("");
   const [nivel, setNivel] = useState<Nivel>("N2");
@@ -119,7 +216,6 @@ export function DetalheTime({ id }: { id: string }) {
       setPainel(null);
       setTexto("");
       t.recarregar();
-      outros.recarregar();
     } catch (e) {
       setErro(e as Error);
     } finally {
@@ -132,15 +228,16 @@ export function DetalheTime({ id }: { id: string }) {
   const c = t.dados;
   const aberto = ["novo", "em_atendimento", "aguardando_cliente"].includes(c.status);
   const souResponsavel = c.responsavel?.id === me.usuario?.id;
-  const respostas = (apoio.dados?.respostas ?? []).filter((r) => !r.categoria_id || r.categoria_id === c.categoria.id);
+  const categoria = apoio.dados?.categorias.find((x) => x.id === c.categoria.id);
+  const nomeDe = (uid: string | null) => (uid ? apoio.dados?.time.find((u) => u.id === uid)?.nome ?? (uid === c.responsavel?.id ? c.responsavel.nome : "outra pessoa") : "ninguém");
+  const eventos = (c.eventos ?? []).filter((e) => e.tipo !== "mensagem");
 
   return (
     <div className="tela tela-larga">
       <Cabecalho titulo={`#${c.numero} · ${c.assunto}`} aoVoltar={voltar} />
-      <SolicitacaoCliente c={c} />
+      <SolicitacaoCliente c={c} categoria={categoria} />
 
       <section className="cabecalho-chamado bloco" aria-label="Resumo do chamado">
-        <div><span className="rotulo">Empresa</span>{c.empresa_cliente.nome}</div>
         <div><span className="rotulo">Status</span><EtiquetaStatus status={c.status} /></div>
         <div>
           <span className="rotulo">Nível</span>
@@ -159,6 +256,7 @@ export function DetalheTime({ id }: { id: string }) {
           <select aria-label="Responsável" value={c.responsavel?.id ?? ""} disabled={!aberto || ocupado}
             onChange={(e) => acao(() => api.patch(`/tickets/${id}`, { responsavel_id: e.target.value || null }))}>
             <option value="">Sem responsável</option>
+            {c.responsavel && !apoio.dados?.time.some((u) => u.id === c.responsavel!.id) && <option value={c.responsavel.id}>{c.responsavel.nome}</option>}
             {apoio.dados?.time.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
           </select>
         </div>
@@ -195,7 +293,7 @@ export function DetalheTime({ id }: { id: string }) {
             </select>
           </label>
           <label className="campo"><span>Motivo (vira nota interna)</span><textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={3} required /></label>
-          <p className="dica">O chamado vai para a fila do novo nível, sem responsável, e o prazo recomeça.</p>
+          <p className="dica">O chamado vai para a fila do novo nível e o prazo recomeça. Se a distribuição automática estiver ligada, já cai para alguém dessa fila.</p>
           <div className="acoes"><button type="submit" className="botao-principal" disabled={ocupado || !texto.trim() || nivel === c.nivel}>Escalar</button></div>
         </form>
       )}
@@ -214,52 +312,37 @@ export function DetalheTime({ id }: { id: string }) {
       <MensagemErro erro={erro} />
       <Aviso texto={aviso} tipo="atencao" />
 
-      <div className="duas-colunas">
-        <div className="coluna-principal">
-          <Conversa ticket={c} visaoCliente={false} />
-          {c.status !== "fechado" && <CaixaResposta ticket={c} modoTime respostasPadrao={respostas} aoEnviar={t.recarregar} />}
-        </div>
-
-        <aside className="lateral" aria-label="Informações do chamado">
-          <section className="bloco">
-            <h2>Cliente</h2>
-            <p><strong>{c.empresa_cliente.nome}</strong></p>
-            <p>Aberto por: {c.aberto_por?.nome ?? "Sistema (API)"}</p>
-            <p className="discreto">Aberto em {dataHora(c.criado_em, fuso)} · origem {c.origem}</p>
-            {c.reaberto_qtd > 0 && <p className="discreto">Reaberto {c.reaberto_qtd}×</p>}
-          </section>
-
-          <section className="bloco">
-            <h2>Outros chamados da empresa</h2>
-            <ul className="lista-compacta">
-              {outros.dados?.dados.filter((o) => o.id !== c.id).slice(0, 5).map((o) => (
-                <li key={o.id}>
-                  <button type="button" className="botao-link" onClick={() => ir({ nome: "detalhe", id: o.id })}>#{o.numero} {o.assunto}</button>
-                  <span className="discreto"> · {STATUS_TEXTO[o.status]}</span>
-                </li>
-              ))}
-              {outros.dados && outros.dados.dados.filter((o) => o.id !== c.id).length === 0 && <li className="discreto">Nenhum.</li>}
-            </ul>
-          </section>
-
-          <section className="bloco">
-            <h2>Histórico</h2>
-            <ol className="historico">
-              {(c.eventos ?? []).filter((e) => e.tipo !== "mensagem").map((e) => (
-                <li key={e.id}>
-                  <span>{EVENTO_TEXTO[e.tipo] ?? e.tipo}</span>
-                  {(e.de || e.para) && e.tipo !== "sla_recalculado" && e.tipo !== "responsavel" && (
-                    <span className="discreto"> {fmtValor(e.tipo, e.de)} → {fmtValor(e.tipo, e.para)}</span>
-                  )}
-                  {e.tipo === "sla_recalculado" && e.para && <span className="discreto"> novo prazo {dataHora(e.para, fuso)}</span>}
-                  {typeof e.dados.motivo === "string" && <span className="discreto"> · {e.dados.motivo}</span>}
-                  <br /><time className="discreto">{dataHora(e.criado_em, fuso)}{e.autor_nome ? ` · ${e.autor_nome}` : " · sistema"}</time>
-                </li>
-              ))}
-            </ol>
-          </section>
-        </aside>
+      <div className="abas" role="tablist" aria-label="Seções do chamado">
+        <button type="button" role="tab" aria-selected={aba === "conversa"} onClick={() => setAba("conversa")}>Conversa</button>
+        <button type="button" role="tab" aria-selected={aba === "cliente"} onClick={() => setAba("cliente")}>Cliente</button>
+        <button type="button" role="tab" aria-selected={aba === "historico"} onClick={() => setAba("historico")}>Histórico <span className="aba-contador">{eventos.length}</span></button>
       </div>
+
+      {aba === "conversa" && (
+        <div role="tabpanel" aria-label="Conversa">
+          <Conversa ticket={c} visaoCliente={false} />
+          {c.status !== "fechado" && <CaixaResposta ticket={c} modoTime aoEnviar={t.recarregar} />}
+        </div>
+      )}
+      {aba === "cliente" && <div role="tabpanel" aria-label="Cliente"><ClienteDoChamado id={c.id} /></div>}
+      {aba === "historico" && (
+        <section className="bloco" role="tabpanel" aria-label="Histórico">
+          <ol className="historico">
+            {eventos.map((e) => (
+              <li key={e.id}>
+                <span>{EVENTO_TEXTO[e.tipo] ?? e.tipo}</span>
+                {e.tipo === "responsavel" && <span className="discreto"> {nomeDe(e.de)} → {nomeDe(e.para)}</span>}
+                {(e.de || e.para) && e.tipo !== "sla_recalculado" && e.tipo !== "responsavel" && (
+                  <span className="discreto"> {fmtValor(e.tipo, e.de)} → {fmtValor(e.tipo, e.para)}</span>
+                )}
+                {e.tipo === "sla_recalculado" && e.para && <span className="discreto"> novo prazo {dataHora(e.para, fuso)}</span>}
+                {typeof e.dados.motivo === "string" && <span className="discreto"> · {e.dados.motivo}</span>}
+                <br /><time className="discreto">{dataHora(e.criado_em, fuso)}{e.autor_nome ? ` · ${e.autor_nome}` : " · sistema"}</time>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
     </div>
   );
 }

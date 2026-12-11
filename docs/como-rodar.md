@@ -75,6 +75,18 @@ Com a API no ar (`db:start` e `functions:serve`):
 
 O `web:sso` usa o token da conta e o segredo SSO de TESTE do `seed.sql`. Só vale no ambiente local. Em produção, o servidor do Silva Connect gera o JWT SSO (veja `docs/telas.md`).
 
+### Testar de verdade com várias pessoas: simulador do Silva Connect
+
+`npm run local:connect` abre em http://localhost:5180 uma página que faz o papel do Silva Connect (a plataforma de origem). Nela você:
+
+- cria empresas clientes e marca os produtos contratados (eles definem o FAQ que o cliente vê);
+- cria pessoas: cliente (de uma empresa), atendente (escolhendo as filas) ou gestor;
+- clica em **Entrar** ao lado de qualquer pessoa da conta, e o sistema real abre logado como ela;
+- clica em **Plataforma** ao lado de um cliente: abre `web/plataforma.html` (em `WEB_URL`, padrão http://localhost:5173), uma página de exemplo do Silva Connect logada como esse cliente, só com o botão flutuante `<MenuSuporte>` e uma lista dos chamados recebidos por `aoCriarChamado` (id, número e assunto). Rota do simulador: `/plataforma?id=`. Serve para ver o menu do cliente e o aviso de chamado criado;
+- usa a seção **Localizar chamado** (rota `/localizar`): busca por número, id do cliente (`cliente_id_externo`) ou id da empresa (`empresa_id_externo`). O simulador chama `GET /tickets` com o token da conta (que fica só no servidor do simulador) e mostra a consulta usada e os chamados achados, com o link "Abrir" (`/?chamado=<id>`).
+
+Cada aba do navegador guarda o próprio login, então dá para ter o cliente numa aba e o atendente em outra ao mesmo tempo. Quem o gestor cadastra na tela Equipe também aparece na lista e entra pelo mesmo botão. O simulador usa os valores de TESTE do `seed.sql`, só aceita conexões da própria máquina e não existe em produção. Para começar do zero: `npm run db:reset` e depois importe o FAQ de novo (`scripts/importar-faq.mjs`).
+
 Variáveis (opcionais): `VITE_API_URL` troca a API que a página de desenvolvimento usa (padrão `http://127.0.0.1:44321/functions/v1/api/v1`). No `web:sso`, `API_URL` e `WEB_URL` mudam a API e o endereço das telas.
 
 ### Demonstração sem servidor
@@ -85,7 +97,7 @@ Para mostrar as telas a alguém sem subir nada:
 2. `npm --prefix web run build:demo`.
 3. Abra `web/dist-demo/sistema-tickets-demonstracao.html` no navegador (dois cliques). Funciona sem servidor e sem internet. O arquivo único tem cerca de 550 KB e pode ser enviado por e-mail.
 
-A demonstração mostra também o protótipo do sistema completo (chat, relatórios, kanban, administração e mais; veja `docs/telas.md`), com 60 dias de histórico fictício.
+A demonstração mostra também o protótipo do sistema completo (chat, relatórios, quadro de chamados, administração e mais; veja `docs/telas.md`), com 60 dias de histórico fictício.
 
 Use a barra do topo para trocar de perfil (Carla, Bruno, André e Gabriela), "Como testar" para o roteiro e "Recomeçar" para limpar os dados. Os dados ficam no navegador.
 
@@ -121,6 +133,7 @@ Scripts disponíveis:
 | `npm --prefix web run dev:demo` | Sobe a demonstração em modo de desenvolvimento |
 | `npm run web:build` | Confere os tipos e gera o build das telas em `web/dist/` |
 | `npm run web:sso -- <perfil>` | Imprime o link de acesso local (`cliente`, `atendente` ou `gestor`) |
+| `npm run local:connect` | Simulador local do Silva Connect em http://localhost:5180: cria empresas e pessoas, entra como cada uma, abre a página de exemplo com o `<MenuSuporte>` (Plataforma) e localiza chamados (Localizar chamado) |
 | `npm run homolog:link` | Liga o repositório ao projeto de homologação |
 | `npm run homolog:migrations` | Envia as migrations pendentes ao projeto de homologação (`supabase db push --linked`) |
 | `npm run homolog:deploy` | Publica a função `api` em homologação |
@@ -186,11 +199,14 @@ Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depende
 
 ### Testes unitários
 
-`npm run test:unit` roda 39 testes, sem Supabase: 7 de `tests/unit/email.test.ts` (validação de e-mail: normalização, formato, limites de tamanho e caracteres de cabeçalho), 5 de `tests/unit/arquivos.test.ts` (conferência do conteúdo dos anexos pela assinatura, SVG e HTML recusados), 4 de `tests/unit/mascarar.test.ts` (mascaramento de chaves e senhas em textos), 9 de `tests/unit/metricas.test.ts` (KPIs de chamados, de satisfação e do chat, período anterior, série diária no fuso da conta, os 30 relatórios, personalizados e CSV), 11 de `tests/unit/conhecimento.test.ts` (visibilidade por produto, busca e validação do artigo) e 3 de `tests/unit/chatbot.test.ts` (bloco `artigo` do chatbot).
+`npm run test:unit` roda 47 testes, sem Supabase: 7 de `tests/unit/email.test.ts` (validação de e-mail: normalização, formato, limites de tamanho e caracteres de cabeçalho), 5 de `tests/unit/arquivos.test.ts` (conferência do conteúdo dos anexos pela assinatura, SVG e HTML recusados), 4 de `tests/unit/mascarar.test.ts` (mascaramento de chaves e senhas em textos), 9 de `tests/unit/metricas.test.ts` (KPIs de chamados, de satisfação e do chat, período anterior, série diária no fuso da conta, os 30 relatórios, personalizados e CSV), 11 de `tests/unit/conhecimento.test.ts` (visibilidade por produto, busca e validação do artigo) 3 de `tests/unit/chatbot.test.ts` (bloco `artigo` do chatbot) e 8 de `tests/unit/distribuicao.test.ts` (rodízio, menos ocupado, só online, limite por atendente, desativada, sem candidatos e validação da configuração).
 
 ### Testes da API
 
-`npm run test:api` roda 59 testes de integração, em `tests/api/email.test.mjs` (2 testes: `POST /usuarios` recusa e-mail inválido e grava o normalizado), `tests/api/seguranca.test.mjs` (14 testes: limites de `admin.equipe`, perfil do SSO e de `POST /usuarios`, saída das filas, rotas por permissão do papel, anexo SVG e HTML disfarçado recusados, download forçado e fuso inválido em `PUT /admin/conta`), `tests/api/api.test.mjs`, `tests/api/limite.test.mjs`, `tests/api/fase1.test.mjs` (papéis, equipe, status, políticas, avaliações e log de acessos; 8 testes) e `tests/api/fase2.test.mjs` (chat: fila e visibilidade, aceitar, limite, encerrar e avaliar, transferir e converter em chamado, chatbot e configuração; 5 testes) `tests/api/fase3.test.mjs` (permissões, painel com filtros, catálogo dos 30 relatórios, personalizados e exportação sem fórmulas nem segredos; 5 testes) e `tests/api/conhecimento.test.mjs` (base de conhecimento: visibilidade do cliente por produto e rascunho, busca, visualização e votos, permissão para editar, importação sem duplicar e troca de produtos da empresa; 9 testes). Em `fase1.test.mjs` há também o teste de `GET /equipe/{id}/atividade` (agora 9 testes), com ajudantes em `tests/api/_comum.mjs`, um arquivo de cada vez (`--test-concurrency=1`). Antes, deixe rodando `npm run db:start` e `npm run functions:serve` (com o `.env` preenchido). Eles usam os tokens de teste do `seed.sql` (só local) e, se preciso, `API_URL` para apontar para outra base. Cobrem os casos 10, 11, 12, 13, 14, 17 e 18 da seção 15 do escopo, mais o fluxo completo do chamado, permissões e ordenação da fila. O teste de e-mails exige o Mailpit local (`MAILPIT_URL` muda o endereço) e confere que a rota interna recusa segredo errado e entrega o e-mail.
+`npm run test:api` roda 77 testes de integração, em `tests/api/email.test.mjs` (2 testes: `POST /usuarios` recusa e-mail inválido e grava o normalizado), `tests/api/seguranca.test.mjs` (14 testes: limites de `admin.equipe`, perfil do SSO e de `POST /usuarios`, saída das filas, rotas por permissão do papel, anexo SVG e HTML disfarçado recusados, download forçado e fuso inválido em `PUT /admin/conta`), `tests/api/api.test.mjs`, `tests/api/limite.test.mjs`, `tests/api/fase1.test.mjs` (papéis, equipe, status, políticas, avaliações e log de acessos; 8 testes) e `tests/api/fase2.test.mjs` (chat: fila e visibilidade, aceitar, limite, encerrar e avaliar, transferir e converter em chamado, chatbot e configuração; 5 testes) `tests/api/fase3.test.mjs` (permissões, painel com filtros, catálogo dos 30 relatórios, personalizados e exportação sem fórmulas nem segredos; 5 testes) e `tests/api/conhecimento.test.mjs` (base de conhecimento: visibilidade do cliente por produto e rascunho, busca, visualização e votos, permissão para editar, importação sem duplicar e troca de produtos da empresa; 9 testes). `tests/api/distribuicao.test.mjs` (12 testes: configuração e permissão, os três modos, só online, limite, painel por fila, evento sem autor, visibilidade do atendente, filtro `atribuicao` e a aba Cliente do chamado, com fila e categoria próprias para não mexer nos outros chamados). Em `fase1.test.mjs` há também o teste de `GET /equipe/{id}/atividade` (agora 9 testes) e `tests/api/integracao.test.mjs` (6 testes: abertura devolve id e número, `GET /tickets?numero=` com e sem `#`, `id_externo` do cliente e da empresa no chamado, filtros `cliente_id_externo` e `empresa_id_externo`, número inválido recusado com `400` no campo `numero`, e cliente que só acha os chamados da própria empresa), com ajudantes em `tests/api/_comum.mjs`, um arquivo de cada vez (`--test-concurrency=1`). Antes, deixe rodando `npm run db:start` e `npm run functions:serve` (com o `.env` preenchido). Eles usam os tokens de teste do `seed.sql` (só local) e, se preciso, `API_URL` para apontar para outra base. Cobrem os casos 10, 11, 12, 13, 14, 17 e 18 da seção 15 do escopo, mais o fluxo completo do chamado, permissões e ordenação da fila. O teste de e-mails exige o Mailpit local (`MAILPIT_URL` muda o endereço): ele confere que a rota interna recusa segredo errado, esvazia a fila de envios em lotes de 50 (até 40 chamadas) e só então confere que o e-mail chegou. Sem isso, a fila acumulada no banco local podia deixar o e-mail do teste para um lote seguinte.
+
+> Conferido em 10/12/2026: 47 testes unitários e 71 de API passando no ambiente local.
+> Conferido em 11/12/2026: 48 unitários (inclui `tests/unit/codigos-erro.test.ts`, que garante que todo código de erro da API está na tabela do guia) e 77 de API passando, com os 6 novos de `tests/api/integracao.test.mjs`.
 
 O teste `limite.test.mjs` coloca o limite de 10 requisições por minuto na "Conta de Teste", confere o `429` com `Retry-After`, espera a janela virar e devolve o limite para 600. Pode levar até 1 minuto. `api.test.mjs` também cobre a LGPD (exportar e anonimizar) e o `GET /saude`.
 

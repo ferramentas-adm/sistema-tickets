@@ -4,79 +4,32 @@ import type { Pagina, Ticket } from "../api/tipos";
 import { Sino } from "../componentes/notificacoes";
 import { type Tela, useSuporte } from "../contexto";
 import { Icone } from "./icones";
+import { ChatsFlutuantes } from "./ChatsFlutuantes";
 
 type Item = { rotulo: string; tela: Tela; perm?: string; modulo?: string; contador?: "chats" | "semResp" };
-type Grupo = { id: string; rotulo: string; icone: string; tela?: Tela; perm?: string; modulo?: string; secoes?: { titulo?: string; itens: Item[] }[] };
+type Grupo = { id: string; rotulo: string; icone: string; tela?: Tela; perm?: string; modulo?: string; algumaPerm?: string[]; secoes?: { titulo?: string; itens: Item[] }[] };
 
-// Atendente (sem chamados.ver_todos) vê um menu enxuto: o que é dele e o que precisa de ação.
-// Visões de acompanhamento (resolvidos, fechados, prioridades, kanban) ficam para supervisão.
+// Menu enxuto: Chamados é uma tela só (abas Sem responsável e Com responsável), com filtros e
+// visualização (Lista ou Quadro) dentro dela. Indicadores, relatórios, avaliações e exportação ficam juntos em Relatórios.
+// Chatbots e Equipe e pausas ficam em Administração (não são para o operador).
+// Administração aparece para quem tem ao menos uma das permissões de gestão.
 export const MENU: Grupo[] = [
   { id: "inicio", rotulo: "Início", icone: "inicio", tela: { nome: "inicio" }, modulo: "inicio" },
-  { id: "chamados", rotulo: "Chamados", icone: "chamados", secoes: [
-    { titulo: "Situação", itens: [
-      { rotulo: "Todos os abertos", tela: { nome: "chamados", preset: "abertos" } },
-      { rotulo: "Aguardando atendente", tela: { nome: "chamados", preset: "sem-responsavel" }, contador: "semResp" },
-      { rotulo: "Em atendimento", tela: { nome: "chamados", preset: "em_atendimento" } },
-      { rotulo: "Aguardando cliente", tela: { nome: "chamados", preset: "aguardando_cliente" } },
-      { rotulo: "Resolvidos", tela: { nome: "chamados", preset: "resolvido" }, perm: "chamados.ver_todos" },
-      { rotulo: "Fechados", tela: { nome: "chamados", preset: "fechado" }, perm: "chamados.ver_todos" },
-    ] },
-    { titulo: "Prazos", itens: [
-      { rotulo: "Prazo vencido", tela: { nome: "chamados", preset: "vencido" } },
-      { rotulo: "Perto de vencer", tela: { nome: "chamados", preset: "alerta" }, perm: "chamados.ver_todos" },
-    ] },
-    { titulo: "Prioridade", itens: [
-      { rotulo: "Urgente", tela: { nome: "chamados", preset: "urgente" }, perm: "chamados.ver_todos" },
-      { rotulo: "Alta", tela: { nome: "chamados", preset: "alta" }, perm: "chamados.ver_todos" },
-    ] },
-    { titulo: "Visões", itens: [
-      { rotulo: "Filas de atendimento", tela: { nome: "fila" } },
-      { rotulo: "Quadro (kanban)", tela: { nome: "kanban" }, perm: "chamados.ver_todos" },
-    ] },
-  ] },
-  { id: "meus", rotulo: "Meus chamados", icone: "meus", secoes: [{ itens: [
-    { rotulo: "Em aberto", tela: { nome: "chamados", preset: "meus" } },
-    { rotulo: "Aguardando cliente", tela: { nome: "chamados", preset: "meus-aguardando" } },
-    { rotulo: "Resolvidos", tela: { nome: "chamados", preset: "meus-resolvidos" } },
-  ] }] },
+  { id: "chamados", rotulo: "Chamados", icone: "chamados", tela: { nome: "chamados" } },
   { id: "chat", rotulo: "Chat ao vivo", icone: "chat", modulo: "chat", perm: "chat.atender", secoes: [{ itens: [
     { rotulo: "Atendimento", tela: { nome: "chat" }, contador: "chats" },
     { rotulo: "Histórico", tela: { nome: "chat-historico" } },
-    { rotulo: "Equipe e pausas", tela: { nome: "chat-equipe" }, perm: "chat.supervisionar" },
   ] }] },
   { id: "clientes", rotulo: "Clientes", icone: "clientes", modulo: "clientes", perm: "clientes.ver", secoes: [{ itens: [
     { rotulo: "Clientes", tela: { nome: "clientes" } },
     { rotulo: "Empresas", tela: { nome: "empresas" } },
     { rotulo: "Importar clientes", tela: { nome: "importar" }, perm: "clientes.editar" },
   ] }] },
-  { id: "satisfacao", rotulo: "Satisfação", icone: "satisfacao", secoes: [{ itens: [
-    { rotulo: "Avaliações", tela: { nome: "avaliacoes" }, perm: "satisfacao.ver", modulo: "avaliacoes" },
-    { rotulo: "Chatbots", tela: { nome: "chatbots" }, perm: "chatbot.editar", modulo: "chatbots" },
-  ] }] },
-  { id: "relatorios", rotulo: "Relatórios", icone: "relatorios", modulo: "relatorios", perm: "relatorios.ver", secoes: [{ itens: [
-    { rotulo: "Indicadores (KPIs)", tela: { nome: "indicadores" } },
-    { rotulo: "Relatórios", tela: { nome: "relatorios" } },
-    { rotulo: "Relatórios personalizados", tela: { nome: "personalizados" } },
-    { rotulo: "Exportar dados", tela: { nome: "exportar" }, perm: "relatorios.exportar" },
-  ] }] },
+  { id: "relatorios", rotulo: "Relatórios", icone: "relatorios", tela: { nome: "relatorios" }, modulo: "relatorios", perm: "relatorios.ver" },
   { id: "artigos", rotulo: "Base de conhecimento", icone: "artigos", tela: { nome: "artigos" }, modulo: "artigos" },
-  { id: "admin", rotulo: "Administração", icone: "admin", secoes: [
-    { titulo: "Equipe", itens: [
-      { rotulo: "Usuários e acessos", tela: { nome: "admin", secao: "equipe" }, perm: "admin.equipe", modulo: "equipe" },
-      { rotulo: "Papéis e permissões", tela: { nome: "admin", secao: "papeis" }, perm: "admin.equipe", modulo: "papeis" },
-    ] },
-    { titulo: "Estrutura", itens: [
-      { rotulo: "Filas", tela: { nome: "admin", secao: "filas" }, perm: "admin.estrutura" },
-      { rotulo: "Categorias", tela: { nome: "admin", secao: "categorias" }, perm: "admin.estrutura" },
-      { rotulo: "Prazos (SLA)", tela: { nome: "admin", secao: "sla" }, perm: "admin.estrutura" },
-      { rotulo: "Horários e feriados", tela: { nome: "admin", secao: "calendarios" }, perm: "admin.estrutura" },
-      { rotulo: "Respostas padrão", tela: { nome: "admin", secao: "respostas" }, perm: "admin.estrutura" },
-    ] },
-    { titulo: "Conta e sistema", itens: [
-      { rotulo: "Configurações da conta", tela: { nome: "admin", secao: "dados" }, perm: "admin.conta", modulo: "conta" },
-      { rotulo: "Configurações gerais", tela: { nome: "admin", secao: "geral" }, perm: "admin.estrutura" },
-    ] },
-  ] },
+  // Administração é um item só: as seções ficam no menu interno da própria tela.
+  { id: "admin", rotulo: "Administração", icone: "admin", tela: { nome: "admin" },
+    algumaPerm: ["admin.equipe", "admin.estrutura", "admin.conta", "admin.logs", "chatbot.editar", "chat.supervisionar"] },
 ];
 
 /** Tela corresponde ao item? (mesmo nome e mesmo preset/seção). */
@@ -102,7 +55,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [api, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const visivel = (perm?: string, modulo?: string) => temModulo(modulo) && (!perm || pode(perm));
-  const menu = useMemo(() => MENU.filter((g) => visivel(g.perm, g.modulo)).map((g) => ({
+  const menu = useMemo(() => MENU.filter((g) => visivel(g.perm, g.modulo) && (!g.algumaPerm || g.algumaPerm.some((p) => pode(p)))).map((g) => ({
     ...g, secoes: g.secoes?.map((s) => ({ ...s, itens: s.itens.filter((i) => visivel(i.perm, i.modulo)) })).filter((s) => s.itens.length),
   })).filter((g) => g.tela || g.secoes?.length), [demo, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -229,6 +182,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </header>
         <main className="sistema-conteudo">{children}</main>
       </div>
+      <ChatsFlutuantes />
       {menuMovel && <div className="sombra-menu" onClick={() => setMenuMovel(false)} />}
     </div>
   );

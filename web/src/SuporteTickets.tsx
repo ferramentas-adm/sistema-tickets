@@ -20,12 +20,11 @@ import { DetalheTime } from "./telas/time/DetalheTime";
 import { Fila } from "./telas/time/Fila";
 import { Administracao } from "./sistema/Admin";
 import { AtividadeAtendente } from "./sistema/Atendente";
-import { ConsoleChat, EquipeChat, HistoricoChat, WidgetChat } from "./sistema/Chat";
+import { ConsoleChat, HistoricoChat, WidgetChat } from "./sistema/Chat";
 import { Clientes, Empresas, ImportarClientes } from "./sistema/Clientes";
-import { Kanban } from "./sistema/Kanban";
-import { Indicadores, Inicio } from "./sistema/Painel";
-import { CatalogoRelatorios, Exportar, RelatoriosPersonalizados, VerRelatorio } from "./sistema/Relatorios";
-import { Artigos, Avaliacoes, Chatbots } from "./sistema/Satisfacao";
+import { Inicio } from "./sistema/Painel";
+import { Relatorios } from "./sistema/Relatorios";
+import { Artigos } from "./sistema/Satisfacao";
 import { Shell } from "./sistema/Shell";
 import "./estilos.css";
 import "./sistema/sistema.css";
@@ -114,7 +113,7 @@ function BarraTopo() {
   );
 }
 
-function TelasCliente() {
+export function TelasCliente() {
   const { tela } = useSuporte();
   switch (tela.nome) {
     case "abrir": return <AbrirChamado key={tela.categoriaId ?? "nova"} categoriaInicial={tela.categoriaId} />;
@@ -127,8 +126,8 @@ function TelasCliente() {
 function TelasTime() {
   const { tela, me, pode, temModulo } = useSuporte();
   const MODULO_DA_TELA: Partial<Record<string, string>> = {
-    inicio: "inicio", central: "inicio", chat: "chat", "chat-historico": "chat", "chat-equipe": "chat",
-    clientes: "clientes", empresas: "clientes", importar: "clientes", avaliacoes: "avaliacoes", chatbots: "chatbots", artigos: "artigos",
+    inicio: "inicio", central: "inicio", chat: "chat", "chat-historico": "chat",
+    clientes: "clientes", empresas: "clientes", importar: "clientes", artigos: "artigos", avaliacoes: "relatorios",
     indicadores: "relatorios", relatorios: "relatorios", relatorio: "relatorios", personalizados: "relatorios", exportar: "relatorios",
   };
   const bloqueado = <div className="pagina"><p className="aviso aviso-atencao">Seu papel não tem acesso a esta tela.</p></div>;
@@ -136,10 +135,15 @@ function TelasTime() {
   switch (tela.nome) {
     case "detalhe": return <div className="pagina"><DetalheTime key={tela.id} id={tela.id!} /></div>;
     case "abrir": return <div className="pagina"><AbrirChamado key={tela.categoriaId ?? "nova-time"} categoriaInicial={tela.categoriaId} /></div>;
-    case "chamados": return <Fila key={tela.preset} preset={tela.preset} />;
-    case "kanban": return <Kanban />;
+    // Chamados: abas Sem responsável e Com responsável (os atalhos "meus…" do Início abrem a segunda).
+    case "chamados": return <Fila key={tela.preset ?? "todos"} preset={tela.preset} />;
+    case "fila": return <Fila />;
+    case "kanban": return <Fila key="quadro" visao="quadro" />;
     case "configuracoes": return me.perfil === "gestor" ? <div className="pagina"><Configuracoes /></div> : <Fila />;
-    case "admin": return <Administracao secao={tela.secao ?? "dados"} />;
+    case "admin": return <Administracao secao={tela.secao ?? ""} />;
+    // Telas antigas que viraram seção da Administração.
+    case "chatbots": return <Administracao secao="chatbots" />;
+    case "chat-equipe": return <Administracao secao="chat-equipe" />;
     // Acompanhamento do atendente: supervisão vê qualquer um; o atendente vê só o próprio.
     case "atendente": return pode("chamados.ver_todos") || pode("chat.supervisionar") || tela.id === me.usuario?.id
       ? <AtividadeAtendente key={tela.id} id={tela.id!} /> : bloqueado;
@@ -149,18 +153,15 @@ function TelasTime() {
     case "inicio": case "central": return <Inicio />;
     case "chat": return so("chat.atender", <ConsoleChat />);
     case "chat-historico": return so("chat.atender", <HistoricoChat />);
-    case "chat-equipe": return so("chat.supervisionar", <EquipeChat />);
     case "clientes": return so("clientes.ver", <Clientes />);
     case "empresas": return so("clientes.ver", <Empresas />);
     case "importar": return so("clientes.editar", <ImportarClientes />);
-    case "avaliacoes": return so("satisfacao.ver", <Avaliacoes />);
-    case "chatbots": return so("chatbot.editar", <Chatbots />);
     case "artigos": return <Artigos />;
-    case "indicadores": return so("relatorios.ver", <Indicadores />);
-    case "relatorios": return so("relatorios.ver", <CatalogoRelatorios />);
-    case "relatorio": return so("relatorios.ver", <VerRelatorio key={tela.id} id={tela.id!} />);
-    case "personalizados": return so("relatorios.ver", <RelatoriosPersonalizados />);
-    case "exportar": return so("relatorios.exportar", <Exportar />);
+    // Indicadores, relatórios, avaliações e exportação: uma tela só (as telas antigas abrem nela).
+    case "relatorios": case "indicadores": case "personalizados": case "exportar":
+      return so("relatorios.ver", <Relatorios key={tela.nome} />);
+    case "relatorio": return so("relatorios.ver", <Relatorios key={tela.id} relatorio={tela.id} />);
+    case "avaliacoes": return so("relatorios.ver", <Relatorios key="avaliacoes" aba="satisfacao" />);
     default: return <Fila />;
   }
 }

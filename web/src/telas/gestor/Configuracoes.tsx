@@ -1,15 +1,15 @@
 // Configurações do gestor (escopo 11.3): gerais, categorias (campos extras e artigos sugeridos),
-// filas e membros, políticas de SLA, calendários (turnos e feriados) e respostas padrão.
+// filas e membros, políticas de SLA, calendários (turnos e feriados).
 import { useEffect, useState } from "react";
-import type { Artigo, CampoExtra, Categoria, Fila, Nivel, Pagina, RespostaPadrao, Usuario } from "../../api/tipos";
+import type { Artigo, CampoExtra, Categoria, Fila, Nivel, Pagina, Usuario } from "../../api/tipos";
 import { Aviso, Cabecalho, Carregando, MensagemErro } from "../../componentes/comuns";
 import { useCarregar, useSuporte } from "../../contexto";
 import { NIVEIS, NIVEL_TEXTO } from "../../util/formato";
 
-export type Aba = "geral" | "categorias" | "filas" | "sla" | "calendarios" | "respostas";
+export type Aba = "geral" | "categorias" | "filas" | "sla" | "calendarios";
 const ABAS: [Aba, string][] = [
   ["geral", "Geral"], ["categorias", "Categorias"], ["filas", "Filas e membros"],
-  ["sla", "Prazos (SLA)"], ["calendarios", "Horário e feriados"], ["respostas", "Respostas padrão"],
+  ["sla", "Prazos (SLA)"], ["calendarios", "Horário e feriados"],
 ];
 const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
@@ -50,7 +50,6 @@ export function Configuracoes({ abaInicial = "geral", semAbas = false }: { abaIn
         {aba === "filas" && <Filas />}
         {aba === "sla" && <Politicas />}
         {aba === "calendarios" && <Calendarios />}
-        {aba === "respostas" && <Respostas />}
       </div>
     );
   }
@@ -65,7 +64,6 @@ export function Configuracoes({ abaInicial = "geral", semAbas = false }: { abaIn
       {aba === "filas" && <Filas />}
       {aba === "sla" && <Politicas />}
       {aba === "calendarios" && <Calendarios />}
-      {aba === "respostas" && <Respostas />}
     </div>
   );
 }
@@ -371,42 +369,3 @@ function Calendarios() {
   );
 }
 
-// ---------------------------------------------------------------- respostas padrão
-
-function Respostas() {
-  const { api } = useSuporte();
-  const lista = useCarregar(() => api.get<{ dados: RespostaPadrao[] }>("/respostas-padrao"), []);
-  const [editando, setEditando] = useState<{ id?: string; titulo: string; corpo: string; ativa: boolean } | null>(null);
-  const { rodar, ocupado, feedback } = useAcao(() => { lista.recarregar(); setEditando(null); });
-  if (!lista.dados) return lista.carregando ? <Carregando /> : <MensagemErro erro={lista.erro} aoTentar={lista.recarregar} />;
-  return (
-    <section className="bloco">
-      <p className="dica">Variáveis disponíveis: {"{{cliente_nome}}"} e {"{{numero}}"}.</p>
-      {feedback}
-      {!editando && (
-        <>
-          <div className="acoes"><button type="button" className="botao-principal" onClick={() => setEditando({ titulo: "", corpo: "", ativa: true })}>Nova resposta</button></div>
-          <ul className="lista-compacta">
-            {lista.dados.dados.map((r) => (
-              <li key={r.id}><strong>{r.titulo}</strong>{!r.ativa && <span className="discreto"> (inativa)</span>}{" "}
-                <button type="button" className="botao-link" onClick={() => setEditando(r)}>editar</button>{" "}
-                <button type="button" className="botao-link" onClick={() => rodar(() => api.apagar(`/respostas-padrao/${r.id}`), "Removida.")}>apagar</button></li>
-            ))}
-            {lista.dados.dados.length === 0 && <li className="discreto">Nenhuma resposta padrão.</li>}
-          </ul>
-        </>
-      )}
-      {editando && (
-        <form onSubmit={(e) => { e.preventDefault(); const { id, ...c } = editando; rodar(() => (id ? api.patch(`/respostas-padrao/${id}`, c) : api.post("/respostas-padrao", c))); }}>
-          <label className="campo"><span>Título</span><input value={editando.titulo} required onChange={(e) => setEditando({ ...editando, titulo: e.target.value })} /></label>
-          <label className="campo"><span>Texto</span><textarea rows={5} value={editando.corpo} required onChange={(e) => setEditando({ ...editando, corpo: e.target.value })} /></label>
-          <label className="campo-check"><input type="checkbox" checked={editando.ativa} onChange={(e) => setEditando({ ...editando, ativa: e.target.checked })} /> Ativa</label>
-          <div className="acoes">
-            <button type="button" className="botao-secundario" onClick={() => setEditando(null)}>Cancelar</button>
-            <button type="submit" className="botao-principal" disabled={ocupado}>Salvar</button>
-          </div>
-        </form>
-      )}
-    </section>
-  );
-}

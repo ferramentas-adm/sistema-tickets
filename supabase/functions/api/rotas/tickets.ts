@@ -4,6 +4,7 @@ import { AVISO_SEGREDO, mascararSegredos } from "../../_shared/mascarar.ts";
 import { ErroApi, invalido, semPermissao, transicaoInvalida } from "../../_shared/http.ts";
 import type { Contexto } from "../auth.ts";
 import { comConta, type Tx } from "../db.ts";
+import { distribuirTicket } from "../distribuicao.ts";
 import { evento, notificar, notificarCliente, notificarFila, notificarResponsavelOuFila } from "../eventos.ts";
 import {
   autorId, carregarTicket, ehAtendente, ehCliente, ehMembroDaFila, ehTime, exigir, filtroVisibilidade, tem,
@@ -30,9 +31,10 @@ function ticketSaida(t: Linha) {
     nivel: t.nivel,
     fila: { id: t.fila_id, nome: t.fila_nome },
     categoria: { id: t.categoria_id, nome: t.categoria_nome },
-    empresa_cliente: { id: t.empresa_cliente_id, nome: t.empresa_nome },
+    // id_externo: o código da empresa e da pessoa na plataforma de origem, para ela achar o chamado.
+    empresa_cliente: { id: t.empresa_cliente_id, nome: t.empresa_nome, id_externo: t.empresa_id_externo ?? null },
     aberto_por_id: t.aberto_por_id,
-    aberto_por: t.aberto_por_id ? { id: t.aberto_por_id, nome: t.aberto_por_nome } : null,
+    aberto_por: t.aberto_por_id ? { id: t.aberto_por_id, nome: t.aberto_por_nome, id_externo: t.aberto_por_id_externo ?? null } : null,
     responsavel: t.responsavel_id ? { id: t.responsavel_id, nome: t.responsavel_nome } : null,
     campos_extras: t.campos_extras,
     origem: t.origem,
@@ -55,7 +57,7 @@ function ticketSaida(t: Linha) {
 async function recarregar(tx: Tx, id: string): Promise<Linha> {
   const [t] = await tx`
     select t.*, f.nome as fila_nome, cat.nome as categoria_nome, e.nome as empresa_nome, r.nome as responsavel_nome,
-           ab.nome as aberto_por_nome
+           ab.nome as aberto_por_nome, e.id_externo as empresa_id_externo, ab.id_externo as aberto_por_id_externo
     from tickets.tickets t
     join tickets.filas f on f.id = t.fila_id
     join tickets.categorias cat on cat.id = t.categoria_id
@@ -113,7 +115,7 @@ export async function abrirTicketDoChat(
     await tx`update tickets.tickets set responsavel_id = ${d.responsavelId} where id = ${novo.id}`;
     await evento(tx, c, novo, "responsavel", null, d.responsavelId);
     await mudarStatus(tx, c, novo, "em_atendimento", {}, { gatilho: "chat" });
-  } else {
+  } else if (!(await distribuirTicket(tx, novo, "abertura"))) {
     await notificarFila(tx, novo, novo.fila_id, "chamado_aberto", autorId(c));
   }
   return { id: novo.id, numero: novo.numero };
@@ -187,7 +189,8 @@ export async function criarTicket(c: Contexto, corpo: Linha) {
 
     await tx`select tickets.sla_iniciar(${novo.id})`;
     await evento(tx, c, novo, "criado", null, "novo", { origem: novo.origem });
-    await notificarFila(tx, novo, novo.fila_id, "chamado_aberto", autorId(c));
+    // Distribuição automática (se a conta ligou); sem responsável, a fila toda é avisada.
+    if (!(await distribuirTicket(tx, novo, "abertura"))) await notificarFila(tx, novo, novo.fila_id, "chamado_aberto", autorId(c));
     await notificarCliente(tx, novo, "chamado_aberto");
 
     const t = await recarregar(tx, novo.id);
@@ -200,6 +203,7 @@ export async function criarTicket(c: Contexto, corpo: Linha) {
         nivel: t.nivel,
         prioridade: t.prioridade,
         fila: { id: t.fila_id, nome: t.fila_nome },
+        responsavel: t.responsavel_id ? { id: t.responsavel_id, nome: t.responsavel_nome } : null,
         sla_vence_em: t.sla_vence_em,
         criado_em: t.criado_em,
       }, avisos),
@@ -219,8 +223,15 @@ export async function listarTickets(c: Contexto, url: URL) {
   const prioridade = p.prioridade ? umDe(p, "prioridade", PRIORIDADES) : undefined;
   const sla = p.sla ? umDe(p, "sla", ["no_prazo", "alerta", "vencido"] as const) : undefined;
   const situacao = p.situacao ? umDe(p, "situacao", ["abertos", "fechados"] as const) : undefined;
+  const atribuicao = p.atribuicao ? umDe(p, "atribuicao", ["sem_responsavel", "com_responsavel"] as const) : undefined;
   for (const campo of ["fila_id", "responsavel_id", "empresa_cliente_id", "categoria_id"]) {
     if (p[campo] && !UUID.test(p[campo])) throw invalido(campo, `${campo} inválido.`);
+  }
+  // Para a plataforma de origem achar o chamado: número exato e os códigos dela (id_externo).
+  if (p.numero && !/^#?\d{1,9}$/.test(p.numero)) throw invalido("numero", "numero precisa ser o número do chamado (ex.: 123).");
+  const numero = p.numero ? Number(p.numero.replace(/^#/, "")) : undefined;
+  for (const campo of ["cliente_id_externo", "empresa_id_externo"]) {
+    if (p[campo] !== undefined && (!p[campo].trim() || p[campo].length > 200)) throw invalido(campo, `${campo} inválido.`);
   }
   for (const campo of ["criado_de", "criado_ate"]) {
     if (p[campo] && Number.isNaN(Date.parse(p[campo]))) throw invalido(campo, `${campo} precisa ser uma data ISO 8601.`);
@@ -245,7 +256,8 @@ export async function listarTickets(c: Contexto, url: URL) {
     const busca = p.busca?.trim();
     const linhas = await tx`
       select t.*, f.nome as fila_nome, cat.nome as categoria_nome, e.nome as empresa_nome,
-             r.nome as responsavel_nome, ab.nome as aberto_por_nome, count(*) over () as total
+             r.nome as responsavel_nome, ab.nome as aberto_por_nome,
+             e.id_externo as empresa_id_externo, ab.id_externo as aberto_por_id_externo, count(*) over () as total
       from tickets.tickets t
       join tickets.filas f on f.id = t.fila_id
       join tickets.categorias cat on cat.id = t.categoria_id
@@ -262,7 +274,12 @@ export async function listarTickets(c: Contexto, url: URL) {
         ${p.fila_id ? tx`and t.fila_id = ${p.fila_id}` : tx``}
         ${p.categoria_id ? tx`and t.categoria_id = ${p.categoria_id}` : tx``}
         ${p.responsavel_id ? tx`and t.responsavel_id = ${p.responsavel_id}` : tx``}
+        ${atribuicao === "sem_responsavel" ? tx`and t.responsavel_id is null` : tx``}
+        ${atribuicao === "com_responsavel" ? tx`and t.responsavel_id is not null` : tx``}
         ${p.empresa_cliente_id ? tx`and t.empresa_cliente_id = ${p.empresa_cliente_id}` : tx``}
+        ${numero !== undefined ? tx`and t.numero = ${numero}` : tx``}
+        ${p.cliente_id_externo ? tx`and ab.id_externo = ${p.cliente_id_externo.trim()}` : tx``}
+        ${p.empresa_id_externo ? tx`and e.id_externo = ${p.empresa_id_externo.trim()}` : tx``}
         ${p.criado_de ? tx`and t.criado_em >= ${p.criado_de}` : tx``}
         ${p.criado_ate ? tx`and t.criado_em <= ${p.criado_ate}` : tx``}
         ${sla === "vencido" ? tx`and t.sla_vencido` : tx``}
@@ -315,6 +332,57 @@ export async function detalharTicket(c: Contexto, id: string) {
   });
 }
 
+// ---------------------------------------------------------------- informações do cliente (aba Cliente)
+
+/**
+ * GET /tickets/:id/cliente (só o time): quem pediu, a empresa e os produtos dela, um resumo
+ * (chamados, chats e nota média) e os chamados e chats recentes. Os chamados recentes respeitam
+ * a visibilidade de quem consulta; os números do resumo são só contagens.
+ */
+export async function clienteDoTicket(c: Contexto, id: string) {
+  exigir(ehTime(c));
+  return await comConta(c.contaId, async (tx) => {
+    const t = await carregarTicket(tx, c, id);
+    const [cli] = await tx`
+      select id, nome, email, ativo, criado_em, ultimo_acesso_em from tickets.usuarios
+      where id = ${t.aberto_por_id} and perfil = 'cliente'`;
+    const [emp] = await tx`select id, nome, ativa from tickets.empresas_clientes where id = ${t.empresa_cliente_id}`;
+    const produtos = await tx`
+      select p.id, p.nome from tickets.empresa_produtos ep join tickets.produtos p on p.id = ep.produto_id
+      where ep.empresa_cliente_id = ${t.empresa_cliente_id} and p.ativo order by p.ordem, p.nome`;
+    // Resumo da pessoa (ou da empresa, quando o chamado foi aberto pelo time ou pela API).
+    const doCliente = cli ? tx`t.aberto_por_id = ${cli.id}` : tx`t.empresa_cliente_id = ${t.empresa_cliente_id}`;
+    const [resumo] = await tx`
+      select count(*)::int as chamados,
+        count(*) filter (where t.status in ('novo', 'em_atendimento', 'aguardando_cliente'))::int as abertos,
+        count(*) filter (where t.status in ('resolvido', 'fechado'))::int as resolvidos,
+        count(*) filter (where t.reaberto_qtd > 0)::int as reabertos
+      from tickets.tickets t where ${doCliente}`;
+    const [chatsResumo] = cli ? await tx`select count(*)::int as chats from tickets.chats where cliente_id = ${cli.id}` : [{ chats: 0 }];
+    const [nota] = await tx`
+      select round(avg(a.nota)::numeric, 1)::float as media, count(*)::int as avaliacoes from tickets.avaliacoes a
+      ${cli ? tx`where a.usuario_id = ${cli.id}` : tx`join tickets.tickets t on t.id = a.ticket_id where t.empresa_cliente_id = ${t.empresa_cliente_id}`}`;
+    const chamados = await tx`
+      select t.id, t.numero, t.assunto, t.status, t.criado_em, cat.nome as categoria
+      from tickets.tickets t join tickets.categorias cat on cat.id = t.categoria_id
+      where ${doCliente} and t.id <> ${t.id} ${filtroVisibilidade(tx, c)}
+      order by t.criado_em desc limit 10`;
+    const chats = cli ? await tx`
+      select ch.id, ch.numero, ch.status, ch.criado_em, at.nome as atendente, av.nota
+      from tickets.chats ch
+      left join tickets.usuarios at on at.id = ch.atendente_id
+      left join tickets.avaliacoes av on av.chat_id = ch.id and av.origem = 'chat'
+      where ch.cliente_id = ${cli.id} order by ch.criado_em desc limit 5` : [];
+    return {
+      cliente: cli ?? null,
+      empresa: { ...emp, produtos },
+      resumo: { ...resumo, chats: chatsResumo.chats, nota_media: nota.media, avaliacoes: nota.avaliacoes },
+      chamados,
+      chats,
+    };
+  });
+}
+
 // ---------------------------------------------------------------- ações do time
 
 async function atribuir(tx: Tx, c: Contexto, t: Linha, novo: string | null) {
@@ -360,7 +428,7 @@ async function escalar(tx: Tx, c: Contexto, t: Linha, nivel: string, motivoBruto
   t.nivel = nivel;
   t.fila_id = fila.id;
   t.responsavel_id = null;
-  await notificarFila(tx, t, fila.id, "escalado", autorId(c));
+  if (!(await distribuirTicket(tx, t, "escalacao"))) await notificarFila(tx, t, fila.id, "escalado", autorId(c));
 }
 
 export async function alterarTicket(c: Contexto, id: string, corpo: Linha) {

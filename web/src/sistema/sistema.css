@@ -368,3 +368,100 @@
 .tratativas li { border-left: 3px solid #d7deea; padding: .2rem 0 .2rem .7rem; }
 .tratativa-topo { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
 .tratativa-texto { white-space: pre-wrap; margin: .25rem 0; }
+
+/* Chamados: filtros dentro da tela (mais filtros numa segunda linha). */
+.suporte .filtros { align-items: center; }
+.suporte .filtros-extras { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.suporte .filtros .campo-linha { margin: 0; display: inline-flex; align-items: center; gap: .35rem; }
+
+/* Relatórios: indicadores clicáveis, relatórios da área e exportação com escolha de colunas. */
+.suporte .kpi-clicavel { cursor: pointer; text-align: left; transition: border-color .15s, box-shadow .15s; }
+.suporte .kpi-clicavel:hover, .suporte .kpi-clicavel:focus-visible { border-color: var(--cor-marca); outline: none; }
+.suporte .kpi-ativo { border-color: var(--cor-marca); box-shadow: 0 0 0 1px var(--cor-marca); }
+.suporte .relatorio-aberto { margin-bottom: 1rem; }
+.suporte .outros-relatorios { margin-bottom: 1rem; }
+.suporte .chips-relatorios { display: flex; flex-wrap: wrap; gap: .45rem; }
+.suporte .chip-relatorio { background: #fff; border: 1px solid #e3e7ee; border-radius: 999px; padding: .35rem .8rem; font-size: .86rem; color: inherit; }
+.suporte .chip-relatorio:hover { border-color: var(--cor-marca); }
+.suporte .chip-relatorio.ativo { background: var(--cor-marca); border-color: var(--cor-marca); color: #fff; }
+.suporte .exportar-dados { margin-bottom: 1rem; }
+.suporte .exportar-dados .alternador { margin-bottom: .6rem; }
+.suporte .colunas-exportar { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .3rem .8rem; margin: .4rem 0 .6rem; }
+
+/* Administração › Distribuição */
+.suporte .opcoes-modo { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .6rem; margin: .5rem 0 1rem; }
+.suporte .opcao-modo { display: flex; flex-direction: column; gap: .25rem; border: 1px solid #e3e7ee; border-radius: 10px; padding: .7rem .85rem; cursor: pointer; background: #fff; }
+.suporte .opcao-modo input { position: absolute; opacity: 0; pointer-events: none; }
+.suporte .opcao-modo.ativa { border-color: var(--cor-marca); box-shadow: 0 0 0 1px var(--cor-marca); }
+.suporte .opcao-modo:focus-within { outline: 2px solid var(--cor-marca); outline-offset: 2px; }
+.suporte .filtros-distribuicao { border: 0; padding: 0; margin: 0 0 .5rem; display: flex; flex-direction: column; gap: .5rem; }
+.suporte .filtros-distribuicao:disabled { opacity: .55; }
+.suporte .filas-distribuicao { display: flex; flex-direction: column; gap: .9rem; }
+.suporte .fila-distribuicao { border: 1px solid #eef0f4; border-radius: 10px; padding: .75rem .9rem; }
+.suporte .fila-distribuicao header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+
+/* Chamados: contador nas abas */
+.suporte .aba-contador { display: inline-block; min-width: 1.4em; margin-left: .4rem; padding: 0 .4em; border-radius: 999px; background: #eef0f4; color: var(--cor-discreto); font-size: .75rem; font-weight: 700; text-align: center; }
+.suporte [aria-selected=true] .aba-contador { background: var(--cor-marca); color: #fff; }
+.suporte .dica-aba { margin: -.3rem 0 .6rem; font-size: .85rem; }
+
+/* Detalhe do chamado: solicitação em fatos e aba Cliente */
+.solicitacao-fatos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .6rem 1rem; margin: .8rem 0 0; }
+.solicitacao-fatos > div { display: flex; flex-direction: column; gap: .1rem; }
+.solicitacao-fatos .fato-motivo { grid-column: 1 / -1; background: #eef4ff; border-radius: 8px; padding: .55rem .75rem; }
+.solicitacao-fatos dt { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #5b6575; }
+.solicitacao-fatos dd { margin: 0; }
+.solicitacao-descricao { margin-top: .8rem; }
+.solicitacao-descricao .solicitacao-texto { margin-top: .3rem; }
+.info-cliente-topo { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .8rem; }
+.info-cliente h3 { margin: .15rem 0 .35rem; font-size: 1.05rem; }
+.info-cliente .rotulo { display: block; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #5b6575; }
+.chips-produtos { list-style: none; display: flex; flex-wrap: wrap; gap: .35rem; padding: 0; margin: .3rem 0 0; }
+.chips-produtos li { background: #eef4ff; color: #1f4f9f; border-radius: 999px; padding: .2rem .7rem; font-size: .85rem; }
+
+/* Janelas de chat no canto da tela */
+.suporte .chats-flutuantes { position: fixed; right: 16px; bottom: 0; z-index: 60; display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 10px; pointer-events: none; max-width: calc(100vw - 32px); overflow-x: auto; }
+.suporte .janela-chat { pointer-events: auto; width: 290px; flex: 0 0 auto; background: #fff; border: 1px solid #d9dee7; border-bottom: 0; border-radius: 10px 10px 0 0; box-shadow: 0 -2px 16px rgba(15, 30, 60, .14); display: flex; flex-direction: column; }
+.suporte .janela-chat.aberta { height: 400px; max-height: calc(100vh - 90px); }
+.suporte .janela-chat header { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 6px; background: var(--cor-marca); color: #fff; border-radius: 10px 10px 0 0; }
+.suporte .janela-chat.com-novas header { animation: pisca-chat 1.2s ease-in-out 3; }
+@keyframes pisca-chat { 50% { filter: brightness(1.25); } }
+.suporte .janela-chat-titulo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; background: none; border: 0; color: inherit; text-align: left; padding: 2px; cursor: pointer; }
+.suporte .janela-chat-titulo .avatar { width: 28px; height: 28px; font-size: .7rem; background: rgba(255,255,255,.22); color: #fff; }
+.suporte .janela-chat-nome { min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+.suporte .janela-chat-nome strong, .suporte .janela-chat-nome small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suporte .janela-chat-nome small { opacity: .85; font-size: .72rem; }
+.suporte .janela-chat .contador { position: static; background: #e5484d; color: #fff; border-radius: 999px; padding: 0 .45em; font-size: .72rem; font-weight: 700; }
+.suporte .janela-chat-botao { background: none; border: 0; color: #fff; width: 26px; height: 26px; border-radius: 6px; font-size: 1rem; line-height: 1; cursor: pointer; }
+.suporte .janela-chat-botao:hover, .suporte .janela-chat-titulo:hover { background: rgba(255,255,255,.16); }
+.suporte .janela-chat .bolhas { min-height: 0; }
+.suporte .janela-chat .bolha { max-width: 85%; font-size: .9rem; }
+.suporte .janela-chat-carregando { flex: 1; padding: .8rem; }
+.suporte .janela-chat-erro { margin: .3rem .5rem; font-size: .8rem; }
+.suporte .janela-chat-caixa { display: flex; gap: 6px; padding: 6px; border-top: 1px solid #e3e7ee; }
+.suporte .janela-chat-caixa input { flex: 1; min-width: 0; }
+@media (max-width: 640px) { .suporte .janela-chat { width: 250px; } }
+
+/* Menu flutuante do cliente (<MenuSuporte>) */
+.suporte .menu-suporte { position: fixed; bottom: 22px; z-index: 55; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.suporte .menu-suporte.pos-direita { right: 22px; }
+.suporte .menu-suporte.pos-esquerda { left: 22px; align-items: flex-start; }
+.suporte .menu-suporte-botao { margin: 0; --cor-widget: var(--cor-marca); }
+.suporte .menu-suporte-opcoes { background: #fff; border-radius: 14px; box-shadow: 0 16px 40px rgba(16, 24, 40, .22); padding: 6px; width: 290px; display: flex; flex-direction: column; animation: menu-suporte-entra .12s ease-out; }
+@keyframes menu-suporte-entra { from { opacity: 0; transform: translateY(6px); } }
+.suporte .menu-suporte-opcoes button { display: flex; align-items: center; gap: 12px; text-align: left; background: none; border: 0; border-radius: 10px; padding: 10px 12px; color: inherit; cursor: pointer; }
+.suporte .menu-suporte-opcoes button:hover, .suporte .menu-suporte-opcoes button:focus-visible { background: #f1f5fb; }
+.suporte .menu-suporte-opcoes button > svg { flex: 0 0 auto; color: var(--cor-marca); }
+.suporte .menu-suporte-opcoes span { display: flex; flex-direction: column; }
+.suporte .menu-suporte-opcoes small { color: var(--cor-discreto); font-size: .78rem; }
+.suporte .widget-chat.controlado { bottom: 22px; z-index: 56; pointer-events: none; }
+.suporte .widget-chat.controlado .widget-janela { pointer-events: auto; }
+.suporte .menu-suporte-sombra { position: fixed; inset: 0; background: rgba(15, 23, 42, .35); z-index: 53; }
+.suporte .menu-suporte-painel { position: fixed; top: 0; bottom: 0; width: min(560px, 100vw); background: var(--cor-fundo, #f6f8fb); z-index: 54; display: flex; flex-direction: column; box-shadow: 0 0 40px rgba(16, 24, 40, .25); animation: menu-suporte-painel .18s ease-out; }
+.suporte .menu-suporte-painel.pos-direita { right: 0; }
+.suporte .menu-suporte-painel.pos-esquerda { left: 0; }
+@keyframes menu-suporte-painel { from { transform: translateX(30px); opacity: 0; } }
+.suporte .menu-suporte-topo { display: flex; align-items: center; gap: .6rem; padding: .8rem 1rem; background: #fff; border-bottom: 1px solid #e3e7ee; }
+.suporte .menu-suporte-topo .espaco { flex: 1; }
+.suporte .menu-suporte-corpo { flex: 1; overflow-y: auto; padding: 1rem; padding-bottom: 96px; }
+.suporte .menu-suporte-corpo .tela { max-width: none; margin: 0; padding: 0; }

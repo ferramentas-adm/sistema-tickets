@@ -25,15 +25,17 @@ export const autorId = (c: Contexto) => c.usuario?.id ?? null;
 /**
  * Filtro de visibilidade de chamados (alias "t"):
  * - cliente: só da própria empresa cliente;
- * - atendente: das filas de que é membro + os atribuídos a ele;
+ * - atendente (sem chamados.ver_todos): os atribuídos a ele + os sem responsável das filas de que é membro;
  * - gestor e sistema: todos da conta (o RLS já limita à conta).
  */
 export function filtroVisibilidade(tx: Tx, c: Contexto) {
   if (c.sistema || c.usuario?.permissoes.includes("chamados.ver_todos")) return tx``;
   if (c.usuario?.perfil === "cliente") return tx`and t.empresa_cliente_id = ${c.usuario.empresaClienteId}`;
+  // Atendente: os chamados dele e os que ainda estão sem responsável nas filas dele.
+  // Chamado de outro atendente só com chamados.ver_todos.
   const id = c.usuario!.id;
-  return tx`and (t.responsavel_id = ${id} or t.fila_id in (
-    select fm.fila_id from tickets.fila_membros fm where fm.usuario_id = ${id} and fm.ativo))`;
+  return tx`and (t.responsavel_id = ${id} or (t.responsavel_id is null and t.fila_id in (
+    select fm.fila_id from tickets.fila_membros fm where fm.usuario_id = ${id} and fm.ativo)))`;
 }
 
 /** Carrega o chamado se o usuário pode vê-lo; senão 404 (nunca revela que existe). */

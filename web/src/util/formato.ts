@@ -102,13 +102,6 @@ export function tempoRestante(t: Ticket, agora = Date.now()): string {
   return min >= 0 ? `em ${texto(min)}` : `vencido há ${texto(-min)}`;
 }
 
-/** Substitui {{cliente_nome}} e {{numero}} nas respostas padrão. */
-export function aplicarVariaveis(texto: string, t: Ticket): string {
-  return texto
-    .replaceAll("{{cliente_nome}}", t.aberto_por?.nome ?? "")
-    .replaceAll("{{numero}}", String(t.numero));
-}
-
 /** Duração legível: "45 min", "3 h 12 min", "2 d 5 h". */
 export function duracao(ms: number): string {
   const min = Math.max(0, Math.floor(ms / 60_000));

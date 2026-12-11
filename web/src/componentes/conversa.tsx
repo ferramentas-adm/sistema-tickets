@@ -1,9 +1,9 @@
 // Conversa do chamado e caixa de resposta (usadas pelo cliente e pelo time).
 import { useRef, useState } from "react";
 import type { AvisoSegredo } from "../api/cliente";
-import type { Anexo, Mensagem, RespostaPadrao, Status, TicketDetalhe } from "../api/tipos";
+import type { Anexo, Mensagem, Status, TicketDetalhe } from "../api/tipos";
 import { useSuporte } from "../contexto";
-import { aplicarVariaveis, dataHora, tamanho } from "../util/formato";
+import { dataHora, tamanho } from "../util/formato";
 import { Aviso, MensagemErro } from "./comuns";
 
 const MAX_ANEXOS = 10;
@@ -75,11 +75,10 @@ export function Conversa({ ticket, visaoCliente }: { ticket: TicketDetalhe; visa
 type PropsCaixa = {
   ticket: TicketDetalhe;
   modoTime: boolean;
-  respostasPadrao?: RespostaPadrao[];
   aoEnviar: () => void;
 };
 
-export function CaixaResposta({ ticket, modoTime, respostasPadrao = [], aoEnviar }: PropsCaixa) {
+export function CaixaResposta({ ticket, modoTime, aoEnviar }: PropsCaixa) {
   const { api } = useSuporte();
   const [tipo, setTipo] = useState<"publica" | "nota_interna">("publica");
   const [texto, setTexto] = useState("");
@@ -134,22 +133,6 @@ export function CaixaResposta({ ticket, modoTime, respostasPadrao = [], aoEnviar
         </div>
       )}
       {tipo === "nota_interna" && <p className="aviso aviso-atencao">Visível só para o time. O cliente não vê esta nota.</p>}
-
-      {modoTime && respostasPadrao.length > 0 && (
-        <label className="campo-linha">
-          <span>Resposta padrão</span>
-          <select
-            value=""
-            onChange={(e) => {
-              const r = respostasPadrao.find((x) => x.id === e.target.value);
-              if (r) setTexto((t) => (t ? `${t}\n\n` : "") + aplicarVariaveis(r.corpo, ticket));
-            }}
-          >
-            <option value="">Inserir…</option>
-            {respostasPadrao.map((r) => <option key={r.id} value={r.id}>{r.titulo}</option>)}
-          </select>
-        </label>
-      )}
 
       <label className="campo">
         <span className="rotulo-oculto">{tipo === "nota_interna" ? "Nota interna" : "Mensagem"}</span>

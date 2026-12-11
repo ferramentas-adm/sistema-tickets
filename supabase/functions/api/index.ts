@@ -8,6 +8,7 @@ import "@supabase/functions-js/edge-runtime.d.ts";
 import { cabecalhosCors, ErroApi, erroDoBanco, respostaErro, respostaJson } from "../_shared/http.ts";
 import { autenticar, type Contexto, trocarSso } from "./auth.ts";
 import * as admin from "./rotas/admin.ts";
+import * as distribuicao from "./distribuicao.ts";
 import { enviarAnexos, urlDoAnexo } from "./rotas/anexos.ts";
 import * as chat from "./rotas/chat.ts";
 import * as conhecimento from "./rotas/conhecimento.ts";
@@ -43,6 +44,7 @@ rota("GET", "/categorias", ({ c, url }) => gerais.listarCategorias(c, url));
 rota("POST", "/tickets", async ({ c, req }) => tickets.criarTicket(c, await lerJson(req)));
 rota("GET", "/tickets", ({ c, url }) => tickets.listarTickets(c, url));
 rota("GET", "/tickets/:id", ({ c, p }) => tickets.detalharTicket(c, p.id));
+rota("GET", "/tickets/:id/cliente", ({ c, p }) => tickets.clienteDoTicket(c, p.id));
 rota("PATCH", "/tickets/:id", async ({ c, p, req }) => tickets.alterarTicket(c, p.id, await lerJson(req)));
 rota("POST", "/tickets/:id/assumir", ({ c, p }) => tickets.assumirTicket(c, p.id));
 rota("POST", "/tickets/:id/escalar", async ({ c, p, req }) => tickets.escalarTicket(c, p.id, await lerJson(req)));
@@ -98,6 +100,9 @@ for (const qual of ["politicas", "conta", "chat-config", "seguranca", "inativos"
 rota("POST", "/tickets/:id/avaliar", async ({ c, p, req }) => fase1.avaliarTicket(c, p.id, await lerJson(req)));
 rota("GET", "/tickets/:id/avaliacao", ({ c, p }) => fase1.avaliacaoDoTicket(c, p.id));
 rota("GET", "/avaliacoes", ({ c, url }) => fase1.listarAvaliacoes(c, url));
+rota("GET", "/admin/distribuicao", ({ c }) => distribuicao.verDistribuicao(c));
+rota("PUT", "/admin/distribuicao", async ({ c, req }) => distribuicao.salvarDistribuicao(c, await lerJson(req)));
+rota("POST", "/admin/distribuicao/executar", async ({ c, req }) => distribuicao.executarDistribuicao(c, await lerJson(req).catch(() => ({}))));
 rota("GET", "/admin/log-acessos", ({ c }) => fase1.logAcessos(c));
 rota("GET", "/admin/auditoria", ({ c }) => fase1.auditoria(c));
 
