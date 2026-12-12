@@ -43,8 +43,16 @@ Módulos compartilhados entre API e demonstração: supabase/functions/_shared/c
   tela de acompanhamento do atendente (clicar no nome: chamados em aberto com tempo correndo,
   tratativas enviadas, conversas do chat; rota GET /equipe/:id/atividade) e abertura de chamado
   com no mínimo 200 caracteres + pelo menos uma foto ou vídeo (só na tela por enquanto).
-- Testes passando: 63 pgTAP, 12 unitários, 33 de integração da API; desempenho com 10 mil
-  chamados (listas < 100 ms, painel ~200 ms).
+- Depois disso (dez/2026): FAQ por produto, correções do pentest e validação de e-mail,
+  menu enxuto (Admin num item só), distribuição automática de chamados (Administração ›
+  Distribuição), abas Sem/Com responsável, aba Cliente no chamado, janelas de chat flutuantes,
+  MenuSuporte (botão flutuante do cliente na plataforma) e busca de chamados por número ou
+  id_externo em GET /tickets. Simulador local do Silva Connect: npm run local:connect (porta 5180).
+  Códigos de erro: tabela na seção 23 de docs/guia-integracao.html, protegida pelo teste
+  tests/unit/codigos-erro.test.ts.
+- Testes passando (11/12/2026): 48 unitários e 77 de API. Contagens atualizadas e pgTAP em
+  docs/como-rodar.md. Desempenho com 10 mil chamados (listas < 100 ms, painel ~200 ms).
+- Quem chega ao projeto: leia ONBOARDING.md.
 
 ## Como rodar (Windows)
 1. Docker Desktop aberto. `npm run db:start` (portas locais 443xx: API 44321, banco 44322,
