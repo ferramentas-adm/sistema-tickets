@@ -1,10 +1,9 @@
 // Roda comandos do Supabase CLI contra o projeto de homologação.
 // Lê as variáveis do .env (veja .env.example). Nunca imprime segredos.
 //
-// Uso: node scripts/homolog.mjs <link|migrations|deploy>
+// Uso: node scripts/homolog.mjs <link|migrations>
 //   link       liga este repositório ao projeto de homologação (uma vez)
 //   migrations envia as migrations pendentes (supabase db push) ao projeto ligado
-//   deploy     publica a Edge Function api
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
@@ -20,7 +19,6 @@ const comandos = {
   link: ["link", "--project-ref", ref],
   // Usa o projeto ligado pelo "link"; a senha do banco vem de SUPABASE_DB_PASSWORD.
   migrations: ["db", "push", "--linked"],
-  deploy: ["functions", "deploy", "api", "--project-ref", ref],
 };
 
 const acao = process.argv[2];

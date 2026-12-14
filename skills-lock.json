@@ -189,6 +189,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "supabase-server": {
+      "commit": "3bc9054c0f5d185c4fc08cad89186761b7f94afb",
+      "computedHash": "9a560aef83b25cbd6aa1c4f77dcdad7c771014d7ba30f64811b81516477ead12",
+      "skillPath": "skills/supabase-server/SKILL.md",
+      "source": "supabase/server",
+      "sourceType": "github"
+    },
     "tdd": {
       "commit": "fe3b143d813e0d9f0b22531e4e4c5f239745d643",
       "computedHash": "e3e0f78ff1c2d52ffefa0378baa1e80e129d359288cf9a56f4e59afcd2aac86c",

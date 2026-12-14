@@ -66,7 +66,7 @@
   <dl>
     <dt>Produto</dt><dd>Sistema de Tickets · Grupo Silva</dd>
     <dt>API</dt><dd>REST + JSON, versão <code>v1</code> (79 rotas)</dd>
-    <dt>Situação</dt><dd>Ambiente de testes. Homologação e produção ainda não publicadas: os endereços deste guia usam <code>&lt;projeto&gt;</code> no lugar do endereço real.</dd>
+    <dt>Situação</dt><dd>Ambiente de testes. Homologação e produção ainda não publicadas: os endereços deste guia usam <code>&lt;seu-servidor&gt;</code> no lugar do endereço real (local: <code>http://127.0.0.1:3000/api/v1</code>). Desde 12/12/2026 a API é um servidor Node + Express; a antiga URL <code>…/functions/v1/api/v1</code> (Edge Function) não existe mais.</dd>
     <dt>Referência completa</dt><dd><code>docs/api.md</code> no repositório (este guia é o resumo para integração)</dd>
   </dl>
 </section>
@@ -105,7 +105,7 @@
 
 <!-- ============================================================ 1 -->
 <h2>1. Visão geral e formas de integrar</h2>
-<p>O Sistema de Tickets é um módulo de atendimento separado da sua plataforma. Ele tem banco, API e telas próprios, é multiempresa (cada cliente do produto é uma <b>conta</b>) e não guarda senhas: o login vem da sua plataforma por <b>SSO</b>.</p>
+<p>O Sistema de Tickets é um módulo de atendimento separado da sua plataforma. Ele tem banco, API e telas próprios, é multiempresa (cada cliente do produto é uma <b>conta</b>) e não guarda senhas: o login vem da sua plataforma por <b>SSO</b> ou, desde 12/12/2026, do <b>login próprio</b> do sistema (e-mail e senha, com landing page). Não há cadastro público: o gestor do produto cadastra cada empresa assinante, e a equipe e os clientes entram por <b>convite por e-mail</b> (desde 13/12/2026; não existe mais código de cliente). Este guia trata do SSO e do token da conta; o login próprio e o painel da plataforma estão em <code>docs/api.md</code> (seções "Login autônomo e equipe" e "Painel da plataforma").</p>
 
 <table>
   <tr><th style="width:26%">Forma</th><th>Quando usar</th><th style="width:28%">O que você precisa fazer</th></tr>
@@ -131,7 +131,7 @@ Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de s
   <tr><td>Conta</td><td>Cada empresa que usa o produto (ex.: Grupo Silva). Todo dado pertence a uma conta e nunca aparece em outra.</td></tr>
   <tr><td>Empresa cliente</td><td>Empresa atendida pela conta. Os clientes finais pertencem a uma empresa cliente.</td></tr>
   <tr><td>Perfil</td><td><code>cliente</code>, <code>atendente</code> ou <code>gestor</code>. O token da conta age como <code>sistema</code>.</td></tr>
-  <tr><td>Papel e permissões</td><td>O time tem um papel (Administrador, Gestor, Supervisor, Atendente ou próprio) com até 16 permissões (seção 22).</td></tr>
+  <tr><td>Papel e permissões</td><td>O time tem um papel (Dono, Gestor, Supervisor, Atendente ou próprio) com até 16 permissões (seção 22).</td></tr>
   <tr><td>Nível</td><td>N1, N2 e N3 na API. Na tela: <b>Básico</b>, <b>Intermediário</b> e <b>Avançado</b>. SLA padrão de 24, 48 e 72 horas úteis.</td></tr>
   <tr><td>Fila</td><td>Grupo de atendentes de um nível. O chamado entra na fila da categoria.</td></tr>
   <tr><td>Status do chamado</td><td><code>novo</code> → <code>em_atendimento</code> ⇄ <code>aguardando_cliente</code> → <code>resolvido</code> → <code>fechado</code>. Resolvido pode ser reaberto. Em "aguardando cliente" o prazo pausa.</td></tr>
@@ -144,7 +144,7 @@ Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de s
 <p>A equipe do Sistema de Tickets cria a sua conta e entrega, por canal seguro:</p>
 <table>
   <tr><th style="width:28%">Item</th><th>Uso</th><th style="width:30%">Onde guardar</th></tr>
-  <tr><td>URL base da API</td><td><code>https://&lt;projeto&gt;.supabase.co/functions/v1/api/v1</code></td><td>Configuração da sua aplicação</td></tr>
+  <tr><td>URL base da API</td><td><code>https://&lt;seu-servidor&gt;/api/v1</code></td><td>Configuração da sua aplicação</td></tr>
   <tr><td>Slug da conta</td><td>Identifica a conta no SSO (claim <code>iss</code>). Ex.: <code>grupo-silva</code></td><td>Configuração</td></tr>
   <tr><td>Token da conta</td><td>Chamadas servidor a servidor (32+ caracteres)</td><td><b>Só no servidor</b>, em variável de ambiente ou cofre</td></tr>
   <tr><td>Segredo SSO</td><td>Assinar o JWT SSO dos usuários (HS256, 32+ caracteres)</td><td><b>Só no servidor</b>, em variável de ambiente ou cofre</td></tr>
@@ -153,7 +153,7 @@ Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de s
 
 <!-- ============================================================ 3 -->
 <h2>3. Autenticação</h2>
-<p>Toda rota exige <code>Authorization: Bearer &lt;token&gt;</code>, menos <code>GET /saude</code> e <code>POST /auth/sso</code>. Há dois tipos de token. A API reconhece pelo formato: três partes separadas por ponto é sessão de usuário; qualquer outro valor é token da conta.</p>
+<p>Toda rota exige <code>Authorization: Bearer &lt;token&gt;</code>, menos <code>GET /saude</code>, <code>POST /auth/sso</code> e as rotas públicas do login próprio (<code>login</code>, <code>escolher</code>, <code>esqueci-senha</code>, <code>redefinir-senha</code> e <code>convite/*</code>), além das rotas do painel da plataforma (<code>/plataforma/*</code>) e <code>POST /cnpj/consultar</code>, que conferem a própria sessão dentro da rota. Há três tipos de token: token da conta, sessão de usuário e sessão da plataforma (só do gestor do produto, sem conta). A API reconhece pelo formato: três partes separadas por ponto é sessão; qualquer outro valor é token da conta.</p>
 
 <h3>3.1 Token da conta (servidor a servidor)</h3>
 <ul>
@@ -161,7 +161,7 @@ Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de s
   <li>Chamado aberto com ele fica com origem <code>api</code> e sem autor.</li>
   <li>O sistema guarda só o hash do token. Se perder, peça um novo.</li>
 </ul>
-<pre><code>curl https://&lt;projeto&gt;.supabase.co/functions/v1/api/v1/me \
+<pre><code>curl https://&lt;seu-servidor&gt;/api/v1/me \
   -H "Authorization: Bearer $TOKEN_CONTA"</code></pre>
 
 <h3>3.2 SSO dos usuários (JWT)</h3>
@@ -264,7 +264,7 @@ const sessao = await r.json();   // { token_sessao, expira_em, usuario }
 export function PaginaSuporte() {
   return (
     &lt;SuporteTickets
-      apiUrl="https://&lt;projeto&gt;.supabase.co/functions/v1/api/v1"
+      apiUrl="https://&lt;seu-servidor&gt;/api/v1"
       obterTokenSso={async () =&gt; (await fetch("/suporte/token-sso").then(r =&gt; r.json())).token}
       chamadoInicial={idDoChamadoNaUrl}          // opcional
       aoMudarTela={(tela) =&gt; sincronizarUrl(tela)} // opcional
@@ -295,7 +295,7 @@ export function Layout({ children }) {
     &lt;&gt;
       {children}
       &lt;MenuSuporte
-        apiUrl="https://&lt;projeto&gt;.supabase.co/functions/v1/api/v1"
+        apiUrl="https://&lt;seu-servidor&gt;/api/v1"
         obterTokenSso={async () =&gt; (await fetch("/suporte/token-sso").then(r =&gt; r.json())).token}
         posicao="direita"
         aoCriarChamado={(chamado) =&gt; {
@@ -851,7 +851,7 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td><code>admin.conta</code></td><td>Dados da conta, políticas, segurança e backup</td></tr>
   <tr><td><code>admin.logs</code></td><td>Log de acessos e auditoria</td></tr>
 </table>
-<p>Papéis padrão: <b>Administrador</b> (todas), <b>Gestor</b>, <b>Supervisor</b> e <b>Atendente</b>. Na sua tela, mostre ou esconda ações conforme <code>permissoes_sistema</code> de <code>GET /me</code>; a API recusa com <code>403</code> o que não for permitido.</p>
+<p>Papéis padrão: <b>Dono</b> (todas; "Operador" nas telas), <b>Gestor</b> (todas as 16 permissões, mas só o Dono convida, desvincula e gere os acessos de clientes), <b>Supervisor</b> e <b>Atendente</b> ("Colaborador" nas telas). O papel Administrador deixou de existir em 13/12/2026. Na sua tela, mostre ou esconda ações conforme <code>permissoes_sistema</code> de <code>GET /me</code>; a API recusa com <code>403</code> o que não for permitido.</p>
 
 <!-- ============================================================ 23 -->
 <h2>23. Tabela de erros</h2>
@@ -862,25 +862,40 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td>400</td><td><code>referencia_invalida</code></td><td>Aponta para registro que não existe</td><td>Conferir o id</td></tr>
   <tr><td>400</td><td><code>empresa_nao_sincronizada</code></td><td>Empresa do usuário ainda não enviada</td><td>Enviar em <code>POST /empresas-clientes</code></td></tr>
   <tr><td>400</td><td><code>produto_nao_encontrado</code></td><td>Código ou id de produto não cadastrado</td><td>Cadastrar em <code>POST /produtos</code></td></tr>
+  <tr><td>400</td><td><code>cnpj_invalido</code></td><td>CNPJ com formato ou dígitos verificadores errados, ou que não existe na Receita. Na sincronização em lote, o campo traz o índice do item (<code>dados[3].cnpj</code>)</td><td>Conferir os números do CNPJ</td></tr>
+  <tr><td>409</td><td><code>cnpj_ja_cadastrado</code></td><td>Já existe outra empresa cliente com este CNPJ na conta (rotas autenticadas e sincronização em lote)</td><td>Usar a empresa cliente que já tem o CNPJ</td></tr>
+  <tr><td>409</td><td><code>cnpj_irregular</code></td><td>Com o bloqueio de CNPJ irregular ligado (<code>bloquear_cnpj_irregular</code>): criar ou editar empresa cliente, ou gerar código, para CNPJ baixado, inapto, suspenso ou nulo na Receita</td><td>Desligar o bloqueio ou regularizar o CNPJ</td></tr>
+  <tr><td>502</td><td><code>servico_cnpj</code></td><td>A consulta à Receita (BrasilAPI) falhou ou passou de 3 segundos</td><td>Preencher à mão ou tentar de novo em alguns minutos</td></tr>
+  <tr><td>400</td><td><code>convite_invalido</code></td><td>Login autônomo: link de convite inválido, já usado ou revogado</td><td>Pedir um novo convite</td></tr>
   <tr><td>401</td><td><code>nao_autenticado</code></td><td>Token ausente, inválido ou expirado</td><td>Refazer o SSO e repetir</td></tr>
+  <tr><td>401</td><td><code>credenciais_invalidas</code></td><td>Login autônomo: e-mail ou senha incorretos</td><td>Mostrar a mensagem; oferecer "Esqueci a senha"</td></tr>
   <tr><td>403</td><td><code>sem_permissao</code></td><td>Perfil ou papel sem permissão</td><td>Esconder a ação</td></tr>
   <tr><td>403</td><td><code>usuario_inativo</code></td><td>Usuário desativado</td><td>Avisar o usuário</td></tr>
+  <tr><td>403</td><td><code>email_nao_confirmado</code></td><td>Login autônomo: o e-mail da identidade ainda não está confirmado (a identidade nasce confirmada no aceite do convite, então é um caso raro)</td><td>Pedir um convite novo ou falar com quem administra o sistema</td></tr>
+  <tr><td>403</td><td><code>sem_vinculo</code></td><td>"Entrar como empresa" de quem não é equipe de nenhuma empresa</td><td>Pedir um convite à empresa</td></tr>
+  <tr><td>403</td><td><code>email_diferente</code></td><td>Convite aceito com login de outro e-mail</td><td>Entrar com o e-mail que recebeu o convite</td></tr>
   <tr><td>404</td><td><code>nao_encontrado</code></td><td>Não existe, é de outra conta ou o perfil não vê</td><td>Tratar como inexistente</td></tr>
   <tr><td>409</td><td><code>transicao_invalida</code></td><td>Status não permite a ação</td><td>Recarregar o chamado ou a conversa</td></tr>
   <tr><td>409</td><td><code>codigo_em_uso</code></td><td>Já existe artigo com esse código</td><td>Usar outro código ou alterar o artigo existente</td></tr>
   <tr><td>409</td><td><code>conflito</code></td><td>Registro duplicado</td><td>Mostrar a mensagem</td></tr>
+  <tr><td>409</td><td><code>equipe_em_outra_empresa</code></td><td>A pessoa já é equipe ativa de outra empresa (um vínculo de equipe por vez)</td><td>Pedir que a outra empresa a desvincule primeiro</td></tr>
+  <tr><td>409</td><td><code>dono_protegido</code></td><td>Tentou desativar, desvincular ou trocar o papel do Dono</td><td>Transferir o papel de Dono antes (<code>POST /equipe/transferir-dono</code>)</td></tr>
+  <tr><td>409</td><td><code>identidade_existente</code></td><td>Aceite de convite com "criar senha" para um e-mail que já tem login</td><td>Entrar com a senha que a pessoa já tem</td></tr>
   <tr><td>409</td><td><code>prazo_reabertura_expirado</code></td><td>Passou o prazo de reabertura</td><td>Sugerir novo chamado</td></tr>
   <tr><td>409</td><td><code>reabertura_desativada</code></td><td>Reabertura desligada na conta</td><td>Sugerir novo chamado</td></tr>
-  <tr><td>409</td><td><code>configuracao_incompleta</code></td><td>Falta política de SLA ou fila do nível</td><td>Avisar o administrador</td></tr>
+  <tr><td>409</td><td><code>configuracao_incompleta</code></td><td>Falta política de SLA ou fila do nível</td><td>Avisar quem administra a conta</td></tr>
   <tr><td>409</td><td><code>desativado</code></td><td>Recurso desligado por política</td><td>Esconder a ação</td></tr>
   <tr><td>409</td><td><code>chat_desativado</code> / <code>sem_fila</code></td><td>Chat desligado ou sem fila ativa</td><td>Esconder o botão do chat</td></tr>
   <tr><td>409</td><td><code>limite_chats</code></td><td>Atendente no limite de conversas</td><td>Encerrar uma conversa antes</td></tr>
   <tr><td>409</td><td><code>distribuicao_desativada</code></td><td>Pediu "Distribuir agora" com a distribuição automática desligada</td><td>Ligar a distribuição em Administração › Distribuição</td></tr>
+  <tr><td>410</td><td><code>convite_expirado</code></td><td>Link de convite com mais de 7 dias</td><td>Pedir um novo convite</td></tr>
   <tr><td>413</td><td><code>anexo_grande_demais</code> / <code>muito_grande</code></td><td>Arquivo ou exportação acima do limite</td><td>Reduzir o tamanho</td></tr>
   <tr><td>429</td><td><code>limite_requisicoes</code></td><td>Passou o limite por minuto</td><td>Esperar <code>Retry-After</code></td></tr>
+  <tr><td>429</td><td><code>limite_tentativas</code></td><td>Login autônomo: muitas tentativas de login, convite ou senha vindas do mesmo IP, ou muitas consultas de CNPJ</td><td>Esperar <code>Retry-After</code></td></tr>
   <tr><td>500</td><td><code>configuracao_ausente</code></td><td>Falta uma configuração do servidor (segredo de sessão ou armazenamento)</td><td>Avisar o suporte; não adianta repetir</td></tr>
   <tr><td>500</td><td><code>erro_interno</code></td><td>Erro não tratado</td><td>Repetir depois; avisar o suporte</td></tr>
   <tr><td>502</td><td><code>erro_storage</code></td><td>Falha no armazenamento de anexos</td><td>Repetir o envio</td></tr>
+  <tr><td>502</td><td><code>servico_autenticacao</code></td><td>Login autônomo: o Supabase Auth não respondeu ou recusou o pedido</td><td>Repetir depois; avisar o suporte</td></tr>
 </table>
 
 <!-- ============================================================ 24 -->
@@ -894,6 +909,7 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td>Widget de chat para qualquer site (script)</td><td>O chat flutuante vem dentro do componente React, ou é feito pela API.</td><td>Em avaliação</td></tr>
   <tr><td>WhatsApp</td><td>Não há integração.</td><td>Em avaliação</td></tr>
   <tr><td>Regra de abertura (200 caracteres + foto/vídeo)</td><td>Só nas telas; a API aceita 10 caracteres sem anexo.</td><td>Correção prevista</td></tr>
+  <tr><td>Login próprio (landing page, painel da plataforma, convites de equipe e de cliente, papel Dono)</td><td>Escrito e disponível na API. Testado contra banco real em 13/12/2026 (homologação na nuvem e Supabase local): login, convites e painel da plataforma passaram na integração contra o Supabase local (a migration do cadastro interno foi aplicada na homologação em 13/12/2026). Ainda não há produção: valide na homologação antes de depender dele.</td><td>Validar na homologação</td></tr>
   <tr><td>Perfil no SSO</td><td>Cada login atualiza o perfil enviado no JWT. Envie sempre o perfil correto da pessoa.</td><td>Em definição</td></tr>
   <tr><td>Clientes e empresas pela tela</td><td>Só na demonstração; a sincronização pela API já funciona.</td><td>Fase 4</td></tr>
   <tr><td>Perguntas do FAQ "a validar"</td><td>Entram como rascunho e o cliente não as vê, até a validação interna.</td><td>Validação do time</td></tr>

@@ -1,5 +1,5 @@
 // Testes de integração da fase 2 do sistema completo: chat ao vivo com fila de espera e chatbot.
-// Requer o Supabase local com as functions servidas: npm run db:start && npm run functions:serve
+// Requer o servidor Express no ar (npm run dev) ligado a um banco Supabase com o seed.sql aplicado.
 // Rodar: npm run test:api
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";

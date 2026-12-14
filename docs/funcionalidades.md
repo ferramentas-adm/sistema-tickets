@@ -17,13 +17,34 @@ Status: **Planejado**, **Em desenvolvimento** ou **Pronto**. O documentador atua
 | Painel do cliente: acompanhar, responder e reabrir | Pronto: API e telas (acompanhar, responder, confirmar e reabrir) (falta embutir no Silva Connect) |
 | Encerramento automático de chamado parado aguardando o cliente | Pronto no back-end (job de SLA desde a etapa 3) |
 | Notificações por e-mail e na plataforma | Em desenvolvimento (e-mail e API prontos; sininho na plataforma pronto nas telas. Pendente: e-mail de nova mensagem do cliente [A DEFINIR], modelos de texto por conta e marca no e-mail) |
-| API REST | Pronto (inclui limite de requisições por conta, 600 por minuto por padrão) |
+| API REST | Em desenvolvimento (revalidação). Inclui limite de requisições por conta, 600 por minuto por padrão. Desde 12/12/2026 roda como servidor Node + Express em JavaScript (`servidor/`), no lugar da Edge Function em TypeScript. Em 13/12/2026 (cadastro interno, contra o Supabase local): `npm run test:unit` 78/78, `npm run test:api` 88/88, pgTAP 111/111 e os builds das telas (`build` e `build:demo`) ok. A migration do cadastro interno foi aplicada na homologação em 13/12/2026 |
 | Botão flutuante de suporte para o cliente em qualquer página da plataforma (`<MenuSuporte>`: Abrir chamado, Meus chamados e Chat ao vivo, com aviso `aoCriarChamado`) | Pronto (telas e biblioteca). Falta embutir no Silva Connect |
 | Plataforma localizar o chamado pelo número ou pelo `id_externo` do cliente ou da empresa (`GET /tickets`) | Pronto (API) |
 | Perfis e permissões | Pronto: API e telas por perfil |
 | Multiempresa (`conta_id`) | Pronto |
 | Configurações do gestor (filas, categorias, SLA, calendários, feriados, membros) | Pronto: API e tela de Configurações |
 | Proteção de credenciais em mensagens | Pronto (a API mascara chaves e senhas e devolve aviso) |
+| Login autônomo: landing page, "Entrar como cliente" e "Entrar como empresa", e-mail e senha no Supabase Auth e "esqueci a senha" | Em desenvolvimento (12/12/2026). API e telas escritas. Em 13/12/2026, os testes de API e o pgTAP passaram contra o Supabase local; não há teste automático de tela |
+| ~~Entrar pelo link de confirmação do e-mail (`POST /auth/confirmacao`)~~ | **Removido** em 13/12/2026 (decisão 0018). A identidade nasce já confirmada no aceite do convite |
+| ~~Cliente logado sem empresa: landing com perfil e botão "Entrar em uma empresa"~~ | **Removido** em 13/12/2026 (decisão 0018). Sem vínculo, o login responde `403 sem_vinculo` e a pessoa pede um convite |
+| Landing page nova, feita com a Taste Skill 2.5.1 (hero com a fila do ClivDesk, prazos, nota interna, rodízio, perguntas frequentes e rodapé) e os caminhos `/entrar`, `/entrar/empresa` e `/termos` (`/cadastro` e `/codigo` saíram em 13/12/2026) | Em desenvolvimento (13/12/2026). O gate da skill terminou em OPEN, com 1 falha aberta (o diagrama de rodízio acende ao aparecer na tela, em 1440 px) e 4 exceções registradas. Não há testes automatizados de componentes. Os contextos WebGL do efeito não são liberados ao sair da landing |
+| Nome ClivDesk (linha GS, Grupo Silva) e design system em todas as telas (públicas e internas) | Em desenvolvimento (13/12/2026). Não há testes automatizados de componentes. A cor da conta vale só no menu flutuante e no widget de chat |
+| ~~Cadastro aberto de empresa e de cliente (a conta nascia no primeiro login)~~ | **Removido** em 13/12/2026 (decisão 0018): não há cadastro público |
+| Painel da plataforma: o gestor do produto (Grupo Silva) cadastra a empresa assinante pelo CNPJ, com a configuração padrão (filas, SLA 24/48/72 horas, horário e feriados), convida o Operador por e-mail, vê a lista, abre a ficha da empresa (`GET /plataforma/contas/{id}`) e reenvia o convite. Gestor do produto criado só por `scripts/criar-gestor.mjs` | Pronto (13/12/2026), testado no Supabase local (`tests/api/login.test.mjs`, pgTAP). Não foi aplicado na homologação na nuvem nem aberto no navegador com a API real. Falta criar o primeiro gestor (ferramentas@ogruposilva.com.br) na nuvem e desligar "Allow new users to sign up" no painel do Supabase |
+| Papéis Operador (Dono) > Colaborador, Gestor e Supervisor; convites de equipe por e-mail (7 dias), desvincular, transferir o papel de Operador e um vínculo de equipe por pessoa. O papel Administrador foi removido | Pronto (13/12/2026), testado no Supabase local. Só o Operador convida e desvincula; o Gestor tem as 16 permissões mas não convida |
+| Convite de cliente final por e-mail (7 dias), por empresa cliente, pelo Operador (Clientes › Acessos de clientes); cadastro de empresa cliente local com CNPJ | Pronto (13/12/2026), testado no Supabase local. Substitui o código de cliente |
+| ~~Código de cliente por empresa cliente e link `/entrar?codigo=`~~ | **Removido** em 13/12/2026 (decisão 0018). A tabela `codigos_clientes` ficou como histórico, sem acesso da API |
+| Troca de empresa para o cliente com várias empresas, "Escolha a empresa" e renovação da sessão | Pronto (13/12/2026): a segunda empresa do mesmo cliente é coberta por `tests/api/login.test.mjs`; a troca de empresa pela tela não foi aberta no navegador |
+| Cadastro com CNPJ, Etapa 1: CNPJ obrigatório no cadastro da empresa assinante (painel da plataforma) e da empresa cliente (criada pela tela); CNPJ numérico e alfanumérico (IN RFB 2.229/2024); consulta à Receita pela BrasilAPI com cache global de 30 dias; dados da Receita antes do cadastro (a consulta devolve a ficha inteira, agora só com sessão: painel ou equipe com `clientes.editar`); ficha com os dados completos da Receita na empresa cliente e na conta; edição e "Atualizar da Receita" (5 por hora por conta); contato do responsável e nicho | Pronto (13/12/2026), testado no Supabase local com a consulta falsa (`CNPJ_PROVEDOR=falso`). A migration está aplicada na homologação na nuvem e a consulta real à BrasilAPI foi testada (um CNPJ de teste devolveu BANCO DO BRASIL SA, ATIVA). Desenho em `docs/designs/cadastro-cnpj.md` |
+| ~~Conferência do CNPJ do cliente final ao entrar com o código~~ | **Removido** em 13/12/2026 (decisão 0018): sem código de cliente, o cliente não informa CNPJ ao entrar |
+| Bloqueio opcional de CNPJ irregular por conta (`bloquear_cnpj_irregular`, padrão desligado) | Pronto (13/12/2026), mesmas condições |
+| Rotina de preenchimento dos dados da Receita (linhas com CNPJ e sem dados), pelo Node a cada N horas (`CNPJ_REVALIDAR_NODE_HORAS`) | Pronto (13/12/2026). Agendamento diário pelo `pg_cron` ainda não existe (depende de endereço público da API) |
+| Limpeza do cache de CNPJ em 30 dias (LGPD) | Pronto (13/12/2026): job `tickets-limpar-cache-cnpj` do `pg_cron`, no Supabase local |
+| CNPJ, Etapa 2: provedor de reserva, revalidação dos dados com mais de 30 dias e aviso (notificação e e-mail) quando a empresa vira irregular | Planejado. Não será construída se, em 15/01/2027, menos de 5 clientes reais tiverem aberto chamado pelo sistema em vez do WhatsApp (linha de corte do desenho, ligada ao memo do login autônomo) |
+| Senha com letra, número e caractere especial e campo "Confirmar senha" nas telas que criam senha | Pronto (13/12/2026). A regra vale para senhas novas; quem já tem senha mais simples continua entrando |
+| SSO do Silva Connect (JWT) como segundo caminho de login | Pronto (existia antes; segue valendo ao lado do login próprio) |
+| Termos de uso e política de privacidade (texto) | Planejado. A tela diz "em aprovação"; falta quem escreva e aprove (pergunta em aberto nº 6 do memo) |
+| Login pelo Google, verificação em duas etapas, endereço próprio por empresa e pagamento por plano | Planejado (ficam para depois, decisão 0015) |
 
 ## Fase 2
 
@@ -68,11 +89,11 @@ Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no f
 | Integração por e-mail (abrir e responder chamados por e-mail, modelos, logs) | Protótipo (demonstração), back-end pendente. Notificações por e-mail já existem (M11) |
 | API: tokens com escopos | Protótipo (demonstração), back-end pendente. Hoje existe só o token da conta |
 | Webhooks (cadastro, teste e entregas) | Protótipo (demonstração), back-end pendente |
-| Papéis e permissões (16 permissões, 4 papéis padrão) | Pronto (back-end, fase 1) |
+| Papéis e permissões (16 permissões, 4 papéis padrão: Dono [Operador nas telas], Gestor, Supervisor e Atendente [Colaborador]) | Pronto (back-end, fase 1). O papel Dono veio com o login próprio; o Administrador saiu em 13/12/2026 e o Gestor passou a ter as 16 permissões |
 | Usuários e acessos (equipe, papel, filas, ativar e desativar) | Pronto (back-end, fase 1) |
 | Status do atendente (online, pausa, offline) e pausas | Pronto (back-end, fase 1). `chats_ativos` e `fila_espera` são reais desde a fase 2 |
 | Clientes e empresas (cadastro e importação CSV) | Protótipo (demonstração), back-end pendente |
 | Base de conhecimento (FAQ) por produto: produtos da conta e da empresa, artigos com seção, busca, votos "isso ajudou?", rascunho e "a validar", importação por código | Pronto (back-end e telas). Pendências: 32 perguntas "a validar" são rascunho e precisam de validação interna antes de publicar; os tutoriais WIKI-001 a WIKI-026 ainda não têm link (não foram gravados); o produto ainda não é gravado no chamado |
-| Log de acessos (login SSO, com recusas) e auditoria de eventos dos chamados | Pronto (back-end, fase 1) |
+| Log de acessos (login SSO e login próprio, com recusas) e auditoria de eventos dos chamados | Pronto (back-end, fase 1). O registro do login próprio entra no teste de fluxo de `tests/api/login.test.mjs` só indiretamente (não confere as linhas do log) |
 | Lista de bloqueio e IPs permitidos | Protótipo (demonstração), back-end pendente |
 | Políticas da administração (8 abas), dados da conta, chat e segurança | Pronto em parte (back-end, fase 1): tudo é salvo; só 4 políticas são aplicadas (prioridade do cliente, reabertura, remoção da avaliação ao reabrir, avaliação do chamado) |

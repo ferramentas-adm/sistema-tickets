@@ -6,22 +6,19 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "build:lib": "tsc -b && vite build --config vite.lib.config.ts",
-    "build:demo": "tsc -b && vite build --config vite.demo.config.ts && node scripts/inline-demo.mjs",
-    "dev:demo": "vite --config vite.demo.config.ts",
-    "typecheck": "tsc -b --noEmit",
+    "build": "vite build",
+    "build:lib": "vite build --config vite.lib.config.js",
+    "build:demo": "vite build --config vite.demo.config.js && node scripts/inline-demo.mjs",
+    "dev:demo": "vite --config vite.demo.config.js",
     "preview": "vite preview"
   },
   "dependencies": {
+    "lucide-react": "^1.91.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "typescript": "^7.0.2",
     "vite": "^8.4.0"
   }
 }

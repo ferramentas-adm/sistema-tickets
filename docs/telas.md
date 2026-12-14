@@ -1,16 +1,108 @@
 # Telas
 
-As telas das etapas 6 e 7 estão em `web/` (React 19, TypeScript e Vite). Elas só falam com a API (`docs/api.md`) e nunca com o banco. Decisão em `docs/decisoes/0007-telas-react-embutiveis.md`.
+As telas das etapas 6 e 7 estão em `web/` (React 19, JavaScript e Vite; arquivos `.jsx`, sem `tsconfig`). Elas só falam com a API (`docs/api.md`) e nunca com o banco. Decisão em `docs/decisoes/0007-telas-react-embutiveis.md`.
 
 ## Como as telas funcionam
 
-- O componente raiz `SuporteTickets` escolhe as telas pelo perfil do usuário (`GET /me`): cliente vê a central de ajuda; atendente e gestor veem a fila. Só o gestor vê "Configurações".
-- A navegação é por estado, sem rotas de URL. Isso evita conflito com o roteador da plataforma que embute as telas. Consequência: o botão Voltar do navegador não navega entre as telas; o "← Voltar" da própria tela volta uma tela. Para link direto e URL, a plataforma usa `chamadoInicial` e `aoMudarTela` (veja "Como embutir").
-- O login vem da plataforma de origem. O componente troca o JWT SSO por uma sessão (`POST /auth/sso`) e renova a sessão sozinho quando ela expira, enquanto o JWT SSO ainda for válido.
-- A cor da marca vem de `contas.marca_cor` e o logo de `marca_logo_url` (`GET /me`).
+- O componente raiz `SuporteTickets` escolhe as telas pelo perfil do usuário (`GET /me`): cliente vê a central de ajuda; atendente e gestor veem a fila. Só o gestor vê "Configurações". O gestor do produto (Grupo Silva) não usa esse componente: tem o painel da plataforma.
+- A navegação é por estado, sem rotas de URL. Isso evita conflito com o roteador da plataforma que embute as telas. Consequência: o botão Voltar do navegador não navega entre as telas; o botão "Voltar" da própria tela volta uma tela. Para link direto e URL, a plataforma usa `chamadoInicial` e `aoMudarTela` (veja "Como embutir").
+- O login tem dois caminhos. **Login próprio** (desde 12/12/2026, veja "Telas públicas" abaixo): a página das telas pede e-mail e senha, a API devolve a sessão e o componente a recebe na prop `sessao`; ele renova pela API (`POST /auth/renovar`) quando faltam menos de 10 minutos e chama `aoSair("expirou")` se a sessão vencer. **SSO**: o componente troca o JWT SSO da plataforma de origem por uma sessão (`POST /auth/sso`) e renova sozinho enquanto o JWT SSO ainda for válido.
+- Desde 13/12/2026 todas as telas seguem o design system do ClivDesk (`docs/designs/clivdesk-design-system.md`, decisão 0016). A cor da marca da conta (`contas.marca_cor`, de `GET /me`) **não** pinta mais as telas internas: ela vale só no `<MenuSuporte>` e no widget de chat do cliente. O logo e o nome da conta (`marca_logo_url`) aparecem ao lado do logo ClivDesk, na barra lateral e no topo do cliente.
 - Horários aparecem no fuso da conta. Mensagens de erro vêm da API em português; falha de rede mostra "Sem conexão com o suporte".
 - Quando a API mascara uma senha ou chave, a tela mostra o aviso devolvido (`aviso`).
+- Com login próprio, a barra superior ganha o seletor de empresa (`TrocaEmpresa`, só aparece com duas ou mais empresas) e o botão "Sair". No SSO e na demonstração eles não aparecem. A empresa nova de um cliente chega só por convite (decisão 0018), então não há mais "Entrar em outra empresa com código".
 - A barra superior tem os atalhos do perfil, o nome do usuário e o sininho de notificações. O sininho busca as não lidas a cada 60 segundos; ao clicar, marca como lida e abre o chamado.
+
+## Telas públicas (login próprio)
+
+Desde 12/12/2026 (decisão `docs/decisoes/0015-login-autonomo.md`). Em 13/12/2026 o sistema passou a se chamar **ClivDesk** e as telas públicas ganharam o visual novo (decisão `docs/decisoes/0016-nome-clivdesk-e-design-system.md`). Ainda em 13/12/2026, o **cadastro interno** (decisão `docs/decisoes/0018-cadastro-interno-sem-administrador.md`) tirou o cadastro público e o código de cliente: as telas `CadastroEmpresa.jsx`, `CadastroCliente.jsx` e `EntrarComCodigo.jsx` e a tela "Confirmando o e-mail" foram apagadas. Hoje a pessoa entra só por **convite por e-mail**. Código em `web/src/publico/`; a página `web/src/main.jsx` mostra essas telas quando não há sessão. Falam só com a API (rotas `/auth/*`, em `docs/api.md`).
+
+> Verificação (13/12/2026): o login e os convites que estas telas chamam passaram na integração contra banco real local (API: `npm run test:api` 88/88 e `login.test.mjs`); o build das telas e o `build:demo` passam. Não há teste automático de tela de ponta a ponta nem conferência no navegador do fluxo novo (painel e convites). Os textos dos termos de uso e da política de privacidade ainda não existem: a tela diz que estão em aprovação.
+
+| Tela | Arquivo | O que faz |
+| --- | --- | --- |
+| Landing page (`/`) | `Landing.jsx` | Página do ClivDesk, refeita em 13/12/2026 com a Taste Skill 2.5.1 (veja "Landing page" abaixo). Abre com o título "Sistema de chamados para equipes de suporte" e a fila do ClivDesk sobre um efeito de vidro. Botão principal "Entrar como empresa" e secundário "Entrar como cliente". Sem botão de cadastro: o texto diz que o acesso é por convite |
+| Entrar como empresa | `EntrarEmpresa.jsx` | E-mail e senha para o Operador e a equipe, e também para o **gestor do produto** (o login dele abre o painel da plataforma). Link "Esqueci a senha"; o rodapé diz "Sua empresa ainda não usa o ClivDesk? O acesso é por convite: fale com o Grupo Silva." Chama `POST /auth/login` com `tipo: "empresa"` |
+| Entrar como cliente | `EntrarCliente.jsx` | E-mail e senha. Sem "Criar conta": o rodapé diz que o acesso é por convite, pelo link que a empresa mandou por e-mail. Chama `POST /auth/login` com `tipo: "cliente"` |
+| Escolha a empresa | `EscolherEmpresa.jsx` | Aparece depois do login quando a pessoa tem 2 ou mais vínculos do tipo escolhido (na prática, o cliente de várias empresas). Lista as empresas, com o papel (equipe) ou a empresa cliente. Chama `POST /auth/escolher` |
+| Convite | `AceitarConvite.jsx` | Abre pelo link `/?convite=<token>` e vale para os dois tipos (`POST /auth/convite/consultar`). **Equipe** (inclusive o Operador da empresa nova): título "Equipe de <empresa>" e "Você foi convidado como <papel>" (Operador, Colaborador, Gestor, Supervisor). **Cliente**: título "Convite de <empresa>" e a empresa cliente. Um formulário só, com o e-mail do convite (somente leitura). Se o e-mail **não tem login**: seu nome, "Crie uma senha", **confirmar senha** e aceite dos termos. Se **já tem login** (`tem_login`): só a senha, com "Esqueci a senha". Convite inválido, usado, revogado ou vencido mostra "Convite indisponível" com os botões de entrar. Chama `POST /auth/convite/aceitar` |
+| Esqueci a senha e Nova senha | `EsqueciSenha.jsx` | Pede o e-mail (resposta sempre igual) e, pelo link do e-mail (`/?redefinir=1`, token no fragmento da URL), define a nova senha, com **confirmar senha** |
+| Termos de uso e privacidade (`/termos`) | `Landing.jsx` (`Termos`) | Texto ainda em aprovação (pergunta em aberto nº 6 do memo) |
+
+- O endereço lê só `?convite=`, `?redefinir=` e os caminhos `/entrar` (entrar como cliente), `/entrar/empresa` e `/termos` (os links da landing apontam para eles, e o clique troca a tela sem recarregar), mais o fragmento `#access_token=` (nova senha). Os caminhos `/cadastro` e `/codigo` e os parâmetros `?codigo=` e `?confirmado=` deixaram de existir em 13/12/2026. Depois de ler, a barra de endereço é limpa. A navegação entre as telas é por estado, como no resto do sistema.
+- **Sem confirmação de e-mail por link e sem cliente "sem empresa".** A identidade nasce já confirmada no aceite do convite (o link chegou no e-mail da pessoa), então não há tela de confirmação. Quem entra sem nenhum vínculo do tipo pedido vê o aviso amarelo da API (`403 sem_vinculo`): "Peça um convite…". O perfil no topo da landing e o botão "Entrar em uma empresa" saíram.
+- O **token de identidade** (30 minutos) só aparece quando a pessoa tem 2 ou mais empresas: a tela "Escolha a empresa" o guarda na memória da aba e o devolve em `POST /auth/escolher`. A chave `suporte-identidade` do `sessionStorage` deixou de existir.
+- **Visual do ClivDesk.** As telas públicas seguem o design system em `docs/designs/clivdesk-design-system.md` (fundo claro, verde-limão e preto, títulos em Manrope e texto em Open Sans, ícones `lucide-react` com traço de 1,5 px). O logo provisório é "Cliv" e "Desk" em texto. O rodapé das telas públicas (menos a landing, que tem rodapé próprio) diz "ClivDesk · um produto GS Grupo Silva". Desde 13/12/2026 o mesmo design system vale também nas telas internas (veja "Visual das telas internas" em "Sistema completo").
+- A sessão fica no `sessionStorage` da aba (`suporte-sessao`): fechar a aba sai. A sessão vencida volta para a landing, e o aviso "Sua sessão terminou. Entre de novo." aparece dentro dela, acima do título (`main.jsx`).
+- Se a resposta de login trouxer um `aviso`, a tela mostra "Atenção" e um botão "Continuar" (o código existe; a API de hoje não manda `aviso` no login).
+- No ambiente local (modo de desenvolvimento), o rodapé tem "Ambiente local: entrar com JWT SSO", o segundo caminho de login.
+- Estilos das telas públicas, menos a landing, em `publico.css` (design system do ClivDesk, só sob `.suporte.publico`). A landing tem estilo próprio (veja "Landing page"). As regras de senha e convite são as de `compartilhado/acesso.js`, as mesmas da API.
+- **Layout dividido (passe "bolder", 13/12/2026).** `CartaoEntrada` (`web/src/publico/comum.jsx`) agora renderiza `<main class="publico-centro publico-dividido">`: o painel da marca (`PainelMarca`) à esquerda e o formulário à direita, sem moldura de cartão e com o título em 40px (`.publico-coluna-form`). Vale para todas as telas que usam `CartaoEntrada`: entrar como cliente, entrar como empresa, convite, esqueci a senha, nova senha e escolher empresa.
+  - `PainelMarca` é um painel preto com canto de 28px e uma mancha verde-limão orgânica no canto superior direito (240 x 220 px). Traz a frase "Cada chamado com dono, prazo e histórico." (a palavra "prazo" com o marca-texto `.cd-marca-texto`) e a lista `.cd-card-chave` com "24h Básico", "48h Intermediário" e "72h Avançado". A nota abaixo da lista diz "Horas úteis: o prazo pausa em Aguardando cliente e pula os feriados."
+  - Abaixo de 960px vira uma coluna: o painel fica compacto (frase em 28px e lista de prazos escondida) em cima do formulário.
+  - Também no `publico.css`: o aceite dos termos do convite (`.publico-aceite`) foi corrigido, e o seletor `.cd-card-chave li span:not(.cd-card-chave-numero)` evita que a regra geral do `span` pinte os números do card-chave de branco e pequenos. Eles saem em verde-limão com 40px, como manda o design system.
+
+### CNPJ nas telas
+
+Cadastro com CNPJ, Etapa 1 (13/12/2026; desenho em `docs/designs/cadastro-cnpj.md`). Peças em `web/src/componentes/cnpj.jsx` (usadas pelo painel da plataforma e pelas telas internas); as regras (formato, dígitos, situação) vêm de `compartilhado/cnpj.js`, as mesmas da API. As telas só falam com a API: a consulta passa por `POST /cnpj/consultar` (painel da plataforma e telas da equipe, que exigem sessão desde 13/12/2026) ou pelas rotas de empresa (internas). O navegador nunca chama a Receita nem a BrasilAPI.
+
+- **Campo com máscara.** `00.000.000/0000-00`, que também aceita letras (CNPJ alfanumérico, IN RFB 2.229/2024). Enquanto a pessoa digita, a tela formata e passa para maiúsculas.
+- **Consulta ao completar 14 caracteres** (`useCampoCnpj`). Estados: digitando; inválido ("CNPJ inválido. Confira os números.", sem chamar a API); consultando ("Consultando a Receita…"); ok, com os **dados da Receita** que serão gravados (razão social, nome fantasia, situação, atividade, porte, capital social, natureza jurídica, endereço, telefone e e-mail da Receita; MEI e empresário individual sem telefone, e-mail e endereço completo); fora (a Receita não respondeu: `502 servico_cnpj`); e erro, com o botão "Tentar de novo".
+- **Situação.** Etiqueta verde-sálvia para ATIVA, amarela para baixada, inapta, suspensa ou nula (irregular), e neutra quando não há dado. CNPJ irregular mostra um **aviso amarelo** ("A Receita mostra este CNPJ como baixada. Você pode continuar, mas confira se o número está certo."). O aviso não bloqueia o cadastro da empresa assinante no painel.
+- **Receita fora do ar.** No painel ("Nova empresa") e em "Nova empresa cliente", a tela pede o **nome da empresa** digitado e segue. A empresa nasce só com o CNPJ, e a rotina de preenchimento completa os dados depois.
+- **Nome de usuário e razão social.** O campo `nome` da empresa se chama "Nome de usuário" no painel ("Nova empresa") e em "Nova empresa cliente". Os perfis mostram o nome de usuário em destaque e a razão social embaixo (`GET /me` traz `conta.razao_social` e `empresa_cliente.razao_social`).
+- **Um formulário só.** O cadastro de empresa e o do cliente final (com os dois passos "Passo 1 de 2" e "Passo 2 de 2") saíram. O CNPJ é o primeiro campo dos formulários internos "Nova empresa" (painel) e "Nova empresa cliente".
+- **Senha.** As telas que criam senha (convite com "Crie uma senha" e "Nova senha") pedem **confirmar senha** ("As senhas não conferem."). A confirmação fica só na tela e não vai para a API. A dica diz "Pelo menos 8 caracteres, com letras, números e um caractere especial (ex.: ! @ # $ %)." A regra é `validarSenha` de `compartilhado/acesso.js`, a mesma da API.
+
+Telas internas:
+
+| Tela | Arquivo | O que faz |
+| --- | --- | --- |
+| Clientes › Empresas | `Clientes.jsx` (`Empresas`) | Coluna **CNPJ** (formatado, ou "Sem CNPJ") com a etiqueta "Irregular na Receita" quando for o caso. O nome da empresa abre a ficha. Quem tem `clientes.editar` vê "Nova empresa cliente" |
+| Administração › Acessos de clientes | `Clientes.jsx` (`AcessosClientes`) | Só o Operador (Dono) usa; para os outros a tela diz "Só o Operador da conta convida clientes e cadastra empresas clientes." Lista as empresas clientes (CNPJ com a etiqueta de irregular, clientes com acesso, convites pendentes, "Convidar cliente") e os convites enviados (com "Revogar" nos pendentes). Botões "Convidar cliente" e "Nova empresa cliente". Ao convidar, mostra o link para copiar quando o e-mail não saiu. Chama `GET`, `POST /convites-clientes` e `DELETE /convites-clientes/{id}` |
+| Nova empresa cliente | `FichaEmpresa.jsx` (`NovaEmpresaCliente`) | O CNPJ vem primeiro e é obrigatório. Ao completar, mostra os dados da Receita e o aviso de irregular ("Se o bloqueio de CNPJ irregular estiver ligado nas configurações, a empresa não será salva."). O campo "Nome de usuário" é opcional: em branco, vale a razão social. Com a Receita fora do ar, o nome vira obrigatório. Contato do responsável opcional. Chama `POST /empresas-clientes/nova` |
+| Ficha da empresa cliente (`{ nome: "empresa-cliente", id }`) | `FichaEmpresa.jsx` (`FichaEmpresaCliente`) | Exige `clientes.ver`. Bloco "Dados da empresa" (nome, CNPJ, contato do responsável) com "Editar" (`clientes.editar`) e bloco "Dados da Receita": CNPJ, razão social, nome fantasia, situação (com a data), atividade principal (CNAE), porte, capital social, natureza jurídica, endereço, telefone e e-mail da Receita, a data da última consulta e "Informado por" (administrador, integração ou cliente). O botão **"Atualizar da Receita"** aparece só para o Operador (Dono; até 5 por hora por conta). Se o CNPJ foi informado pelo cliente (`cnpj_origem` = cliente, só em dados antigos), a ficha mostra o aviso "Este CNPJ foi informado pelo cliente ao entrar com o código. Confira se está certo." Com CNPJ e sem dados da Receita, diz que a consulta fica pendente e é completada sozinha |
+| Administração › Sua empresa › Conta | `FichaEmpresa.jsx` (`FichaConta`) | Ficha da conta assinante: nome, **nicho**, CNPJ, contato do responsável e os mesmos "Dados da Receita". Só o Operador (Dono) vê; os outros leem "Só o Operador da conta vê os dados da conta." Só o Operador informa ou troca o CNPJ. Conta sem CNPJ mostra um aviso amarelo. "Atualizar da Receita" como na empresa cliente. A seção exige `admin.conta` e o módulo `conta` |
+| Administração › Configurações gerais | `Configuracoes.jsx` | Chave **"Bloquear CNPJ irregular"** (`bloquear_cnpj_irregular`). Só aparece quando a API devolve o campo |
+| Sininho de notificações | `componentes/notificacoes.jsx` | Mostra os avisos "CNPJ informado pelo cliente, confira" (só notificações antigas) e "Cliente com CNPJ irregular na Receita", com o nome da empresa cliente. Clicar abre a ficha da empresa (com `clientes.ver`) |
+
+> Atenção (pendência antiga, não deste trabalho): a tela Clientes › Empresas (e `Clientes`) usa `GET /empresas` e `GET /clientes`, rotas que só existem na demonstração. Com a API real, a coluna CNPJ dessa tela fica sem dados; a tela "Acessos de clientes" usa `GET /convites-clientes` (com o CNPJ de cada empresa cliente) e funciona com a API real. Isso já valia para a coluna "Produtos" (veja a nota em "Sistema completo").
+
+> A confirmar: a data "desde" da situação cadastral na ficha usa `dataCurta`, que formata no fuso de São Paulo. A API devolve `situacao_em` como ISO com hora (`2020-01-15T00:00:00.000Z`), então a tela pode mostrar o dia anterior. Não foi conferido no navegador.
+
+**Demonstração.** A API em memória (`web/src/demo/apiDemo.js`) tem as mesmas regras com consulta falsa e sem rede: um CNPJ cuja raiz começa com **99** volta BAIXADA (irregular), com **98** é MEI (CPF mascarado, sem telefone nem e-mail) e com **97** simula a Receita fora do ar (`502 servico_cnpj`; o 97 existe **só na demonstração**). O resto volta ATIVA com uma empresa de exemplo. Os dados de exemplo ganharam CNPJ nas empresas clientes (uma baixada, uma alfanumérica, uma sem CNPJ e uma com CNPJ informado pelo cliente e sem dados), a ficha da conta, dois avisos de CNPJ no sininho da Gabriela e a chave "Bloquear CNPJ irregular". O roteiro "Como testar" da demonstração ganhou o item CNPJ. A versão dos dados da demonstração (`VERSAO`) subiu para 5: quem já tinha a demonstração aberta recomeça com os dados novos. A demonstração tem os convites de clientes em memória, sem e-mail; não tem convites de equipe nem o painel da plataforma.
+
+### Landing page
+
+Refeita em 13/12/2026 com a Taste Skill 2.5.1, a pedido do dono do produto. Código em `web/src/publico/Landing.jsx`, que exporta `Logo`, `Landing` e `Termos`.
+
+- **Seções, em ordem:** hero (título, os dois botões e a fila do ClivDesk sobre um efeito de vidro, com o resumo do chamado 1042); "A fila e o chamado aberto na mesma tela"; "Prazos que contam só o horário comercial" (calendário); "Recursos para a equipe de suporte" (distribuição de chamados em rodízio, chat com chatbot, satisfação e anexos); "Nota interna fica na equipe"; "Perguntas frequentes"; e o rodapé, com o convite final, os links de produto e de acesso e "Termos de uso e privacidade".
+- **Botões.** Principal "Entrar como empresa" (`/entrar/empresa`) e secundário "Entrar como cliente" (`/entrar`). No topo: "Recursos" (menu com atalhos para as seções), "Entrar como cliente" e "Entrar como empresa". Não há botão de cadastro nem de código (decisão 0018). O convite final do rodapé se chama "Acesso por convite" e a pergunta "Como a minha empresa começa a usar?" explica que o Grupo Silva cadastra a empresa. No celular, o topo vira um botão de menu.
+- **Sem o topo e o rodapé das outras telas.** A landing traz topo e rodapé próprios. `Publico.jsx` devolve a `Landing` sozinha, sem o `header.publico-topo` e o `footer.publico-rodape` de `.suporte.publico`. As outras telas públicas mantêm os dois.
+- **Aviso.** O `aviso` (por exemplo, sessão vencida) aparece numa linha acima do título do hero.
+- **Kit da skill, carregado sob demanda.** O kit da Taste Skill está copiado, sem mudanças, em `web/public/taste/` (cerca de 811 KB). O CSS da página fica em `web/public/landing/landing.css`. `web/public/landing/share.jpg` é a imagem de compartilhamento (`og:image`) e `web/public/favicon.svg` é o ícone da aba.
+- **`useKitTaste()`** (em `Landing.jsx`) carrega o kit **só enquanto a landing está montada**. Ao montar, põe atributos em `<html>` (`data-type="software"`, `data-radius`, `data-ground`, `data-buttons`, `data-motion`), as metas `site-kind` e `page-type` e o título "ClivDesk: sistema de chamados para equipes de suporte", injeta os CSS e importa os scripts de `/taste/`. Ao desmontar, remove tudo e restaura os atributos e o título. As outras telas, públicas e internas, não recebem nada do kit.
+- **`web/index.html`.** `lang="pt-BR"`, descrição, metas `og:` e `twitter:`, favicon, `theme-color` e Google Fonts (Manrope, Open Sans e JetBrains Mono; a última só nos trechos de interface da landing).
+- **Demonstração e biblioteca.** `web/vite.demo.config.js` e `web/vite.lib.config.js` usam `publicDir: false`: o kit e o resto de `web/public/` não entram na demonstração em HTML nem na biblioteca embutível. Só o build normal (`web/dist/`) leva essa pasta.
+- **Verificação da skill.** O gate terminou em OPEN, com 1 falha aberta e 4 exceções registradas em `web/.taste-skill/waivers.json`. A falha: o diagrama de rodízio acende ao aparecer na tela, em 1440 px. A pasta `web/.taste-skill/` (histórico, gate, fotos e perfis do Chrome) está no `.gitignore`.
+- > Divergência do planejado: exceção ao design da skill. Manrope e Open Sans foram mantidas por serem do design system do cliente (`docs/designs/clivdesk-design-system.md`).
+- > Atenção: limitação conhecida. Os contextos WebGL do efeito de vidro não são liberados de forma explícita quando a pessoa sai da landing.
+- > A confirmar: o `canonical` da página só entra quando o domínio de produção existir (comentário em `web/index.html`).
+
+### Painel da plataforma
+
+Desde 13/12/2026 (decisão `docs/decisoes/0018-cadastro-interno-sem-administrador.md`). Código em `web/src/painel/PainelPlataforma.jsx`, usado por `web/src/main.jsx` quando a sessão tem `plataforma: true` (o gestor do produto entrou em "Entrar como empresa"). Fala só com a API (`/plataforma/*` e `POST /cnpj/consultar`, em `docs/api.md`) por `plataformaApi` e `cnpjApi` de `web/src/api/cliente.js`. Renova a sessão por `POST /plataforma/renovar` e, se ela vencer, volta à landing com "Sua sessão terminou. Entre de novo."
+
+| Parte | O que faz |
+| --- | --- |
+| Barra do topo | "Painel da plataforma", o nome e o e-mail do gestor ("Gestor do produto") e "Sair" |
+| Empresas assinantes | Tabela com Empresa (nome, razão social e nicho), CNPJ, Situação (etiqueta da Receita), **Operador** (nome e e-mail de quem aceitou, ou "Convite pendente" / "Convite vencido" com o e-mail, ou "Sem Operador"), Equipe, Clientes e Criada em. Sem Operador, mostra "Reenviar convite" (`POST /plataforma/contas/{id}/convite-dono`) |
+| Nova empresa | Formulário com o CNPJ (máscara e dados da Receita, como em "CNPJ nas telas"), "Nome de usuário" da empresa (opcional: em branco, vale a razão social; obrigatório com a Receita fora do ar), **nome e e-mail do Operador** (recebe o convite) e dados opcionais (nicho e contato: nome, e-mail e telefone). Botão "Cadastrar e convidar o operador" (`POST /plataforma/contas`). CNPJ irregular só mostra aviso |
+| Resultado do convite | Cartão "<empresa> cadastrada." com o link do convite, "Copiar link" e se o e-mail saiu. Com o envio de e-mail desligado, diz para mandar o link ao Operador. O link vale 7 dias |
+
+> Atenção: o painel não mostra chamados, clientes nem configuração das empresas. Só cadastra e acompanha quem aceitou o convite. Não há desativar empresa nem editar dados dela por aqui.
+
+> A confirmar: o painel não foi aberto no navegador com a API real nesta mudança. O build do Vite passa; o fluxo da API é coberto por `tests/api/login.test.mjs`.
 
 ## Telas do cliente
 
@@ -36,7 +128,7 @@ Os níveis aparecem com o nome (Básico, Intermediário e Avançado). Veja `docs
 
 | Tela | O que mostra |
 | --- | --- |
-| Chamados (`Fila.tsx`) | Um bloco só, com todos os chamados que a pessoa pode ver. Visualização Lista ou Quadro (veja "Sistema completo"). Colunas da lista: número, empresa, assunto, categoria, status, prioridade, responsável e SLA. Filtros dentro da tela: busca, situação (Em aberto, Todos ou cada status), fila, prioridade, prazo (SLA) e responsável; em "Mais filtros": nível, categoria, empresa e criado de/até. "Limpar filtros" zera tudo. Ordenada pelo vencimento mais próximo e paginada (50). Por padrão mostra só abertos. Não há mais abas por fila |
+| Chamados (`Fila.jsx`) | Um bloco só, com todos os chamados que a pessoa pode ver. Visualização Lista ou Quadro (veja "Sistema completo"). Colunas da lista: número, empresa, assunto, categoria, status, prioridade, responsável e SLA. Filtros dentro da tela: busca, situação (Em aberto, Todos ou cada status), fila, prioridade, prazo (SLA) e responsável; em "Mais filtros": nível, categoria, empresa e criado de/até. "Limpar filtros" zera tudo. Ordenada pelo vencimento mais próximo e paginada (50). Por padrão mostra só abertos. Não há mais abas por fila |
 | Detalhe do chamado | Resumo (empresa, status, nível e fila, prioridade e responsável editáveis, SLA). Ações: Assumir, Escalar (nível e motivo), Resolver (mensagem de solução) e, só para quem tem a permissão `chamados.encerrar` (`pode()`), Encerrar (motivo). Conversa com abas "Resposta ao cliente" e "Nota interna" (sem seletor de resposta padrão desde 10/12/2026), opção "Aguardar resposta do cliente" e anexos. Lateral: cliente, outros chamados da empresa e histórico de eventos. O histórico traduz nível e status para os nomes, e o cabeçalho não repete o nome quando a fila tem o mesmo nome do nível |
 
 SLA na lista de chamados: a cor vem com ícone e texto (no prazo, perto de vencer, vencido ou pausado). O "tempo restante" é a diferença em horas corridas até o vencimento, como aproximação. O vencimento em si é calculado em horas úteis pelo banco.
@@ -59,33 +151,34 @@ Abas, todas pela API (veja "Configuração" em `docs/api.md`):
 
 O componente é a página do suporte. O botão flutuante ou item de menu que leva até ela fica a cargo do Silva Connect.
 
-```tsx
+```jsx
 import { SuporteTickets } from "sistema-tickets-web"; // nome do pacote: ver a pendência abaixo
 
 <SuporteTickets
-  apiUrl="https://<projeto>.supabase.co/functions/v1/api/v1"
+  apiUrl="https://<seu-servidor>/api/v1"
   obterTokenSso={() => tokenSsoDoUsuario}
 />
 ```
 
 - `apiUrl`: base da API, terminando em `/api/v1`.
 - `obterTokenSso`: devolve o JWT SSO atual (texto ou promessa). É chamada no login e sempre que a sessão expira.
+- `sessao`, `aoSessaoNova`, `aoSair` e `aoTrocarSessao` (opcionais, login próprio): no lugar de `obterTokenSso`, a página recebe a sessão emitida pela API (`{ token_sessao, expira_em }`). `aoSessaoNova(sessao)` é chamada quando a sessão é renovada, `aoSair(motivo)` ao sair (`"sair"`) ou quando a sessão vence (`"expirou"`) e `aoTrocarSessao(sessao)` ao trocar de empresa. Quem usa é a página `web/src/main.jsx`. (`aoEntrarComCodigo` saiu com o código de cliente.)
 - `api` (opcional): um cliente de API pronto (interface `ClienteApi`), no lugar de `apiUrl` e `obterTokenSso`. É o que a demonstração usa.
-- `chamadoInicial` (opcional): id de um chamado. O componente abre direto no detalhe dele (ex.: o link do e-mail, montado de `url_chamado_modelo`). O "← Voltar" leva à tela inicial do perfil (central para o cliente, fila para o time).
+- `chamadoInicial` (opcional): id de um chamado. O componente abre direto no detalhe dele (ex.: o link do e-mail, montado de `url_chamado_modelo`). O botão "Voltar" leva à tela inicial do perfil (central para o cliente, fila para o time).
 - `aoMudarTela(tela)` (opcional): chamada a cada troca de tela, com a tela atual (`{ nome: "detalhe", id }`, `{ nome: "fila" }` etc.). A plataforma pode usar para sincronizar a URL dela. O tipo `Tela` é exportado.
 - O **JWT SSO é gerado no servidor do Silva Connect**, com o segredo SSO da conta, e entregue ao navegador do usuário já assinado. Nunca gere o JWT no navegador: o segredo não pode sair do servidor. Formato do JWT em `docs/api.md` (seção Autenticação).
-- O componente importa o próprio CSS (`estilos.css`).
-- O `index.ts` também exporta `ApiTickets`, `ErroApi`, os tipos da API e o `MenuSuporte` (próxima seção).
+- O componente importa o próprio CSS: `estilos.css` e `sistema/sistema.css` como base e, por cima, `clivdesk.css` (visual do ClivDesk).
+- O `index.js` também exporta `ApiTickets`, `ErroApi` e o `MenuSuporte` (próxima seção). Sem TypeScript, os tipos da API deixaram de ser exportados.
 
 ### Menu flutuante do cliente: `<MenuSuporte>`
 
-Botão redondo para o **cliente** ficar em qualquer página da plataforma, sem levar o cliente para a página do suporte (`web/src/MenuSuporte.tsx`). Exporta também os tipos `PropsMenuSuporte` e `ChamadoCriado`.
+Botão redondo para o **cliente** ficar em qualquer página da plataforma, sem levar o cliente para a página do suporte (`web/src/MenuSuporte.jsx`).
 
-```tsx
+```jsx
 import { MenuSuporte } from "sistema-tickets-web";
 
 <MenuSuporte
-  apiUrl="https://<projeto>.supabase.co/functions/v1/api/v1"
+  apiUrl="https://<seu-servidor>/api/v1"
   obterTokenSso={() => tokenSsoDoUsuario}
   posicao="direita"
   aoCriarChamado={(c) => guardarNaPlataforma(c)} // { id, numero, assunto, status }
@@ -98,13 +191,13 @@ import { MenuSuporte } from "sistema-tickets-web";
 - Chat ao vivo só aparece se o usuário tem o módulo `chat` e `GET /chat/config` diz que o chat está ativo na conta.
 - Esc fecha o painel e o menu. Clique na sombra fecha o painel. Clique fora fecha o menu.
 - Só renderiza para o perfil **cliente**. Sem login válido (falha em `GET /me`) ou para o time, não mostra nada. O time usa `<SuporteTickets>`.
-- Usa a cor da marca da conta (`marca_cor` de `GET /me`). O CSS vem no mesmo arquivo de estilo da biblioteca (`dist-lib/sistema-tickets-web.css`).
-- Por baixo usa `TelasCliente` (agora exportado de `SuporteTickets.tsx`) e o `WidgetChat`, que ganhou a prop opcional `controle { aberto, definir, posicao }` para ser aberto pelo menu, sem o botão próprio. Novo ícone `ajuda` em `icones.tsx`.
+- Usa a cor da marca da conta (`marca_cor` de `GET /me`), aplicada inline em `--cor-marca` só neste componente. O CSS vem no mesmo arquivo de estilo da biblioteca (`dist-lib/sistema-tickets-web.css`).
+- Por baixo usa `TelasCliente` (agora exportado de `SuporteTickets.jsx`) e o `WidgetChat`, que ganhou a prop opcional `controle { aberto, definir, posicao }` para ser aberto pelo menu, sem o botão próprio. Novo ícone `ajuda` em `icones.jsx`.
 - A demonstração em HTML não usa o `MenuSuporte`. Para ver no ambiente local, use o botão "Plataforma" do simulador (`docs/como-rodar.md`).
 
 ## Build como biblioteca
 
-`npm --prefix web run build:lib` confere os tipos e gera, em `web/dist-lib/`, o `suporte-tickets.js` (ES module, cerca de 91 KB) e o CSS. O React e o `react-dom` ficam de fora: o Silva Connect fornece os dele. A configuração está em `web/vite.lib.config.ts` e a pasta `dist-lib/` está no `.gitignore`.
+`npm --prefix web run build:lib` gera, em `web/dist-lib/`, o `suporte-tickets.js` (ES module, cerca de 91 KB) e o CSS. O React e o `react-dom` ficam de fora: o Silva Connect fornece os dele. A configuração está em `web/vite.lib.config.js` e a pasta `dist-lib/` está no `.gitignore`.
 
 > A confirmar: o formato de entrega ao Silva Connect (pacote npm privado, CDN interno etc.) ainda não foi definido.
 
@@ -112,19 +205,19 @@ import { MenuSuporte } from "sistema-tickets-web";
 
 Um arquivo HTML único (cerca de 550 KB com o sistema completo) que mostra as telas reais sem servidor, sem banco e sem internet. Gere com `npm --prefix web run build:demo` (sai em `web/dist-demo/sistema-tickets-demonstracao.html`, pasta no `.gitignore`) e abra com dois cliques. Para desenvolver, `npm --prefix web run dev:demo`.
 
-- Usa a prop `api` do `SuporteTickets` com uma API em memória (`web/src/demo/apiDemo.ts`) que imita a real: perfis e visibilidade, transições de status, SLA em horas úteis (fuso fixo -03:00), pausa em "Aguardando cliente", escalação, reabertura, nota interna escondida do cliente, mascaramento de senhas e chaves, notificações e um job de SLA que roda a cada chamada.
-- Dados fictícios (`web/src/demo/dados.ts`): Carla e Bruno são clientes de empresas diferentes; André atende as filas Básico e Intermediário; Gabriela é gestora. Há 5 chamados de exemplo e 2 respostas padrão (guardadas na API da demonstração, mas sem uso pelas telas). O FAQ da demonstração é o mesmo arquivo importado no banco (`dados/faq-grupo-silva.json`, 146 perguntas e 2 produtos). Carla (Empresa Demonstração) tem só Terceirização Comercial e vê 90 perguntas; Bruno (Loja Exemplo) tem Terceirização + Marketing e vê 113. A versão dos dados da demonstração (`VERSAO`) subiu para 4: quem já tinha a demonstração aberta recomeça com os dados novos.
-- A demonstração abre como Gabriela (administradora), para o sistema completo aparecer de cara. Na barra do topo aparece "Versão de teste · data e hora do build" (valor definido em `web/vite.demo.config.ts`, horário de Brasília), para conferir se o arquivo aberto é o mais novo.
+- Usa a prop `api` do `SuporteTickets` com uma API em memória (`web/src/demo/apiDemo.js`) que imita a real: perfis e visibilidade, transições de status, SLA em horas úteis (fuso fixo -03:00), pausa em "Aguardando cliente", escalação, reabertura, nota interna escondida do cliente, mascaramento de senhas e chaves, notificações e um job de SLA que roda a cada chamada.
+- Dados fictícios (`web/src/demo/dados.js`): Carla e Bruno são clientes de empresas diferentes; André atende as filas Básico e Intermediário; Gabriela é gestora. Há 5 chamados de exemplo e 2 respostas padrão (guardadas na API da demonstração, mas sem uso pelas telas). O FAQ da demonstração é o mesmo arquivo importado no banco (`dados/faq-grupo-silva.json`, 146 perguntas e 2 produtos). Carla (Empresa Demonstração) tem só Terceirização Comercial e vê 90 perguntas; Bruno (Loja Exemplo) tem Terceirização + Marketing e vê 113. A versão dos dados da demonstração (`VERSAO`) subiu para 4: quem já tinha a demonstração aberta recomeça com os dados novos.
+- A demonstração abre como Gabriela (operadora), para o sistema completo aparecer de cara. Na barra do topo aparece "Versão de teste · data e hora do build" (valor definido em `web/vite.demo.config.js`, horário de Brasília), para conferir se o arquivo aberto é o mais novo.
 - A barra do topo troca de perfil, tem "Como testar" (roteiro curto) e "Recomeçar" (apaga os dados e volta ao início).
 - Os dados ficam no `localStorage` do navegador. Anexos só valem na mesma sessão.
-- O código de máscara de senhas é o mesmo da API (`supabase/functions/_shared/mascarar.ts`, importado pela demo; por isso o `tsconfig` tem `allowImportingTsExtensions`).
+- O código de máscara de senhas é o mesmo da API (`compartilhado/mascarar.js`, importado pela demo).
 - Verificado no navegador, abrindo o arquivo local: a fila do André tem as abas Básico, Intermediário e Avançado; escalar gerou a nota "Escalado de Básico para Intermediário" e o histórico "Nível Básico → Intermediário"; a Carla abriu o chamado #6 com previsão de 48 h úteis e o aviso de senha mascarada.
 
-> Atenção: a demonstração **não substitui a homologação** nem os testes da API real. É uma réplica das regras principais, para navegar e entender as telas. Não há banco, autenticação (SSO), limite de requisições nem LGPD.
+> Atenção: a demonstração **não substitui a homologação** nem os testes da API real. É uma réplica das regras principais, para navegar e entender as telas. Não há banco, autenticação (SSO ou login próprio), limite de requisições nem LGPD. A tela "Acessos de clientes" funciona em memória (convites de cliente sem e-mail, com link de mentira), mas os convites de equipe e o painel da plataforma não existem na demonstração.
 
 > Atenção: as regras do job não são simuladas: encerramento automático de chamado parado, lembrete, alertas de prazo na plataforma e e-mails. O "job de SLA" da demo só recalcula o que acontece a cada chamada.
 
-> A confirmar: a demo é uma segunda implementação das regras. Se a API mudar, a `apiDemo.ts` pode ficar diferente do comportamento real.
+> A confirmar: a demo é uma segunda implementação das regras. Se a API mudar, a `apiDemo.js` pode ficar diferente do comportamento real.
 
 ## Sistema completo (protótipo)
 
@@ -134,9 +227,22 @@ Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referên
 
 ### Estrutura
 
-- **Menu lateral** (`web/src/sistema/Shell.tsx`) com grupos, e cada item só aparece se o papel do usuário tem a permissão. Na barra superior: busca global (menus e `#número` do chamado), status do atendente (online, pausa com motivo ou offline), contador da fila do chat e sininho.
-- Menu, seções de Configurações e telas aparecem conforme `me.modulos` (`temModulo(modulo)` no contexto, em `web/src/contexto.tsx`) e conforme a permissão do papel (`pode`). Item sem módulo associado aparece sempre. Módulos do back-end de hoje: `chamados`, `kanban`, `papeis`, `equipe`, `status`, `politicas`, `conta`, `avaliacoes`, `auditoria`, `chat`, `chatbots`, `inicio`, `relatorios`, `artigos` e `distribuicao`. Com a API real, o time abre no Início.
+- **Menu lateral** (`web/src/sistema/Shell.jsx`) com grupos, e cada item só aparece se o papel do usuário tem a permissão. Na barra superior: busca global (menus e `#número` do chamado), status do atendente (online, pausa com motivo ou offline), contador da fila do chat e sininho.
+- Menu, seções de Configurações e telas aparecem conforme `me.modulos` (`temModulo(modulo)` no contexto, em `web/src/contexto.jsx`) e conforme a permissão do papel (`pode`). Item sem módulo associado aparece sempre. Módulos do back-end de hoje: `chamados`, `kanban`, `papeis`, `equipe`, `status`, `politicas`, `conta`, `avaliacoes`, `auditoria`, `chat`, `chatbots`, `inicio`, `relatorios`, `artigos`, `distribuicao` e `acesso` (login próprio: convites, desvincular, Dono e códigos de clientes). Com a API real, o time abre no Início.
 - A tela atual no contexto virou `{ nome, id?, preset?, secao? }`, com `navegar()` e `pode(permissao)`. `GET /me` ganhou `papel`, `permissoes_sistema`, `status` e `demonstracao`.
+
+### Visual das telas internas
+
+Desde 13/12/2026 as telas internas seguem o design system do ClivDesk (decisão 0016; `docs/designs/clivdesk-design-system.md`).
+
+- **Estilos.** `web/src/clivdesk.css` é importado em `SuporteTickets.jsx` depois de `sistema/sistema.css` (e também em `publico/Publico.jsx`). Ele traz os tokens do ClivDesk sob `.suporte`, remapeia as variáveis antigas (`--cor-marca` passa a ser o green-deep `#075101`) e sobrepõe botões, campos, abas, etiquetas de status e de SLA, cartões (canto de 16 px e sombra), barra lateral preta com item ativo em verde-limão, topo, tabelas, quadro, chat, administração e regras de celular. `estilos.css` e `sistema.css` continuam como base.
+- **Cor da conta.** `SuporteTickets.jsx` não aplica mais `--cor-marca` inline. A cor `marca_cor` vale só no `<MenuSuporte>` e no widget de chat do cliente.
+- **Logo.** `Logo` e `Etiqueta` (`componentes/marca.jsx`) aparecem na barra lateral (`sistema/Shell.jsx`) e no topo do cliente, com o nome e o logo da conta ao lado (`.marca-conta`).
+- **Títulos.** `Cabecalho` e `TituloMarcado` (`componentes/comuns.jsx`) põem o marca-texto na última palavra do título de cada tela, ou na palavra da prop `destaque`.
+- **Ícones.** `sistema/icones.jsx` mapeia os nomes para componentes `lucide-react` (tamanho 18, traço 1,5). Emojis e símbolos de texto foram trocados por ícones Lucide ou removidos. Os ícones de status e de SLA ficam em `componentes/comuns.jsx` (`IconeStatus`); `STATUS_ICONE` saiu de `util/formato.js`. As estrelas da avaliação são o ícone `Star`.
+- **Demonstração.** `web/demo.html` carrega Manrope e Open Sans pelo Google Fonts; o título é "ClivDesk · demonstração".
+- **Tamanhos maiores (passe "bolder", 13/12/2026).** Em `web/src/clivdesk.css`, o título de página (`.suporte h1`) passou de 32/40 para 40/48, com espaçamento entre letras de -.02em; no celular continua 26/32. O número dos indicadores (`.suporte .kpi-valor`) passou de 28/36 para 36/40, também com -.02em.
+- Nenhum emoji nos botões: o "Voltar" do `Cabecalho` usa o ícone `ArrowLeft` e a janela flutuante do chat usa `Maximize2` para abrir o Chat ao vivo (13/12/2026).
 
 ### Mapa do menu
 
@@ -148,87 +254,88 @@ Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referên
 | Clientes | Clientes, Empresas, Importar clientes | `clientes.ver`; importar: `clientes.editar` |
 | Relatórios | Item único. Indicadores e relatórios na mesma tela, com abas (Chamados, Satisfação, Chat ao vivo, Canais e acessos) e "Exportar dados" dentro de cada aba | `relatorios.ver`; aba Satisfação: `satisfacao.ver`; exportar: `relatorios.exportar`. Existe no real (módulo `relatorios`) |
 | Base de conhecimento | Artigos (perguntas e respostas por produto) | `artigos.editar` para criar, editar e apagar; quem não tem só lê. Existe no real (módulo `artigos`) |
-| Administração | Item único, sem submenu na lateral (tela `{ nome: "admin" }`). Abre a tela de configurações, que tem o menu interno dela (`admin-nav`, em `Admin.tsx`): Equipe (usuários e acessos, papéis e permissões, equipe e pausas), Estrutura (filas, categorias, prazos, horários e feriados), Atendimento online (personalizar chat, chatbots), Sistema (políticas de chamados, configurações gerais). Em Chamados também fica a seção **Distribuição** (`admin.estrutura`, módulo `distribuicao`) | O item aparece com pelo menos uma destas: `admin.equipe`, `admin.estrutura`, `admin.conta`, `admin.logs`, `chatbot.editar`, `chat.supervisionar` (campo `algumaPerm` do grupo). Dentro da tela, cada seção segue a permissão dela |
+| Administração | Item único, sem submenu na lateral (tela `{ nome: "admin" }`). Abre a tela de configurações, que tem o menu interno dela (`admin-nav`, em `Admin.jsx`): Equipe (usuários e acessos, papéis e permissões, equipe e pausas), Estrutura (filas, categorias, prazos, horários e feriados), Atendimento online (personalizar chat, chatbots), Sistema (políticas de chamados, configurações gerais). Em Chamados também fica a seção **Distribuição** (`admin.estrutura`, módulo `distribuicao`) | O item aparece com pelo menos uma destas: `admin.equipe`, `admin.estrutura`, `admin.conta`, `admin.logs`, `chatbot.editar`, `chat.supervisionar` (campo `algumaPerm` do grupo). Dentro da tela, cada seção segue a permissão dela |
 
-O grupo "Satisfação" saiu do menu: as avaliações estão na aba Satisfação de Relatórios e os chatbots estão na Administração. As telas antigas (`indicadores`, `personalizados`, `exportar`, `avaliacoes`, `relatorio`, `kanban`, `chatbots`, `chat-equipe`) ainda abrem, mas redirecionam para os novos lugares (`SuporteTickets.tsx`).
+O grupo "Satisfação" saiu do menu: as avaliações estão na aba Satisfação de Relatórios e os chatbots estão na Administração. As telas antigas (`indicadores`, `personalizados`, `exportar`, `avaliacoes`, `relatorio`, `kanban`, `chatbots`, `chat-equipe`) ainda abrem, mas redirecionam para os novos lugares (`SuporteTickets.jsx`).
 
 ### Módulos
 
-- **Início** (`Painel.tsx`): atalhos, indicadores, gráfico e meus chamados. Os 16 KPIs (cada um com definição e comparação com o período anterior) também aparecem em Relatórios. Com a API real, usam `GET /inicio` e `GET /painel`. As definições ficam em `supabase/functions/_shared/metricas.ts`; veja `docs/arquitetura.md`.
-  - **Início personalizável.** O botão "⚙ Personalizar" deixa cada pessoa escolher atalhos, indicadores (qualquer um dos 16) e blocos (gráfico e meus chamados). A escolha fica salva no navegador (`localStorage`, chave por conta e usuário), não na conta: troca de computador ou navegador volta ao padrão.
+- **Início** (`Painel.jsx`): atalhos, indicadores, gráfico e meus chamados. Os 16 KPIs (cada um com definição e comparação com o período anterior) também aparecem em Relatórios. Com a API real, usam `GET /inicio` e `GET /painel`. As definições ficam em `compartilhado/metricas.js`; veja `docs/arquitetura.md`.
+  - **Início personalizável.** O botão "Personalizar" (com o ícone de ajustes) deixa cada pessoa escolher atalhos, indicadores (qualquer um dos 16) e blocos (gráfico e meus chamados). A escolha fica salva no navegador (`localStorage`, chave por conta e usuário), não na conta: troca de computador ou navegador volta ao padrão.
   - **Padrão do atendente** (sem `chamados.ver_todos`): primeira fileira de atalhos, TMR, SLA, gráfico e meus chamados. **Padrão da supervisão:** 8 indicadores (criados, resolvidos, backlog, SLA, TMR, TMPR, CSAT e FCR).
   - "Meus chamados em aberto" mostra só Novo, Em atendimento e Aguardando cliente.
   - O contador do menu (meus abertos, aguardando, sem responsável, vencidos e chats em espera) consulta `GET /inicio/contadores` a cada 10 segundos.
-- **Chamados** (`telas/time/Fila.tsx`): um bloco só, separado em duas abas, cada uma com o número de chamados que cabem nos filtros atuais.
+- **Chamados** (`telas/time/Fila.jsx`): um bloco só, separado em duas abas, cada uma com o número de chamados que cabem nos filtros atuais.
   - **Sem responsável**: chamados abertos esperando alguém assumir, nas filas que a pessoa atende (a API só devolve esses ao atendente). Usa `GET /tickets?atribuicao=sem_responsavel`.
   - **Com responsável** (`atribuicao=com_responsavel`): quem tem `chamados.ver_todos` vê todos e filtra por **Responsável** (o filtro só aparece nesta aba). Para o atendente sem essa permissão a aba se chama **Comigo** e mostra só os dele; o filtro Responsável não aparece.
   - A aba escolhida fica salva no navegador (`suporte-chamados-aba`; padrão "Sem responsável"). Os atalhos "meus…" do Início abrem a aba Com responsável (para quem vê todos, já filtrada por quem está logado). O atalho "sem responsável" abre a aba Sem responsável.
   - Mesmos filtros e alternador Lista ⇄ Quadro de antes. O Quadro respeita a aba escolhida.
   - Situação "Novo (sem atendente)": é só o status Novo. Com a distribuição automática, um chamado Novo pode já ter responsável (ele continua Novo até o atendimento começar).
-- **Relatórios** (`Relatorios.tsx`): uma tela só, que junta indicadores (KPIs) e relatórios. Abas: Chamados, Satisfação (exige `satisfacao.ver`), Chat ao vivo (módulo `chat`) e Canais e acessos. Filtros: período (7, 15, 30, 60 ou 90 dias), fila e atendente.
+- **Relatórios** (`Relatorios.jsx`): uma tela só, que junta indicadores (KPIs) e relatórios. Abas: Chamados, Satisfação (exige `satisfacao.ver`), Chat ao vivo (módulo `chat`) e Canais e acessos. Filtros: período (7, 15, 30, 60 ou 90 dias), fila e atendente.
   - Cada aba mostra os cartões de indicador dela. Clicar num cartão abre ali mesmo o relatório que o explica (mapa `RELATORIO_DO_KPI`), com Gráfico ⇄ Tabela e botão CSV. Abaixo ficam chips com todos os relatórios da área.
   - A aba Chamados mostra também "Produtividade da equipe". A aba Satisfação mostra as avaliações dos clientes (componente `Avaliacoes` embutido).
   - Ficam ocultos na tela os relatórios `op-diario` (criados × resolvidos), `sla-niveis` (SLA por nível) e `chat-pico` (horários de pico), além dos gráficos de idade do backlog e horários de pico. Continuam existindo na API (lista `OCULTOS`).
   - "Relatórios personalizados" não aparece mais na tela. A rota `/relatorios-personalizados` continua na API.
   - **Exportar dados** é um botão dentro de cada aba. A pessoa escolhe a base da aba e marca as colunas na hora. Bases: Chamados (chamados e clientes), Satisfação (avaliações), Chat ao vivo (conversas) e Canais e acessos (backup em JSON, só com `admin.conta`). O CSV é filtrado no navegador a partir de `GET /exportar/{tipo}` e exige `relatorios.exportar`.
   - Com a API real, usa `GET /painel`, os relatórios e `GET /exportar/{tipo}`. O relatório de e-mails recebidos vem vazio até a fase 5.
-- **Janelas de chat flutuantes** (`ChatsFlutuantes.tsx`, montado no `Shell.tsx`): para quem tem o módulo `chat` e `chat.atender`. As conversas **em atendimento com a pessoa logada** aparecem no canto inferior direito, em qualquer tela, cada uma com o nome do cliente, a empresa e o número.
-  - Minimizar ou abrir clicando na barra (até 3 janelas abertas ao mesmo tempo; abrir uma quarta minimiza a mais antiga). Contador de mensagens não lidas na janela fechada ou minimizada. Responder direto dali (Enter envia). O botão "⤢" abre o Chat ao vivo.
+- **Janelas de chat flutuantes** (`ChatsFlutuantes.jsx`, montado no `Shell.jsx`): para quem tem o módulo `chat` e `chat.atender`. As conversas **em atendimento com a pessoa logada** aparecem no canto inferior direito, em qualquer tela, cada uma com o nome do cliente, a empresa e o número.
+  - Minimizar ou abrir clicando na barra (até 3 janelas abertas ao mesmo tempo; abrir uma quarta minimiza a mais antiga). Contador de mensagens não lidas na janela fechada ou minimizada. Responder direto dali (Enter envia). O botão com o ícone de expandir abre o Chat ao vivo.
   - Fechar (×) esconde a janela até o cliente escrever de novo (quando as não lidas aumentam).
   - Somem na tela Chat ao vivo, porque o console já mostra tudo. Consultam `GET /chats?situacao=ativos` a cada 3 segundos e a conversa aberta a cada 2,5 segundos (polling).
   - O estado (quais estão abertas e quais foram fechadas) fica salvo no navegador (`localStorage`, chave `suporte-chats-flutuantes`), não na conta.
-- **Chat ao vivo** (`Chat.tsx`): console do consultor com abas Em atendimento e Em espera. Ações: aceitar, responder, transferir, abrir chamado a partir da conversa e encerrar. Ao trocar de conversa, o detalhe e o painel são limpos e a resposta atrasada da conversa anterior é descartada. O erro das consultas periódicas some quando a consulta volta a funcionar; o erro de uma ação fica até a próxima ação. Horários das mensagens, "Na fila desde" e "Pausas recentes" usam o fuso da conta. Histórico. A tela "Equipe e pausas" (status de cada atendente, capacidade e pausas) agora é seção da Administração. **Widget flutuante do cliente** (canto inferior direito): chatbot, fila com posição e tempo estimado, e nota de 1 a 5 ao final do atendimento. "Encerrar conversa" mostra erro se a API falhar.
+- **Chat ao vivo** (`Chat.jsx`): console do consultor com abas Em atendimento e Em espera. Ações: aceitar, responder, transferir, abrir chamado a partir da conversa e encerrar. Ao trocar de conversa, o detalhe e o painel são limpos e a resposta atrasada da conversa anterior é descartada. O erro das consultas periódicas some quando a consulta volta a funcionar; o erro de uma ação fica até a próxima ação. Horários das mensagens, "Na fila desde" e "Pausas recentes" usam o fuso da conta. Histórico. A tela "Equipe e pausas" (status de cada atendente, capacidade e pausas) agora é seção da Administração. **Widget flutuante do cliente** (canto inferior direito): chatbot, fila com posição e tempo estimado, e nota de 1 a 5 ao final do atendimento. "Encerrar conversa" mostra erro se a API falhar.
   - Com a API real (fase 2), o console e o widget usam as rotas `/chats/*` e `/chat/*` (veja `docs/api.md`). O menu mostra "Chat ao vivo" quando `me.modulos` traz `chat`; a seção Chatbots da Administração aparece com `chatbots`.
   - O widget recarrega a configuração (`GET /chat/config`) cada vez que é aberto. No horário de atendimento, sem ninguém online, mostra "Consultores ocupados: você entra na fila". Fora do horário, mostra "Fora do horário de atendimento".
   - Console vazio no modo real: "Ninguém esperando. Novas conversas aparecem aqui sozinhas."
   - As telas **consultam a API de tempos em tempos (polling)**. Não há tempo real (Realtime): a mensagem pode demorar alguns segundos para aparecer.
-- **Satisfação** (`Satisfacao.tsx`, sem item próprio no menu): avaliações (CSAT, NPS, distribuição das notas, comentários), usadas na aba Satisfação de Relatórios; construtor de chatbot (seção Chatbots da Administração) com 7 tipos de bloco e simulador, e base de conhecimento (FAQ por produto, descrita abaixo). O motor do chatbot é o mesmo da API: a demonstração importa `supabase/functions/_shared/chatbot.ts` (por isso `web/vite.config.ts` libera `fs.allow: [".."]`).
-- **Base de conhecimento (FAQ)** (`Satisfacao.tsx`, componente de artigos). Mostra o total de perguntas, quantas estão publicadas e quantas estão "a validar" (rascunho: o cliente não vê). Filtros: busca (a partir de 3 letras, mesma regra da API), produto, seção e situação (publicadas, rascunhos, a validar). A tabela traz código, pergunta com trecho da resposta, seção, produtos ("Todos" quando não há produto), visualizações, "achou útil" (%) e situação. Quem tem `artigos.editar` vê "Nova pergunta" e "editar". O formulário tem código, pergunta, resposta, seção do FAQ (com sugestão das seções que já existem), link opcional, categoria em que a pergunta é sugerida ao abrir chamado, produtos (nenhum marcado = todos os clientes), palavras-chave, "Publicada (o cliente vê)" e "Resposta a validar". Se a pergunta está publicada e a validar ao mesmo tempo, a tela avisa que o cliente vai ver. "Apagar" pede confirmação.
-- **Perguntas frequentes do cliente** (`telas/cliente/Faq.tsx`, novo, usado por `CentralAjuda.tsx` e `AbrirChamado.tsx`): carrega `GET /artigos` (a API já devolve só o que o cliente pode ver). Se a consulta falhar, a tela segue sem FAQ. Agrupa por seção; sem seção, vai para "Outras perguntas".
-- **Clientes** (`Clientes.tsx`): clientes, empresas e importação por CSV em 3 passos (na demonstração, o e-mail de cada linha passa pela mesma validação da API; linha com e-mail inválido entra na lista de erros). Em Empresas, a coluna "Produtos" mostra os produtos contratados; quem tem `clientes.editar` marca e desmarca (`PUT /empresas-clientes/{id}/produtos`). Empresa sem produto mostra "Nenhum produto: os clientes só veem perguntas gerais". Normalmente os produtos chegam do Silva Connect na sincronização (`POST /empresas-clientes`).
+- **Satisfação** (`Satisfacao.jsx`, sem item próprio no menu): avaliações (CSAT, NPS, distribuição das notas, comentários), usadas na aba Satisfação de Relatórios; construtor de chatbot (seção Chatbots da Administração) com 7 tipos de bloco e simulador, e base de conhecimento (FAQ por produto, descrita abaixo). O motor do chatbot é o mesmo da API: a demonstração importa `compartilhado/chatbot.js` (por isso `web/vite.config.js` libera `fs.allow: [".."]`).
+- **Base de conhecimento (FAQ)** (`Satisfacao.jsx`, componente de artigos). Mostra o total de perguntas, quantas estão publicadas e quantas estão "a validar" (rascunho: o cliente não vê). Filtros: busca (a partir de 3 letras, mesma regra da API), produto, seção e situação (publicadas, rascunhos, a validar). A tabela traz código, pergunta com trecho da resposta, seção, produtos ("Todos" quando não há produto), visualizações, "achou útil" (%) e situação. Quem tem `artigos.editar` vê "Nova pergunta" e "editar". O formulário tem código, pergunta, resposta, seção do FAQ (com sugestão das seções que já existem), link opcional, categoria em que a pergunta é sugerida ao abrir chamado, produtos (nenhum marcado = todos os clientes), palavras-chave, "Publicada (o cliente vê)" e "Resposta a validar". Se a pergunta está publicada e a validar ao mesmo tempo, a tela avisa que o cliente vai ver. "Apagar" pede confirmação.
+- **Perguntas frequentes do cliente** (`telas/cliente/Faq.jsx`, novo, usado por `CentralAjuda.jsx` e `AbrirChamado.jsx`): carrega `GET /artigos` (a API já devolve só o que o cliente pode ver). Se a consulta falhar, a tela segue sem FAQ. Agrupa por seção; sem seção, vai para "Outras perguntas".
+- **Clientes** (`Clientes.jsx`): clientes, empresas e importação por CSV em 3 passos (na demonstração, o e-mail de cada linha passa pela mesma validação da API; linha com e-mail inválido entra na lista de erros). Em Empresas, a coluna "Produtos" mostra os produtos contratados; quem tem `clientes.editar` marca e desmarca (`PUT /empresas-clientes/{id}/produtos`). Empresa sem produto mostra "Nenhum produto: os clientes só veem perguntas gerais". Normalmente os produtos chegam do Silva Connect na sincronização (`POST /empresas-clientes`).
 
 > Atenção: o módulo `clientes` ainda não existe no back-end real, então a coluna "Produtos" de Empresas só aparece na demonstração. > A confirmar: com a API real, `GET /empresas-clientes` devolve os produtos como códigos (`id_externo`) e `GET /produtos` devolve os ids; a tela compara com os ids. Isso precisa ser ajustado quando o módulo existir no back-end.
-- **Quadro** (`Kanban.tsx`): deixou de ser tela própria. É a visualização "Quadro" da tela Chamados e usa os mesmos filtros (o filtro de situação só aparece na Lista). Cartões por status; arrastar um cartão segue as regras de transição da API. O alternador Lista ⇄ Quadro fica no topo e a escolha é salva no navegador (`localStorage`, chave `suporte-chamados-visao`).
-- **Administração** (`Admin.tsx`), Configurações com menu interno (`admin-nav`) e busca. Na lateral, é um item único:
+- **Quadro** (`Kanban.jsx`): deixou de ser tela própria. É a visualização "Quadro" da tela Chamados e usa os mesmos filtros (o filtro de situação só aparece na Lista). Cartões por status; arrastar um cartão segue as regras de transição da API. O alternador Lista ⇄ Quadro fica no topo e a escolha é salva no navegador (`localStorage`, chave `suporte-chamados-visao`).
+- **Administração** (`Admin.jsx`), Configurações com menu interno (`admin-nav`) e busca. Na lateral, é um item único:
   - políticas, em 8 abas: Clientes, Atendentes, Chamados por e-mail, Respostas por e-mail, Notificações por e-mail, Avaliação, Reabertura e Geral. O campo "Atribuição automática de atendentes" saiu daqui: agora é a seção Distribuição;
-  - **Distribuição** (`Distribuicao.tsx`, grupo Chamados, `admin.estrutura`): ver abaixo;
+  - **Distribuição** (`Distribuicao.jsx`, grupo Chamados, `admin.estrutura`): ver abaixo;
   - chamados inativos;
   - filas, categorias, SLA e turnos (reaproveita as telas que já existem);
   - personalizar o chat, chatbots e equipe e pausas (esta com `chat.supervisionar`);
   - e-mail: caixa de entrada, simular recebimento, modelos, logs de recebidos e enviados;
   - API e tokens (o token aparece uma única vez) e webhooks (testar e ver entregas);
-  - usuários e acessos e papéis e permissões (matriz de 16 permissões);
+  - usuários e acessos e papéis e permissões (matriz de 16 permissões). Com o módulo `acesso` (API real), **Usuários e acessos** ganha o bloco **Convites** (e-mail, papel entre os que a pessoa pode convidar, situação pendente, aceito, revogado ou vencido, e "Revogar"; ao convidar, a tela mostra o link para copiar quando o e-mail não saiu), o botão "Novo usuário (SSO)" e, no menu de cada pessoa, **Transferir papel de Operador** (só o Operador) e **Desvincular da empresa** (com confirmação). O bloco Convites só aparece para o Operador (Dono; o Gestor recebe `403`). O Operador aparece em destaque e sem seletor de papel;
+  - **Acessos de clientes** (grupo Segurança e acessos, `clientes.editar`, módulo `acesso`; `Clientes.jsx`, componente `AcessosClientes`; veja a tabela de CNPJ acima): o Operador cadastra empresa cliente local e convida os clientes por e-mail (link de 7 dias, mostrado uma vez para copiar). Revogar um convite pendente invalida o link; quem já entrou continua com acesso. A API só aceita o Operador (o Gestor vê a seção, mas a tela mostra o aviso e a API devolveria `403`). Substitui os antigos "Códigos de clientes", que saíram em 13/12/2026;
   - lista de bloqueio e IPs permitidos;
   - auditoria e log de acessos.
-- **Distribuição** (Administração › Chamados › Distribuição, `Distribuicao.tsx`, usa `/admin/distribuicao`): define como os chamados novos ganham responsável sozinhos.
+- **Distribuição** (Administração › Chamados › Distribuição, `Distribuicao.jsx`, usa `/admin/distribuicao`): define como os chamados novos ganham responsável sozinhos.
   - **Como distribuir**: Desligada (o chamado fica em "Sem responsável" até alguém assumir), Rodízio (um para cada pessoa da fila, em ordem; recebe quem pegou chamado há mais tempo) ou Menos ocupado (quem tem menos chamados abertos; empate segue o rodízio).
   - Filtros (desativados com a distribuição desligada): "Só para quem está online" (pausa e offline ficam de fora), "Ao escalar, entregar para alguém da nova fila" e "Limite de chamados abertos por pessoa" (0 a 500; 0 = sem limite). Botões Salvar e Cancelar; valem para os próximos chamados.
   - **Filas agora** (atualiza a cada 15 segundos): para cada fila ativa, quantos chamados estão sem responsável, quem é o próximo a receber e a tabela de membros com status, chamados abertos, último recebido ("nunca" se for o caso) e se recebe ("Não (não está online)" ou "Não (no limite)").
   - **Distribuir agora** (por fila) e **Distribuir todos agora** entregam os chamados que já estão sem responsável. Ficam desabilitados com a distribuição desligada, sem chamados pendentes ou com alterações não salvas. A tela diz quantos foram distribuídos e quantos seguem sem responsável porque ninguém pode receber.
-- **Acompanhamento do atendente** (`Atendente.tsx`, tela `atendente`): abre ao clicar no nome do atendente em Relatórios, Equipe e pausas e Usuários e acessos. Usa `GET /equipe/{id}/atividade`. Mostra:
+- **Acompanhamento do atendente** (`Atendente.jsx`, tela `atendente`): abre ao clicar no nome do atendente em Relatórios, Equipe e pausas e Usuários e acessos. Usa `GET /equipe/{id}/atividade`. Mostra:
   - resumo (abertos, aguardando cliente, vencidos, resolvidos em 30 dias, TMR, nota média e chats ativos);
   - chamados em aberto, do mais antigo para o mais novo, com o tempo correndo, o prazo e o último envio ao cliente;
   - as últimas 30 tratativas enviadas;
   - as últimas 10 conversas do chat.
   - Supervisão (`chamados.ver_todos` ou `chat.supervisionar`) abre qualquer atendente; o atendente abre só o próprio.
-- **Gráficos** (`graficos.tsx`): linha, barras, barras horizontais e mapa de calor, com tooltip e paleta de cores validada.
+- **Gráficos** (`graficos.jsx`): linha, barras, barras horizontais e mapa de calor, com tooltip e paleta de cores validada. Desde 13/12/2026 a paleta categórica é `#2f8a1f`, `#2a78d6`, `#eb6834`, `#1baf7a`, `#6250d6`, `#eda100`, `#e87ba4` e `#9a6324` (a primeira série é o verde da marca) e a escala sequencial vai de `#eef3ea` a `#075101`. A validação passa em todas as checagens; o aviso de contraste em 3 cores é coberto pela legenda e pela opção de ver como tabela.
 - A demonstração também simula clientes entrando na fila do chat e respondendo.
 
 ### Mudanças nas telas existentes
 
 - **Menu enxuto (10/12/2026).** Chamados e Relatórios são itens únicos, sem submenus. "Meus chamados" saiu do menu: virou a aba "Com responsável" ("Comigo" para o atendente) da tela Chamados. Os filtros que eram submenus (situação, prazos, prioridade, visões) ficam dentro da tela Chamados. As seções "Dados da empresa", "Logotipo e cores" e "Sessão e login" saíram da Administração; as rotas `/admin/conta` e `/admin/seguranca` continuam na API. O fuso fica no padrão America/Sao_Paulo e não é mais editável pela tela.
 - **Administração sem submenu na lateral (10/12/2026).** Virou um item único (`{ nome: "admin" }`), que abre a tela de configurações com o menu interno dela. O item aparece para quem tem ao menos uma destas permissões: `admin.equipe`, `admin.estrutura`, `admin.conta`, `admin.logs`, `chatbot.editar`, `chat.supervisionar`.
-- **Respostas padrão saíram das telas (10/12/2026).** Saíram a seção da Administração, a aba "respostas" de `Configuracoes.tsx`, o seletor "Resposta padrão" da caixa de resposta do chamado (`conversa.tsx`, `DetalheTime.tsx`), a "Resposta rápida" do console do chat (`Chat.tsx`) e a função `aplicarVariaveis` (`util/formato.ts`). As rotas `/respostas-padrao` e a tabela continuam na API e no banco.
-- **Topo do chamado, para o time** (`DetalheTime.tsx`): o bloco, que se chamava "Solicitação do cliente", agora é **"O que o cliente está pedindo"**. Traz:
+- **Respostas padrão saíram das telas (10/12/2026).** Saíram a seção da Administração, a aba "respostas" de `Configuracoes.jsx`, o seletor "Resposta padrão" da caixa de resposta do chamado (`conversa.jsx`, `DetalheTime.jsx`), a "Resposta rápida" do console do chat (`Chat.jsx`) e a função `aplicarVariaveis` (`util/formato.js`). As rotas `/respostas-padrao` e a tabela continuam na API e no banco.
+- **Topo do chamado, para o time** (`DetalheTime.jsx`): o bloco, que se chamava "Solicitação do cliente", agora é **"O que o cliente está pedindo"**. Traz:
   - **Motivo do chamado** (a categoria e a descrição da categoria), **Quem pediu** (pessoa e empresa; "Sistema (API)" se não houve pessoa), **Por onde** (origem em palavras: Portal de suporte, Chat ao vivo, E-mail ou Integração (API)), **Quando** e **Nível e prioridade** (com Básico, Intermediário e Avançado);
   - a descrição inteira e as informações preenchidas (campos extras da categoria, com o rótulo do campo);
   - as provas (prints e vídeos do cliente), o relógio "Em aberto há…" (atualiza a cada 30 segundos; amarelo em alerta de prazo e vermelho com prazo vencido) e a última resposta enviada ao cliente.
   - Na conversa, cada mensagem do time sai marcada "Enviado ao cliente · portal e e-mail" e a do cliente "Recebido do cliente".
-- **Abas do chamado, para o time** (`DetalheTime.tsx`), abaixo do bloco acima:
+- **Abas do chamado, para o time** (`DetalheTime.jsx`), abaixo do bloco acima:
   - **Conversa**: respostas ao cliente e notas internas.
   - **Cliente**: usa `GET /tickets/{id}/cliente`. Mostra quem é (nome, e-mail, desde quando, último acesso), a empresa e os produtos contratados, números (chamados no total, em aberto, resolvidos, chats e nota média), "Outros chamados desta pessoa" (ou da empresa, se o chamado não foi aberto por um cliente) e os chats recentes. Os outros chamados respeitam a visibilidade de quem olha.
   - **Histórico** (com contador): eventos do chamado. A troca de responsável mostra "de → para" pelo **nome**. A atribuição automática aparece como "sistema · Distribuição automática".
-- **Abrir chamado** (`AbrirChamado.tsx`): a descrição precisa de no mínimo 200 caracteres (há contador e um exemplo de texto) e, para o cliente, pelo menos uma foto ou vídeo. O time pode anexar depois (ex.: chamado recebido por telefone).
+- **Abrir chamado** (`AbrirChamado.jsx`): a descrição precisa de no mínimo 200 caracteres (há contador e um exemplo de texto) e, para o cliente, pelo menos uma foto ou vídeo. O time pode anexar depois (ex.: chamado recebido por telefone).
 
 - A tela Chamados ainda aceita presets (situação, prazos, prioridade, meus, sem-responsavel), por exemplo os vindos dos atalhos do Início: ela abre com os filtros já aplicados e na aba certa (`meus`, `meus-aguardando` e `meus-resolvidos` abrem Com responsável; `sem-responsavel` abre Sem responsável).
 - `Configuracoes` aceita `abaInicial` e `semAbas`.
@@ -239,7 +346,7 @@ O grupo "Satisfação" saiu do menu: as avaliações estão na aba Satisfação 
 
 ### Papéis
 
-Quatro papéis padrão: Administrador (tudo), Gestor, Supervisor e Atendente. As permissões são as 16 da matriz de papéis, por exemplo `chamados.encerrar`, `chat.atender`, `relatorios.exportar`, `admin.equipe`. Na API real, o papel e as permissões do usuário vêm em `GET /me` (`papel`, `permissoes_sistema`) e são conferidos no servidor. Veja `docs/permissoes.md`.
+Quatro papéis padrão: Dono (mostrado como **Operador** nas telas: tudo, e quem o gestor do produto convida ao cadastrar a empresa), Gestor (as 16 permissões, mas sem convidar nem desvincular), Supervisor e Atendente (mostrado como Colaborador nas telas de convite e de equipe). O papel Administrador saiu em 13/12/2026. As permissões são as 16 da matriz de papéis, por exemplo `chamados.encerrar`, `chat.atender`, `relatorios.exportar`, `admin.equipe`. Na API real, o papel e as permissões do usuário vêm em `GET /me` (`papel`, `permissoes_sistema`) e são conferidos no servidor. Veja `docs/permissoes.md`.
 
 > Atenção: no back-end real, as políticas são salvas, mas só quatro são aplicadas (`cliente.pode_definir_prioridade`, `reabertura.permitida`, `geral.remover_avaliacao_ao_reabrir` e `avaliacao.chamado_ao_finalizar`). Cronômetros não rodam. A atribuição automática roda (seção Distribuição, tela e `/admin/distribuicao`). Veja `docs/api.md`.
 
@@ -251,11 +358,11 @@ Quatro papéis padrão: Administrador (tudo), Gestor, Supervisor e Atendente. As
 
 ## Ambiente de desenvolvimento
 
-`web/src/main.tsx` é uma página só para desenvolvimento local: lê o JWT SSO do parâmetro `?sso=` da URL (guarda em `sessionStorage` da aba e limpa a barra de endereço) ou de um campo para colar. O parâmetro `?chamado=<id>` abre direto num chamado. Como gerar o link: `docs/como-rodar.md`. Em produção, quem renderiza o componente é a plataforma.
+`web/src/main.jsx` é a página das telas (`npm run web:dev`, ou `web/dist` servido pelo servidor Express). Sem sessão, mostra as telas públicas do login próprio (veja acima); com a sessão emitida pela API, mostra o `SuporteTickets`, ou o `PainelPlataforma` quando a sessão é do gestor do produto. A API vem de `VITE_API_URL` (padrão `http://127.0.0.1:3000/api/v1`). Para o SSO local, lê o JWT do parâmetro `?sso=` da URL (guarda em `sessionStorage` da aba e limpa a barra de endereço) ou de um campo para colar (rodapé, só em modo de desenvolvimento). O parâmetro `?chamado=<id>` abre direto num chamado. Como gerar o link: `docs/como-rodar.md`. Em produção, quem renderiza o componente é a plataforma.
 
 ## Pendências
 
-- O visual "padrão do Silva Connect" não foi aplicado. As telas têm estilo próprio, com a cor da marca da conta.
+- O visual "padrão do Silva Connect" não foi aplicado. As telas têm o visual do ClivDesk (desde 13/12/2026). A cor da marca da conta só vale no `<MenuSuporte>` e no widget de chat.
 - Os links sugeridos das categorias (`artigos_sugeridos`) continuam sendo buscados só no título. A busca de perguntas do FAQ usa `GET /artigos`.
 - A deflexão (autoatendimento) conta só conversas resolvidas pelo chatbot; abrir ou votar em artigo ainda não entra na métrica.
 - As perguntas "a validar" (32) precisam de validação interna antes de publicar. Estão como rascunho, e o cliente não vê.

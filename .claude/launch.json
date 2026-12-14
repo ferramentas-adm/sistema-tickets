@@ -2,6 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "servidor",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--watch", "servidor/main.js"],
+      "port": 3000
+    },
+    {
       "name": "telas",
       "runtimeExecutable": "npm",
       "runtimeArgs": [

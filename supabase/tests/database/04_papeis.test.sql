@@ -10,16 +10,16 @@ insert into tickets.contas (id, nome, slug) values
   ('a1000000-0000-4000-8000-000000000000', 'Conta P1', 'conta-p1'),
   ('b1000000-0000-4000-8000-000000000000', 'Conta P2', 'conta-p2');
 
--- Conta nova já nasce com os quatro papéis padrão (trigger contas_papeis_padrao).
+-- Conta nova já nasce com os quatro papéis padrão (sem Administrador desde a decisão 0018) (trigger contas_papeis_padrao).
 select is(
   (select array_agg(nome order by nome) from tickets.papeis where conta_id = 'a1000000-0000-4000-8000-000000000000'),
-  array['Administrador', 'Atendente', 'Gestor', 'Supervisor'],
+  array['Atendente', 'Dono', 'Gestor', 'Supervisor'],
   'conta nova recebe os papéis padrão');
 
 select ok(
   (select 'admin.equipe' = any(permissoes) and sistema from tickets.papeis
-   where conta_id = 'a1000000-0000-4000-8000-000000000000' and nome = 'Administrador'),
-  'Administrador é papel do sistema e gerencia a equipe');
+   where conta_id = 'a1000000-0000-4000-8000-000000000000' and nome = 'Gestor'),
+  'Gestor é papel do sistema e gerencia a equipe');
 
 select ok(
   (select not ('admin.equipe' = any(permissoes)) and 'chamados.atender' = any(permissoes) from tickets.papeis
@@ -39,7 +39,7 @@ insert into tickets.usuarios (id, conta_id, id_externo, nome, email, perfil) val
 
 select is(
   (select p.nome from tickets.usuarios u join tickets.papeis p on p.id = u.papel_id where u.id = 'a1000000-0000-4000-8000-0000000000a1'),
-  'Administrador', 'gestor novo vira Administrador');
+  'Gestor', 'gestor novo vira Gestor');
 select is(
   (select p.nome from tickets.usuarios u join tickets.papeis p on p.id = u.papel_id where u.id = 'a1000000-0000-4000-8000-0000000000a2'),
   'Atendente', 'atendente novo vira Atendente');

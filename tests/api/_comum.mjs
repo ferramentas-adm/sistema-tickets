@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
-export const BASE = process.env.API_URL ?? "http://127.0.0.1:44321/functions/v1/api/v1";
+export const BASE = process.env.API_URL ?? "http://127.0.0.1:3000/api/v1";
 export const TOKEN_CONTA = "tk_local_teste_grupo_silva";
 export const TOKEN_OUTRA_CONTA = "tk_local_teste_outra_conta_0123456789abcdef";
 export const SEGREDO_SSO = "sso_local_teste_grupo_silva_0123456789abcdef";

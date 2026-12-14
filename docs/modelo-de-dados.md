@@ -1,10 +1,16 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261203000100`). Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261214000200`).
+
+> A migration `20261213000100_login_autonomo.sql` (colunas novas em `contas` e `usuarios`, tabelas `convites_equipe` e `codigos_clientes`, papel Dono e cinco funções de login) foi aplicada na homologação e no Supabase local em 13/12/2026, e o teste pgTAP `07_login_autonomo.test.sql` passa nos dois. Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
+
+> A migration `20261214000100_cnpj.sql` (cadastro com CNPJ) está aplicada no Supabase local e na homologação na nuvem (`tacijmnykceoseapwojb`), desde 13/12/2026. O nome do arquivo tem a data 14/12, mas ela foi escrita em 13/12/2026.
+
+> A migration `20261214000200_cadastro_interno.sql` (decisão `docs/decisoes/0018-cadastro-interno-sem-administrador.md`) cria `gestores_produto`, generaliza `convites_equipe`, tira o papel Administrador e remove `criar_conta_autonoma` e `codigo_cliente_por_hash`. Está aplicada e testada (pgTAP 111/111) no Supabase local. Aplicada na homologação em 13/12/2026.
 
 ## Regras gerais
 
-- Toda tabela tem `conta_id`, exceto `contas`, que é a própria conta. Em `configuracoes_conta` e `ticket_contadores`, `conta_id` é a chave primária.
+- Toda tabela tem `conta_id`, exceto `contas`, que é a própria conta, `cnpj_consultas` (cache global de CNPJ, exceção aprovada em 13/12/2026; veja a seção "CNPJ" e a decisão `docs/decisoes/0017-cache-global-de-cnpj-sem-conta-id.md`) e `gestores_produto` (quem usa o painel da plataforma, segunda exceção aprovada em 13/12/2026; veja "Login autônomo" e a decisão `docs/decisoes/0018-cadastro-interno-sem-administrador.md`). Em `configuracoes_conta` e `ticket_contadores`, `conta_id` é a chave primária.
 - Chave primária `id` do tipo `uuid` (`gen_random_uuid()`), salvo onde indicado.
 - Datas em `timestamptz` (UTC). Fuso padrão `America/Sao_Paulo`.
 - Todas as tabelas têm `criado_em` e `atualizado_em` (gatilho `definir_atualizado_em`), exceto `ticket_eventos`, `pausas`, `avaliacoes`, `log_acessos` e `relatorios_personalizados`, que são registros e não têm `atualizado_em` (`pausas` nem tem `criado_em`: usa `inicio` e `fim`). As tabelas de ligação `empresa_produtos` e `artigo_produtos` também não têm `atualizado_em`, nem `id` próprio: a chave primária é o par de ids (`artigo_produtos` não tem `criado_em`).
@@ -42,8 +48,24 @@ Empresa que usa o sistema. Única tabela sem `conta_id`.
 | marca_cor | text | Opcional. Formato `#RRGGBB` |
 | fuso_padrao | text | Padrão `America/Sao_Paulo` |
 | token_api_hash | text | Único. Só o hash SHA-256 (hex) do token da conta |
+| criada_por_auth_id | uuid | Único. Identidade (`auth.users.id`) que cadastrou a empresa pelo cadastro público do login próprio. **Não é mais gravada** desde a migration `20261214000200` (sem cadastro público). Sem chave estrangeira. Nulo nas contas criadas por `criar_conta` ou pelo painel |
+| criada_por_gestor_id | uuid | FK `gestores_produto`. Gestor do produto que cadastrou a empresa pelo painel da plataforma. Opcional (nulo nas contas criadas por `criar_conta`) |
 | sso_segredo_id | uuid | Id do segredo do SSO (HS256) no Supabase Vault. O segredo não fica na tabela |
+| cnpj | text | CNPJ da empresa assinante, normalizado: 14 caracteres, 12 alfanuméricos maiúsculos e 2 dígitos (check `^[0-9A-Z]{12}[0-9]{2}$`). Opcional. Não há índice único. O painel recusa CNPJ repetido entre empresas assinantes (`plataforma_criar_conta`, com trava por CNPJ); `PATCH /conta` não confere |
+| razao_social, nome_fantasia | text | Da Receita. Opcionais |
+| situacao_cadastral | text | Da Receita, em maiúsculas (ATIVA, BAIXADA, INAPTA, SUSPENSA, NULA). Opcional |
+| situacao_em | date | Data da situação cadastral. Opcional |
+| cnae_principal | jsonb | `{ "codigo", "descricao" }`. Opcional |
+| porte, natureza_juridica | text | Da Receita. Opcionais |
+| capital_social | numeric(18,2) | Da Receita. Opcional |
+| endereco | jsonb | Logradouro, número, complemento, bairro, município, UF e CEP. Em MEI e empresário individual só município, UF e CEP |
+| telefone_receita, email_receita | text | Declarados na Receita. Nulos em MEI e empresário individual (LGPD) |
+| dados_receita_em | timestamptz | Data da consulta à Receita que gerou os dados. **Nulo com CNPJ preenchido quer dizer "dados pendentes"**: a rotina de preenchimento completa |
+| responsavel_nome, responsavel_email, responsavel_telefone | text | Contato do responsável, digitado. Até 200, 200 e 40 caracteres (check) |
+| nicho | text | Ramo da empresa, digitado. Nasce com a descrição do CNAE principal. Até 200 caracteres (check) |
 | criado_em, atualizado_em | timestamptz | |
+
+A API (`tickets_api`) altera, além de nome, marca e fuso, as colunas de CNPJ, da Receita, de responsável e `nicho` (`grant update` por coluna, migration `20261214000100_cnpj.sql`). Todas as colunas novas aceitam nulo, então as contas que já existiam continuam valendo.
 
 > Divergência do planejado: o escopo previa `marca` e `token_api`. O código tem `marca_logo_url`, `marca_cor`, `token_api_hash` (nunca o token) e `sso_segredo_id`.
 
@@ -56,31 +78,40 @@ Empresas atendidas pela conta.
 | id | uuid | PK |
 | conta_id | uuid | FK `contas` |
 | id_externo | text | Id na plataforma de origem |
-| nome | text | |
+| nome | text | Na criação pela tela, vem da razão social e pode ser editado. A sincronização em lote sobrescreve a cada envio |
 | ativa | boolean | Padrão `true` |
+| cnpj | text | Normalizado, mesmo formato de `contas.cnpj`. Opcional |
+| cnpj_origem | text | Quem informou o CNPJ: `administrador` (tela), `integracao` (sincronização em lote) ou `cliente` (valor de dados antigos: CNPJ informado pelo cliente ao entrar com código; o convite por e-mail não grava mais). Check. Nulo sem CNPJ |
+| razao_social, nome_fantasia, situacao_cadastral, situacao_em, cnae_principal, porte, capital_social, natureza_juridica, endereco, telefone_receita, email_receita, dados_receita_em | | Os mesmos de `contas` (lista fixa de campos da Receita; mesmas regras para MEI e empresário individual) |
+| responsavel_nome, responsavel_email, responsavel_telefone | text | Contato do responsável, digitado |
 
-Únicos: `(conta_id, id_externo)`, `(conta_id, id)`.
+Únicos: `(conta_id, id_externo)`, `(conta_id, id)` e o índice único parcial `empresas_clientes_cnpj_unico (conta_id, cnpj)` onde `cnpj` não é nulo: **o CNPJ é único por conta**. Repetir na mesma conta dá `23505`, traduzido em `409 cnpj_ja_cadastrado`. Empresas clientes de contas diferentes podem ter o mesmo CNPJ.
 
 ### usuarios
 
-Usuários por referência. O login vem da plataforma de origem.
+Usuários por referência. O login vem da plataforma de origem (SSO) ou do login próprio (Supabase Auth). Cada linha é um **vínculo** entre uma pessoa e uma conta.
 
 | Coluna | Tipo | Observação |
 | --- | --- | --- |
 | id | uuid | PK |
 | conta_id | uuid | FK `contas` |
-| id_externo | text | Id na plataforma de origem |
+| id_externo | text | Id na plataforma de origem. No login próprio: `auth:<auth_id>` (equipe) ou `auth:<auth_id>:<empresa_cliente_id>` (cliente) |
 | empresa_cliente_id | uuid | FK composta `(conta_id, empresa_cliente_id)` para `empresas_clientes`. Opcional |
 | nome, email | text | |
 | perfil | perfil_usuario | cliente, atendente ou gestor |
 | ativo | boolean | Padrão `true` |
 | ultimo_acesso_em | timestamptz | Opcional |
-| papel_id | uuid | FK composta `(conta_id, papel_id)` para `papeis`. Opcional. O gatilho `usuarios_papel_padrao` preenche no insert, para quem não é cliente: gestor recebe Administrador, atendente recebe Atendente |
+| papel_id | uuid | FK composta `(conta_id, papel_id)` para `papeis`. Opcional. O gatilho `usuarios_papel_padrao` preenche no insert, para quem não é cliente: gestor recebe Gestor, atendente recebe Atendente |
 | status_atendimento | text | `online`, `pausa` ou `offline`. Padrão `offline` |
 | pausa_motivo | text | Motivo da pausa atual. Opcional |
+| auth_id | uuid | Identidade no Supabase Auth (`auth.users.id`). Nulo para quem entra só pelo SSO. **Sem chave estrangeira** para `auth.users`: o banco do módulo não depende de tabela de outro sistema |
+| termos_aceitos_em | timestamptz | Quando a pessoa aceitou os termos de uso e a política de privacidade. Opcional |
+| cnpj_informado | text | CNPJ que o cliente final informou ao entrar com o código (normalizado). **Não é mais gravado** desde o fim do código de cliente (decisão 0018); fica só nos dados antigos. Opcional |
 
 Únicos: `(conta_id, id_externo)`, `(conta_id, id)`.
-Índice: `usuarios_empresa_idx (conta_id, empresa_cliente_id)`.
+Índices: `usuarios_empresa_idx (conta_id, empresa_cliente_id)`, `usuarios_auth_idx (auth_id)` (onde `auth_id` não é nulo) e o único parcial `usuarios_um_vinculo_equipe (auth_id)` onde `auth_id` não é nulo, `ativo` e `perfil <> 'cliente'`: **no máximo um vínculo de equipe ativo por pessoa no sistema todo**. O cliente pode ter vários vínculos. Para a pessoa entrar na equipe de outra empresa, o vínculo atual precisa ficar `ativo = false` (`POST /equipe/{id}/desvincular`). Quem viola a regra recebe `23505`, traduzido em `409 equipe_em_outra_empresa`.
+
+> Atenção: `usuarios_um_vinculo_equipe` e `usuarios_auth_idx` não incluem `conta_id`. É de propósito: a regra vale entre contas.
 Check `usuarios_empresa_por_perfil`: o perfil é `cliente` se, e somente se, `empresa_cliente_id` está preenchida. Atendente e gestor não têm empresa.
 
 ## Configuração por conta
@@ -101,6 +132,7 @@ Uma linha por conta (PK `conta_id`, FK `contas`).
 | chat_config | jsonb | `{}` | Objeto. Configuração do chat (aparência, horário, limite por atendente, `chatbot_id`). A API do chat lê daqui; o que falta usa o padrão do código (`CHAT_PADRAO`) |
 | seguranca | jsonb | `{}` | Objeto. Sessão, 2FA e bloqueio (guardados; ainda não aplicados) |
 | url_chamado_modelo | text | Nulo | Modelo do link do chamado nos e-mails. Precisa conter `{id}`, trocado pelo id do chamado (ex.: `https://app.exemplo.com/suporte/chamados/{id}`). Sem ele, o e-mail sai sem link |
+| bloquear_cnpj_irregular | boolean | `false` | Ligado, a API recusa criar ou editar empresa cliente com CNPJ irregular na Receita e gerar código para ela (`409 cnpj_irregular`). Nunca bloqueia o cliente final. Not null |
 
 ### calendarios
 
@@ -326,6 +358,7 @@ O gatilho `ticket_eventos_imutavel` recusa `UPDATE` e `DELETE`, e `ticket_evento
 | id | uuid | PK |
 | conta_id, usuario_id | uuid | FK composta para `usuarios` |
 | ticket_id | uuid | FK composta para `tickets`. Opcional |
+| empresa_cliente_id | uuid | FK composta `(conta_id, empresa_cliente_id)` para `empresas_clientes`. Opcional. Preenchida nos avisos de CNPJ (`cnpj_informado_cliente` e `cnpj_irregular_cliente`), que não têm chamado |
 | tipo | text | |
 | lida | boolean | Padrão `false` |
 
@@ -386,7 +419,7 @@ Papéis e permissões da conta. Migration `20261201000100_papeis_politicas_avali
 | conta_id | uuid | FK `contas` |
 | nome | text | Único por conta |
 | descricao | text | Padrão vazio |
-| sistema | boolean | `true` nos 4 papéis padrão, que não podem ser apagados. Padrão `false` |
+| sistema | boolean | `true` nos 4 papéis padrão (Dono, Gestor, Supervisor e Atendente), que não podem ser apagados. Padrão `false`. O papel Administrador foi removido em 13/12/2026 (migration `20261214000200`) |
 | permissoes | text[] | Chaves de permissão (as 16 de `docs/permissoes.md`). Padrão vazio |
 | criado_em, atualizado_em | timestamptz | |
 
@@ -429,7 +462,7 @@ Avaliação do atendimento (nota de 1 a 5, NPS de 0 a 10 e comentário). Uma por
 
 ### log_acessos
 
-Log de acessos (login pelo SSO, com sucesso ou recusado).
+Log de acessos (login pelo SSO e pelo login próprio, com sucesso ou recusado).
 
 | Coluna | Tipo | Observação |
 | --- | --- | --- |
@@ -437,7 +470,7 @@ Log de acessos (login pelo SSO, com sucesso ou recusado).
 | conta_id | uuid | FK `contas` |
 | usuario_id | uuid | FK composta para `usuarios`. Nulo se não houve usuário (token recusado) |
 | usuario_nome, perfil | text | Cópia do momento do acesso |
-| acao | text | Ex.: `Login (SSO)` |
+| acao | text | Ex.: `Login (SSO)`, `Login`, `Login (convite aceito)`, `Login (convite de cliente aceito)`, `Troca de empresa` |
 | ip | text | Até 64 caracteres |
 | dispositivo | text | `User-Agent`, até 200 caracteres |
 | sucesso | boolean | |
@@ -515,7 +548,7 @@ RLS por `conta_id` (política `isolamento_conta`) nas quatro tabelas. A API pode
 
 ## Relatórios (fase 3 do sistema completo)
 
-Migration `20261201000300_relatorios.sql`. Os KPIs e relatórios **não** têm tabela própria: a API lê as tabelas de chamados, chats, avaliações, pausas e log de acessos do período e calcula em `supabase/functions/_shared/metricas.ts` (decisão 0010). A migration cria só a tabela dos relatórios personalizados salvos e índices para as leituras por período.
+Migration `20261201000300_relatorios.sql`. Os KPIs e relatórios **não** têm tabela própria: a API lê as tabelas de chamados, chats, avaliações, pausas e log de acessos do período e calcula em `compartilhado/metricas.js` (decisão 0010). A migration cria só a tabela dos relatórios personalizados salvos e índices para as leituras por período.
 
 ### relatorios_personalizados
 
@@ -550,7 +583,7 @@ RLS por `conta_id` (política `isolamento_conta`). A API pode ler, inserir e apa
 
 ## Base de conhecimento (FAQ) por produto
 
-Migration `20261203000100_base_conhecimento.sql`. Quatro tabelas, todas com `conta_id` e RLS (política `isolamento_conta`). As regras de visibilidade e de busca ficam na API (`supabase/functions/_shared/conhecimento.ts`), não no banco: o cliente só vê artigo publicado dos produtos da empresa dele, ou artigo sem produto.
+Migration `20261203000100_base_conhecimento.sql`. Quatro tabelas, todas com `conta_id` e RLS (política `isolamento_conta`). As regras de visibilidade e de busca ficam na API (`compartilhado/conhecimento.js`), não no banco: o cliente só vê artigo publicado dos produtos da empresa dele, ou artigo sem produto.
 
 ### produtos
 
@@ -624,6 +657,114 @@ PK: `(artigo_id, produto_id)`. Índice: `artigo_produtos_produto_idx (conta_id, 
 
 > A confirmar: o produto ainda não é gravado em `tickets`; não há coluna de produto no chamado.
 
+## Login autônomo (convites e códigos de cliente)
+
+Migrations `20261213000100_login_autonomo.sql` e `20261214000200_cadastro_interno.sql`. Decisões em `docs/decisoes/0015-login-autonomo.md` e `docs/decisoes/0018-cadastro-interno-sem-administrador.md`. Além das colunas novas de `contas` e `usuarios` (acima), três tabelas: `convites_equipe` e `codigos_clientes` (com `conta_id`, RLS e a política `isolamento_conta`) e `gestores_produto` (sem `conta_id`). A API só lê, insere e altera `convites_equipe` (nunca apaga): revogar é preencher `revogado_em`, e o histórico fica.
+
+### gestores_produto
+
+Quem usa o painel da plataforma: os gestores do produto (Grupo Silva), que cadastram as empresas assinantes. Migration `20261214000200_cadastro_interno.sql`.
+
+> Atenção: tabela sem conta_id. É de propósito (segunda exceção ao princípio multiempresa, aprovada pelo dono do produto em 13/12/2026, decisão 0018): o gestor do produto não pertence a nenhuma empresa.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| auth_id | uuid | Único. Identidade no Supabase Auth (`auth.users.id`). Sem chave estrangeira |
+| email | text | Único, em minúsculas (check) |
+| nome | text | Obrigatório |
+| ativo | boolean | Padrão `true`. Gestor desativado não entra no painel |
+| criado_em, atualizado_em | timestamptz | Gatilho `definir_atualizado_em` |
+
+- RLS ligada, **sem política e sem nenhum grant** para `tickets_api` (`revoke all`): a API não lê nem grava direto. O acesso é só pelas funções `security definer` `gestor_produto`, `plataforma_contas` e `plataforma_criar_conta` (seção "Funções de apoio à API").
+- A API não tem rota para criar gestor. Quem cria é o script `scripts/criar-gestor.mjs`, que cria a identidade no Supabase Auth e grava a linha aqui.
+- Não tem `unique (conta_id, id)`, porque não tem `conta_id`.
+
+### convites_equipe
+
+Convites por e-mail, de dois tipos: **equipe** (`papel_id` preenchido; inclusive o convite do Operador de uma empresa nova, criado pelo painel da plataforma) e **cliente final** de uma empresa cliente (`empresa_cliente_id` preenchido). Só o Operador (papel Dono) convida pessoas; o convite do próprio Operador sai do painel da plataforma.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK `contas` |
+| email | text | Em minúsculas (check) |
+| nome | text | Opcional |
+| papel_id | uuid | FK composta `(conta_id, papel_id)` para `papeis`. **Opcional** desde a migration `20261214000200`: nulo no convite de cliente |
+| empresa_cliente_id | uuid | FK composta `(conta_id, empresa_cliente_id)` para `empresas_clientes`. Preenchido só no convite de cliente |
+| token_hash | text | Único. Hash SHA-256 (hex) do token do link. O token nunca é guardado |
+| convidado_por_id | uuid | FK composta para `usuarios`. Opcional (nulo se foi o token da conta) |
+| expira_em | timestamptz | Criação mais 7 dias |
+| aceito_em, aceito_por_id | timestamptz, uuid | Preenchidos quando alguém aceita. `aceito_por_id` é FK composta para `usuarios` |
+| revogado_em | timestamptz | Preenchido ao revogar (ou ao convidar de novo o mesmo e-mail) |
+| criado_em, atualizado_em | timestamptz | |
+
+Check `convites_equipe_tipo`: `papel_id` e `empresa_cliente_id` nunca os dois nem nenhum (um é nulo, o outro não). Índices: `unique (conta_id, id)`, `convites_equipe_conta_idx (conta_id, criado_em desc)` e o único parcial `convites_equipe_um_pendente (conta_id, email, empresa_cliente_id)` com `nulls not distinct`, onde `aceito_em` e `revogado_em` são nulos: um convite pendente por e-mail e destino em cada conta (a API revoga o anterior ao convidar de novo).
+
+### codigos_clientes
+
+> Atenção: **tabela histórica.** O código de acesso de cliente saiu em 13/12/2026 (decisão 0018) e o convite por e-mail o substituiu. A tabela e os dados ficam no banco, mas a migration `20261214000200` tirou todos os grants de `tickets_api`: a API não lê nem grava aqui. A função `codigo_cliente_por_hash` foi apagada.
+
+Código que ligava um cliente a **uma** empresa cliente.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK `contas` |
+| empresa_cliente_id | uuid | FK composta `(conta_id, empresa_cliente_id)` para `empresas_clientes` |
+| codigo_hash | text | Único. HMAC-SHA256 (hex) do código normalizado, com `TICKETS_SESSAO_SEGREDO`. O código nunca é guardado |
+| dica | text | Os 4 últimos símbolos do código (check de 4 caracteres). É o que a tela mostra |
+| criado_por_id | uuid | FK composta para `usuarios`. Opcional |
+| expira_em | timestamptz | Padrão da API: 30 dias. De 1 a 365 |
+| revogado_em | timestamptz | Preenchido ao trocar ou revogar |
+| usos | integer | Quantas vezes foi usado para entrar. Mínimo 0 |
+| ultimo_uso_em | timestamptz | Opcional |
+| criado_em, atualizado_em | timestamptz | |
+
+Índices: `unique (conta_id, id)` e o único parcial `codigos_clientes_um_ativo (conta_id, empresa_cliente_id)` onde `revogado_em` é nulo (um código valendo por empresa cliente; gerar outro revoga o anterior).
+
+> Atenção: `convites_equipe.token_hash` (e `codigos_clientes.codigo_hash`, da tabela histórica) são únicos **sem** `conta_id`. É de propósito: a busca acontece antes de a conta ser conhecida (`convite_por_hash`). O token do convite tem 256 bits.
+
+Permissões: `tickets_api` tem `select, insert, update` em `convites_equipe`, sem `delete`. Em `codigos_clientes` não tem nenhum. Em `gestores_produto` também não tem nenhum.
+
+## CNPJ (cache global e rotina de preenchimento)
+
+Migration `20261214000100_cnpj.sql`. Desenho em `docs/designs/cadastro-cnpj.md`; decisão em `docs/decisoes/0017-cache-global-de-cnpj-sem-conta-id.md`. As colunas novas de `contas`, `empresas_clientes`, `usuarios`, `configuracoes_conta` e `notificacoes` estão nas tabelas acima. Teste pgTAP: `supabase/tests/database/08_cnpj.test.sql` (14 testes).
+
+> Aplicada no Supabase local e na homologação na nuvem em 13/12/2026 (`npm run test:db:nuvem` passou, com `08_cnpj.test.sql` 14 ok).
+
+### cnpj_consultas
+
+Cache global das consultas à Receita. Guarda só dado público, e só os campos da lista fixa (`compartilhado/cnpj.js`, `camposDaReceita`). Nunca guarda o quadro de sócios, nem quem consultou.
+
+> Atenção: tabela sem conta_id. É de propósito (exceção ao princípio multiempresa, aprovada pelo dono do produto em 13/12/2026): a consulta é compartilhada entre as contas para não repetir chamadas ao provedor.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| cnpj | text | PK. Normalizado (check `^[0-9A-Z]{12}[0-9]{2}$`) |
+| dados | jsonb | Obrigatório. Só os campos da lista fixa, já com a regra de MEI e empresário individual aplicada |
+| fonte | text | Obrigatório. Quem respondeu: `brasilapi` ou `falso` (testes) |
+| consultado_em | timestamptz | Padrão `now()`. O cache vale por 30 dias; depois a API consulta de novo |
+
+- RLS ligada, **sem nenhuma política e sem nenhum grant** para `tickets_api`: a API não lê nem grava direto (`42501`). O acesso é só pelas funções `security definer` abaixo.
+- Não tem `criado_em`, `atualizado_em` nem `unique (conta_id, id)`.
+
+### Funções do CNPJ
+
+Todas `security definer`, com `search_path` vazio e `revoke` de `public`.
+
+| Função | Quem executa | O que faz |
+| --- | --- | --- |
+| `tickets.cnpj_cache_ler(p_cnpj)` | `tickets_api` | Devolve `dados`, `fonte` e `consultado_em` do CNPJ, ou nada |
+| `tickets.cnpj_cache_gravar(p_cnpj, p_dados, p_fonte)` | `tickets_api` | Grava ou substitui a consulta (`on conflict` atualiza) |
+| `tickets.cnpj_cache_limpar()` | Só o dono (`pg_cron`). A API não executa | LGPD: apaga a consulta com mais de 30 dias cujo CNPJ **não** está em nenhuma conta nem empresa cliente. Devolve quantas apagou |
+| `tickets.cnpj_pendentes(p_limite)` | `tickets_api` | Contas ativas e empresas clientes ativas (de contas ativas) com CNPJ e `dados_receita_em` nulo, de todas as contas. Devolve `tipo`, `conta_id`, `id`, `cnpj` e `cnpj_origem`. Limite de 1 a 500 (padrão 50) |
+| `tickets.cnpj_aplicar(p_tipo, p_id, p_cnpj, p_dados)` | `tickets_api` | Grava os campos da Receita numa conta (`p_tipo = 'conta'`, e `nicho` se estiver vazio) ou empresa cliente (`'empresa'`), **só se o CNPJ da linha ainda é `p_cnpj`**. Devolve se gravou. Tipo diferente dá `22023` |
+
+Job do `pg_cron`: `tickets-limpar-cache-cnpj`, todo dia às 04:17 (`17 4 * * *`), chama `tickets.cnpj_cache_limpar()`.
+
+> Atenção: `cnpj_pendentes` e `cnpj_aplicar` rodam como dono, leem e gravam linhas de várias contas e não filtram por `conta_id`. É exceção deliberada, como as funções do login. Quem chama (`servidor/rotas/cnpj.js`) só passa o que acabou de sair de `cnpj_pendentes` e da consulta à Receita.
+
 ## Funções de apoio à API
 
 Migration `20261130000800_api_autenticacao_e_anexos.sql`. As funções do motor de SLA estão em `docs/sla.md`.
@@ -648,7 +789,7 @@ Funções do fechamento do MVP (migration `20261130001000_lgpd_limite_saude.sql`
 
 | Função | Quem executa | O que faz |
 | --- | --- | --- |
-| `tickets.consumir_requisicao(p_conta)` | `tickets_api` (`security definer`) | Soma 1 na janela do minuto. Devolve os segundos até a próxima janela se a conta passou de `limite_requisicoes_min`, ou nulo. Chamada em `auth.ts` depois que a conta é conhecida |
+| `tickets.consumir_requisicao(p_conta)` | `tickets_api` (`security definer`) | Soma 1 na janela do minuto. Devolve os segundos até a próxima janela se a conta passou de `limite_requisicoes_min`, ou nulo. Chamada em `auth.js` depois que a conta é conhecida |
 | `tickets.saude_jobs()` | `tickets_api` (`security definer`) | Última execução e último status dos jobs `tickets-processar-sla` e `tickets-enviar-emails` (lê `cron.job_run_details`) |
 | `tickets.saude_emails()` | `tickets_api` (`security definer`) | E-mails pendentes há mais de 15 minutos e e-mails `falhou` nas últimas 24 horas, de todas as contas |
 
@@ -668,14 +809,39 @@ Funções e gatilhos da fase 1 (migration `20261201000100_papeis_politicas_avali
 
 | Função | Quem executa | O que faz |
 | --- | --- | --- |
-| `tickets.criar_papeis_padrao(p_conta)` | Só o dono (`security definer`; `revoke` de `public`). A API não executa | Cria Administrador, Gestor, Supervisor e Atendente (sem repetir) e dá papel aos gestores (Administrador) e atendentes (Atendente) sem papel. A migration rodou para todas as contas existentes |
+| `tickets.criar_papeis_padrao(p_conta)` | Só o dono (`security definer`; `revoke` de `public`). A API não executa | Cria Dono, Gestor, Supervisor e Atendente (sem repetir) e dá papel aos gestores (Gestor) e atendentes (Atendente) sem papel. Recriada na migration `20261214000200`, que também apagou o papel Administrador das contas que existiam (quem tinha o papel virou Gestor; convites pendentes dele foram revogados e os antigos passaram a apontar para o Gestor) |
 | `tickets.depois_criar_conta()` | Gatilho `contas_papeis_padrao` | Conta nova já nasce com os papéis padrão |
-| `tickets.papel_padrao_usuario()` | Gatilho `usuarios_papel_padrao` | Usuário novo, que não é cliente e está sem papel, recebe Administrador (gestor) ou Atendente |
+| `tickets.papel_padrao_usuario()` | Gatilho `usuarios_papel_padrao` | Usuário novo, que não é cliente e está sem papel, recebe Gestor (perfil gestor) ou Atendente |
 | `tickets.registrar_acesso(p_conta, p_usuario, p_nome, p_perfil, p_acao, p_ip, p_dispositivo, p_sucesso)` | `tickets_api` (`security definer`) | Grava em `log_acessos`. Roda como dono porque o SSO recusado acontece antes de a conta estar no contexto da transação |
 
-Papéis padrão (permissões em `docs/permissoes.md`): Administrador tem as 16; Gestor tem todas menos `admin.conta`; Supervisor e Atendente têm conjuntos menores.
+Papéis padrão (permissões em `docs/permissoes.md`): Dono (Operador nas telas) e Gestor têm as 16; Supervisor e Atendente têm conjuntos menores. O Atendente é o Colaborador nas telas. Quem pode convidar, desvincular e cuidar dos acessos de clientes é decidido pela API pelo **nome** do papel (só o Dono), não pelas chaves de permissão.
 
-> Atenção: `registrar_acesso` roda como dono e aceita qualquer `conta_id` recebido. Quem chama (`auth.ts`) passa a conta já resolvida pelo SSO.
+> Atenção: `registrar_acesso` roda como dono e aceita qualquer `conta_id` recebido. Quem chama (`servidor/auth.js` e `servidor/rotas/acesso.js`) passa a conta já resolvida pelo SSO ou pelo login próprio.
+
+Funções do login autônomo (migration `20261213000100_login_autonomo.sql`). Todas `security definer`, com `search_path` vazio, `revoke` de `public` e `grant execute` só para `tickets_api`. Existem porque, antes de escolher a empresa, o RLS esconde tudo. São exceção deliberada à regra de filtrar por `conta_id`: rodam como dono e devolvem só o mínimo.
+
+| Função | O que faz |
+| --- | --- |
+| `tickets.vinculos_da_identidade(p_auth)` | Vínculos ativos de uma identidade em contas ativas (para clientes, só de empresas cliente ativas): conta, papel, empresa cliente. Alimenta "Escolha a empresa" e a troca de empresa |
+| `tickets.equipe_em_outra_conta(p_email, p_auth, p_conta)` | A pessoa (por identidade ou por e-mail) já é equipe ativa em OUTRA conta ativa? A API usa ao convidar, para recusar antes de mandar o e-mail. O índice `usuarios_um_vinculo_equipe` é a garantia final |
+| `tickets.convite_por_hash(p_hash)` | Convite pelo hash do token, com conta, e-mail, nome, papel, empresa cliente (`empresa_cliente_id`, `empresa_nome`) e se já foi aceito ou revogado. Devolve também os vencidos, para a tela explicar o motivo. Convite de cliente só aparece se a empresa cliente está ativa. Quem decide se vale é a API. Recriada na migration `20261214000200` (colunas novas) |
+
+Apagadas na migration `20261214000200_cadastro_interno.sql`: `tickets.criar_conta_autonoma` (a empresa não nasce mais no primeiro login de quem se cadastrou) e `tickets.codigo_cliente_por_hash` (sem código de cliente).
+
+Funções do cadastro interno (migration `20261214000200_cadastro_interno.sql`). Todas `security definer`, com `search_path` vazio, `revoke` de `public` e `grant execute` só para `tickets_api`:
+
+| Função | O que faz |
+| --- | --- |
+| `tickets.gestor_produto(p_auth, p_id)` | Gestor do produto **ativo**, pela identidade (login) ou pelo id (sessão da plataforma). Devolve `id`, `auth_id`, `email` e `nome` |
+| `tickets.plataforma_contas(p_gestor)` | Lista das empresas assinantes para o painel: dados da conta, o Operador (nome e e-mail) ou o convite pendente dele, e as contagens de equipe e de clientes ativos. Confere de novo que o gestor está ativo; sem gestor ativo, devolve nada |
+| `tickets.plataforma_criar_conta(p_gestor, p_nome, p_slug, p_cnpj)` | Cria a empresa assinante com a configuração padrão (a mesma que o login autônomo criava): `configuracoes_conta`, calendário seg–sex 9h–18h, feriados nacionais, filas Básico (N1), Intermediário (N2) e Avançado (N3), SLA de 1440, 2880 e 4320 minutos (alerta em 80%) e duas categorias (Dúvida de uso e Outros). Os papéis, com o Dono, vêm do gatilho `contas_papeis_padrao`. Grava `criada_por_gestor_id`. Gestor inativo dá `42501`. CNPJ já usado por outra conta dá erro `P0001` com `hint = cnpj_ja_cadastrado` (a API traduz em `409`), com trava `pg_advisory_xact_lock` por CNPJ |
+| `tickets.identidade_existe(p_email)` | Devolve só verdadeiro ou falso: o e-mail já tem login em `auth.users`? A tela de convite usa para pedir só a senha. Nunca devolve dados da pessoa |
+
+> Atenção: `plataforma_criar_conta` roda como dono e cria uma conta inteira. Quem chama (`servidor/rotas/plataforma.js`) só passa o `id` de um gestor já conferido pela sessão da plataforma, e a função confere de novo que ele está ativo. Carnaval e Corpus Christi não são cadastrados como feriado (> A confirmar: [A DEFINIR], como no seed).
+
+> Atenção: `plataforma_contas` e `identidade_existe` leem linhas de várias contas (e `auth.users`). O primeiro só devolve algo a gestor ativo; o segundo só devolve verdadeiro ou falso.
+
+> Atenção: `vinculos_da_identidade`, `equipe_em_outra_conta` e `convite_por_hash` leem linhas de várias contas. Quem chama precisa passar uma identidade ou um hash já em mãos.
 
 ## Storage
 

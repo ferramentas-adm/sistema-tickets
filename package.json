@@ -2,15 +2,19 @@
   "name": "sistema-tickets",
   "version": "0.1.0",
   "private": true,
-  "description": "Sistema de Tickets do Grupo Silva: API (Supabase Edge Functions) e banco (Supabase PostgreSQL).",
+  "description": "Sistema de Tickets: API em Node + Express (JavaScript) e banco no Supabase (PostgreSQL).",
   "scripts": {
-    "db:start": "supabase start",
+    "start": "node servidor/main.js",
+    "dev": "node --watch servidor/main.js",
+    "dev:local": "node scripts/dev-local.mjs",
+    "debug": "node --inspect servidor/main.js",
+    "db:start": "supabase start -x realtime,imgproxy,edge-runtime,logflare,vector,supavisor",
     "db:stop": "supabase stop",
     "db:status": "supabase status",
     "db:reset": "supabase db reset",
-    "functions:serve": "supabase functions serve",
     "test:db": "supabase test db",
-    "test:unit": "node --test \"tests/unit/*.test.ts\"",
+    "test:db:nuvem": "node scripts/pgtap-nuvem.mjs",
+    "test:unit": "node --test \"tests/unit/*.test.js\"",
     "test:api": "node --test --test-concurrency=1 \"tests/api/*.test.mjs\"",
     "test:desempenho": "node tests/desempenho/fila-10mil.mjs",
     "web:install": "npm --prefix web install",
@@ -19,10 +23,19 @@
     "web:sso": "node scripts/sso-local.mjs",
     "local:connect": "node scripts/silva-connect-local.mjs",
     "homolog:link": "node scripts/homolog.mjs link",
-    "homolog:migrations": "node scripts/homolog.mjs migrations",
-    "homolog:deploy": "node scripts/homolog.mjs deploy"
+    "homolog:migrations": "node scripts/homolog.mjs migrations"
   },
   "devDependencies": {
     "supabase": "^3.4.0"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "@supabase/server": "^1.10.0",
+    "express": "^5.3.0",
+    "jose": "^5.9.6",
+    "postgres": "^3.4.5"
   }
 }

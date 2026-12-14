@@ -189,3 +189,6 @@ legend { font-weight: 600; padding: 0 .3rem; }
 .voto-faq { display: flex; gap: .6rem; align-items: center; font-size: .9rem; }
 .secao-faq { margin: .35rem 0; }
 .secao-faq > summary { cursor: pointer; font-weight: 700; padding: .4rem 0; }
+
+/* Troca de empresa (login autônomo, componentes/trocaEmpresa.jsx) */
+.suporte .troca-empresa select { max-width: 260px; font-size: .88rem; }

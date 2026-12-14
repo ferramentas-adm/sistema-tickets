@@ -1,4 +1,6 @@
-# Documentação – Sistema de Tickets
+# Documentação – Sistema de Tickets (ClivDesk)
+
+Desde 13/12/2026 o sistema se chama **ClivDesk**, um produto da linha GS (Grupo Silva). O design system está em [designs/clivdesk-design-system.md](designs/clivdesk-design-system.md).
 
 Esta pasta descreve o que o sistema faz **hoje**. Ela é mantida pelo subagente `documentador` (Claude Code) e conferida a cada pull request pelo workflow `docs.yml`.
 
@@ -9,12 +11,13 @@ O que ainda não foi construído aparece como **Planejado**. Onde o código dife
 - Etapas 1 a 7 do plano (seção 16 do escopo) prontas: banco, motor de SLA, API, e-mails e telas (React).
 - Fechamento do MVP também pronto: LGPD, limite de requisições, monitoramento (`/saude`) e teste com 10 mil chamados.
 - Falta a etapa 8 (homologação, piloto e produção) e as fases 2 e 3. Pendências abertas em [CHANGELOG.md](CHANGELOG.md) e [funcionalidades.md](funcionalidades.md).
+- Desde 12/12/2026: a API é um servidor Node + Express em JavaScript (decisão 0014) e o sistema tem login próprio, com landing page (decisão 0015). Em 13/12/2026 o cadastro virou interno (decisão 0018): sem cadastro público, o gestor do produto cadastra as empresas, e equipe e clientes entram por convite; o papel Administrador saiu (Operador > Colaborador). A migration do cadastro interno passou no Supabase local (pgTAP 111/111, API 88/88, unitários 78/78) e foi aplicada na homologação em 13/12/2026.
 - Níveis nas telas: **Básico** (N1), **Intermediário** (N2) e **Avançado** (N3). No código, banco e API continuam N1/N2/N3.
 
 ## Por onde começar
 
 - Quer entender o produto: [funcionalidades.md](funcionalidades.md), depois [telas.md](telas.md). Para ver funcionando sem instalar nada, use a demonstração em HTML único (seção "Demonstração" de [telas.md](telas.md)).
-- Vai programar: [como-rodar.md](como-rodar.md), depois [arquitetura.md](arquitetura.md) e [decisoes/](decisoes/).
+- Vai programar: [como-rodar.md](como-rodar.md) (a API sobe com `npm run dev`; veja também o que roda sem Supabase), depois [arquitetura.md](arquitetura.md) e [decisoes/](decisoes/).
 - Vai integrar outra plataforma (ex.: Silva Connect): [api.md](api.md) e a seção de embutir as telas em [telas.md](telas.md).
 
 ## Documentos
@@ -32,4 +35,5 @@ O que ainda não foi construído aparece como **Planejado**. Onde o código dife
 | [permissoes.md](permissoes.md) | Perfis e o que cada um pode fazer |
 | [como-rodar.md](como-rodar.md) | Ambiente local, variáveis, testes, demonstração e deploy em homologação |
 | [CHANGELOG.md](CHANGELOG.md) | Histórico de mudanças e pendências |
-| [decisoes/](decisoes/) | Registros de decisões (0001 a 0010) |
+| [decisoes/](decisoes/) | Registros de decisões (0001 a 0018) |
+| [memos/](memos/) | Memos de discovery aprovados (hoje: [login autônomo](memos/login-autonomo.md)) |

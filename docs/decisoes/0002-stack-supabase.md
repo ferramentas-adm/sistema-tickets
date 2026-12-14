@@ -1,7 +1,7 @@
 # 0002 – Stack com Supabase e função única de API
 
 - Data: 2026-11-27
-- Status: Aceita
+- Status: Aceita. Em parte substituída por `0014-js-node-express-no-lugar-de-ts-edge-functions.md` (a API deixou de ser Edge Function em Deno e TypeScript e virou servidor Express em JavaScript). Banco, Storage e `pg_cron` no Supabase continuam valendo.
 
 ## Contexto
 

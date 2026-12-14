@@ -1,6 +1,6 @@
 // Testes de integração da fase 1 do sistema completo: papéis e permissões, equipe,
 // status/pausas, políticas, avaliações e log de acessos.
-// Requer o Supabase local com as functions servidas: npm run db:start && npm run functions:serve
+// Requer o servidor Express no ar (npm run dev) ligado a um banco Supabase com o seed.sql aplicado.
 // Rodar: npm run test:api
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -30,7 +30,7 @@ const abrir = (token, extra = {}) =>
 
 test("/me traz papel, permissões e módulos", async () => {
   const g = (await api("GET", "/me", s.gestor.token_sessao)).corpo;
-  assert.equal(g.papel, "Administrador");
+  assert.equal(g.papel, "Gestor"); // SSO gestor cai no Gestor (não há Administrador desde a decisão 0018)
   assert.ok(g.permissoes_sistema.includes("admin.equipe"));
   for (const m of ["papeis", "equipe", "politicas", "avaliacoes", "auditoria"]) assert.ok(g.modulos.includes(m), `módulo ${m}`);
 
@@ -45,13 +45,14 @@ test("papéis: criar, proteger os padrão, atribuir e apagar", async () => {
   const ges = s.gestor.token_sessao;
   const lista = (await api("GET", "/admin/papeis", ges)).corpo.dados;
   const nomes = lista.map((p) => p.nome);
-  for (const n of ["Administrador", "Gestor", "Supervisor", "Atendente"]) assert.ok(nomes.includes(n), `papel ${n}`);
-  const admin = lista.find((p) => p.nome === "Administrador");
+  for (const n of ["Dono", "Gestor", "Supervisor", "Atendente"]) assert.ok(nomes.includes(n), `papel ${n}`);
+  assert.ok(!nomes.includes("Administrador"), "não há papel Administrador");
+  const dono = lista.find((p) => p.nome === "Dono");
   const atendente = lista.find((p) => p.nome === "Atendente");
 
   assert.equal((await api("POST", "/admin/papeis", ges, { nome: "X", permissoes: ["nao.existe"] })).status, 400);
-  assert.equal((await api("PUT", `/admin/papeis/${admin.id}`, ges, { permissoes: ["chamados.atender"] })).status, 409);
-  assert.equal((await api("DELETE", `/admin/papeis/${admin.id}`, ges)).status, 409);
+  assert.equal((await api("PUT", `/admin/papeis/${dono.id}`, ges, { permissoes: ["chamados.atender"] })).status, 409);
+  assert.equal((await api("DELETE", `/admin/papeis/${dono.id}`, ges)).status, 409);
 
   const novo = await api("POST", "/admin/papeis", ges, { nome: `Analista ${sufixo}`, permissoes: ["chamados.atender", "chamados.ver_todos"] });
   assert.equal(novo.status, 201, JSON.stringify(novo.corpo));

@@ -1,5 +1,5 @@
 // Testes de integração da base de conhecimento (FAQ) por produto.
-// Requer o Supabase local com as functions servidas: npm run db:start && npm run functions:serve
+// Requer o servidor Express no ar (npm run dev) ligado a um banco Supabase com o seed.sql aplicado.
 // Rodar: npm run test:api
 import { before, test } from "node:test";
 import assert from "node:assert/strict";

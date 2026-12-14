@@ -1,13 +1,13 @@
 # Perfis e permissões
 
-As regras abaixo estão em `supabase/functions/api/permissoes.ts` e nas rotas. Há quatro perfis na API: cliente, atendente, gestor e **sistema** (token da conta, sem usuário). Nesta tabela, "time" é atendente, gestor ou sistema.
+As regras abaixo estão em `servidor/permissoes.js` e nas rotas. Há quatro perfis na API: cliente, atendente, gestor e **sistema** (token da conta, sem usuário). Nesta tabela, "time" é atendente, gestor ou sistema. Há ainda o **gestor do produto** (Grupo Silva): ele não é um perfil de uma conta, não tem `conta_id` e só usa o painel da plataforma (seção "Painel da plataforma" abaixo).
 
 Desde a fase 1 do sistema completo, parte das ações depende também do **papel** do usuário (seção "Papéis e permissões" abaixo). Onde a tabela diz "gestor", leia "papel com a permissão indicada"; os papéis padrão mantêm o comportamento de antes.
 
 | Ação | Cliente | Atendente | Gestor | Sistema |
 | --- | --- | --- | --- | --- |
 | Abrir chamado | Sim (própria empresa; prioridade normal, a não ser que a política `cliente.pode_definir_prioridade` esteja ligada) | Sim (informa a empresa) | Sim | Sim (informa a empresa) |
-| Ver chamados | Só da própria empresa | Os atribuídos a ele e os sem responsável das filas de que é membro, a não ser que o papel tenha `chamados.ver_todos`. Não vê chamado de outro atendente, mesmo da mesma fila | Todos da conta (papel Administrador, Gestor e Supervisor têm `chamados.ver_todos`) | Todos da conta |
+| Ver chamados | Só da própria empresa | Os atribuídos a ele e os sem responsável das filas de que é membro, a não ser que o papel tenha `chamados.ver_todos`. Não vê chamado de outro atendente, mesmo da mesma fila | Todos da conta (papéis Dono, Gestor e Supervisor têm `chamados.ver_todos`) | Todos da conta |
 | Responder (mensagem pública) | Sim | Sim | Sim | Sim |
 | Nota interna (criar e ver) | Não, nem vê | Sim | Sim | Sim |
 | Ver eventos (histórico) do chamado | Não | Sim | Sim | Sim |
@@ -17,7 +17,7 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 | Mudar status Novo para Em atendimento e Em atendimento para Aguardando cliente | Não | Sim | Sim | Sim |
 | Resolver | Não | Sim | Sim | Sim |
 | Escalar nível e mudar prioridade | Não | Sim | Sim | Sim |
-| Fechar manualmente (exige motivo) | Não | Só com `chamados.encerrar` no papel | Só com `chamados.encerrar` no papel (Administrador e Gestor têm) | Sim |
+| Fechar manualmente (exige motivo) | Não | Só com `chamados.encerrar` no papel | Só com `chamados.encerrar` no papel (Dono e Gestor têm) | Sim |
 | Confirmar solução | Sim | Não | Não | Não |
 | Reabrir | Sim, dentro do prazo e se a conta permitir (`reabertura.permitida`) | Não | Não | Não |
 | Avaliar o atendimento (`POST /tickets/{id}/avaliar`) | Sim, em chamado Resolvido ou Fechado | Não | Não | Não |
@@ -44,8 +44,24 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 | Listar usuários (`GET /usuarios`) | Não | Sim | Sim | Sim |
 | Exportar e anonimizar dados de um usuário (LGPD) | Não | Não | Sim | Sim |
 | Sincronizar empresas e usuários | Não | Não | Não | Sim |
+| Convites de equipe (`/equipe/convites`: ver, convidar e revogar) | Não | Não | Só o Dono (Operador), com `admin.equipe` (veja "Hierarquia da equipe"). O Gestor tem `admin.equipe` e vê a lista, mas recebe `403` ao convidar ou revogar | Sim, menos para o papel Dono |
+| Desvincular alguém da equipe (`POST /equipe/{id}/desvincular`) | Não | Não | Só o Dono, com `admin.equipe`, e só quem está abaixo. O Gestor recebe `403` | Sim, menos o Dono |
+| Transferir o papel de Dono (`POST /equipe/transferir-dono`) | Não | Não | Só o Dono | Sim |
+| Acessos de clientes (`GET`, `POST /convites-clientes` e `DELETE /convites-clientes/{id}`) | Não | Não | Só o Dono (Operador) | Sim |
+| Cadastrar empresa cliente local (`POST /empresas-clientes/nova`, com CNPJ) | Não | Só com `clientes.editar` | Só com `clientes.editar` (o Gestor tem) | Sim |
+| Consultar o CNPJ (`POST /cnpj/consultar`, ficha da Receita) | Não: precisa de sessão | Só com `clientes.editar` | Só com `clientes.editar` | Sim, e o gestor do produto (sessão da plataforma) |
+| Painel da plataforma (`/plataforma/*`: ver a lista e a ficha, cadastrar empresas assinantes, convidar o Operador) | Não | Não | Não | Não. **Só o gestor do produto**, com a sessão da plataforma |
+| Ver a ficha da empresa cliente, com os dados da Receita (`GET /empresas-clientes/{id}`) | Não | Só com `clientes.ver` | Só com `clientes.ver` | Sim |
+| Editar a empresa cliente: nome, CNPJ e contato do responsável (`PATCH /empresas-clientes/{id}`) | Não | Só com `clientes.editar` | Só com `clientes.editar` | Sim |
+| "Atualizar da Receita" da empresa cliente (`POST /empresas-clientes/{id}/cnpj/atualizar`) e da conta (`POST /conta/cnpj/atualizar`) | Não | Não | Só o Dono | Sim |
+| Ver a ficha da conta (`GET /conta`) e editar nome, nicho, contato do responsável e CNPJ (`PATCH /conta`) | Não | Não | Só o Dono | Sim |
+| Ligar o bloqueio de CNPJ irregular (`PUT /configuracoes`, `bloquear_cnpj_irregular`) | Não | Só com `admin.estrutura` | Só com `admin.estrutura` | Sim |
+| Receber os avisos de CNPJ do sininho (`cnpj_irregular_cliente`; `cnpj_informado_cliente` só em notificações antigas) | Não | Não | Só o Dono | Não tem |
+| Trocar de empresa (`/auth/vinculos`, `/auth/trocar-empresa`) e renovar a sessão | Sim, só com login próprio | Sim, só com login próprio | Sim, só com login próprio | Não |
 | Notificações | Próprias | Próprias | Próprias | Não tem |
 | Listar categorias | Sim | Sim | Sim (e inativas) | Sim (e inativas) |
+
+> Verificação (13/12/2026): o fluxo de convites (Dono, Colaborador e cliente), desvincular e a recusa do Dono em ser desvinculado passam em `tests/api/login.test.mjs` contra o Supabase local. As recusas do Gestor (`403` em convidar, desvincular, acessos de clientes e ficha da conta) vêm da leitura do código (`compartilhado/acesso.js`, `servidor/rotas/equipe-acesso.js`, `servidor/rotas/cnpj.js`).
 
 > Divergência do planejado: a tabela inicial dizia que atendente e gestor reabrem. No código só o cliente reabre e confirma.
 
@@ -53,7 +69,7 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 
 ## Papéis e permissões
 
-Cada usuário do time (atendente ou gestor) tem um **papel**, e cada papel tem uma lista de permissões. A lista de chaves está em `supabase/functions/_shared/permissoes.ts` (16 chaves). A API confere com `tem` e `exigirPerm` (`api/permissoes.ts`). O token da conta tem todas as permissões. Cliente não tem papel nem permissões.
+Cada usuário do time (atendente ou gestor) tem um **papel**, e cada papel tem uma lista de permissões. A lista de chaves está em `compartilhado/permissoes.js` (16 chaves). A API confere com `tem` e `exigirPerm` (`servidor/permissoes.js`). O token da conta tem todas as permissões. Cliente não tem papel nem permissões.
 
 | Chave | O que libera |
 | --- | --- |
@@ -74,28 +90,29 @@ Cada usuário do time (atendente ou gestor) tem um **papel**, e cada papel tem u
 | `admin.conta` | Dados da conta, aparência, políticas e segurança |
 | `admin.logs` | Ver log de acessos e auditoria |
 
-Papéis padrão de toda conta (`sistema = true`, não podem ser apagados; o nome não muda, mas as permissões podem):
+Papéis padrão de toda conta (`sistema = true`, não podem ser apagados; o nome não muda, mas as permissões podem; o Dono mantém as 16):
 
 | Papel | Permissões |
 | --- | --- |
-| Administrador | As 16 |
-| Gestor | As 16, menos `admin.conta` |
+| Dono (Operador nas telas) | As 16. É quem o gestor do produto convida ao cadastrar a empresa. Só muda por transferência |
+| Gestor | As 16 (desde 13/12/2026; antes não tinha `admin.conta`). Mas só o Dono convida, desvincula, cuida dos acessos de clientes e da ficha da conta: a API confere pelo **nome** do papel |
 | Supervisor | `chamados.ver_todos`, `chamados.atender`, `chat.atender`, `chat.supervisionar`, `clientes.ver`, `satisfacao.ver`, `relatorios.ver`, `admin.logs` |
-| Atendente | `chamados.atender`, `chat.atender`, `clientes.ver` |
+| Atendente (Colaborador nas telas) | `chamados.atender`, `chat.atender`, `clientes.ver` |
 
-- Conta nova nasce com os quatro papéis. Gestores que já existiam viraram Administrador e atendentes viraram Atendente, para manter o acesso de antes.
-- Usuário novo sem papel recebe Administrador (se for gestor) ou Atendente (se for atendente). O SSO não define papel.
+- Conta nova nasce com os quatro papéis (o Dono veio com o login próprio, em 12/12/2026). Contas que já existiam ganharam o papel Dono **sem ninguém nele**; o token da conta nomeia o primeiro Dono por `POST /equipe/transferir-dono`. A migration `20261214000200` (13/12/2026) **apagou o papel Administrador**: quem o tinha virou Gestor, e os convites pendentes dele foram revogados.
+- Usuário novo sem papel recebe Gestor (se for gestor) ou Atendente (se for atendente). O SSO não define papel (o perfil `gestor` do SSO vira o papel Gestor). Quem aceita o convite entra com o papel do convite; o Operador da empresa nova entra como Dono, pelo convite que o gestor do produto manda ao cadastrar a empresa.
 - Perfil vindo do SSO e de `POST /usuarios`: a plataforma de origem só define se a pessoa é cliente ou do time. Para quem já é do time, o perfil e o papel definidos no Ticket são mantidos (o SSO não promove a gestor). Cliente que passa a ser do time entra como atendente, sem papel. Quem vira cliente perde o papel e sai de todas as filas.
 - Usuário sem papel (caso raro) cai nas permissões do perfil: gestor tem todas; atendente tem `chamados.atender`, `chat.atender` e `clientes.ver`.
 - Em `POST` e `PATCH /admin/equipe`, o perfil do usuário muda junto com o papel: `gestor` se o papel tem `admin.equipe`, `admin.estrutura` ou `admin.conta`; senão `atendente`.
-- O Administrador não pode perder `admin.equipe`. Papel com usuários não é apagado. Ninguém desativa o próprio acesso.
+- O Dono não perde nenhuma das 16 permissões. Papel com usuários não é apagado. Ninguém desativa o próprio acesso.
+- O papel Dono (Operador) não se atribui por `POST` nem `PATCH /admin/equipe` (`409 conflito`). Desativar o Dono ou trocar o papel dele dá `409 dono_protegido`.
 - Limites de quem tem `admin.equipe` (o token da conta pode tudo): só concede permissões que o próprio papel tem (`403` caso contrário); não edita nem apaga papel que tenha permissões que ele não tem; não ativa, desativa nem troca o papel de usuário que tenha permissões que ele não tem; ninguém troca o próprio papel. Sem isso, quem só tinha `admin.equipe` podia se dar todas as outras permissões.
 
 As rotas antigas que exigiam o perfil "gestor" agora exigem a permissão do papel: cadastros de estrutura (filas, categorias, políticas de SLA, calendários, feriados, turnos, membros de fila, respostas padrão, `GET` e `PUT /configuracoes`) pedem `admin.estrutura`; exportação e anonimização LGPD pedem `admin.equipe`. Também dependem de `admin.estrutura` o parâmetro `incluir_inativas` de `GET /categorias` e a flag `configurar` de `GET /me`. Nos papéis padrão o acesso continua igual ao de antes.
 
 > Divergência do planejado: a tabela de ações acima ainda usa a coluna "Gestor". Na API, a regra é a permissão do papel, não o perfil.
 
-> A confirmar: as chaves `clientes.ver` e `clientes.editar` ainda não protegem as rotas de clientes, porque esse módulo não existe no back-end. `clientes.editar` já protege `PUT /empresas-clientes/{id}/produtos`. Desde a base de conhecimento, `artigos.editar` protege `POST`, `PATCH`, `DELETE /artigos` e `POST /artigos/importar`, e `admin.estrutura` protege `POST` e `PATCH /produtos` (a importação com produtos exige as duas). Desde a fase 2, `chat.atender`, `chat.supervisionar` e `chatbot.editar` protegem as rotas do chat e dos chatbots. Desde a fase 3, `relatorios.ver` e `relatorios.exportar` protegem indicadores, relatórios e exportação.
+> A confirmar: as chaves `clientes.ver` e `clientes.editar` ainda não protegem as rotas de clientes (`/clientes` e `/empresas`), porque esse módulo não existe no back-end. `clientes.editar` já protege `PUT /empresas-clientes/{id}/produtos`, `POST /empresas-clientes/nova`, `POST /cnpj/consultar` (para a equipe) e, desde o CNPJ (13/12/2026), `PATCH /empresas-clientes/{id}`; `clientes.ver` protege `GET /empresas-clientes/{id}`. Desde a base de conhecimento, `artigos.editar` protege `POST`, `PATCH`, `DELETE /artigos` e `POST /artigos/importar`, e `admin.estrutura` protege `POST` e `PATCH /produtos` (a importação com produtos exige as duas). Desde a fase 2, `chat.atender`, `chat.supervisionar` e `chatbot.editar` protegem as rotas do chat e dos chatbots. Desde a fase 3, `relatorios.ver` e `relatorios.exportar` protegem indicadores, relatórios e exportação.
 
 Regras dos indicadores (fase 3):
 
@@ -113,6 +130,36 @@ Regras do chat (fase 2):
 - Atendente sem `chat.supervisionar` só transfere se a política `atendente.pode_transferir_chat` da conta estiver ligada (padrão: ligada).
 - O token da conta não usa o console do chat (`/chats/*`), porque não tem usuário. Ele gerencia chatbots.
 
+## Hierarquia da equipe (login próprio)
+
+Desde 12/12/2026 (decisão `docs/decisoes/0015-login-autonomo.md`), simplificada em 13/12/2026 (decisão `docs/decisoes/0018-cadastro-interno-sem-administrador.md`: sem Administrador). Vale para convidar, revogar convite, desvincular, acessos de clientes e a ficha da conta. Código em `compartilhado/acesso.js` (`nivelPapel`, `podeConvidar`, `podeDesvincular`, `podeGerirClientes`).
+
+| Nível | Papéis | Convida | Desvincula | Convida clientes e cadastra empresas clientes | Ficha da conta | Transfere o Dono |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3 | Token da conta (sistema) | Qualquer papel, menos Dono | Quem não é Dono | Sim | Sim | Sim |
+| 2 | Dono (Operador) | Colaborador, Gestor, Supervisor e papéis da conta | Os mesmos papéis | Sim | Sim | Sim |
+| 1 | Colaborador (Atendente), Gestor, Supervisor e papéis da conta | Ninguém | Ninguém | Não | Não | Não |
+
+- Ninguém convida para o papel Dono. Ele só muda por transferência.
+- O Dono nunca é desvinculado, e ninguém desvincula a si mesmo.
+- Além do nível, convidar exige `admin.equipe` e só concede papel cujas permissões o próprio papel já tem.
+- O nível vem do **nome** do papel (`Dono`). Um papel criado pela conta, e o Gestor, ficam sempre no nível 1, mesmo com as 16 permissões.
+- Cadastrar empresa cliente (`POST /empresas-clientes/nova`) pede só `clientes.editar`, não o nível 2: o Gestor também cadastra. Já convidar clientes pede o nível 2.
+- **Um vínculo de equipe por vez.** Quem é equipe ativa de uma empresa não pode ser convidado nem entrar na equipe de outra, até ser desvinculado (índice `usuarios_um_vinculo_equipe`). O cliente pode ter vários vínculos.
+
+> Divergência do planejado: o Gestor tem as 16 permissões, inclusive `admin.equipe`, mas a API recusa os convites, o desvincular, os acessos de clientes e a ficha da conta (`403`), porque pedem nível 2. As telas já escondem o que a API recusa (Convites, Transferir papel, Acessos de clientes), menos o item "Desvincular da empresa" do menu da equipe, que aparece para quem tem `admin.equipe` e dá `403` para o Gestor.
+
+> A confirmar: não há saída para o colaborador "preso" se o Operador da empresa antiga sumir (pergunta em aberto nº 1 do memo `docs/memos/login-autonomo.md`). Hoje o gestor do produto pode convidar outro Operador só enquanto a empresa não tem Operador ativo (`POST /plataforma/contas/{id}/convite-dono`).
+
+## Painel da plataforma
+
+Desde 13/12/2026 (decisão 0018). O **gestor do produto** é quem cadastra as empresas assinantes. Ele não é papel de nenhuma conta: fica em `tickets.gestores_produto` (sem `conta_id`) e é criado só pelo script `scripts/criar-gestor.mjs`.
+
+- O login é o de empresa (`POST /auth/login` com `tipo: "empresa"`); a API devolve uma sessão sem conta (emissor `tickets-api:plataforma`).
+- A sessão da plataforma só abre as rotas `/plataforma/*` e `POST /cnpj/consultar`. Não abre nenhuma rota de uma conta, e as sessões de uma conta não abrem as da plataforma (`401`).
+- O gestor do produto não lê chamados, clientes nem configuração de nenhuma empresa. Só cadastra a empresa, vê a lista (com contagens) e convida o Operador.
+- Todas as empresas, de todos os gestores, aparecem na lista de qualquer gestor do produto.
+
 ## Visibilidade de chamados
 
 - A API aplica o filtro em toda leitura e ação sobre um chamado (`filtroVisibilidade`). Quem tem `chamados.ver_todos` (ou o token da conta) vê todos os chamados da conta. Cliente vê os da empresa. Os demais (atendente sem `chamados.ver_todos`) veem os chamados em que são o responsável e os que estão **sem responsável** nas filas de que são membros. Chamado de outro atendente, mesmo da mesma fila, só aparece com `chamados.ver_todos`.
@@ -128,9 +175,11 @@ A API aplica a tabela acima. O banco garante o isolamento entre contas e os limi
 - Chamados, mensagens e anexos não podem ser apagados.
 - Eventos (`ticket_eventos`) só podem ser lidos e inseridos. Nem o dono altera ou apaga.
 - Um usuário com perfil `cliente` precisa ter empresa cliente. Atendente e gestor não têm.
-- Em `contas`, a API só altera nome, marca e fuso.
-- As funções `autenticar_token_conta` e `sso_da_conta` são as únicas que a API chama sem conta definida. `criar_conta` e `criar_papeis_padrao` não são executáveis pela API.
+- Em `contas`, a API só altera nome, marca e fuso e, desde o CNPJ, as colunas de CNPJ, da Receita, de responsável e `nicho`.
+- As funções `autenticar_token_conta` e `sso_da_conta`, mais as do login próprio e do cadastro interno (`vinculos_da_identidade`, `equipe_em_outra_conta`, `convite_por_hash`, `identidade_existe`, `gestor_produto`, `plataforma_contas` e `plataforma_criar_conta`) e as quatro do CNPJ (`cnpj_cache_ler`, `cnpj_cache_gravar`, `cnpj_pendentes` e `cnpj_aplicar`), são as únicas que a API chama sem conta definida. `criar_conta` e `criar_papeis_padrao` não são executáveis pela API, e `cnpj_cache_limpar` só roda no `pg_cron`.
+- `cnpj_consultas` (cache global de CNPJ, sem `conta_id`) e `gestores_produto` (gestores do produto, sem `conta_id`): a API não tem nenhum acesso direto às tabelas, só pelas funções acima.
 - `relatorios_personalizados`: a API lê, grava e apaga (não altera). Com RLS por conta.
+- `convites_equipe`: a API lê, grava e altera (não apaga). Com RLS por conta. `codigos_clientes` (histórico): a API não tem acesso desde 13/12/2026.
 - `papeis` e `avaliacoes`: a API lê, grava e apaga. `pausas`: lê, grava e altera. `log_acessos`: só lê (quem grava é `registrar_acesso`). Todas com RLS por conta.
 
 Limite de requisições: vale por conta, igual para todos os perfis (`docs/api.md`).

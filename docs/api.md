@@ -1,17 +1,20 @@
 # API
 
-A API da etapa 4 está implementada em `supabase/functions/api/`. Webhooks ainda não existem (fase 2).
+A API é um servidor Node + Express, em `servidor/` (`servidor/index.js` tem a lista de rotas). Desde 12/12/2026 não é mais uma Supabase Edge Function (decisão `docs/decisoes/0014-js-node-express-no-lugar-de-ts-edge-functions.md`). Webhooks ainda não existem (fase 2).
 
-Base: `<projeto>/functions/v1/api/v1`. Local: `http://127.0.0.1:44321/functions/v1/api/v1`. Todos os exemplos abaixo usam dados fictícios e `$BASE` para a base.
+Base: `https://<seu-servidor>/api/v1`. Local: `http://127.0.0.1:3000/api/v1`. Todos os exemplos abaixo usam dados fictícios e `$BASE` para a base.
+
+> Verificação (13/12/2026, cadastro interno): contra o Supabase local, `npm run test:unit` 78/78, `npm run test:api` 88/88 (com `CNPJ_PROVEDOR=falso`, `TICKETS_PROXY_CONFIAVEL=1`, Mailpit e as variáveis `TESTE_*` de `docs/como-rodar.md`) e pgTAP 111/111. A migration `20261214000200_cadastro_interno.sql` ainda **não** foi aplicada na homologação na nuvem, e o gestor do produto ainda não foi criado lá.
 
 ## Autenticação
 
-Toda rota exige o cabeçalho `Authorization: Bearer <token>`, menos `GET /saude` e `POST /auth/sso`. Há dois tipos de token. A API decide pelo formato: três partes separadas por ponto é sessão de usuário; qualquer outro valor é token da conta.
+Toda rota exige o cabeçalho `Authorization: Bearer <token>`, menos `GET /saude`, `POST /auth/sso`, `POST /interno/emails` e `POST /interno/cnpj/revalidar` (as duas rotas internas têm segredo próprio), as rotas públicas do login próprio (`POST /auth/login`, `escolher`, `esqueci-senha`, `redefinir-senha` e `convite/*`) e as rotas do painel da plataforma e `POST /cnpj/consultar`, que conferem a própria sessão dentro da rota (seção "Painel da plataforma"). Não há cadastro público: nenhuma rota cria empresa ou pessoa sem convite ou sem a sessão do painel. Há três tipos de token. A API decide pelo formato: três partes separadas por ponto é sessão (de usuário ou da plataforma); qualquer outro valor é token da conta.
 
 1. **Token da conta (perfil "sistema").** Servidor a servidor. A conta guarda só o hash SHA-256 do token. Cria e atualiza empresas e usuários, e tem acesso de gestor. Não tem usuário: não recebe notificações e, ao abrir chamado, o autor fica vazio e a origem é `api`.
-2. **Sessão de usuário.** O usuário faz login na plataforma de origem. A plataforma gera um JWT SSO e a tela troca por um token de sessão em `POST /auth/sso`. A sessão dura 60 minutos, é assinada com `TICKETS_SESSAO_SEGREDO` e traz a conta e o usuário. A cada chamada a API confere se o usuário e a conta continuam ativos.
+2. **Sessão de usuário.** Há dois caminhos para obtê-la. **SSO:** o usuário faz login na plataforma de origem, a plataforma gera um JWT SSO e a tela troca por um token de sessão em `POST /auth/sso`. **Login próprio** (desde 12/12/2026): o usuário entra com e-mail e senha no Supabase Auth, pelas rotas `/auth/login` e vizinhas (seção "Login autônomo e equipe"), e a API devolve a mesma sessão. A sessão dura 60 minutos (o login próprio pode renová-la em `POST /auth/renovar`), é assinada com `TICKETS_SESSAO_SEGREDO` e traz a conta e o usuário. A cada chamada a API confere se o usuário e a conta continuam ativos.
+3. **Sessão da plataforma** (desde 13/12/2026). Do gestor do produto, no painel da plataforma. JWT HS256 de 60 minutos com emissor `tickets-api:plataforma` e `plataforma: true`, **sem conta**. Só abre as rotas `/plataforma/*` e `POST /cnpj/consultar`. As demais rotas a recusam (`401`), e a sessão de usuário não abre as rotas da plataforma. A cada chamada a API confere se o gestor continua ativo.
 
-A conta (`conta_id`) vem sempre do token, nunca do corpo. Dado de outra conta não aparece: responde 404.
+A conta (`conta_id`) vem sempre do token, nunca do corpo. Dado de outra conta não aparece: responde 404. A sessão da plataforma é a única que não tem conta.
 
 ### JWT do SSO
 
@@ -23,7 +26,7 @@ Algoritmo HS256, assinado com o segredo SSO da conta (guardado no Vault). Claims
 | `sub` | Sim | `id_externo` do usuário na plataforma de origem |
 | `nome` | Sim | Nome do usuário |
 | `email` | Sim | E-mail do usuário |
-| `perfil` | Sim | `cliente`, `atendente` ou `gestor` |
+| `perfil` | Sim | `cliente`, `atendente` ou `gestor` (o `gestor` vira o papel Gestor; o papel Administrador não existe mais) |
 | `empresa_id_externo` | Só cliente | `id_externo` da empresa cliente (já sincronizada) |
 | `exp` | Sim | Expiração (segundos Unix) |
 
@@ -66,7 +69,7 @@ Só `GET /tickets`: parâmetro `ordenar`. Valores: `sla_vence_em` (padrão), `cr
 
 ### Validação de e-mail
 
-Todo e-mail recebido pela API passa por `validarEmail` (`_shared/email.ts`, helper `email()` em `api/util.ts`). Vale em `POST /usuarios`, no SSO (`POST /auth/sso`) e em `POST /admin/equipe`. A importação CSV de clientes da demonstração usa a mesma regra.
+Todo e-mail recebido pela API passa por `validarEmail` (`compartilhado/email.js`, helper `email()` em `servidor/util.js`). Vale em `POST /usuarios`, no SSO (`POST /auth/sso`), em `POST /admin/equipe` e no login próprio (cadastro, login, convite e "esqueci a senha"). A importação CSV de clientes da demonstração usa a mesma regra.
 
 - O e-mail é gravado sem espaços nas pontas e em minúsculas.
 - Recusa (`400 validacao`, `campo: "email"`): vazio, sem `@`, mais de um `@`, espaço no meio, domínio sem ponto, ponto no começo, no fim ou repetido na parte local, rótulo de domínio inválido, final do domínio com menos de 2 letras, e caracteres como `<`, `>`, vírgula, ponto e vírgula e aspas.
@@ -84,12 +87,23 @@ Todo e-mail recebido pela API passa por `validarEmail` (`_shared/email.ts`, help
 | 400 | `json_invalido` | Corpo não é um objeto JSON |
 | 400 | `referencia_invalida` | Referência a registro que não existe |
 | 400 | `empresa_nao_sincronizada` | Empresa do usuário ainda não foi enviada em `POST /empresas-clientes` |
+| 400 | `cnpj_invalido` | CNPJ com formato ou dígitos verificadores errados, ou que a Receita não conhece. Na sincronização em lote, o `campo` traz o índice do item (`dados[3].cnpj`). Em `POST /plataforma/contas`, CNPJ errado dá `400 validacao` com `campo: "cnpj"` |
+| 400 | `convite_invalido` | Convite com formato errado, que não existe, já usado ou revogado |
 | 401 | `nao_autenticado` | Token ausente, inválido ou expirado; usuário ou conta inativos |
+| 401 | `credenciais_invalidas` | Login próprio: e-mail ou senha incorretos |
 | 403 | `sem_permissao` | Perfil ou papel sem permissão para a ação |
-| 403 | `usuario_inativo` | Usuário desativado (no SSO) |
+| 403 | `usuario_inativo` | Usuário desativado (no SSO e no login próprio) |
+| 403 | `email_nao_confirmado` | Login próprio: o e-mail ainda não foi confirmado |
+| 403 | `sem_vinculo` | Login certo, mas o e-mail não tem acesso do tipo pedido (equipe, em "Entrar como empresa"; cliente, em "Entrar como cliente"). A pessoa precisa de um convite |
+| 403 | `email_diferente` | Convite aceito com login de outro e-mail (o código existe, mas a rota sempre usa o e-mail do convite, então hoje não aparece) |
 | 404 | `nao_encontrado` | Não existe, é de outra conta ou o perfil não pode ver |
 | 409 | `transicao_invalida` | Status não permite a ação |
 | 409 | `conflito` | Registro duplicado |
+| 409 | `equipe_em_outra_empresa` | Login próprio: a pessoa já é equipe ativa de outra empresa (um vínculo de equipe por vez) |
+| 409 | `cnpj_ja_cadastrado` | Já existe outra empresa cliente com este CNPJ na conta (criar, editar e sincronização em lote; entre contas diferentes o mesmo CNPJ é aceito) ou, em `POST /plataforma/contas`, já existe uma empresa assinante com este CNPJ |
+| 409 | `cnpj_irregular` | Com `bloquear_cnpj_irregular` ligado: criar ou editar empresa cliente, ou convidar cliente de uma empresa cliente, com CNPJ baixado, inapto, suspenso ou nulo na Receita |
+| 409 | `dono_protegido` | Tentou desativar, desvincular ou trocar o papel do Dono (Operador) |
+| 409 | `identidade_existente` | Aceite de convite com "criar senha" para um e-mail que já tem login |
 | 409 | `prazo_reabertura_expirado` | Passou `dias_reabertura` |
 | 409 | `configuracao_incompleta` | Falta política de SLA ou fila ativa do nível |
 | 409 | `reabertura_desativada` | A política `reabertura.permitida` da conta está desligada |
@@ -98,15 +112,19 @@ Todo e-mail recebido pela API passa por `validarEmail` (`_shared/email.ts`, help
 | 409 | `sem_fila` | A conta não tem fila ativa para receber a conversa |
 | 409 | `limite_chats` | O atendente já está no limite de conversas simultâneas |
 | 409 | `distribuicao_desativada` | `POST /admin/distribuicao/executar` com a distribuição automática desligada |
+| 410 | `convite_expirado` | Link de convite com mais de 7 dias |
 | 429 | `limite_requisicoes` | Conta passou do limite de requisições por minuto. Vem com `Retry-After` |
+| 429 | `limite_tentativas` | Login próprio: muitas tentativas de login, senha ou convite vindas do mesmo IP. Também: consulta de CNPJ (30 a cada 15 minutos por sessão do painel ou por conta) e "Atualizar da Receita" (5 por hora por conta). Vem com `Retry-After` |
 | 413 | `anexo_grande_demais` | Arquivo acima do limite da conta |
 | 500 | `erro_interno` | Erro não tratado (o log não guarda corpo nem cabeçalhos) |
-| 500 | `configuracao_ausente` | Falta variável de ambiente (ex.: `TICKETS_SESSAO_SEGREDO`) |
+| 500 | `configuracao_ausente` | Falta variável de ambiente (ex.: `TICKETS_SESSAO_SEGREDO`, `SUPABASE_URL` ou as chaves do Supabase) |
 | 502 | `erro_storage` | Falha no armazenamento de anexos |
+| 502 | `servico_autenticacao` | Login próprio: o Supabase Auth não respondeu ou recusou o pedido |
+| 502 | `servico_cnpj` | A consulta à Receita (BrasilAPI) falhou ou passou de 3 segundos. As telas liberam o preenchimento à mão |
 
 ### Limite de requisições
 
-O limite vale por conta: todos os usuários e o token da conta somam na mesma contagem, por minuto corrido. O padrão é 600 por minuto e o gestor muda em `PUT /configuracoes` (`limite_requisicoes_min`). Ao passar do limite a API responde `429 limite_requisicoes` com o cabeçalho `Retry-After` (segundos até o próximo minuto). A contagem começa depois que a conta é conhecida pelo token; `GET /saude`, `POST /auth/sso` e tokens inválidos não contam.
+O limite vale por conta: todos os usuários e o token da conta somam na mesma contagem, por minuto corrido. O padrão é 600 por minuto e o gestor muda em `PUT /configuracoes` (`limite_requisicoes_min`). Ao passar do limite a API responde `429 limite_requisicoes` com o cabeçalho `Retry-After` (segundos até o próximo minuto). A contagem começa depois que a conta é conhecida pelo token; `GET /saude`, `POST /auth/sso`, as rotas públicas do login próprio e tokens inválidos não contam. O login próprio tem limites por IP à parte (`429 limite_tentativas`, seção "Login autônomo e equipe").
 
 Nos endpoints abaixo, os erros 401 e 404 de rota/id valem para todos e só aparecem quando há algo específico. "Perfis": cliente, atendente, gestor, sistema (token da conta). Em chamados, "time" é atendente, gestor ou sistema.
 
@@ -194,6 +212,477 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
 
 > Divergência do planejado: cliente cuja empresa não foi sincronizada recebe `400 empresa_nao_sincronizada`. A API não cria a empresa sozinha.
 
+### POST /cnpj/consultar
+
+Cadastro com CNPJ, Etapa 1 (desenho em `docs/designs/cadastro-cnpj.md`, decisão `docs/decisoes/0017-cache-global-de-cnpj-sem-conta-id.md`). Código em `servidor/rotas/cnpj.js`, `servidor/cnpj.js` e `compartilhado/cnpj.js`.
+
+- Perfis: **sessão da plataforma** (gestor do produto, no painel) ou **sessão de usuário com a permissão `clientes.editar`** (formulário "Nova empresa cliente"). Sem sessão: `401`. Desde 13/12/2026 (decisão 0018) a rota deixou de ser pública, porque não há mais cadastro aberto. Limite: 30 a cada 15 minutos, por gestor (sessão da plataforma) ou por conta (sessão de usuário); `429 limite_tentativas`, com `Retry-After`; o contador fica na memória do servidor.
+- Corpo: `cnpj` (obrigatório). Aceita pontuação, minúsculas e o CNPJ alfanumérico (IN RFB 2.229/2024): 12 caracteres `0-9A-Z` mais 2 dígitos verificadores. A API confere os dígitos antes de consultar.
+- Requisição: `curl -X POST $BASE/cnpj/consultar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "cnpj": "11.222.333/0001-81" }'`
+- Resposta `200`: a **ficha da Receita**, com os mesmos campos que o cadastro grava na empresa (`fichaDaConsulta`, em `compartilhado/cnpj.js`). Nunca traz sócios.
+  ```json
+  { "cnpj": "11222333000181", "razao_social": "EMPRESA EXEMPLO 11222333 LTDA", "nome_fantasia": "Exemplo 1122",
+    "situacao_cadastral": "ATIVA", "situacao_em": "2015-03-10",
+    "cnae_principal": "Desenvolvimento de programas de computador sob encomenda", "porte": "EMPRESA DE PEQUENO PORTE",
+    "capital_social": 50000, "natureza_juridica": "Sociedade Empresária Limitada",
+    "endereco": { "logradouro": "Rua Exemplo", "numero": "100", "complemento": null, "bairro": "Centro", "municipio": "São Paulo", "uf": "SP", "cep": "01000000" },
+    "telefone_receita": "1130000000", "email_receita": "contato@exemplo.com",
+    "situacao": "regular" }
+  ```
+  O `endereco` traz `logradouro`, `numero`, `complemento`, `bairro`, `municipio`, `uf` e `cep`. Em MEI e empresário individual, só `municipio`, `uf` e `cep`.
+  `situacao` é `regular` (ATIVA), `irregular` (BAIXADA, INAPTA, SUSPENSA ou NULA) ou `null` (situação que o sistema não classifica).
+- MEI e empresário individual (LGPD): o CPF que aparece na razão social vem mascarado (`***.***.***-**`), e a ficha vem **sem telefone, e-mail e endereço completo** (só município, UF e CEP).
+- Como consulta: usa o cache global de 30 dias; sem cache, chama a BrasilAPI (sem chave, limite de 3 segundos) e grava o resultado. O navegador nunca chama o provedor. Provedor e endereço mudam por `CNPJ_PROVEDOR` e `CNPJ_BRASILAPI_URL` (`docs/como-rodar.md`).
+- Erros: `400 validacao` (campo `cnpj` ausente), `400 cnpj_invalido` (dígitos errados, ou CNPJ que a Receita não conhece), `401 nao_autenticado`, `403 sem_permissao` (sessão de usuário sem `clientes.editar`), `429 limite_tentativas`, `502 servico_cnpj` (provedor fora do ar ou lento; a tela libera o preenchimento à mão).
+- Estado: coberta por `tests/api/cnpj.test.mjs`, que roda com `CNPJ_PROVEDOR=falso` (dados fictícios, sem rede). Nenhum teste usa a BrasilAPI de verdade.
+
+> Divergência do planejado: o desenho prevê um segundo provedor de reserva (Etapa 2). Hoje só existe a BrasilAPI. "Os provedores falharam" significa "a BrasilAPI falhou".
+
+> Divergência do planejado: até 13/12/2026 a rota devolvia só um resumo público (`resumoPublico`: razão social, nome fantasia, situação, atividade, porte, município e UF). Como agora exige sessão, ela devolve a ficha inteira (`fichaDaConsulta`), para os formulários "Nova empresa" e "Nova empresa cliente" mostrarem o que será gravado.
+
+> Divergência do planejado: o desenho (`docs/designs/cadastro-cnpj.md`) previa esta consulta pública, para o cadastro de empresa e de cliente. Com o cadastro interno (decisão 0018) ela exige sessão. O risco de "consulta gratuita da BrasilAPI" da decisão 0017 deixou de existir para quem não tem login.
+
+> Atenção: o limite é por processo (memória do servidor). Com vários processos, cada um conta separado.
+
+## Login autônomo e equipe
+
+Decisões em `docs/decisoes/0015-login-autonomo.md` (login próprio) e `docs/decisoes/0018-cadastro-interno-sem-administrador.md` (cadastro interno, sem Administrador, sem código de cliente). Código em `servidor/rotas/acesso.js` (parte pública e de sessão), `servidor/rotas/equipe-acesso.js` (lado da empresa), `servidor/rotas/plataforma.js` (painel da plataforma) e `servidor/supabaseAuth.js` (Supabase Auth). Regras de papéis e convites em `compartilhado/acesso.js`. Banco em `docs/modelo-de-dados.md` (migrations `20261213000100_login_autonomo.sql` e `20261214000200_cadastro_interno.sql`). Exemplos com dados fictícios.
+
+> Verificação (13/12/2026): o fluxo completo (gestor do produto cadastra a empresa; Operador, equipe e cliente entram por convite; desvincular; segunda empresa do mesmo cliente) passa em `tests/api/login.test.mjs` contra o Supabase local, junto com a checagem de que as rotas antigas de cadastro e de código respondem `404`. Os formatos de erro abaixo vêm da leitura do código; os testes conferem os fluxos principais, não cada resposta de erro.
+
+Como funciona, em resumo:
+
+1. **Não há cadastro público.** A hierarquia é: gestor do produto (Grupo Silva, painel da plataforma) cadastra a empresa assinante e convida o **Operador** (papel `Dono` no banco e na API); o Operador convida a equipe e os clientes finais por e-mail. O cadastro aberto do Supabase Auth está desligado (`enable_signup = false` no local; na nuvem, desligue "Allow new users to sign up"). As identidades nascem só pelo aceite de convite (chave de serviço) e pelo script `scripts/criar-gestor.mjs`.
+2. A identidade (e-mail e senha) fica no Supabase Auth. Só o servidor fala com ele.
+3. `POST /auth/login` confere a identidade e devolve **a mesma sessão do SSO** (`token_sessao`, 60 minutos). Com duas ou mais empresas do tipo pedido, devolve antes um **token de identidade** (30 minutos), que só serve em `/auth/escolher`. O token de identidade não é aceito como sessão nas outras rotas. O gestor do produto recebe outra sessão, sem conta (seção "Painel da plataforma").
+4. As rotas `/auth/*` abaixo, menos `vinculos`, `trocar-empresa` e `renovar`, são **públicas**: não pedem `Authorization` e não contam no limite de requisições da conta.
+5. Os limites por IP (login 20 em 5 minutos, "esqueci a senha" 5 por hora, convite 20 em 15 minutos) respondem `429 limite_tentativas` com `Retry-After`. O contador fica na memória do servidor.
+
+O objeto **sessão** que as rotas devolvem:
+
+```json
+{
+  "token_sessao": "<jwt-de-sessao>",
+  "expira_em": "2026-12-14T13:00:00.000Z",
+  "usuario": { "id": "…", "nome": "Ana Operadora", "email": "ana@exemplo.com", "perfil": "gestor", "empresa_cliente_id": null },
+  "conta": { "id": "…", "nome": "Empresa Exemplo" }
+}
+```
+
+O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
+
+```json
+{ "usuario_id": "…", "conta_id": "…", "conta_nome": "Empresa Exemplo", "marca_cor": null, "perfil": "cliente", "papel": null, "empresa_cliente_id": "…", "empresa_nome": "Padaria Exemplo" }
+```
+
+`papel` é o nome mostrado: o papel `Dono` aparece como `Operador` e o `Atendente`, como `Colaborador`. Para cliente é `null`. Na API e no banco os papéis continuam `Dono` e `Atendente`.
+
+### POST /auth/login
+
+- Perfis: público. Limite: 20 por 5 minutos por IP.
+- Corpo: `tipo` (`empresa` ou `cliente`), `email` e `senha`.
+- Requisição:
+  ```
+  curl -X POST $BASE/auth/login -H "Content-Type: application/json" \
+    -d '{ "tipo": "empresa", "email": "ana@exemplo.com", "senha": "senha-exemplo-123!" }'
+  ```
+- Resposta `200`, em um de dois formatos:
+  - `{ "resultado": "sessao", "sessao": { … } }`: entrou. É o caso de quem tem um vínculo do tipo pedido e do gestor do produto. Para o gestor do produto, `sessao` não tem `conta`, traz `"plataforma": true` e `usuario.perfil` é `"plataforma"`.
+  - `{ "resultado": "escolher", "token_identidade": "<jwt>", "nome": "Maria Cliente", "vinculos": [ … ] }`: dois ou mais vínculos do tipo pedido. A tela mostra "Escolha a empresa" e chama `POST /auth/escolher`. Na prática só o cliente chega aqui, porque a equipe tem no máximo um vínculo ativo.
+- Regras:
+  - `tipo: "empresa"` confere primeiro se o e-mail é de um gestor do produto ativo (`tickets.gestores_produto`); se for, devolve a sessão da plataforma. Senão, só considera vínculos de equipe. `tipo: "cliente"` só considera vínculos de cliente.
+  - Sem nenhum vínculo do tipo pedido: `403 sem_vinculo`. A mensagem manda pedir um convite (equipe: "Peça um convite ao Operador da sua empresa."; cliente: "Peça um convite à empresa que atende você."). Não existe mais o resultado `precisa_codigo`.
+  - Cada entrada em uma empresa vai para `log_acessos` (`Login`). Entrada recusada por usuário desativado também. A sessão da plataforma não tem conta e não entra nesse log.
+- Erros: `400 validacao` (`tipo`, `email`, `senha`), `401 credenciais_invalidas`, `403 email_nao_confirmado`, `403 sem_vinculo`, `403 usuario_inativo`, `429 limite_tentativas`, `500 configuracao_ausente`, `502 servico_autenticacao`.
+
+> Divergência do planejado: a senha só tem a regra de letra, número e caractere especial no aceite de convite com "criar senha" e em `POST /auth/redefinir-senha`. O login só confere se a senha veio preenchida, então quem já tinha senha mais simples continua entrando.
+
+### POST /auth/escolher
+
+- Perfis: público (a prova é o `token_identidade`, de 30 minutos). Sem limite por IP.
+- Corpo: `token_identidade` e `usuario_id` (o `usuario_id` de um item de `vinculos`).
+- Requisição: `curl -X POST $BASE/auth/escolher -H "Content-Type: application/json" -d '{ "token_identidade": "<jwt>", "usuario_id": "6f1c0a52-0000-4000-8000-000000000001" }'`
+- Resposta `200`: `{ "resultado": "sessao", "sessao": { … } }`
+- Erros: `400 validacao` (`usuario_id`), `401 nao_autenticado` (token de identidade ausente, inválido ou vencido), `403 usuario_inativo`, `404 nao_encontrado` (esse vínculo não é da identidade).
+
+### POST /auth/esqueci-senha
+
+- Perfis: público. Limite: 5 por hora por IP.
+- Corpo: `email`.
+- Requisição: `curl -X POST $BASE/auth/esqueci-senha -H "Content-Type: application/json" -d '{ "email": "maria@exemplo.com" }'`
+- Resposta `200`: `{ "mensagem": "Se este e-mail tiver cadastro, enviamos um link para criar uma nova senha." }`. Sempre igual, exista o e-mail ou não.
+- Efeito: o Supabase Auth manda o link, que volta para `TICKETS_URL_TELAS/?redefinir=1` com o token de recuperação no fragmento da URL (`#access_token=…&type=recovery`).
+- Erros: `400 validacao` (`email`), `429 limite_tentativas`, `500 configuracao_ausente`.
+
+### POST /auth/redefinir-senha
+
+- Perfis: público. Limite: 5 por hora por IP (junto com `esqueci-senha`).
+- Corpo: `token_recuperacao` (o `access_token` do link do e-mail) e `senha` (8 a 72 bytes, com letra, número e um caractere especial).
+- Requisição: `curl -X POST $BASE/auth/redefinir-senha -H "Content-Type: application/json" -d '{ "token_recuperacao": "<token-do-link>", "senha": "nova-senha-123!" }'`
+- Resposta `200`: `{ "mensagem": "Senha alterada. Entre com a nova senha." }`
+- Erros: `400 validacao` (`token_recuperacao`, `senha`), `401 nao_autenticado` (link vencido ou já usado), `429 limite_tentativas`, `500 configuracao_ausente`, `502 servico_autenticacao`.
+
+### POST /auth/convite/consultar
+
+- Perfis: público. Limite: 20 por 15 minutos por IP.
+- Corpo: `token` (o do link `/?convite=<token>`).
+- Requisição: `curl -X POST $BASE/auth/convite/consultar -H "Content-Type: application/json" -d '{ "token": "<token-do-convite>" }'`
+- Resposta `200`:
+  ```json
+  { "tipo": "equipe", "conta": "Empresa Exemplo", "papel": "Colaborador", "empresa": null,
+    "email": "joao@exemplo.com", "nome": "João Colaborador", "expira_em": "2026-12-20T12:00:00.000Z", "tem_login": false }
+  ```
+  - `tipo`: `equipe` (convite com papel, inclusive o do Operador de uma empresa nova, que chega com `"papel": "Operador"`) ou `cliente` (convite de um cliente final: `papel` é `null` e `empresa` traz o nome da empresa cliente).
+  - `tem_login`: o e-mail já tem senha no sistema. Se for `true`, a tela pede só a senha; se for `false`, a pessoa cria a senha. É a única informação sobre o e-mail que a rota revela, e só para quem tem o token do convite.
+- Erros: `400 convite_invalido` (formato errado, não existe, já aceito ou revogado, ou de conta ou empresa cliente inativa), `410 convite_expirado` (mais de 7 dias), `429 limite_tentativas`.
+
+### POST /auth/convite/aceitar
+
+- Perfis: público. Limite: 20 por 15 minutos por IP.
+- Corpo: `token`, `senha` e, para quem **ainda não tem login**, `criar_conta: true`, `nome` (obrigatório se o convite não trouxe o nome) e `aceite_termos: true`. Quem já tem login manda só `token` e `senha`. A senha nova (`criar_conta`) exige letra, número e um caractere especial.
+- Requisição (quem não tem login):
+  ```
+  curl -X POST $BASE/auth/convite/aceitar -H "Content-Type: application/json" \
+    -d '{ "token": "<token-do-convite>", "criar_conta": true, "nome": "João Colaborador", "senha": "senha-exemplo-123!", "aceite_termos": true }'
+  ```
+- Resposta `200`: `{ "resultado": "sessao", "sessao": { … } }`
+- Efeito: com `criar_conta`, a identidade é criada já confirmada (o link chegou no e-mail do convite). O convite fica aceito e a pessoa entra na hora. O e-mail é sempre o do convite.
+  - **Convite de equipe** (inclusive o do Operador): nasce o vínculo de equipe com o papel do convite. Recusa quem já é equipe ativa de outra empresa. Entrada em `log_acessos`: `Login (convite aceito)`.
+  - **Convite de cliente**: nasce o vínculo de cliente com a empresa cliente do convite. O cliente pode ter vínculos em várias empresas, então não há a recusa acima. Se havia um acesso desativado da mesma empresa, ele é reativado. Entrada em `log_acessos`: `Login (convite de cliente aceito)`.
+- Erros: `400 validacao` (`senha`, `nome`, `aceite_termos`), `400 convite_invalido`, `401 credenciais_invalidas` (quem já tem login errou a senha), `403 email_nao_confirmado`, `403 usuario_inativo`, `403 email_diferente`, `409 conflito` (a pessoa já faz parte da equipe desta empresa), `409 equipe_em_outra_empresa` (só convite de equipe: "Esta pessoa já faz parte de outra empresa. Ela precisa ser desvinculada lá primeiro."), `409 identidade_existente` (`criar_conta` para um e-mail que já tem login: use a senha dele), `410 convite_expirado`, `429 limite_tentativas`, `500 configuracao_ausente`, `502 servico_autenticacao`.
+
+> Divergência do planejado: o código define `403 email_diferente` (convite aceito com login de outro e-mail), mas a rota sempre confere a senha do e-mail do convite, então esse erro não aparece hoje. Ele está na tabela do guia de integração.
+
+### GET /auth/vinculos
+
+- Perfis: qualquer usuário com sessão. Quem não tem login próprio (SSO) e o token da conta recebem a lista vazia.
+- Requisição: `curl $BASE/auth/vinculos -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "dados": [ { vínculo }, … ], "atual": "<usuario_id da sessão>" }`. Traz **todos** os vínculos ativos da identidade (equipe e cliente), em contas ativas. Alimenta o seletor de empresa do menu.
+- Erros: `401`.
+
+### POST /auth/trocar-empresa
+
+- Perfis: usuário com sessão de login próprio.
+- Corpo: `usuario_id` (de um item de `GET /auth/vinculos`).
+- Requisição: `curl -X POST $BASE/auth/trocar-empresa -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "usuario_id": "6f1c0a52-0000-4000-8000-000000000001" }'`
+- Resposta `200`: `{ "resultado": "sessao", "sessao": { … } }`. A tela guarda a nova sessão e recarrega.
+- Efeito: grava `Troca de empresa` em `log_acessos`.
+- Erros: `400 validacao` (`usuario_id`), `401`, `403 sem_permissao` (acesso sem login próprio), `403 usuario_inativo`, `404 nao_encontrado`.
+
+### POST /auth/renovar
+
+- Perfis: qualquer usuário com sessão (não serve para o token da conta nem para a sessão da plataforma, que tem `POST /plataforma/renovar`).
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/auth/renovar -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: a sessão nova, **sem** `resultado` nem `conta`: `{ "token_sessao": "…", "expira_em": "…", "usuario": { … } }`. Vale mais 60 minutos. A tela chama quando faltam menos de 10 minutos.
+- Erros: `401` (sessão vencida ou usuário desativado), `403 sem_permissao` (token da conta).
+
+> Divergência do planejado: o memo não previa `renovar`, `vinculos` nem `trocar-empresa` como rotas separadas. Elas existem para o seletor de empresa e para a sessão não cair no meio do uso.
+
+### GET /equipe/convites
+
+- Perfis: permissão `admin.equipe`. Quem não é o Operador (nem o token da conta) recebe `papeis_convidaveis` vazio.
+- Requisição: `curl $BASE/equipe/convites -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  {
+    "dados": [{ "id": "…", "email": "joao@exemplo.com", "nome": "João Colaborador", "papel": "Atendente", "papel_rotulo": "Colaborador",
+                "expira_em": "…", "aceito_em": null, "revogado_em": null, "criado_em": "…", "convidado_por": "Ana Operadora", "situacao": "pendente" }],
+    "papeis_convidaveis": [{ "id": "…", "nome": "Atendente", "rotulo": "Colaborador" }]
+  }
+  ```
+  `situacao`: `pendente`, `aceito`, `revogado` ou `vencido`. Só convites de **equipe** (os de cliente estão em `GET /convites-clientes`), até 200, do mais novo para o mais antigo. `papeis_convidaveis` são os papéis que **quem pede** pode convidar (veja `docs/permissoes.md`).
+- Erros: `403 sem_permissao`.
+
+### POST /equipe/convites
+
+- Perfis: permissão `admin.equipe` **e** ser o Operador da conta (papel `Dono`) ou o token da conta. O Operador convida para qualquer papel, menos Dono: Colaborador (Atendente), Gestor, Supervisor e os papéis criados pela conta. O Gestor tem `admin.equipe`, mas recebe `403`. Ninguém convida um Operador: o papel só muda por transferência.
+- Corpo: `email`, `papel_id` e `nome` (opcional).
+- Requisição:
+  ```
+  curl -X POST $BASE/equipe/convites -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{ "email": "joao@exemplo.com", "nome": "João Colaborador", "papel_id": "0b1f0c52-0000-4000-8000-000000000004" }'
+  ```
+- Resposta `201`:
+  ```json
+  { "id": "…", "email": "joao@exemplo.com", "nome": "João Colaborador", "expira_em": "2026-12-20T12:00:00.000Z", "criado_em": "…",
+    "papel": "Atendente", "papel_rotulo": "Colaborador", "situacao": "pendente",
+    "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true }
+  ```
+- Efeito: o link vale 7 dias e o token é guardado só como hash. **O link aparece só nesta resposta** (guarde-o só se for mandar por outro canal). O e-mail sai na hora pelo provedor do sistema (`EMAIL_PROVEDOR`); com o provedor desligado, `email_enviado` é `false` e quem convidou copia o link. Convites pendentes anteriores para o mesmo e-mail são revogados.
+- Só concede o que o próprio papel já tem: quem não é o token da conta não convida para um papel com permissões que o seu não tem.
+- Erros: `400 validacao` (`email`, `papel_id`, papel não encontrado), `403 sem_permissao` (quem chama não é o Operador, papel Dono, ou permissões acima das suas), `409 conflito` (a pessoa já é equipe ativa desta empresa), `409 equipe_em_outra_empresa` (já é equipe ativa de outra empresa).
+
+> A confirmar: a revogação dos convites pendentes usa só o e-mail, na conta inteira. Convidar alguém para a equipe também revoga um convite de **cliente** pendente do mesmo e-mail na mesma conta. Não foi conferido se isso é intencional.
+
+### DELETE /equipe/convites/{id}
+
+- Perfis: permissão `admin.equipe`, e a mesma regra de convidar (só o Operador ou o token da conta, para papel que não seja Dono).
+- Requisição: `curl -X DELETE $BASE/equipe/convites/<id> -H "Authorization: Bearer $TOKEN"`
+- Resposta `204`. O convite fica com `revogado_em` preenchido (não é apagado).
+- Erros: `403 sem_permissao`, `404 nao_encontrado` (não existe, de outra conta, de cliente, já aceito ou já revogado).
+
+### POST /equipe/{id}/desvincular
+
+- Perfis: permissão `admin.equipe` e ser o Operador (ou o token da conta). O Operador desvincula qualquer papel abaixo do dele. O Gestor recebe `403`. Ninguém desvincula a si mesmo, e o Operador nunca é desvinculado.
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/equipe/<id>/desvincular -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "id": "…", "ativo": false }`
+- Efeito: o vínculo vira `ativo = false`, o status vira `offline` e a pausa aberta é fechada. A pessoa fica livre para entrar na equipe de outra empresa. Repetir a chamada não dá erro.
+- Erros: `403 sem_permissao` (quem chama não é o Operador), `404 nao_encontrado` (id de cliente ou inexistente), `409 dono_protegido`, `409 conflito` (desvincular a si mesmo).
+
+> A confirmar: a desvinculação não tira a pessoa das filas (`fila_membros`) nem reatribui os chamados abertos dela. O código só desativa o vínculo.
+
+### POST /equipe/transferir-dono
+
+- Perfis: só o Operador (papel `Dono`) ou o token da conta.
+- Corpo: `usuario_id` (alguém ativo da equipe).
+- Requisição: `curl -X POST $BASE/equipe/transferir-dono -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "usuario_id": "3b7e0000-0000-4000-8000-000000000003" }'`
+- Resposta `200`: `{ "dono": { "id": "…", "nome": "Bia Gestora" } }`
+- Efeito: a pessoa escolhida vira Operador (papel `Dono`). O Operador anterior vira **Gestor**. Com o token da conta, serve para nomear o primeiro Operador de contas que já existiam sem ninguém no papel. A rota trava as linhas dos papéis Dono e Gestor (`for update`) durante a transferência: duas transferências ao mesmo tempo (por exemplo, clique duplo) entram na fila uma atrás da outra, e a conta não fica com dois Operadores.
+- Erros: `400 validacao` (`usuario_id`), `403 sem_permissao` (quem chama não é o Operador), `404 nao_encontrado` (a pessoa não é da equipe ativa), `409 conflito` (já é o Operador), `409 configuracao_incompleta` (a conta não tem os papéis Dono e Gestor).
+
+### POST /empresas-clientes/nova
+
+- Perfis: permissão `clientes.editar` (e token da conta). Substitui o antigo `POST /codigos-clientes/empresas`.
+- Corpo: `cnpj` (obrigatório) e, opcionais, `nome` (2 a 300 caracteres) e o contato do responsável (`responsavel_nome`, `responsavel_email`, `responsavel_telefone`).
+- Requisição: `curl -X POST $BASE/empresas-clientes/nova -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "cnpj": "11222333000181", "nome": "Padaria Exemplo" }'`
+- Resposta `201`: `{ "id": "…", "nome": "Padaria Exemplo", "ativa": true, "cnpj": "11222333000181", "situacao": "regular", "dados_receita": true }`. Cria uma empresa cliente sem plataforma de origem (`id_externo` no formato `local:<uuid>`), com `cnpj_origem = administrador`.
+- Como preenche: consulta a Receita (com cache) e grava os dados da lista fixa. Sem `nome`, o nome da empresa vira a razão social (ou o nome fantasia). Com `nome`, vale o que foi digitado e a razão social fica em `razao_social`. `dados_receita` é `false` quando a Receita estava fora do ar e a empresa foi criada só com o CNPJ e o nome digitado; a rotina de preenchimento completa depois.
+- Com a Receita fora do ar e sem `nome`: `502 servico_cnpj` no campo `nome` ("Informe o nome de usuário para cadastrar assim mesmo.").
+- Bloqueio: com `bloquear_cnpj_irregular` ligado em `PUT /configuracoes`, CNPJ irregular na Receita dá `409 cnpj_irregular` e a empresa não é criada. Com o bloqueio desligado (padrão), a empresa é criada e `situacao` vem `irregular`.
+- Erros: `400 validacao` (`cnpj` ausente, `nome`, `responsavel_*`), `400 cnpj_invalido`, `403 sem_permissao`, `409 cnpj_ja_cadastrado` (já existe empresa cliente com esse CNPJ nesta conta), `409 cnpj_irregular`, `502 servico_cnpj`.
+
+### GET /convites-clientes
+
+- Perfis: só o Operador (papel `Dono`) ou o token da conta.
+- Requisição: `curl $BASE/convites-clientes -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  {
+    "empresas": [{ "id": "…", "nome": "Padaria Exemplo", "ativa": true, "cnpj": "11222333000181", "situacao_cadastral": "ATIVA", "situacao": "regular", "clientes": 3 }],
+    "convites": [{ "id": "…", "email": "maria@exemplo.com", "nome": "Maria Cliente", "empresa_cliente_id": "…", "empresa": "Padaria Exemplo",
+                   "expira_em": "…", "aceito_em": null, "revogado_em": null, "criado_em": "…", "convidado_por": "Ana Operadora", "situacao": "pendente" }]
+  }
+  ```
+  `clientes` conta os clientes ativos da empresa. `situacao` da empresa é `regular`, `irregular` ou `null`; `situacao` do convite é `pendente`, `aceito`, `revogado` ou `vencido`. Até 300 convites, do mais novo para o mais antigo. Alimenta a tela Clientes › Acessos de clientes.
+- Erros: `403 sem_permissao`.
+
+### POST /convites-clientes
+
+- Perfis: só o Operador (papel `Dono`) ou o token da conta.
+- Corpo: `empresa_cliente_id`, `email` e `nome` (opcional).
+- Requisição: `curl -X POST $BASE/convites-clientes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "empresa_cliente_id": "5c2d0000-0000-4000-8000-000000000005", "email": "maria@exemplo.com", "nome": "Maria Cliente" }'`
+- Resposta `201`:
+  ```json
+  { "id": "…", "email": "maria@exemplo.com", "nome": "Maria Cliente", "empresa_cliente_id": "…", "expira_em": "2026-12-20T12:00:00.000Z", "criado_em": "…",
+    "empresa": "Padaria Exemplo", "situacao": "pendente",
+    "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true }
+  ```
+- Efeito: o link vale 7 dias e o token é guardado só como hash; o link aparece só nesta resposta. O e-mail sai na hora (`email_enviado`). Um convite pendente anterior do mesmo e-mail para a mesma empresa cliente é revogado. Quem aceita vira cliente **dessa empresa cliente** e vê só os chamados dela.
+- Bloqueio: com `bloquear_cnpj_irregular` ligado, não convida para empresa cliente com CNPJ irregular na Receita.
+- Erros: `400 validacao` (`email`, `empresa_cliente_id` ausente ou de empresa que não existe nesta conta), `403 sem_permissao`, `409 conflito` (a pessoa já tem acesso por essa empresa), `409 desativado` (empresa cliente inativa), `409 cnpj_irregular`.
+
+### DELETE /convites-clientes/{id}
+
+- Perfis: só o Operador (papel `Dono`) ou o token da conta.
+- Requisição: `curl -X DELETE $BASE/convites-clientes/<id> -H "Authorization: Bearer $TOKEN"`
+- Resposta `204`. O convite fica com `revogado_em` preenchido. Só revoga convite pendente: quem já aceitou continua com acesso.
+- Erros: `403 sem_permissao`, `404 nao_encontrado` (não existe, não é convite de cliente, já aceito ou já revogado).
+
+> Divergência do planejado: o login autônomo original (decisão 0015) tinha o código de acesso de cliente. Ele saiu em 13/12/2026 (decisão 0018). Deixaram de existir `POST /auth/cadastro/empresa`, `POST /auth/cadastro/cliente`, `POST /auth/confirmacao`, `POST /auth/codigo`, `POST /auth/codigo/consultar`, `GET /codigos-clientes`, `POST /codigos-clientes/empresas`, `POST` e `DELETE /empresas-clientes/{id}/codigo`, o resultado `precisa_codigo` e os erros `codigo_invalido` e `cnpj_diferente`. Chamadas a essas rotas respondem `404 nao_encontrado`. A tabela `codigos_clientes` continua no banco como histórico, sem acesso da API.
+
+## Painel da plataforma
+
+O painel é do **gestor do produto** (hoje, o Grupo Silva). Ele cadastra as empresas assinantes e convida o Operador de cada uma. Decisão em `docs/decisoes/0018-cadastro-interno-sem-administrador.md`. Código em `servidor/rotas/plataforma.js` e, para a sessão, `servidor/auth.js`.
+
+- **Sessão da plataforma.** O gestor entra em `POST /auth/login` com `tipo: "empresa"` e recebe a sessão sem conta (veja "Autenticação", item 3). Todas as rotas desta seção ficam fora da autenticação padrão da lista de rotas e conferem a sessão da plataforma dentro de cada rota. Sessão de usuário, token da conta e token de identidade respondem `401 nao_autenticado`.
+- **Quem é gestor do produto.** A tabela `tickets.gestores_produto` (sem `conta_id`). A API **não tem** rota para criar gestor. O único jeito é o script `scripts/criar-gestor.mjs` (`docs/como-rodar.md`).
+- **E-mail.** O convite do Operador sai pelo provedor do sistema (`EMAIL_PROVEDOR`), com o remetente `ClivDesk`.
+
+### GET /plataforma/sessao
+
+- Perfis: sessão da plataforma.
+- Requisição: `curl $BASE/plataforma/sessao -H "Authorization: Bearer $TOKEN_PLATAFORMA"`
+- Resposta `200`: `{ "gestor": { "id": "…", "nome": "Gestor Exemplo", "email": "gestor@exemplo.com" } }`
+- Erros: `401 nao_autenticado` (sessão ausente, vencida, de outro tipo, ou gestor desativado).
+
+### POST /plataforma/renovar
+
+- Perfis: sessão da plataforma.
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/plataforma/renovar -H "Authorization: Bearer $TOKEN_PLATAFORMA"`
+- Resposta `200`: `{ "token_sessao": "…", "expira_em": "…", "plataforma": true, "usuario": { "id": "…", "nome": "Gestor Exemplo", "email": "gestor@exemplo.com", "perfil": "plataforma", "empresa_cliente_id": null } }`. Vale mais 60 minutos.
+- Erros: `401 nao_autenticado`.
+
+### GET /plataforma/contas
+
+- Perfis: sessão da plataforma.
+- Requisição: `curl $BASE/plataforma/contas -H "Authorization: Bearer $TOKEN_PLATAFORMA"`
+- Resposta `200`:
+  ```json
+  { "dados": [{
+      "id": "…", "nome": "Empresa Exemplo", "slug": "empresa-exemplo-a1b2c3", "ativa": true, "criado_em": "…",
+      "cnpj": "11222333000181", "razao_social": "EMPRESA EXEMPLO 11222333 LTDA", "situacao_cadastral": "ATIVA", "situacao": "regular", "nicho": "Suporte de TI",
+      "dono_nome": null, "dono_email": null,
+      "convite_email": "ana@exemplo.com", "convite_expira_em": "…", "convite_vencido": false,
+      "equipe": 0, "clientes": 0 }] }
+  ```
+  - `dono_nome` e `dono_email`: o Operador que já aceitou o convite (`null` enquanto ninguém aceitou).
+  - `convite_email`, `convite_expira_em` e `convite_vencido`: o último convite de Operador ainda pendente (`null` quando não há convite pendente).
+  - `equipe` e `clientes`: quantos usuários ativos de equipe e de cliente a empresa tem.
+  - `situacao`: `regular`, `irregular` ou `null`.
+  - Todas as empresas, da mais nova para a mais antiga, sem paginação.
+- Erros: `401 nao_autenticado`.
+
+### GET /plataforma/contas/{id}
+
+- Perfis: sessão da plataforma.
+- Parâmetros: `id` (UUID da empresa), no caminho.
+- Requisição: `curl $BASE/plataforma/contas/<id> -H "Authorization: Bearer $TOKEN_PLATAFORMA"`
+- Resposta `200`: a ficha da empresa assinante, só leitura.
+  ```json
+  {
+    "id": "…", "nome": "Empresa Exemplo", "slug": "empresa-exemplo-a1b2c3", "ativa": true, "criado_em": "…", "nicho": "Suporte de TI",
+    "cnpj": "11222333000181", "razao_social": "EMPRESA EXEMPLO 11222333 LTDA", "nome_fantasia": "Exemplo 1122",
+    "situacao_cadastral": "ATIVA", "situacao_em": "2015-03-10", "cnae_principal": "…", "porte": "…", "capital_social": 50000,
+    "natureza_juridica": "…", "endereco": { }, "telefone_receita": null, "email_receita": null, "dados_receita_em": "…",
+    "responsavel_nome": "Ana Exemplo", "responsavel_email": "ana@exemplo.com", "responsavel_telefone": null,
+    "situacao": "regular",
+    "operador": { "nome": "Ana Operadora", "email": "ana@exemplo.com" },
+    "convite": null,
+    "equipe": 2, "clientes": 5, "empresas_clientes": 3
+  }
+  ```
+  - `operador`: quem já aceitou o convite de Operador, ou `null`.
+  - `convite`: o convite de Operador ainda pendente, `{ "email", "expira_em", "vencido" }`, ou `null`.
+  - `equipe` e `clientes`: usuários ativos de equipe e de cliente. `empresas_clientes`: empresas clientes ativas.
+- Erros: `401 nao_autenticado`, `404 nao_encontrado` (a empresa não existe).
+
+### POST /plataforma/contas
+
+- Perfis: sessão da plataforma.
+- Corpo: `cnpj` (obrigatório), `dono_nome` (2 a 200 caracteres) e `dono_email` (obrigatórios: o Operador). Opcionais: `nome` (2 a 120; sem ele vale a razão social da Receita), `nicho` (até 200; sem ele vale a atividade principal da Receita) e o contato da empresa (`responsavel_nome`, `responsavel_email`, `responsavel_telefone`).
+- Requisição:
+  ```
+  curl -X POST $BASE/plataforma/contas -H "Authorization: Bearer $TOKEN_PLATAFORMA" -H "Content-Type: application/json" \
+    -d '{ "cnpj": "11.222.333/0001-81", "dono_nome": "Ana Operadora", "dono_email": "ana@exemplo.com" }'
+  ```
+- Resposta `201`:
+  ```json
+  {
+    "conta": { "id": "…", "nome": "EMPRESA EXEMPLO 11222333 LTDA", "cnpj": "11222333000181", "situacao_cadastral": "ATIVA", "dados_receita": true },
+    "convite": { "email": "ana@exemplo.com", "nome": "Ana Operadora", "expira_em": "2026-12-20T12:00:00.000Z" },
+    "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true, "aviso": null
+  }
+  ```
+- Efeito, numa transação só (a empresa nunca fica sem o convite do Operador): cria a empresa com a **configuração padrão** (as três filas Básico, Intermediário e Avançado; SLA de 24, 48 e 72 horas úteis com alerta em 80%; horário comercial de segunda a sexta, das 9h às 18h; feriados nacionais; as categorias "Dúvida de uso" e "Outros"; os papéis padrão, com o Dono) e grava o convite do Operador (papel `Dono`, 7 dias, só o hash). Depois envia o e-mail. O link volta só nesta resposta. A empresa guarda qual gestor do produto a cadastrou (`contas.criada_por_gestor_id`).
+- A Receita: consulta o CNPJ (com cache) e grava os dados da lista fixa. Receita fora do ar, ou CNPJ que ela ainda não conhece (empresa recém-aberta), não impede o cadastro **se o `nome` vier no corpo**: a empresa nasce só com o CNPJ e o nome, `dados_receita` é `false` e a rotina de preenchimento completa depois. Sem `nome` e sem dados da Receita, a resposta é `502 servico_cnpj`.
+- CNPJ irregular só gera `aviso` ("A Receita mostra o CNPJ como baixada."), nunca bloqueia o cadastro da empresa assinante.
+- O slug da empresa vem do nome mais um sufixo aleatório. Duas empresas assinantes não repetem o CNPJ (`409 cnpj_ja_cadastrado`); duas criações ao mesmo tempo com o mesmo CNPJ não passam as duas.
+- Erros: `400 validacao` (primeiro campo inválido, com `campo`: `cnpj`, `nome`, `dono_nome`, `dono_email` ou `responsavel_*`), `401 nao_autenticado`, `409 cnpj_ja_cadastrado`, `409 equipe_em_outra_empresa` (`campo: "dono_email"`: o e-mail já é equipe ativa de outra empresa), `502 servico_cnpj` (campo `nome`).
+
+### POST /plataforma/contas/{id}/convite-dono
+
+- Perfis: sessão da plataforma.
+- Corpo (opcional): `email` e `nome`. Sem `email`, usa o do último convite de Operador da empresa.
+- Requisição: `curl -X POST $BASE/plataforma/contas/<id>/convite-dono -H "Authorization: Bearer $TOKEN_PLATAFORMA" -H "Content-Type: application/json" -d '{ "email": "ana@exemplo.com" }'`
+- Resposta `201`: `{ "convite": { "email": "ana@exemplo.com", "nome": "Ana Operadora", "expira_em": "…" }, "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true }`
+- Efeito: o convite anterior do Operador deixa de valer (o link antigo responde `convite_invalido`) e sai um novo, de 7 dias. Serve para convite vencido, e-mail errado ou e-mail perdido.
+- Erros: `400 validacao` (`email` inválido, ou sem e-mail e sem convite anterior), `401 nao_autenticado`, `404 nao_encontrado` (a empresa não existe), `409 conflito` (a empresa já tem Operador ativo: ele entra pelo login normal), `409 equipe_em_outra_empresa` (`campo: "email"`).
+
+## Dados da empresa e CNPJ
+
+Cadastro com CNPJ, Etapa 1 (desenho: `docs/designs/cadastro-cnpj.md`; código: `servidor/rotas/cnpj.js`). Duas fichas com os mesmos campos da Receita: a da **empresa cliente** (a empresa que o time atende) e a da **conta assinante** (a empresa que usa o sistema). A consulta do resumo do CNPJ está em "Públicos" (`POST /cnpj/consultar`, que agora exige sessão).
+
+**Lista fixa de campos.** Só estes campos da Receita são guardados e devolvidos. O quadro de sócios nunca é guardado. Em MEI e empresário individual (natureza jurídica 213-5), o CPF no nome vem mascarado, `telefone_receita` e `email_receita` ficam `null` e o endereço traz só `municipio`, `uf` e `cep`, porque os dados costumam ser da pessoa.
+
+Ficha da **empresa cliente** (`GET /empresas-clientes/{id}`):
+
+```json
+{
+  "id": "…", "id_externo": "local:3d4e5f60-0000-4000-8000-000000000003", "nome": "Padaria Exemplo", "ativa": true,
+  "cnpj_origem": "administrador", "cnpj": "11222333000181",
+  "razao_social": "EMPRESA EXEMPLO 11222333 LTDA", "nome_fantasia": "Exemplo 1122",
+  "situacao_cadastral": "ATIVA", "situacao_em": "2020-01-15T00:00:00.000Z", "situacao": "regular",
+  "cnae_principal": { "codigo": "6201501", "descricao": "Desenvolvimento de programas de computador sob encomenda" },
+  "porte": "EMPRESA DE PEQUENO PORTE", "capital_social": 50000, "natureza_juridica": "206-2 - Sociedade Empresária Limitada",
+  "endereco": { "logradouro": "Avenida Paulista", "numero": "1000", "complemento": "Sala 1", "bairro": "Bela Vista", "municipio": "São Paulo", "uf": "SP", "cep": "01310100" },
+  "telefone_receita": "1130000000", "email_receita": "contato@exemplo.com.br", "dados_receita_em": "2026-12-13T15:00:00.000Z",
+  "responsavel_nome": "Rita Responsável", "responsavel_email": "rita@exemplo.com", "responsavel_telefone": "(11) 90000-0000"
+}
+```
+
+- `cnpj_origem`: quem informou o CNPJ da empresa cliente: `administrador` (tela), `integracao` (sincronização em lote) ou `cliente` (valor de dados antigos: o cliente que informava o CNPJ ao entrar com código; o convite por e-mail não gera mais este valor). `null` sem CNPJ.
+- `situacao`: `regular` (ATIVA), `irregular` (BAIXADA, INAPTA, SUSPENSA ou NULA) ou `null`.
+- `dados_receita_em`: data da consulta que gerou os dados. `null` com CNPJ preenchido quer dizer "dados pendentes": a rotina de preenchimento (`POST /interno/cnpj/revalidar`) ou o botão "Atualizar da Receita" completa.
+- Os campos da Receita (`razao_social` até `email_receita`) vêm `null` enquanto não houver consulta.
+- A ficha da **conta** (`GET /conta`) tem os mesmos campos, sem `id_externo`, `ativa` e `cnpj_origem`, e com `nicho` (ramo da empresa).
+
+> A confirmar: `situacao_em` é uma coluna de data. O servidor não converte datas (`postgres.js`), então a resposta sai como ISO com hora (`2020-01-15T00:00:00.000Z`). A tela `dataCurta` formata no fuso de São Paulo, o que pode mostrar o dia anterior. Não foi conferido no navegador.
+
+### GET /empresas-clientes/{id}
+
+- Perfis: permissão `clientes.ver` (e token da conta).
+- Requisição: `curl $BASE/empresas-clientes/<id> -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: a ficha da empresa cliente (acima).
+- Erros: `403 sem_permissao`, `404 nao_encontrado` (não existe ou é de outra conta).
+
+### PATCH /empresas-clientes/{id}
+
+- Perfis: permissão `clientes.editar` (e token da conta).
+- Corpo (envie só o que muda, ao menos um): `nome` (2 a 300 caracteres), `cnpj` (informa ou troca), `responsavel_nome` (até 200), `responsavel_email`, `responsavel_telefone`. `null` apaga o contato.
+- Requisição: `curl -X PATCH $BASE/empresas-clientes/<id> -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nome": "Matriz", "responsavel_email": "compras@exemplo.com" }'`
+- Resposta `200`: a ficha da empresa cliente, já com as mudanças.
+- Efeito: ao informar ou trocar o `cnpj`, a API consulta a Receita (com cache), grava os dados novos, põe `cnpj_origem = administrador` e zera `dados_receita_em` até gravar a consulta. Com a Receita fora do ar, o CNPJ é salvo e os dados ficam pendentes. Mandar o mesmo CNPJ que a empresa já tem não altera os dados da Receita gravados. Mandar o `nome` não troca a razão social, que continua em `razao_social`.
+- Bloqueio: com `bloquear_cnpj_irregular` ligado, trocar para um CNPJ irregular dá `409 cnpj_irregular`.
+- Erros: `400 validacao` (campo inválido, ou nada para alterar), `400 cnpj_invalido`, `403 sem_permissao`, `404 nao_encontrado`, `409 cnpj_ja_cadastrado`, `409 cnpj_irregular`.
+
+> Atenção: a consulta à Receita e o `POST /empresas-clientes/nova` não têm limite próprio. Valem só o limite de requisições da conta e o tempo máximo de 3 segundos por consulta.
+
+> Atenção: ao trocar o CNPJ com a Receita fora do ar (em `PATCH /empresas-clientes/{id}` e em `PATCH /conta`), o código zera só `dados_receita_em`. Razão social, situação e endereço do CNPJ antigo continuam gravados até a rotina de preenchimento ou o botão "Atualizar da Receita" gravar os do novo. O código não limpa esses campos.
+
+### POST /empresas-clientes/{id}/cnpj/atualizar
+
+- Perfis: só o Operador (papel `Dono`) ou token da conta. Quem tem só `clientes.editar`, inclusive o Gestor, recebe `403`. Limite: 5 por hora por conta, somados com `POST /conta/cnpj/atualizar` (`429 limite_tentativas`).
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/empresas-clientes/<id>/cnpj/atualizar -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: a ficha da empresa cliente com os dados novos.
+- Efeito: consulta a Receita **sem usar o cache** e grava os campos da lista fixa. O bloqueio de CNPJ irregular não vale aqui: a situação só é atualizada.
+- Erros: `400 validacao` (a empresa ainda não tem CNPJ; `campo: "cnpj"`), `403 sem_permissao`, `404 nao_encontrado`, `429 limite_tentativas`, `502 servico_cnpj`.
+
+### GET /conta
+
+- Perfis: só o Operador (papel `Dono`) ou token da conta. Não confunda com `GET /admin/conta` (dados e marca da conta, permissão `admin.conta`): este traz a ficha com o CNPJ e os dados da Receita.
+- Requisição: `curl $BASE/conta -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  { "id": "…", "nome": "Empresa Exemplo", "nicho": "Suporte de TI", "cnpj": "11222333000181", "razao_social": "EMPRESA EXEMPLO 11222333 LTDA",
+    "situacao_cadastral": "ATIVA", "situacao": "regular", "dados_receita_em": "2026-12-13T15:00:00.000Z",
+    "responsavel_nome": "Ana Dona", "…": "demais campos da ficha" }
+  ```
+- Erros: `403 sem_permissao`.
+
+### PATCH /conta
+
+- Perfis: só o Operador (papel `Dono`) e o token da conta. O Gestor recebe `403`, mesmo com `admin.conta`.
+- Corpo (envie só o que muda, ao menos um): `nome` (2 a 120 caracteres), `nicho` (até 200; `null` apaga), `responsavel_nome`, `responsavel_email`, `responsavel_telefone` e `cnpj`.
+- Requisição: `curl -X PATCH $BASE/conta -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nicho": "Suporte de TI", "cnpj": "11222333000181" }'`
+- Resposta `200`: a ficha da conta.
+- Efeito: ao informar ou trocar o `cnpj`, consulta a Receita (com cache) e grava os dados. Sem `nicho` no corpo e sem `nicho` gravado, ele recebe a descrição do CNPJ principal (CNAE). **Não confere se outra conta já usa o CNPJ.** Não há bloqueio por CNPJ irregular na conta.
+- É assim que as contas criadas antes do CNPJ (como a do Grupo Silva) recebem o CNPJ.
+- Erros: `400 validacao`, `400 cnpj_invalido`, `403 sem_permissao`.
+
+### POST /conta/cnpj/atualizar
+
+- Perfis: só o Operador (papel `Dono`) ou token da conta. Limite: 5 por hora por conta, somados com a atualização das empresas clientes.
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/conta/cnpj/atualizar -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: a ficha da conta com os dados novos. Consulta a Receita sem usar o cache.
+- Erros: `400 validacao` (a conta ainda não tem CNPJ: o Dono informa primeiro), `403 sem_permissao`, `429 limite_tentativas`, `502 servico_cnpj`.
+
+> Estado: coberto por `tests/api/cnpj.test.mjs` (provedor `falso`). Falta rodar com a BrasilAPI de verdade e contra a homologação na nuvem: a migration do CNPJ só foi aplicada no Supabase local.
+
 ## Usuário e categorias
 
 ### GET /me
@@ -204,19 +693,23 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
 - Resposta `200`:
   ```json
   {
-    "conta": { "id": "…", "nome": "Grupo Exemplo", "slug": "grupo-exemplo", "marca_logo_url": null, "marca_cor": null, "fuso_padrao": "America/Sao_Paulo" },
+    "conta": { "id": "…", "nome": "Grupo Exemplo", "razao_social": "GRUPO EXEMPLO LTDA", "cnpj": "11222333000181", "slug": "grupo-exemplo", "marca_logo_url": null, "marca_cor": null, "fuso_padrao": "America/Sao_Paulo" },
+    "empresa_cliente": null,
     "perfil": "atendente",
     "papel": "Atendente",
     "permissoes_sistema": ["chamados.atender", "chat.atender", "clientes.ver"],
     "status": "offline",
-    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos", "distribuicao"],
+    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos", "distribuicao", "acesso"],
     "usuario": { "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "empresa_cliente_id": null },
     "permissoes": { "abrir_chamado": true, "ver_notas_internas": true, "assumir": true, "escalar": true, "mudar_prioridade": true, "configurar": false, "reabrir_e_confirmar": false }
   }
   ```
+  - `conta.razao_social` e `conta.cnpj`: dados da Receita da empresa assinante (`null` quando a conta não tem CNPJ). `conta.nome` é o nome de usuário da empresa.
+  - `empresa_cliente`: para quem é cliente, `{ "id", "nome", "razao_social", "cnpj" }` da empresa cliente dele; para os demais (equipe e token da conta), `null`.
   - `papel` e `permissoes_sistema`: papel do usuário e as chaves de permissão dele (as 16 de `docs/permissoes.md`). Para cliente, `papel` é `null` e a lista é vazia. Com token da conta, `papel` é `Sistema` e a lista traz todas as chaves.
   - `status`: `online`, `pausa` ou `offline` (status de atendimento; o token da conta fica `offline`).
-  - `modulos`: módulos que o back-end já oferece. As telas escondem o que não está na lista. O objeto `permissoes` (`abrir_chamado` etc.) continua como antes.
+  - `papel`: nome do papel no banco (`Dono`, `Gestor`, `Supervisor`, `Atendente` ou o de um papel criado pela conta). As telas mostram `Dono` como "Operador" e `Atendente` como "Colaborador". O papel `Administrador` deixou de existir em 13/12/2026 (decisão 0018).
+  - `modulos`: módulos que o back-end já oferece. As telas escondem o que não está na lista. O módulo `acesso` (login autônomo: convites de equipe e de clientes, desvincular e transferência do Operador) entrou em 12/12/2026. O objeto `permissoes` (`abrir_chamado` etc.) continua como antes.
   Com token da conta, `perfil` é `sistema` e `usuario` é `null`.
   - `permissoes.configurar` é `true` para quem tem `admin.estrutura`.
 - Erros: `401`.
@@ -377,7 +870,7 @@ Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `doc
 - Perfis: cliente, atendente, gestor, sistema (quem vê o chamado).
 - Corpo: `multipart/form-data`, campo `arquivo` (de 1 a 10 arquivos).
 - Limites: tamanho máximo por arquivo em `tamanho_max_anexo_mb` da conta (padrão 20 MB). Aceitos: imagens (png, jpeg, gif, webp, bmp, heic, heif, avif), vídeos (mp4, mov, webm, mkv, avi), PDF, texto e CSV, documentos Office (`.doc`, `.xls`, `.ppt`, `openxmlformats`) e OpenDocument. Extensões bloqueadas: exe, bat, cmd, com, msi, scr, dll, ps1, vbs, js, jar, sh, apk, app, reg, lnk. Também são sempre recusados SVG, HTML e extensões de página (html, htm, xhtml, shtml, svg, svgz, xml, xsl, mht, mhtml, hta).
-- Conferência do conteúdo: o tipo informado pelo navegador pode ser falso. Por isso a API lê os primeiros 512 bytes e confere a assinatura do arquivo com o tipo declarado (`conteudoConfere`, em `_shared/arquivos.ts`). Texto e CSV não podem ter marcação HTML nem bytes nulos. Arquivo cujo conteúdo não bate com o tipo é recusado.
+- Conferência do conteúdo: o tipo informado pelo navegador pode ser falso. Por isso a API lê os primeiros 512 bytes e confere a assinatura do arquivo com o tipo declarado (`conteudoConfere`, em `compartilhado/arquivos.js`). Texto e CSV não podem ter marcação HTML nem bytes nulos. Arquivo cujo conteúdo não bate com o tipo é recusado.
 - Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/anexos -H "Authorization: Bearer $TOKEN" -F "arquivo=@captura.png"`
 - Resposta `201`: `{ "dados": [{ "id": "…", "nome_arquivo": "captura.png", "tamanho_bytes": 20480, "tipo_mime": "image/png", "criado_em": "…" }] }`
 - O anexo fica solto até ser ligado a uma mensagem com `anexo_ids` em `POST /tickets/{id}/mensagens`. Só quem enviou liga o anexo.
@@ -389,7 +882,7 @@ Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `doc
 
 - Perfis: quem pode ver o chamado. Cliente não acessa anexo de nota interna nem anexo solto de outra pessoa.
 - Requisição: `curl $BASE/anexos/9a2b3c4d-0000-4000-8000-000000000009 -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: `{ "url": "http://127.0.0.1:44321/storage/v1/object/sign/ticket-anexos/…?token=<assinatura>", "expira_em": "2026-12-01T12:05:00.000Z", "nome_arquivo": "captura.png" }`. A URL vale 5 minutos e força o download (parâmetro `download=` com o nome do arquivo), para o navegador não abrir o arquivo como página.
+- Resposta `200`: `{ "url": "<TICKETS_URL_PUBLICA>/storage/v1/object/sign/ticket-anexos/…?token=<assinatura>", "expira_em": "2026-12-01T12:05:00.000Z", "nome_arquivo": "captura.png" }`. A URL vale 5 minutos e força o download (parâmetro `download=` com o nome do arquivo), para o navegador não abrir o arquivo como página.
 - Erros: `404`, `502 erro_storage`.
 
 ### POST /tickets/{id}/resolver
@@ -430,10 +923,12 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
 - Requisição: `curl "$BASE/notificacoes?lida=false" -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`:
   ```json
-  { "dados": [{ "id": "…", "tipo": "mensagem_publica", "lida": false, "ticket_id": "…", "ticket_numero": 12, "ticket_assunto": "Não consigo ver o relatório", "criado_em": "…" }],
+  { "dados": [{ "id": "…", "tipo": "mensagem_publica", "lida": false, "ticket_id": "…", "ticket_numero": 12, "ticket_assunto": "Não consigo ver o relatório",
+                "empresa_cliente_id": null, "empresa_nome": null, "criado_em": "…" }],
     "pagina": 1, "por_pagina": 25, "total": 1 }
   ```
 - Tipos gravados pela API: `chamado_aberto`, `mensagem_cliente`, `mensagem_publica`, `aguardando_cliente`, `atribuido`, `escalado`, `resolvido`, `confirmado`, `reaberto`, `fechado`. O job de SLA grava `sla_alerta`, `sla_vencido`, `lembrete_resposta` e `fechado_automaticamente`. Quem fez a ação não é notificado.
+- Tipos do CNPJ, só para o Operador (Dono) ativo da conta: `cnpj_irregular_cliente` ("Cliente com CNPJ irregular na Receita": a rotina de preenchimento achou situação irregular num CNPJ que o cliente informou, em dados antigos) e `cnpj_informado_cliente` ("CNPJ informado pelo cliente, confira"). Este último **deixou de ser gerado** com o fim do código de cliente (decisão 0018); notificações antigas continuam sendo listadas. Vêm **sem chamado** (`ticket_id`, `ticket_numero` e `ticket_assunto` são `null`) e com `empresa_cliente_id` e `empresa_nome`. Não geram e-mail: a fila de e-mails só enfileira notificação com chamado.
 - Erros: `403 sem_permissao`.
 
 ### POST /notificacoes/{id}/lida
@@ -450,19 +945,22 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
 ### POST /empresas-clientes
 
 - Perfis: sistema.
-- Corpo, por item: `id_externo` (obrigatório), `nome` (obrigatório), `ativa` (padrão `true`) e `produtos` (opcional: lista de códigos de produto, o `id_externo` de `POST /produtos`).
+- Corpo, por item: `id_externo` (obrigatório), `nome` (obrigatório), `ativa` (padrão `true`), `cnpj` (opcional) e `produtos` (opcional: lista de códigos de produto, o `id_externo` de `POST /produtos`).
   - `produtos` enviado **substitui** a lista de produtos da empresa (`[]` tira todos). `produtos` omitido **mantém** a lista que já existe.
   - Os produtos definem quais perguntas do FAQ os clientes da empresa veem.
-- Requisição: `curl -X POST $BASE/empresas-clientes -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" -d '{ "dados": [{ "id_externo": "emp-001", "nome": "Empresa Exemplo", "produtos": ["terceirizacao"] }] }'`
-- Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "emp-001", "nome": "Empresa Exemplo", "ativa": true, "produtos": ["terceirizacao"] }] }`. `produtos` traz os códigos (`id_externo`) dos produtos da empresa.
-- Erros: `400 validacao` (inclui `produtos` que não é lista de textos), `400 produto_nao_encontrado` (código de produto não cadastrado), `403 sem_permissao`.
+  - `cnpj` enviado é gravado com `cnpj_origem = integracao`. Omitido (ou vazio), **mantém** o CNPJ que a empresa já tem. A API só confere os dígitos e a unicidade na conta; **não consulta a Receita no lote**. Quando o CNPJ é novo ou muda, `dados_receita_em` fica nulo e a rotina de preenchimento completa os dados depois.
+  - O `nome` enviado continua sobrescrevendo o nome a cada envio. A razão social, quando existe, fica em `razao_social`.
+- Requisição: `curl -X POST $BASE/empresas-clientes -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" -d '{ "dados": [{ "id_externo": "emp-001", "nome": "Empresa Exemplo", "cnpj": "11.222.333/0001-81", "produtos": ["terceirizacao"] }] }'`
+- Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "emp-001", "nome": "Empresa Exemplo", "ativa": true, "cnpj": "11222333000181", "produtos": ["terceirizacao"] }] }`. `produtos` traz os códigos (`id_externo`) dos produtos da empresa. `cnpj` é `null` em empresa sem CNPJ.
+- CNPJ inválido ou repetido **recusa o lote inteiro** (nada é gravado) e o `campo` do erro traz a posição do item, no formato `dados[3].cnpj`. Os erros de `nome` e `id_externo` continuam sem posição.
+- Erros: `400 validacao` (inclui `produtos` que não é lista de textos), `400 cnpj_invalido` (`campo: "dados[N].cnpj"`), `400 produto_nao_encontrado` (código de produto não cadastrado), `403 sem_permissao`, `409 cnpj_ja_cadastrado` (`campo: "dados[N].cnpj"`: CNPJ repetido no lote ou já usado por outra empresa cliente da conta).
 
 ### GET /empresas-clientes
 
 - Perfis: atendente, gestor, sistema.
 - Parâmetros: nenhum. Lista todas as empresas da conta, ordenadas por nome (sem paginação).
 - Requisição: `curl $BASE/empresas-clientes -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "emp-001", "nome": "Empresa Exemplo", "ativa": true, "produtos": ["terceirizacao"] }] }`. `produtos` traz os códigos dos produtos da empresa (lista vazia se não tem nenhum).
+- Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "emp-001", "nome": "Empresa Exemplo", "ativa": true, "cnpj": "11222333000181", "situacao_cadastral": "ATIVA", "produtos": ["terceirizacao"] }] }`. `produtos` traz os códigos dos produtos da empresa (lista vazia se não tem nenhum). `cnpj` e `situacao_cadastral` são `null` quando a empresa não tem CNPJ ou ainda não tem dados da Receita. A ficha completa está em `GET /empresas-clientes/{id}`.
 - Erros: `403 sem_permissao` (cliente).
 
 > Divergência do planejado: rota não prevista no escopo. Criada para o filtro de empresa da fila de atendimento.
@@ -558,20 +1056,20 @@ Cada recurso tem: `GET /recurso` (lista, `{ "dados": [...] }`), `POST /recurso` 
 
 - Perfis: permissão `admin.estrutura` (e token da conta).
 - Requisição: `curl $BASE/configuracoes -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: `{ "dias_encerramento_auto": 5, "dias_reabertura": 7, "tamanho_max_anexo_mb": 20, "limite_requisicoes_min": 600, "mensagem_deflexao": null, "url_chamado_modelo": null, "atualizado_em": "…" }`
+- Resposta `200`: `{ "dias_encerramento_auto": 5, "dias_reabertura": 7, "tamanho_max_anexo_mb": 20, "limite_requisicoes_min": 600, "mensagem_deflexao": null, "url_chamado_modelo": null, "bloquear_cnpj_irregular": false, "atualizado_em": "…" }`
 - Erros: `403 sem_permissao`.
 
 ### PUT /configuracoes
 
 - Perfis: permissão `admin.estrutura` (e token da conta).
-- Corpo (envie só o que muda, ao menos um): `dias_encerramento_auto`, `dias_reabertura`, `tamanho_max_anexo_mb`, `limite_requisicoes_min` (inteiros positivos; o último é o limite de requisições por minuto da conta, padrão 600), `mensagem_deflexao` (1 a 1000 caracteres), `url_chamado_modelo` (URL http(s) com `{id}` no lugar do id do chamado, ou `null` para remover).
+- Corpo (envie só o que muda, ao menos um): `dias_encerramento_auto`, `dias_reabertura`, `tamanho_max_anexo_mb`, `limite_requisicoes_min` (inteiros positivos; o último é o limite de requisições por minuto da conta, padrão 600), `mensagem_deflexao` (1 a 1000 caracteres), `url_chamado_modelo` (URL http(s) com `{id}` no lugar do id do chamado, ou `null` para remover) e `bloquear_cnpj_irregular` (`true` ou `false`; padrão `false`). Ligado, a API recusa com `409 cnpj_irregular` criar ou editar empresa cliente com CNPJ irregular na Receita e convidar clientes para ela. Nunca bloqueia o cliente final aceitando o convite, o cadastro da empresa assinante no painel, "Atualizar da Receita" nem a rotina de preenchimento.
 - Requisição: `curl -X PUT $BASE/configuracoes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "dias_reabertura": 10 }'`
 - Resposta `200`: as configurações atualizadas, como no GET.
 - Erros: `400 validacao`, `403 sem_permissao`.
 
 ## Papéis, equipe, políticas e avaliações
 
-Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rotas/fase1.ts`. A permissão exigida é uma das 16 chaves de `docs/permissoes.md`; o token da conta tem todas. Sem a permissão, `403 sem_permissao`. Exemplos com dados fictícios.
+Sistema completo, fase 1 (decisão 0009). Código em `servidor/rotas/fase1.js`. A permissão exigida é uma das 16 chaves de `docs/permissoes.md`; o token da conta tem todas. Sem a permissão, `403 sem_permissao`. Exemplos com dados fictícios.
 
 ### PUT /me/status
 
@@ -618,9 +1116,10 @@ Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rot
 - Perfis: permissão `admin.equipe`.
 - Corpo do POST: `nome` (obrigatório), `descricao`, `permissoes` (lista de chaves válidas). O PUT aceita os mesmos campos; em papel padrão o nome não muda.
 - Limite de concessão: quem não é o token da conta só concede permissões que o próprio papel já tem (no POST e no PUT), e não edita nem apaga papel que tenha permissões que ele não tem.
+- Papel Dono (Operador, login próprio): o PUT não tira nenhuma das 16 permissões dele (`409 conflito`, "O Operador mantém todas as permissões."). O Dono é um dos papéis padrão e não pode ser apagado. O Gestor também nasce com as 16 permissões, mas as telas e a API reservam ao Operador convidar, desvincular, os acessos de clientes e a ficha da conta.
 - Requisição: `curl -X POST $BASE/admin/papeis -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nome": "Auditor", "permissoes": ["relatorios.ver", "admin.logs"] }'`
 - Resposta: `GET` `200` com `{ "dados": [{ "id": "…", "nome": "Atendente", "descricao": "…", "sistema": true, "permissoes": ["chamados.atender"], "usuarios": 4 }] }` (`usuarios` é quantos usam o papel). `POST` `201` com o papel. `PUT` `200` com o papel. `DELETE` `204`.
-- Erros: `400 validacao` (nome vazio ou chave de permissão inexistente), `403 sem_permissao` (inclui conceder permissão que o seu papel não tem e mexer em papel com permissões que o seu papel não tem), `404` (papel), `409 conflito` (apagar papel padrão; apagar papel com usuários; tirar `admin.equipe` do Administrador; nome já usado na conta).
+- Erros: `400 validacao` (nome vazio ou chave de permissão inexistente), `403 sem_permissao` (inclui conceder permissão que o seu papel não tem e mexer em papel com permissões que o seu papel não tem), `404` (papel), `409 conflito` (apagar papel padrão; apagar papel com usuários; tirar permissão do Dono (Operador); nome já usado na conta).
 
 ### GET, POST /admin/equipe e PATCH /admin/equipe/{id}
 
@@ -629,15 +1128,16 @@ Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rot
 - E-mail do POST: validado e gravado sem espaços e em minúsculas (`400` no campo `email`). Nome vazio dá `400` no campo `nome`.
 - Limites de quem administra: só atribui papel cujas permissões o próprio papel tem; não ativa, desativa nem troca o papel de usuário que tenha permissões que ele não tem; ninguém troca o próprio papel. O token da conta pode tudo.
 - O `perfil` do usuário segue o papel: `gestor` se o papel tem `admin.equipe`, `admin.estrutura` ou `admin.conta`; senão `atendente`.
+- Papel Dono (Operador, login próprio): não se atribui por aqui (`409 conflito`, "O papel de Operador só muda pela transferência."; use `POST /equipe/transferir-dono`). Desativar o Dono ou trocar o papel dele dá `409 dono_protegido`. Para tirar alguém da equipe com a regra de hierarquia, use `POST /equipe/{id}/desvincular`. Reativar (`ativo: true`) alguém que já entrou na equipe de outra empresa dá `409 equipe_em_outra_empresa`.
 - Requisição: `curl -X PATCH $BASE/admin/equipe/3b7e0000-0000-4000-8000-000000000003 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "ativo": false }'`
 - Resposta: `GET` `200` com `{ "dados": [{ "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "perfil": "atendente", "papel_id": "…", "papel_nome": "Atendente", "ativo": true, "status": "online", "filas": ["…"], "ultimo_acesso_em": "…", "chamados_abertos": 3, "chats_ativos": 1, "limite_chats": 3 }] }`. `POST` `201` e `PATCH` `200` devolvem o usuário nesse formato.
-- Erros: `400 validacao` (e-mail, `papel_id` ou `filas` inválidos), `403 sem_permissao` (inclui os limites acima e trocar o próprio papel), `404`, `409 conflito` (desativar o próprio acesso; e-mail ou `id_externo` já usado).
+- Erros: `400 validacao` (e-mail, `papel_id` ou `filas` inválidos), `403 sem_permissao` (inclui os limites acima e trocar o próprio papel), `404`, `409 conflito` (desativar o próprio acesso; atribuir o papel Dono; e-mail ou `id_externo` já usado), `409 dono_protegido`, `409 equipe_em_outra_empresa`.
 
 ### GET, PUT /admin/politicas, /admin/conta, /admin/chat-config, /admin/seguranca e /admin/inativos
 
 - Perfis: `admin.conta` para `politicas`, `conta` e `seguranca`; `admin.estrutura` para `chat-config` e `inativos`.
 - O GET devolve os valores padrão misturados com os gravados. O PUT aceita só chaves conhecidas, mescla com o que já existe e devolve o resultado. Tipo diferente do padrão dá `400 validacao` (com `campo`).
-- `politicas`: chaves como `cliente.pode_definir_prioridade`, `avaliacao.nps`, `reabertura.permitida`, `geral.remover_avaliacao_ao_reabrir`, `geral.anexo_max_mb`. Lista completa em `POLITICAS_PADRAO` (`rotas/fase1.ts`).
+- `politicas`: chaves como `cliente.pode_definir_prioridade`, `avaliacao.nps`, `reabertura.permitida`, `geral.remover_avaliacao_ao_reabrir`, `geral.anexo_max_mb`. Lista completa em `POLITICAS_PADRAO` (`rotas/fase1.js`).
 - `conta`: `nome`, `responsavel`, `email`, `telefone`, `site`, `segmento`, `colaboradores`, `idioma`, `fuso` (fuso IANA, como `America/Sao_Paulo`; fuso inválido dá `400` no campo `fuso`), `formato_data`, `marca_cor` (`#RRGGBB`), `marca_logo_url`. O PUT também atualiza nome, marca e fuso da própria conta.
 - `chat-config`: aparência, horário, limite de chats por atendente e motivos de pausa do chat. Desde a fase 2 o PUT valida `chatbot_id` (uuid de um chatbot da conta, ou `null`), `horario_inicio` e `horario_fim` (`HH:MM`), `limite_chats_por_atendente` (inteiro de 1 a 20) e `dias` (inteiros de 0, domingo, a 6, sábado). O chat usa esses valores (seção "Chat ao vivo e chatbots").
 - `seguranca`: `sessao_minutos`, `exigir_2fa_admin`, `bloquear_apos_tentativas`.
@@ -660,14 +1160,14 @@ Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rot
 | `limite_por_atendente` | Inteiro de 0 a 500. É o máximo de chamados abertos (Novo, Em atendimento, Aguardando cliente) por pessoa. `0` = sem limite. Padrão `0` |
 | `ao_escalar` | Booleano. Se verdadeiro, ao escalar o chamado já vai para alguém da nova fila. Padrão `true` |
 
-- Regras de escolha (as mesmas da API e da demonstração, em `supabase/functions/_shared/distribuicao.ts`):
+- Regras de escolha (as mesmas da API e da demonstração, em `compartilhado/distribuicao.js`):
   - Candidatos: membros ativos da fila, com usuário ativo e perfil atendente ou gestor, depois dos filtros `somente_online` e `limite_por_atendente`.
   - `rodizio`: recebe quem pegou chamado há mais tempo. Quem nunca recebeu vem primeiro; em empate, ordem de nome.
   - `menos_ocupado`: recebe quem tem menos chamados abertos; empate segue o rodízio.
   - O "último recebido" vem do último evento `responsavel` em que a pessoa foi a nova responsável (atribuição automática ou manual).
 - Quando roda: ao abrir chamado (`POST /tickets`, pela tela ou pela API), ao abrir chamado a partir do chat sem atendente definido, ao escalar (se `ao_escalar`) e em `POST /admin/distribuicao/executar`. Só vale para chamado aberto e sem responsável. A API usa um bloqueio por fila (advisory lock) para dois chamados simultâneos não caírem na mesma vez do rodízio. A distribuição não muda o status do chamado.
 - Evento gravado: `responsavel`, sem autor (aparece como "sistema"), com `de` vazio, `para` = id do escolhido e `dados` = `{ "automatico": true, "modo": "rodizio", "gatilho": "abertura", "motivo": "Distribuição automática" }`. `gatilho` é `abertura`, `escalacao` ou `manual` (botão "Distribuir agora"). O escolhido recebe a notificação `atribuido`.
-- Onde fica: em `configuracoes_conta.politicas`, nas chaves `geral.atribuicao_automatica` (modo), `distribuicao.somente_online`, `distribuicao.limite_por_atendente` e `distribuicao.ao_escalar`. Padrões em `POLITICAS_PADRAO` (`rotas/fase1.ts`). Sem migration.
+- Onde fica: em `configuracoes_conta.politicas`, nas chaves `geral.atribuicao_automatica` (modo), `distribuicao.somente_online`, `distribuicao.limite_por_atendente` e `distribuicao.ao_escalar`. Padrões em `POLITICAS_PADRAO` (`rotas/fase1.js`). Sem migration.
 
 #### GET /admin/distribuicao
 
@@ -737,7 +1237,7 @@ Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rot
 
 - Perfis: permissão `admin.logs`.
 - Requisição: `curl $BASE/admin/log-acessos -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: `{ "dados": [{ "id": "…", "usuario_nome": "Ana Atendente", "perfil": "atendente", "acao": "Login (SSO)", "ip": "203.0.113.10", "dispositivo": "Mozilla/5.0", "criado_em": "…", "sucesso": true }] }`. Últimos 300 acessos. Valores ausentes viram "—".
+- Resposta `200`: `{ "dados": [{ "id": "…", "usuario_nome": "Ana Atendente", "perfil": "atendente", "acao": "Login (SSO)", "ip": "203.0.113.10", "dispositivo": "Mozilla/5.0", "criado_em": "…", "sucesso": true }] }`. Últimos 300 acessos. Valores ausentes viram "—". Além de `Login (SSO)`, o login próprio grava `Login`, `Login (convite aceito)`, `Login (convite de cliente aceito)`, `Troca de empresa` e `Tentativa recusada (… usuário desativado)`. O IP vem do cabeçalho interno `x-ip-cliente` (veja `docs/arquitetura.md`).
 - Erros: `403 sem_permissao`.
 
 ### GET /admin/auditoria
@@ -751,7 +1251,7 @@ Sistema completo, fase 1 (decisão 0009). Código em `supabase/functions/api/rot
 
 ## Chat ao vivo e chatbots
 
-Sistema completo, fase 2 (decisão 0009). Código em `supabase/functions/api/rotas/chat.ts`; motor do chatbot em `supabase/functions/_shared/chatbot.ts`. As telas consultam a API por polling (não há tempo real). Exemplos com dados fictícios.
+Sistema completo, fase 2 (decisão 0009). Código em `servidor/rotas/chat.js`; motor do chatbot em `compartilhado/chatbot.js`. As telas consultam a API por polling (não há tempo real). Exemplos com dados fictícios.
 
 Rotas `/chat/*` são do cliente (time e token da conta recebem `403 sem_permissao`). Rotas `/chats/*` são do time: exigem usuário (o token da conta recebe `403`) e a permissão `chat.atender`. Rotas `/chatbots` exigem `chatbot.editar`.
 
@@ -1051,7 +1551,7 @@ Ao atualizar um produto que já existe, `descricao`, `ativo` e `ordem` não envi
 
 ## Indicadores e relatórios
 
-Sistema completo, fase 3 (decisões 0009 e 0010). Código em `supabase/functions/api/rotas/indicadores.ts`; as contas dos indicadores ficam em `supabase/functions/_shared/metricas.ts`, o mesmo código da demonstração. Exemplos com dados fictícios.
+Sistema completo, fase 3 (decisões 0009 e 0010). Código em `servidor/rotas/indicadores.js`; as contas dos indicadores ficam em `compartilhado/metricas.js`, o mesmo código da demonstração. Exemplos com dados fictícios.
 
 Como funciona: o SQL carrega as linhas da conta no período (o dobro dele, para comparar com o período anterior), sempre dentro da conta (RLS). Quem calcula é o módulo compartilhado. Os 16 KPIs e suas definições estão em `docs/arquitetura.md`.
 
@@ -1164,11 +1664,11 @@ Combinações aceitas (`OPCOES_PERSONALIZADO`):
 
 ## Rotas internas
 
-> Não é para as telas nem para integrações. Esta rota é chamada só pelo `pg_cron` do banco. Não use token de usuário nem da conta.
+> Não é para as telas nem para integrações. `POST /interno/emails` é chamada pelo `pg_cron` do banco ou pelo próprio servidor; `POST /interno/cnpj/revalidar` só pelo próprio servidor. Não use token de usuário nem da conta.
 
 ### POST /interno/emails
 
-- Perfis: nenhum perfil de usuário. Autenticação própria: cabeçalho `X-Tickets-Cron` com o valor de `TICKETS_CRON_SEGREDO` (comparado em tempo constante; o segredo precisa ter 32 ou mais caracteres).
+- Perfis: nenhum perfil de usuário. O `pg_cron` do Supabase chama esta rota (a URL vem do segredo `tickets_api_url` do Vault, mais `/v1/interno/emails`); o próprio servidor também envia a fila quando `EMAIL_ENVIO_NODE_SEGUNDOS` é maior que 0. Autenticação própria: cabeçalho `X-Tickets-Cron` com o valor de `TICKETS_CRON_SEGREDO` (comparado em tempo constante; o segredo precisa ter 32 ou mais caracteres).
 - Parâmetros: nenhum (corpo `{}`).
 - Requisição (feita pelo banco):
   ```
@@ -1181,11 +1681,26 @@ Combinações aceitas (`OPCOES_PERSONALIZADO`):
 
 Os tipos de notificação que viram e-mail estão em `docs/arquitetura.md` (seção E-mails).
 
+### POST /interno/cnpj/revalidar
+
+- Perfis: nenhum perfil de usuário. Mesma autenticação de `POST /interno/emails`: cabeçalho `X-Tickets-Cron` com o valor de `TICKETS_CRON_SEGREDO` (comparado em tempo constante; mínimo de 32 caracteres).
+- Parâmetros: nenhum.
+- Requisição: `curl -X POST $BASE/interno/cnpj/revalidar -H "X-Tickets-Cron: <segredo-do-cron>"`
+- O que faz (rotina de preenchimento): pega até 50 contas e empresas clientes **ativas** (de todas as contas) que têm CNPJ e `dados_receita_em` nulo, consulta cada uma na Receita **sem usar o cache** e grava os campos da lista fixa (funções `tickets.cnpj_pendentes` e `tickets.cnpj_aplicar`). Para conta sem `nicho`, o `nicho` recebe a descrição do CNPJ principal. Se um CNPJ que o cliente informou (`cnpj_origem = cliente`, só em dados antigos) volta como irregular, o Operador (Dono) recebe `cnpj_irregular_cliente`.
+- Se o provedor está fora do ar, a rotina para no primeiro erro e tenta de novo na próxima rodada. CNPJ que a Receita não conhece fica sem dados.
+- Resposta `200`: `{ "pendentes": 3, "preenchidos": 3, "falhas": 0 }`
+- Erros: `401 nao_autenticado` (cabeçalho ausente ou errado, ou `TICKETS_CRON_SEGREDO` não definido ou curto).
+- Quem chama: o próprio servidor, a cada N horas, com `CNPJ_REVALIDAR_NODE_HORAS` (a primeira rodada sai 1 minuto depois de subir). Nenhum job do `pg_cron` chama esta rota ainda.
+
+> Divergência do planejado: o desenho prevê a revalidação de dados com mais de 30 dias, com provedor de reserva, e um job diário do `pg_cron` (Etapa 2). Hoje a rotina só completa o que tem `dados_receita_em` nulo, só usa a BrasilAPI, não avisa quando uma empresa vira irregular depois de preenchida, e só o Node a agenda. O `pg_cron` só roda a limpeza do cache de CNPJ (`tickets-limpar-cache-cnpj`).
+
+> A confirmar: o desenho quer a chamada diária pelo `pg_cron` com `pg_net`, que depende de a API ter endereço público (a hospedagem ainda não foi definida).
+
 `url_chamado_modelo` (opcional): link do chamado nos e-mails, uma URL http(s) com `{id}` no lugar do id do chamado (ex.: `https://app.exemplo.com/suporte/chamados/{id}`). `null` remove. Sem ele, o e-mail vai sem link. Erro: `400 validacao` se a URL não for http(s) ou não tiver `{id}`.
 
 ## Contrato proposto (protótipo)
 
-> **Parte destas rotas já existe no back-end real (fase 1, seção "Papéis, equipe, políticas e avaliações"; fase 2, seção "Chat ao vivo e chatbots"; fase 3, seção "Indicadores e relatórios").** As demais existem só na API de demonstração em memória (`web/src/demo/rotasSistema.ts`) e são o contrato proposto para o back-end. Os formatos de resposta estão em `web/src/api/tiposSistema.ts`. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`.
+> **Parte destas rotas já existe no back-end real (fase 1, seção "Papéis, equipe, políticas e avaliações"; fase 2, seção "Chat ao vivo e chatbots"; fase 3, seção "Indicadores e relatórios").** As demais existem só na API de demonstração em memória (`web/src/demo/rotasSistema.js`) e são o contrato proposto para o back-end. Os formatos de resposta estão em `web/src/api/tiposSistema.js`. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`.
 
 A permissão exigida é uma das 16 chaves da matriz de papéis (ex.: `relatorios.ver`). Quando falta a permissão, a API responde `403 sem_permissao`.
 
@@ -1219,7 +1734,7 @@ Já implementadas na fase 1: `GET /equipe/status`, `PUT /me/status`, `GET /pausa
 
 Mudanças em rotas que já existem: `GET /me` ganhou `papel`, `permissoes_sistema`, `status` e `modulos` (implementado). O campo `demonstracao` existe só na API de demonstração.
 
-> A confirmar: os formatos de payload, os códigos de erro, a paginação e os escopos dos tokens ainda não foram definidos para o back-end real. Os de `tiposSistema.ts` são a proposta.
+> A confirmar: os formatos de payload, os códigos de erro, a paginação e os escopos dos tokens ainda não foram definidos para o back-end real. Os de `tiposSistema.js` são a proposta.
 
 > Divergência do planejado: o escopo aprovado deixava o chat ao vivo fora do MVP, e avaliação e dashboard eram da fase 2. Veja a decisão 0009.
 

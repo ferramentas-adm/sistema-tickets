@@ -1,20 +1,28 @@
 # Arquitetura
 
-O sistema roda primeiro dentro do Silva Connect, mas é construído como produto separado: tudo passa pela API, para que outras empresas possam usar o mesmo sistema como contas próprias.
+O sistema se chama **ClivDesk**, um produto da linha **GS** (Grupo Silva). Ele roda primeiro dentro do Silva Connect, mas é construído como produto separado e autônomo: tudo passa pela API, para que outras empresas usem o mesmo sistema como contas próprias, com login próprio ou pelo SSO da plataforma delas.
 
 ```
-Silva Connect (telas e login) ──┐
-                                ├──► API de tickets ──► Banco do módulo (conta_id em tudo)
-Outras plataformas (futuro) ────┘         │
-                                          └──► Webhooks para a plataforma de origem
+Telas do sistema (landing e login próprio) ──┐
+Silva Connect (telas e SSO, opcional) ───────┼──► API de tickets (Node + Express) ──► Banco do módulo (conta_id em tudo)
+Outras plataformas (futuro) ─────────────────┘         │
+                                                       └──► Webhooks para a plataforma de origem
 ```
+
+Desde 12/12/2026 a API é um servidor Express em JavaScript (decisão `docs/decisoes/0014-js-node-express-no-lugar-de-ts-edge-functions.md`) e o sistema tem login próprio (decisão `docs/decisoes/0015-login-autonomo.md`).
+
+> Em 13/12/2026, as mudanças dessas duas decisões foram testadas contra banco real. A homologação na nuvem recebeu as migrations. O pgTAP passou 87/87 na nuvem e no local, e os testes de API passaram 82/82 no Supabase local.
+
+> Ainda em 13/12/2026, o **cadastro interno** (decisão `docs/decisoes/0018-cadastro-interno-sem-administrador.md`) tirou o cadastro público e o código de cliente: o gestor do produto cadastra as empresas pelo painel da plataforma e cada pessoa entra por convite. Testado no Supabase local (pgTAP 111/111, `test:api` 88/88, `test:unit` 78/78); a migration `20261214000200_cadastro_interno.sql` foi aplicada na homologação em 13/12/2026.
 
 ## Princípios
 
 1. API primeiro: telas só falam com o sistema pela API.
 2. Código e banco isolados do Silva Connect.
-3. Multiempresa: toda tabela e toda consulta filtrada por `conta_id`.
-4. Usuários por referência (`id_externo`); login pela plataforma de origem (SSO via JWT).
+3. Multiempresa: toda tabela e toda consulta filtrada por `conta_id`. Duas exceções aprovadas em 13/12/2026, ambas só acessíveis por funções `security definer`: o cache global de CNPJ (`cnpj_consultas`, decisão 0017) e os gestores do produto (`gestores_produto`, decisão 0018).
+4. Usuários por referência (`id_externo` e `auth_id`). Dois caminhos de login: o próprio, com e-mail e senha no Supabase Auth (padrão do produto autônomo), e o da plataforma de origem, por SSO via JWT (opcional). Decisão em `docs/decisoes/0015-login-autonomo.md`.
+
+> Divergência do planejado: o princípio 4 original dizia que o login vem só da plataforma de origem. O código tem os dois caminhos desde 12/12/2026. O `CLAUDE.md` ainda traz a redação antiga.
 5. Configuração por conta: SLA, horário comercial, feriados, categorias, filas e marca.
 6. Integração por eventos (webhooks).
 7. Telas de central de ajuda e abertura de chamado reaproveitáveis em outras plataformas.
@@ -36,83 +44,113 @@ Os outros documentos usam o nome e mostram o código entre parênteses quando pr
 Decisão registrada em `docs/decisoes/0002-stack-supabase.md`.
 
 - Banco: PostgreSQL (Supabase), versão 17 no ambiente local.
-- API: Supabase Edge Functions (Deno 2, TypeScript).
+- API: Node 20.12 ou mais novo, Express 5, JavaScript (ESM). Decisão em `docs/decisoes/0014-js-node-express-no-lugar-de-ts-edge-functions.md` (substitui em parte a 0002: antes eram Supabase Edge Functions em Deno e TypeScript).
+- Login: Supabase Auth (identidade) mais sessão emitida pela própria API.
 - Armazenamento de anexos: Supabase Storage (bucket privado `ticket-anexos`).
-- Bibliotecas da API (`deno.json`): `postgres` (postgres.js 3.4.5, conexão direta) e `jose` (JWT, 5.9.6).
+- Bibliotecas da API (`package.json` da raiz): `express` (5.3), `postgres` (postgres.js 3.4.5, conexão direta) e `jose` (JWT, 5.9.6).
 - Jobs agendados (SLA, alertas): `pg_cron`. Veja "Jobs agendados" abaixo.
 - Ferramenta de linha de comando: Supabase CLI 3.4.0, instalada como dependência do projeto (`devDependencies`) e chamada com `npx supabase`.
-- Front-end: React 19, TypeScript e Vite, na pasta `web/` (decisão em `docs/decisoes/0007-telas-react-embutiveis.md`).
+- Front-end: React 19 e Vite, em JavaScript (`.jsx`, sem `tsconfig`), na pasta `web/` (decisão em `docs/decisoes/0007-telas-react-embutiveis.md`).
+- Onde cada peça roda: o servidor Node roda em hospedagem própria (**ainda não definida**). Banco, login, anexos e jobs ficam no projeto Supabase da nuvem. O de homologação existe desde 13/12/2026 (`tacijmnykceoseapwojb`, São Paulo); o de produção ainda não existe. Também há o ambiente local do Supabase (Docker).
 
 ## Estrutura do projeto
 
 ```
+servidor/                 API: servidor Node + Express (JavaScript, ESM)
+  main.js                 Carrega servidor/.env, sobe o servidor (porta 3000), serve web/dist se existir e liga o envio de e-mails pelo Node
+  index.js                Lista de rotas (`rota(metodo, caminho, fn)`) e criarApp(): CORS, /api/v1 e 404 padrão
+  .env.example            Modelo das variáveis do servidor (veja "Variáveis de ambiente do servidor")
+  auth.js                 Token da conta, SSO, sessão (emitirSessao), token de identidade do login próprio e sessão da plataforma (emitirSessaoPlataforma, autenticarPlataforma)
+  supabaseAuth.js         Cliente do Supabase Auth (login, nova senha, identidade já confirmada no aceite de convite; sem cadastro público)
+  db.js                   Conexão com o Postgres e transações por conta (comConta e semConta)
+  permissoes.js           Perfis, permissões por chave e visibilidade de chamados
+  distribuicao.js         Distribuição automática: lê a configuração, carrega os candidatos, grava a atribuição e as rotas /admin/distribuicao
+  eventos.js              Eventos de auditoria e notificações
+  util.js                 Leitura e validação de entrada, paginação
+  rotas/tickets.js        Chamados, mensagens, resolver, confirmar, reabrir
+  rotas/anexos.js         Envio e URL assinada de anexos
+  rotas/gerais.js         /me, categorias, notificações, configurações, sincronização
+  rotas/admin.js          Configurações do gestor (filas, SLA, calendários, etc.)
+  rotas/fase1.js          Papéis, equipe, status, pausas, políticas e avaliações
+  rotas/chat.js           Chat ao vivo (cliente e time) e chatbots
+  rotas/indicadores.js    Início, painel, relatórios, personalizados e exportação
+  rotas/conhecimento.js   Base de conhecimento (FAQ): produtos, produtos da empresa e artigos
+  rotas/acesso.js         Login autônomo, parte pública e de sessão: /auth/login, /auth/escolher, convite (consultar e aceitar), senha, vínculos e renovar
+  rotas/equipe-acesso.js  Login autônomo, lado da empresa: convites de equipe, desvincular, transferir Dono, empresa cliente nova e convites de clientes
+  rotas/plataforma.js     Painel da plataforma (gestor do produto): sessão, renovar, lista de empresas assinantes, cadastro de empresa e convite do Operador
+  rotas/cnpj.js           CNPJ: consulta do resumo (exige sessão), fichas e edição da empresa cliente e da conta, "Atualizar da Receita", avisos de CNPJ e rotina de preenchimento (POST /interno/cnpj/revalidar)
+  cnpj.js                 Consulta do CNPJ: cache global de 30 dias, BrasilAPI (limite de 3 segundos) e o provedor falso para testes
+  rotas/lgpd.js           Exportar e anonimizar usuário
+  rotas/saude.js          GET /saude
+  rotas/emails.js         Rota interna e fila de envio de e-mails (chamada pelo pg_cron ou pelo agendador do Node)
+compartilhado/            Funções puras, usadas pela API, pelas telas e pela demonstração
+  http.js                 Respostas JSON, erro padrão, CORS e tradução de erros do banco
+  mascarar.js             Mascara senhas e chaves em textos (sem dependências)
+  chatbot.js              Motor do chatbot
+  metricas.js             KPIs, gráficos, 30 relatórios, personalizados e CSV
+  email.js                Validação e normalização de e-mail
+  arquivos.js             Conferência do conteúdo dos anexos pela assinatura dos primeiros bytes
+  conhecimento.js         Regras do FAQ por produto (visibilidade, busca e validação)
+  distribuicao.js         Regra da distribuição automática (validação, quem pode receber e quem é o próximo)
+  permissoes.js           As 16 chaves de permissão e as permissões por perfil
+  acesso.js               Login autônomo: hierarquia Dono (Operador) > demais papéis (sem Administrador), convites, validação da empresa nova do painel (CNPJ primeiro; senha com letra, número e caractere especial), limitador por IP e leitura dos erros do Supabase Auth
+  cnpj.js                 CNPJ: formato numérico e alfanumérico (IN RFB 2.229/2024), dígitos verificadores, máscara, raiz, situação regular ou irregular, conversão da BrasilAPI para a lista fixa de campos, LGPD (MEI e empresário individual), resumo público e consulta falsa
 supabase/
-  config.jsonc            Configuração do Supabase (JSONC, não config.toml)
-  migrations/             Schema tickets: base, contas e pessoas, configuração, chamados, RLS, motor de SLA e job do pg_cron
+  config.jsonc            Configuração do Supabase local (JSONC, não config.toml)
+  migrations/             Schema tickets: base, contas e pessoas, configuração, chamados, RLS, motor de SLA, jobs do pg_cron, login autônomo, CNPJ e cadastro interno
   seed.sql                Dados de teste locais (conta Grupo Silva, "Conta de Teste" e configuração)
-  tests/database/         Testes pgTAP (npm run test:db)
-  functions/
-    .env.example          Modelo dos segredos das functions
-    _shared/http.ts       Respostas JSON, erro padrão, CORS e tradução de erros do banco
-    _shared/mascarar.ts   Mascara senhas e chaves em textos (sem dependências)
-    _shared/chatbot.ts    Motor do chatbot (funções puras), usado pela API e pela demonstração
-    _shared/metricas.ts   KPIs, gráficos, 30 relatórios, personalizados e CSV (funções puras), usado pela API e pela demonstração
-    _shared/email.ts      Validação e normalização de e-mail (função pura), usada pela API e pela demonstração
-    _shared/arquivos.ts   Conferência do conteúdo dos anexos pela assinatura dos primeiros bytes (função pura)
-    _shared/conhecimento.ts Regras do FAQ por produto (visibilidade, busca e validação; funções puras), usado pela API e pela demonstração
-    _shared/distribuicao.ts Regra da distribuição automática (validação, quem pode receber e quem é o próximo; funções puras), usada pela API e pela demonstração
-    api/
-      index.ts            Função única da API: roteador e lista de rotas
-      auth.ts             Token da conta, SSO e sessão
-      db.ts               Conexão com o Postgres e transações por conta
-      permissoes.ts       Perfis e visibilidade de chamados
-      eventos.ts          Eventos de auditoria e notificações
-      util.ts             Leitura e validação de entrada, paginação
-      rotas/tickets.ts    Chamados, mensagens, resolver, confirmar, reabrir
-      rotas/anexos.ts     Envio e URL assinada de anexos
-      rotas/gerais.ts     /me, categorias, notificações, configurações, sincronização
-      rotas/admin.ts      Configurações do gestor (filas, SLA, calendários, etc.)
-      rotas/fase1.ts      Papéis, equipe, status, pausas, políticas e avaliações
-      rotas/chat.ts       Chat ao vivo (cliente e time) e chatbots
-      distribuicao.ts     Distribuição automática: lê a configuração, carrega os candidatos, grava a atribuição e as rotas `/admin/distribuicao`
-      rotas/indicadores.ts Início, painel, relatórios, personalizados e exportação
-      rotas/conhecimento.ts Base de conhecimento (FAQ): produtos, produtos da empresa e artigos
-      rotas/emails.ts     Rota interna que envia os e-mails da fila (chamada pelo pg_cron)
-      deno.json           Importações da função
-web/                      Telas (React): componente embutível SuporteTickets
-  src/SuporteTickets.tsx  Componente raiz (exporta também TelasCliente)
-  src/MenuSuporte.tsx     Menu flutuante do cliente (Abrir chamado, Meus chamados, Chat ao vivo), exportado pela biblioteca
-  src/index.ts            Ponto de entrada da biblioteca (SuporteTickets, MenuSuporte, ApiTickets, tipos)
+  tests/database/         Testes pgTAP (npm run test:db, ou npm run test:db:nuvem sem Docker)
+web/                      Telas (React, JavaScript): componente embutível SuporteTickets
+  src/SuporteTickets.jsx  Componente raiz (exporta também TelasCliente)
+  src/MenuSuporte.jsx     Menu flutuante do cliente (Abrir chamado, Meus chamados, Chat ao vivo), exportado pela biblioteca
+  src/index.js            Ponto de entrada da biblioteca (SuporteTickets, MenuSuporte, ApiTickets, ErroApi)
+  src/main.jsx            Página das telas: parte pública (login próprio) e, com sessão, o SuporteTickets
+  src/publico/            Parte pública do login autônomo (marca ClivDesk, estilo em publico.css): landing, entrar como cliente e como empresa, escolha de empresa, convite e senha (sem cadastro público)
+  src/painel/PainelPlataforma.jsx  Painel da plataforma: empresas assinantes, nova empresa e convite do Operador (sessão do gestor do produto)
+  src/publico/Landing.jsx Landing page (Taste Skill 2.5.1); exporta Logo, Landing e Termos; o hook useKitTaste carrega o kit só com a landing montada
+  public/taste/           Kit da Taste Skill, copiado sem mudanças (cerca de 811 KB); só o build normal o leva
+  public/landing/         landing.css (estilo da landing) e share.jpg (og:image)
+  public/favicon.svg      Ícone da aba
+  src/clivdesk.css        Design system do ClivDesk nas telas internas (tokens sob .suporte, importado depois de sistema/sistema.css)
+  src/componentes/marca.jsx  Logo e Etiqueta do ClivDesk
+  src/componentes/cnpj.jsx   CNPJ nas telas: máscara, consulta do resumo, etiqueta de situação e dados da Receita
+  src/sistema/FichaEmpresa.jsx  Ficha da empresa cliente, "Nova empresa cliente" e ficha da conta (Administração › Conta)
   plataforma.html         Só ambiente local: página de exemplo da plataforma com o MenuSuporte
-  src/plataforma.tsx      Só ambiente local: código da página de exemplo (lista o que chega em aoCriarChamado)
-  src/contexto.tsx        API, usuário logado e navegação por estado
+  src/plataforma.jsx      Só ambiente local: código da página de exemplo (lista o que chega em aoCriarChamado)
+  src/contexto.jsx        API, usuário logado e navegação por estado
   src/api/                Cliente HTTP e tipos da API
   src/telas/              cliente/, time/ e gestor/
-  src/componentes/        Conversa, sininho e peças comuns
+  src/componentes/        Conversa, sininho, troca de empresa e peças comuns
   src/demo/               Demonstração sem servidor (API em memória, veja docs/telas.md)
-scripts/sso-local.mjs     Link de acesso local às telas (só ambiente local)
+scripts/dev-local.mjs     Sobe a API apontando para o Supabase local do Docker (npm run dev:local)
+scripts/pgtap-nuvem.mjs   Roda os testes pgTAP direto no banco de SUPABASE_DB_URL, sem Docker (npm run test:db:nuvem)
+scripts/criar-gestor.mjs  Cria (ou reativa) um gestor do produto: identidade no Supabase Auth e linha em tickets.gestores_produto (único jeito de criar um)
+scripts/sso-local.mjs     Link de acesso local às telas pelo SSO (só ambiente local)
 scripts/silva-connect-local.mjs  Simulador local do Silva Connect (só ambiente local; veja docs/como-rodar.md)
 scripts/importar-faq.mjs  Importa o FAQ (dados/faq-grupo-silva.json) pela API
+scripts/homolog.mjs       Liga o repositório ao projeto Supabase de homologação e envia as migrations
 dados/                    Dados de conteúdo (FAQ do Grupo Silva), usados pela importação e pela demonstração
 tests/
-  unit/                   Testes unitários (npm run test:unit)
+  unit/                   Testes unitários (npm run test:unit; 86 testes em .js)
   api/                    Testes de integração da API (npm run test:api)
-scripts/homolog.mjs       Liga e publica no projeto de homologação
-.env.example              Modelo das variáveis do CLI
+.vscode/launch.json       Depuração no VS Code: "servidor" e "testes unitários"
+.env.example              Modelo das variáveis do CLI (homologação)
 ```
 
-`supabase/config.jsonc` é a configuração padrão do `supabase init`, mais o bloco `functions.api` (entrypoint, `import_map` e `verify_jwt: false`).
+`supabase/config.jsonc` é a configuração padrão do `supabase init`. O bloco `functions.api` foi removido: a API não é mais uma Edge Function.
 
 ## API
 
-Existe uma única Edge Function, chamada `api`. Ela tem um roteador interno, versionado em `/api/v1`.
+A API é um servidor Express (`servidor/index.js`, `criarApp()`), versionado em `/api/v1`. Quem sobe o servidor é `servidor/main.js` (`npm start`, `npm run dev` ou `npm run debug`).
 
-- URL local: `http://127.0.0.1:44321/functions/v1/api/v1/<rota>`
-- URL em nuvem: `https://<projeto>.supabase.co/functions/v1/api/v1/<rota>`
+- URL local: `http://127.0.0.1:3000/api/v1/<rota>`
+- URL em produção: `https://<seu-servidor>/api/v1/<rota>`
 
-Todas as rotas implementadas estão em `docs/api.md`. Há rotas públicas (`GET /saude`, `POST /auth/sso`) e as demais exigem token.
+Todas as rotas implementadas estão em `docs/api.md`. Há rotas públicas (`GET /saude`, `POST /auth/sso`, o grupo `/auth/*` do login próprio e `POST /interno/emails`, que tem segredo próprio) e as demais exigem token.
 
-Rotas que não existem, ou caminhos fora de `/v1`, respondem `404` com:
+Cada rota da lista de `index.js` vira uma rota do Express. O servidor converte o pedido do Express num `Request` padrão da web, e os manipuladores de `servidor/rotas/` seguem recebendo esse formato. O IP de quem chama é gravado no cabeçalho interno `x-ip-cliente` (sobrescreve o que vier do navegador).
+
+Rotas que não existem, ou caminhos fora de `/api/v1` sob `/api`, respondem `404` com:
 
 ```json
 { "erro": { "codigo": "nao_encontrado", "mensagem": "Rota não encontrada." } }
@@ -122,27 +160,106 @@ Erro não tratado responde `500` com o código `erro_interno`. O log guarda só 
 
 Requisições `OPTIONS` respondem `204` com os cabeçalhos de CORS. O CORS está aberto (`Access-Control-Allow-Origin: *`).
 
+Se existir `web/dist` (`npm run web:build`), o mesmo servidor entrega as telas compiladas: arquivos estáticos e `index.html` para qualquer caminho que não comece com `/api/`.
+
 ### Autenticação
 
-O `verify_jwt` do Supabase está desligado de propósito: a autenticação é da própria API (`auth.ts`). Dois tipos de token: token da conta (guardado como hash SHA-256; função `tickets.autenticar_token_conta`) e sessão de usuário (JWT HS256 de 60 minutos, emitido em `POST /auth/sso`). O JWT do SSO é validado com o segredo da conta no Vault (`tickets.sso_da_conta`, chave `iss` = slug). Veja `docs/decisoes/0005-autenticacao-da-api.md`.
+Não há `verify_jwt` do Supabase: a autenticação é da própria API (`servidor/auth.js`). Há três formas de entrar:
 
-### Variáveis de ambiente da função
+- **Token da conta** (guardado como hash SHA-256; função `tickets.autenticar_token_conta`).
+- **SSO** da plataforma de origem: `POST /auth/sso` troca o JWT SSO (validado com o segredo da conta no Vault, `tickets.sso_da_conta`, chave `iss` = slug) por uma sessão. Veja `docs/decisoes/0005-autenticacao-da-api.md`.
+- **Login próprio** (decisão 0015): identidade no Supabase Auth, trocada por uma sessão em `POST /auth/login` e rotas vizinhas (seção "Login autônomo" abaixo).
+
+A sessão de usuário é a mesma nos dois últimos casos: JWT HS256 de 60 minutos assinado com `TICKETS_SESSAO_SEGREDO`, com a conta e o usuário. `autenticar` não distingue a origem.
+
+Há ainda a **sessão da plataforma** (decisão 0018): JWT HS256 de 60 minutos, emissor `tickets-api:plataforma`, sem conta, para o gestor do produto. `autenticar` a recusa (emissor diferente) e `autenticarPlataforma` só aceita ela e confere de novo que o gestor está ativo (`tickets.gestor_produto`). As rotas `/plataforma/*` e `POST /cnpj/consultar` ficam como "públicas" na lista de rotas e conferem a sessão dentro de cada rota.
+
+### Variáveis de ambiente do servidor
+
+Ficam em `servidor/.env` (modelo `servidor/.env.example`; o `.env` nunca vai para o Git). `main.js` carrega o arquivo antes de importar o resto.
 
 | Variável | Uso |
 | --- | --- |
-| `TICKETS_SESSAO_SEGREDO` | Obrigatória. Assina os tokens de sessão (mínimo 32 caracteres) |
-| `TICKETS_URL_PUBLICA` | Opcional. URL pública do projeto nos links assinados de anexos |
-| `TICKETS_DB_URL` | Opcional. Troca a `SUPABASE_DB_URL`; necessária só no ambiente local (host `db`) |
-| `TICKETS_CRON_SEGREDO` | Segredo da rota interna de e-mails (mínimo 32 caracteres). Igual ao `tickets_cron_segredo` do Vault |
+| `PORT` | Porta do servidor. Padrão 3000 |
+| `SUPABASE_DB_URL` | Connection string do banco (Supabase, Project Settings, Database). Use a do "Session pooler" se a rede não tiver IPv6 |
+| `TICKETS_DB_URL` | Opcional. Se definida, vale no lugar da `SUPABASE_DB_URL`. Não está no `.env.example` |
+| `SUPABASE_URL` | URL do projeto Supabase: login, Storage e links assinados de anexos |
+| `SUPABASE_ANON_KEY` | Chave pública: login e "esqueci a senha" no Supabase Auth. No formato novo, use `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_...`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Chave de serviço, só no servidor: Storage e criação da identidade de quem aceita convite (e do gestor do produto, em `scripts/criar-gestor.mjs`). No formato novo, use `SUPABASE_SECRET_KEY` (`sb_secret_...`). As chaves `sb_` vão só no cabeçalho `apikey`, porque não são JWT |
+| `TICKETS_URL_TELAS` | URL pública das telas, usada nos links dos e-mails (nova senha e convite `/?convite=`, de equipe, de cliente e do Operador). Padrão `http://localhost:5173`. Precisa estar em "Redirect URLs" do Supabase Auth |
+| `TICKETS_SESSAO_SEGREDO` | Obrigatória. Assina as sessões e o token de identidade (mínimo 32 caracteres). Era também a chave do HMAC dos códigos de cliente, que saíram em 13/12/2026 (decisão 0018) |
+| `TICKETS_URL_PUBLICA` | Opcional. URL pública do projeto nos links assinados de anexos (padrão `SUPABASE_URL`) |
+| `TICKETS_CRON_SEGREDO` | Segredo das rotas internas, `/interno/emails` e `/interno/cnpj/revalidar` (mínimo 32 caracteres). Igual ao `tickets_cron_segredo` do Vault |
+| `CNPJ_PROVEDOR` | Quem responde à consulta de CNPJ: `brasilapi` (padrão), `falso` (dados fictícios, sem rede, para testes) ou `desligado` (toda consulta responde `502 servico_cnpj`) |
+| `CNPJ_BRASILAPI_URL` | Opcional. Endereço da BrasilAPI. Padrão `https://brasilapi.com.br/api/cnpj/v1` |
+| `CNPJ_REVALIDAR_NODE_HORAS` | O próprio Node preenche, a cada N horas, os dados da Receita que faltam. 0 (padrão) desliga. Use enquanto a API não tem endereço público para o `pg_cron` chamar `POST /interno/cnpj/revalidar` |
+| `EMAIL_ENVIO_NODE_SEGUNDOS` | O próprio Node envia a fila de e-mails a cada N segundos. 0 (padrão) desliga. Use quando o `pg_cron` não alcança o servidor (ex.: rodando no computador) |
 | `EMAIL_PROVEDOR` | `desligado` (padrão), `mailpit` ou `resend` |
 | `EMAIL_REMETENTE` | Endereço do remetente. O nome exibido é o da conta |
 | `EMAIL_API_KEY` | Chave do provedor (só `resend`) |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` | Injetadas pelo Supabase. A chave de serviço só fala com o Storage |
+| `EMAIL_MAILPIT_URL` | Endereço do Mailpit (só `mailpit`). Padrão `http://inbucket:8025`. Não está no `.env.example` |
+| `TICKETS_PROXY_CONFIAVEL` | Proxy reverso na frente do servidor: número de saltos (ex.: `1`) ou `loopback`. Vazio = nenhum: o IP do cliente é o da conexão. Sem isso atrás de um proxy, todos aparecem com o IP dele e o limite de tentativas do login pega todos juntos |
+
+### Login autônomo
+
+Decisão em `docs/decisoes/0015-login-autonomo.md`; desenho aprovado em `docs/memos/login-autonomo.md`. Rotas em `docs/api.md` (seção "Login autônomo e equipe"). Tabelas em `docs/modelo-de-dados.md`.
+
+> Testado contra banco real em 13/12/2026. A migration `20261213000100_login_autonomo.sql` e o teste pgTAP `07_login_autonomo.test.sql` passaram na homologação e no local. O cadastro interno (decisão 0018) foi reescrito no mesmo dia e testado só no Supabase local: pgTAP 111/111 e `tests/api/login.test.mjs`. Falta aplicar a migration `20261214000200_cadastro_interno.sql` na homologação.
+
+```
+telas ──► API (servidor/rotas/acesso.js) ──► Supabase Auth (só o servidor fala com ele)
+                 │
+                 └──► funções security definer do banco ──► sessão da API (a mesma do SSO)
+```
+
+- **Identidade.** Uma por pessoa no Supabase Auth, com e-mail confirmado. O sistema não guarda senha. As telas nunca chamam o Supabase Auth: o servidor chama (`supabaseAuth.js`), por causa do princípio 1.
+- **Vínculo.** Cada empresa em que a pessoa entra é uma linha em `usuarios` com `auth_id`. Equipe: no máximo um vínculo ativo no sistema todo (índice `usuarios_um_vinculo_equipe`). Cliente: vários.
+- **Sem cadastro público.** Quem cadastra as empresas é o **gestor do produto** (Grupo Silva), no painel da plataforma. Hierarquia: gestor do produto > Operador da empresa (papel `Dono`) > equipe e clientes. O gestor do produto vive em `tickets.gestores_produto` (sem `conta_id`) e é criado só por `scripts/criar-gestor.mjs`; entra por "Entrar como empresa" e recebe a sessão da plataforma. O cadastro aberto do Supabase Auth fica desligado (`enable_signup = false` em `supabase/config.jsonc`; na nuvem, desligue "Allow new users to sign up").
+- **Cadastro de empresa.** `POST /plataforma/contas` (sessão da plataforma) cria a empresa com `tickets.plataforma_criar_conta`, numa transação com o convite do Operador: filas Básico, Intermediário e Avançado, SLA de 24, 48 e 72 horas úteis (alerta em 80%), horário seg–sex 9h–18h, feriados nacionais e duas categorias iniciais (Dúvida de uso e Outros), mais os papéis padrão pelo gatilho. A Receita é consultada na hora (com cache); fora do ar, a empresa nasce só com o CNPJ e o nome. O e-mail do convite sai pelo provedor do sistema. O Operador aceita o convite, cria a senha e vira o Dono.
+- **Login.** `POST /auth/login` com `tipo` `empresa` ou `cliente`. Com `tipo: "empresa"`, confere antes se o e-mail é de um gestor do produto ativo e, se for, devolve a sessão da plataforma. Senão: com um vínculo do tipo, devolve a sessão; com dois ou mais, devolve `escolher` e um token de identidade de 30 minutos; sem nenhum, `403 sem_vinculo` (pedir um convite). Não há mais `precisa_codigo`.
+- **Convite.** O mesmo mecanismo (`tickets.convites_equipe`, token de 43 caracteres guardado como hash SHA-256, validade de 7 dias) serve para o **Operador** (criado pelo painel), a **equipe** (criado pelo Operador em `POST /equipe/convites`) e o **cliente final** (criado pelo Operador em `POST /convites-clientes`, sempre para uma empresa cliente). `POST /auth/convite/consultar` diz o tipo e se o e-mail já tem login (`tickets.identidade_existe`); `POST /auth/convite/aceitar` cria a identidade já confirmada (o link chegou no e-mail) ou confere a senha, e cria o vínculo. O link volta na resposta de quem convidou e, se o provedor de e-mail estiver ligado, vai também por e-mail. Não há confirmação de e-mail por link nem código de cliente (removidos em 13/12/2026).
+- **Troca de empresa.** `GET /auth/vinculos` e `POST /auth/trocar-empresa`. Só para sessões do login próprio.
+- **Hierarquia.** Dono, o Operador (nível 2) > os demais papéis (1: Gestor, Supervisor, papéis da conta e o Colaborador, que é o papel `Atendente`). O token da conta fica acima de todos (3). O papel Administrador foi removido (decisão 0018); só o Dono convida, desvincula, cuida dos acessos de clientes e da ficha da conta. Regras em `compartilhado/acesso.js`. Detalhes em `docs/permissoes.md`.
+- **Limite de tentativas por IP** (`criarLimitador`, janela fixa, na memória do processo): login 20 em 5 minutos, "esqueci a senha" 5 por hora e convite 20 em 15 minutos. A consulta de CNPJ tem limite próprio (30 em 15 minutos por gestor ou por conta). Passou do limite: `429 limite_tentativas` com `Retry-After`. Com mais de uma instância do servidor, cada uma conta separado.
+- **Log.** Cada entrada em uma empresa, com sucesso ou recusada por usuário desativado, entra em `log_acessos` (`tickets.registrar_acesso`) com IP e dispositivo. A entrada do gestor do produto não tem conta e não entra nesse log.
+- **Funções que rodam antes de saber a conta** (`security definer`, só para `tickets_api`): `vinculos_da_identidade`, `equipe_em_outra_conta`, `convite_por_hash`, `identidade_existe`, `gestor_produto`, `plataforma_contas` e `plataforma_criar_conta`. (`criar_conta_autonoma` e `codigo_cliente_por_hash` foram apagadas.) São exceção deliberada à regra de filtrar por `conta_id`.
+
+> Atenção: o limite de tentativas na memória não vale entre instâncias nem sobrevive a reinício. Para escalar, trocar por contador no banco ou no Redis.
+
+> A confirmar: o SSO (`POST /auth/sso`) grava no log de acessos o IP do cabeçalho `X-Forwarded-For`, e o login próprio grava o `x-ip-cliente` (IP da conexão, ou do cabeçalho só com `TICKETS_PROXY_CONFIAVEL`). Os dois podem divergir atrás de um proxy.
+
+### CNPJ no cadastro e nas empresas
+
+Desenho em `docs/designs/cadastro-cnpj.md` (etapa 1 construída em 13/12/2026). Decisão em `docs/decisoes/0017-cache-global-de-cnpj-sem-conta-id.md`. Rotas em `docs/api.md` (seções "POST /cnpj/consultar", "Painel da plataforma" e "Dados da empresa e CNPJ"). Tabelas em `docs/modelo-de-dados.md`.
+
+```
+telas ──► API (servidor/rotas/cnpj.js) ──► servidor/cnpj.js ──► cache global (tickets.cnpj_consultas, 30 dias)
+                                                   │                       │ não achou
+                                                   │                       ▼
+                                                   └──────────────► BrasilAPI (3 segundos)
+```
+
+- **Consulta.** `consultar(cnpj, { forcar })` em `servidor/cnpj.js`. Primeiro olha o cache global. Se não achar (ou se vier `forcar`), pergunta à BrasilAPI e grava no cache. CNPJ que a BrasilAPI não conhece vira `400 cnpj_invalido`. Falha de rede, tempo esgotado ou erro dela vira `502 servico_cnpj`. A consulta aceita o CNPJ numérico e o alfanumérico (IN RFB 2.229/2024); os dígitos verificadores são conferidos antes, em `compartilhado/cnpj.js`.
+- **Provedor.** `CNPJ_PROVEDOR`: `brasilapi` (padrão), `falso` (testes e demo: raiz 99 = baixada, 98 = MEI, o resto = ativa) ou `desligado`.
+- **Consulta da ficha.** `POST /cnpj/consultar` devolve a ficha da Receita (`fichaDaConsulta`): CNPJ, razão social, nome fantasia, situação, data da situação, atividade principal, porte, capital social, natureza jurídica, endereço, telefone e e-mail da Receita (MEI e empresário individual sem telefone, e-mail e endereço completo) e a classificação `situacao`. Desde 13/12/2026 exige sessão: a do painel da plataforma ou a da equipe com `clientes.editar`. Limite de 30 consultas em 15 minutos por gestor ou por conta, na memória do processo. O risco de a rota ser um proxy gratuito da BrasilAPI (decisão 0017) deixou de existir para quem não tem login.
+- **LGPD.** Os sócios nunca são gravados. Em MEI e empresário individual, o CPF vem mascarado e não se grava telefone, e-mail nem endereço além de município, UF e CEP.
+- **Quando cada conta e empresa recebe o CNPJ.** Cadastro da empresa assinante no painel da plataforma (CNPJ obrigatório; a Receita é consultada na hora do cadastro), "Nova empresa cliente" (`POST /empresas-clientes/nova`), sincronização por integração (opcional) e `PATCH` da ficha. Em `empresas_clientes` o CNPJ é único por conta (`empresas_clientes_cnpj_unico`); entre contas diferentes pode repetir.
+- **Sem conferência do cliente final.** A conferência do CNPJ do cliente ao entrar com o código (`conferirCnpjCliente`, `409 cnpj_diferente`) saiu junto com o código de cliente. O cliente final não informa mais CNPJ; a empresa cliente tem o CNPJ cadastrado pelo Operador. A notificação `cnpj_informado_cliente` não é mais gerada (as antigas continuam). Notificação de CNPJ não gera e-mail.
+- **Situação irregular.** BAIXADA, INAPTA, SUSPENSA e NULA são irregulares. A conta pode ligar `bloquear_cnpj_irregular` (Configurações): então a criação e a edição de empresa cliente e o convite de clientes dessa empresa respondem `409 cnpj_irregular`. O cadastro da empresa assinante no painel nunca é bloqueado. Desligado (padrão), só avisa.
+- **Atualizar da Receita.** Só o Dono (Operador) e o token da conta chamam `POST /empresas-clientes/:id/cnpj/atualizar` e `POST /conta/cnpj/atualizar`. Limite de 5 por hora por conta, a mesma contagem para os dois (chave `atualizar:<conta>`).
+- **Rotina de preenchimento.** `POST /interno/cnpj/revalidar` (cabeçalho `X-Tickets-Cron` = `TICKETS_CRON_SEGREDO`) preenche até 50 registros por rodada que têm CNPJ e ainda não têm dados da Receita (`cnpj_pendentes`, `cnpj_aplicar`). Quem chama hoje é o timer do Node (`CNPJ_REVALIDAR_NODE_HORAS`, `servidor/main.js`).
+- **Princípios.** API primeiro (as telas só chamam a API). Multiempresa: toda tabela nova tem `conta_id`, menos `cnpj_consultas` (exceção aprovada; a outra do projeto é `gestores_produto`, decisão 0018). As funções `cnpj_pendentes` e `cnpj_aplicar` leem e gravam em todas as contas, porque a rotina roda sem conta; só o `tickets_api` executa e só a rota interna, protegida por segredo, as chama.
+
+> Atenção: o limite de consultas fica na memória do processo, como os demais limites de entrada.
+
+> Atenção: `consultar()` só usa o dado do cache se a `fonte` gravada for igual ao provedor atual. Dado do provedor falso não sai como se fosse da BrasilAPI. Mesmo assim, o provedor falso grava no mesmo cache global; evite usá-lo em banco de homologação ou produção.
+
+> Divergência do planejado: o desenho previa um job diário do `pg_cron` chamando `POST /interno/cnpj/revalidar` e a revalidação de dados com mais de 30 dias. A migration só agenda a limpeza do cache; a rotina de preenchimento só roda pelo timer do Node e só pega registros sem dados da Receita.
 
 ### Segurança de entrada
 
-- E-mail: toda entrada passa por `validarEmail` (`_shared/email.ts`) e é gravada sem espaços e em minúsculas. Detalhes em `docs/api.md`, seção "Validação de e-mail".
-- Anexos: além do tipo e da extensão, a API confere a assinatura dos primeiros bytes (`_shared/arquivos.ts`). SVG, HTML e extensões de página são sempre recusados, e o link assinado força o download.
+- E-mail: toda entrada passa por `validarEmail` (`compartilhado/email.js`) e é gravada sem espaços e em minúsculas. Detalhes em `docs/api.md`, seção "Validação de e-mail".
+- Anexos: além do tipo e da extensão, a API confere a assinatura dos primeiros bytes (`compartilhado/arquivos.js`). SVG, HTML e extensões de página são sempre recusados, e o link assinado força o download.
 - Permissões: quem administra a equipe só concede o que o próprio papel tem, e ninguém troca o próprio papel (`docs/permissoes.md`). Decisão em `docs/decisoes/0011-permissoes-por-papel-nas-rotas-de-gestao.md`.
 - Fuso da conta: `PUT /admin/conta` recusa fuso que o sistema não conhece.
 
@@ -156,7 +273,7 @@ Erros do Postgres (`23505`, `23503`, `23514`, `22P02`, `P0002`...) viram erros d
 
 ### Limite de requisições
 
-Por conta, não por usuário. O `auth.ts` chama `tickets.consumir_requisicao` assim que sabe a conta (token da conta ou sessão). A contagem é por minuto corrido e fica em `tickets.limite_requisicoes`. O limite é `configuracoes_conta.limite_requisicoes_min` (padrão 600, editável em `PUT /configuracoes`). Ao passar, a API responde `429 limite_requisicoes` com `Retry-After`. O job `tickets-limpar-limites` limpa as janelas antigas a cada hora.
+Por conta, não por usuário. O `auth.js` chama `tickets.consumir_requisicao` assim que sabe a conta (token da conta ou sessão). A contagem é por minuto corrido e fica em `tickets.limite_requisicoes`. O limite é `configuracoes_conta.limite_requisicoes_min` (padrão 600, editável em `PUT /configuracoes`). Ao passar, a API responde `429 limite_requisicoes` com `Retry-After`. O job `tickets-limpar-limites` limpa as janelas antigas a cada hora.
 
 ### LGPD
 
@@ -170,10 +287,10 @@ Os detalhes de cada endpoint ficam em `docs/api.md`.
 
 Detalhes em `docs/telas.md`.
 
-- A pasta `web/` é um projeto próprio (React 19, TypeScript 7 e Vite 8), com o `package.json` dele. Só fala com a API: o princípio 1 vale para as telas.
-- O produto são dois componentes que a plataforma de origem embute: `<SuporteTickets apiUrl obterTokenSso>` (página inteira de suporte) e `<MenuSuporte apiUrl obterTokenSso aoCriarChamado>` (botão flutuante do cliente). O `main.tsx` é só uma página de desenvolvimento. O `plataforma.html` e o `plataforma.tsx` são só do ambiente local.
+- A pasta `web/` é um projeto próprio (React 19, JavaScript e Vite 8, sem `tsconfig`), com o `package.json` dele. Só fala com a API: o princípio 1 vale para as telas. Dependências: `react`, `react-dom` e `lucide-react` (ícones, desde 13/12/2026). Todas as telas seguem o design system do ClivDesk (`docs/designs/clivdesk-design-system.md`): `publico.css` e `Landing.jsx` nas públicas e `web/src/clivdesk.css` nas internas (importado em `SuporteTickets.jsx` depois de `sistema/sistema.css`; `estilos.css` e `sistema.css` continuam como base). As fontes Manrope e Open Sans vêm do Google Fonts, pelo `web/index.html` e pelo `web/demo.html` (o `index.html` também carrega JetBrains Mono, para os trechos de interface da landing). A landing (`Landing.jsx`) usa o kit da Taste Skill 2.5.1, copiado sem mudanças em `web/public/taste/`, com o CSS próprio em `web/public/landing/landing.css`. O hook `useKitTaste()` carrega o kit só enquanto a landing está montada e retira tudo ao sair, então as outras telas não o recebem. `web/vite.demo.config.js` e `web/vite.lib.config.js` usam `publicDir: false`: o kit não entra na demonstração nem na biblioteca embutível; só o build normal (`web/dist/`) leva `web/public/`. Detalhes em `docs/telas.md` ("Landing page"). A cor da marca de cada conta (`marca_cor`) não pinta mais as telas internas: vale só no `<MenuSuporte>` e no widget de chat do cliente. Decisão em `docs/decisoes/0016-nome-clivdesk-e-design-system.md`.
+- O produto são dois componentes que a plataforma de origem embute: `<SuporteTickets apiUrl obterTokenSso>` (página inteira de suporte) e `<MenuSuporte apiUrl obterTokenSso aoCriarChamado>` (botão flutuante do cliente). O `main.jsx` é a página das telas do produto autônomo: sem sessão mostra a parte pública (`src/publico/`: landing, entrar, cadastro, código, convite e senha) e, com a sessão emitida pela API, mostra o `SuporteTickets`. O `plataforma.html` e o `plataforma.jsx` são só do ambiente local.
 - A navegação é por estado (pilha de telas no contexto), sem rotas de URL, para não brigar com o roteador do host.
-- O JWT SSO é gerado no servidor da plataforma. O componente o troca por uma sessão em `POST /auth/sso` e renova sozinho.
+- Dois caminhos de sessão. SSO: o JWT é gerado no servidor da plataforma, e o componente o troca por uma sessão em `POST /auth/sso` e renova sozinho. Login próprio: a parte pública recebe a sessão pronta de `POST /auth/login` (ou de convite e código) e a passa ao `SuporteTickets` na prop `sessao`; o cliente HTTP renova com `POST /auth/renovar` quando faltam menos de 10 minutos.
 - O CORS da API está aberto, então a plataforma pode chamar a API de qualquer origem.
 
 O build como biblioteca existe (`npm --prefix web run build:lib`, gera `web/dist-lib/suporte-tickets.js` e o CSS). O formato de entrega ao Silva Connect (pacote npm privado, CDN interno etc.) ainda não foi definido.
@@ -184,7 +301,7 @@ O build como biblioteca existe (`npm --prefix web run build:lib`, gera `web/dist
 
 ### KPIs
 
-As definições estão em `supabase/functions/_shared/metricas.ts` (o mesmo código da API e da demonstração; `web/src/demo/metricas.ts` é só o adaptador). Cada KPI compara o período com o anterior.
+As definições estão em `compartilhado/metricas.js` (o mesmo código da API e da demonstração; `web/src/demo/metricas.js` é só o adaptador). Cada KPI compara o período com o anterior.
 
 | KPI | Definição |
 | --- | --- |
@@ -207,7 +324,7 @@ As definições estão em `supabase/functions/_shared/metricas.ts` (o mesmo cód
 
 > Divergência do planejado: o TMR é em horas corridas, enquanto o prazo do SLA é em horas úteis. Isso vem da definição do protótipo.
 
-Os 30 relatórios e os gráficos do painel também estão em `_shared/metricas.ts`. Na API, o SQL só carrega as linhas e as contas são feitas no módulo compartilhado (decisão 0010).
+Os 30 relatórios e os gráficos do painel também estão em `compartilhado/metricas.js`. Na API, o SQL só carrega as linhas e as contas são feitas no módulo compartilhado (decisão 0010).
 
 ### Como o chat funciona
 
@@ -229,22 +346,22 @@ A fase 2 implementou o chat com consulta periódica (polling), sem Supabase Real
 
 ### Fase 1 do back-end (implementada)
 
-Migration `20261201000100_papeis_politicas_avaliacoes.sql` e `supabase/functions/api/rotas/fase1.ts`. Papéis e permissões por conta (lista de 16 chaves em `supabase/functions/_shared/permissoes.ts`, usada pela API e pelas telas), status e pausas do atendente, políticas e dados da conta em colunas `jsonb` de `configuracoes_conta`, avaliação do chamado e log de acessos. A API carrega o papel a cada requisição (`auth.ts`) e confere com `tem`/`exigirPerm`. O `GET /me` informa `modulos`, e as telas escondem o que o back-end ainda não oferece. Tabelas: `docs/modelo-de-dados.md`. Rotas: `docs/api.md`.
+Migration `20261201000100_papeis_politicas_avaliacoes.sql` e `servidor/rotas/fase1.js`. Papéis e permissões por conta (lista de 16 chaves em `compartilhado/permissoes.js`, usada pela API e pelas telas), status e pausas do atendente, políticas e dados da conta em colunas `jsonb` de `configuracoes_conta`, avaliação do chamado e log de acessos. A API carrega o papel a cada requisição (`auth.js`) e confere com `tem`/`exigirPerm`. O `GET /me` informa `modulos`, e as telas escondem o que o back-end ainda não oferece. Tabelas: `docs/modelo-de-dados.md`. Rotas: `docs/api.md`.
 
 ### Fase 2 do back-end (implementada)
 
-Migration `20261201000200_chat_chatbots.sql`, `supabase/functions/api/rotas/chat.ts` e `supabase/functions/_shared/chatbot.ts`. Tabelas: `chatbots`, `chats`, `chat_mensagens` e `chat_contadores` (`docs/modelo-de-dados.md`). Rotas: `docs/api.md`.
+Migration `20261201000200_chat_chatbots.sql`, `servidor/rotas/chat.js` e `compartilhado/chatbot.js`. Tabelas: `chatbots`, `chats`, `chat_mensagens` e `chat_contadores` (`docs/modelo-de-dados.md`). Rotas: `docs/api.md`.
 
 - **Fluxo do cliente.** `POST /chat/iniciar` cria a conversa (uma aberta por cliente; chamar de novo devolve a mesma). Com chatbot ativo em `chat_config.chatbot_id`, o bot roda primeiro. Sem chatbot, o sistema envia a saudação e coloca o cliente na fila Básico (N1). O bot pode transferir (entra na fila), abrir chamado ou encerrar.
 - **Fila.** Status `espera` por ordem de `entrou_fila_em`. A posição vem de `row_number`. A espera estimada é `posição × 4 min ÷ atendentes online` (no mínimo 1 min; mínimo 1 atendente na conta). O atendente vê a fila só das filas de que é membro; quem tem `chat.supervisionar` vê tudo.
 - **Atendimento.** Aceitar trava o atendente (`for update`) para dois aceites simultâneos não passarem do `limite_chats_por_atendente`. Aceitar também coloca o atendente online e fecha a pausa aberta.
 - **Online.** `GET /chat/config` devolve `online` = dentro do horário (no fuso da conta, dias e `HH:MM` do `chat_config`) e pelo menos um membro do time com status online.
-- **Chamado a partir do chat.** `abrirTicketDoChat` (`rotas/tickets.ts`) cria o chamado com origem `chat`, inicia o SLA, grava o evento `criado` e notifica o cliente. Com `responsavelId` (conversão pelo consultor), o chamado já nasce assumido e Em atendimento. O cliente da conversa precisa ter empresa cadastrada.
+- **Chamado a partir do chat.** `abrirTicketDoChat` (`rotas/tickets.js`) cria o chamado com origem `chat`, inicia o SLA, grava o evento `criado` e notifica o cliente. Com `responsavelId` (conversão pelo consultor), o chamado já nasce assumido e Em atendimento. O cliente da conversa precisa ter empresa cadastrada.
 - **Segredos.** Mensagens do cliente e do atendente passam por `mascararSegredos`. Só o cliente recebe o aviso.
-- **Motor do chatbot** (`_shared/chatbot.ts`: `executarBot`, `proximoBloco`, `rotuloDaOpcao`, `validarChatbot`). São funções puras, usadas pela API (Deno) e pela demonstração (web), que importa o mesmo arquivo. Tipos de bloco: `mensagem`, `menu`, `pergunta` (grava a resposta em `bot_respostas`), `artigo`, `transferir`, `abrir_chamado` e `encerrar`. Executa até 30 blocos por vez e aceita no máximo 200 blocos por chatbot.
+- **Motor do chatbot** (`compartilhado/chatbot.js`: `executarBot`, `proximoBloco`, `rotuloDaOpcao`, `validarChatbot`). São funções puras, usadas pela API e pela demonstração (web), que importa o mesmo arquivo. Tipos de bloco: `mensagem`, `menu`, `pergunta` (grava a resposta em `bot_respostas`), `artigo`, `transferir`, `abrir_chamado` e `encerrar`. Executa até 30 blocos por vez e aceita no máximo 200 blocos por chatbot.
 - **Princípios.** As telas só falam com a API. Todas as tabelas novas têm `conta_id` e RLS.
 
-O bloco `artigo` mostra a pergunta, a resposta e o link do FAQ. A API carrega os artigos citados no chatbot (`artigosParaBot`, em `rotas/conhecimento.ts`) e passa ao motor só os que o cliente da conversa pode ver (publicados e do produto da empresa dele, ou gerais). Na simulação, sem cliente, passa todos.
+O bloco `artigo` mostra a pergunta, a resposta e o link do FAQ. A API carrega os artigos citados no chatbot (`artigosParaBot`, em `rotas/conhecimento.js`) e passa ao motor só os que o cliente da conversa pode ver (publicados e do produto da empresa dele, ou gerais). Na simulação, sem cliente, passa todos.
 
 > Atenção: não há job que marque como `abandonado` uma conversa esquecida na fila. Só o cliente, ao sair, ou o time, ao encerrar, mudam o status. Conversa esquecida fica em `espera` e ocupa a posição da fila.
 
@@ -252,9 +369,9 @@ O bloco `artigo` mostra a pergunta, a resposta e o link do FAQ. A API carrega os
 
 ### Fase 3 do back-end (implementada)
 
-Migration `20261201000300_relatorios.sql`, `supabase/functions/api/rotas/indicadores.ts` e `supabase/functions/_shared/metricas.ts`. Tabela nova: `relatorios_personalizados`, com índices por período (`docs/modelo-de-dados.md`). Rotas: `docs/api.md` (seção "Indicadores e relatórios"). Decisão: `docs/decisoes/0010-metricas-na-api-com-modulo-compartilhado.md`.
+Migration `20261201000300_relatorios.sql`, `servidor/rotas/indicadores.js` e `compartilhado/metricas.js`. Tabela nova: `relatorios_personalizados`, com índices por período (`docs/modelo-de-dados.md`). Rotas: `docs/api.md` (seção "Indicadores e relatórios"). Decisão: `docs/decisoes/0010-metricas-na-api-com-modulo-compartilhado.md`.
 
-- **Como calcula.** `carregar` (em `indicadores.ts`) faz as consultas SQL dentro da conta (RLS) e traz as linhas do período, o dobro dele, para comparar com o período anterior. As contas (KPIs, gráficos, relatórios) são funções puras de `_shared/metricas.ts`. A demonstração monta os mesmos dados do estado em memória e chama o mesmo código.
+- **Como calcula.** `carregar` (em `indicadores.js`) faz as consultas SQL dentro da conta (RLS) e traz as linhas do período, o dobro dele, para comparar com o período anterior. As contas (KPIs, gráficos, relatórios) são funções puras de `compartilhado/metricas.js`. A demonstração monta os mesmos dados do estado em memória e chama o mesmo código.
 - **Fuso.** `offsetDoFuso` aplica o fuso da conta (`contas.fuso_padrao`) para agrupar por dia e hora. A demonstração usa fuso fixo de -03:00.
 - **Limites.** Período de 1 a 90 dias. O log de acessos entra com no máximo 5 mil linhas. A exportação tem limite de 50 mil linhas.
 - **Início.** `GET /inicio` devolve os 16 KPIs dos últimos 7 dias, o gráfico de 14 dias e os contadores. Sem `chamados.ver_todos`, só os números do próprio usuário. `GET /inicio/contadores` é a consulta leve que o menu repete a cada 10 segundos.
@@ -277,9 +394,10 @@ Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`. Tabelas em `docs/model
 - **Como o RLS funciona.** Toda tabela tem RLS ativa e a política `isolamento_conta` para `tickets_api`. A função `tickets.conta_atual()` lê `app.conta_id`. A linha só é visível e gravável se `conta_id = tickets.conta_atual()`. Em `contas` a comparação é com `id`. Sem `app.conta_id`, a função devolve nulo e nenhuma linha aparece.
 - **Dono das tabelas.** O `postgres` (migrations, seeds e jobs do `pg_cron`) não é afetado, porque o RLS não é forçado (`FORCE ROW LEVEL SECURITY` não é usado). Jobs precisam filtrar por `conta_id` por conta própria.
 - **Chaves estrangeiras compostas.** As referências são `(conta_id, x_id)`, apoiadas em `unique (conta_id, id)`. O banco recusa referência entre contas.
-- **Permissões mínimas.** `tickets_api` não apaga chamados, mensagens e anexos. Em `ticket_eventos` só lê e insere. Em `contas` só lê e altera nome, marca e fuso.
+- **Permissões mínimas.** `tickets_api` não apaga chamados, mensagens e anexos. Em `ticket_eventos` só lê e insere. Em `contas` só lê e altera, coluna por coluna, nome, marca, fuso e os dados do CNPJ (cnpj, dados da Receita, responsável e nicho).
+- **Exceção: cache global do CNPJ.** A tabela `tickets.cnpj_consultas` não tem `conta_id`: guarda dado público da Receita, igual para qualquer conta. Tem RLS ligada, sem política e sem grant. O `tickets_api` só chega nela pelas funções `cnpj_cache_ler` e `cnpj_cache_gravar`. Decisão em `docs/decisoes/0017-cache-global-de-cnpj-sem-conta-id.md`.
 
-A API usa esse papel em todas as consultas de negócio (`db.ts`: `comConta` e `semConta`). `semConta` só chama as funções de autenticação, que rodam como dono (`security definer`).
+A API usa esse papel em todas as consultas de negócio (`db.js`: `comConta` e `semConta`). `semConta` só chama as funções de autenticação e as funções do CNPJ (`cnpj_cache_ler`, `cnpj_cache_gravar`, `cnpj_pendentes`, `cnpj_aplicar`), que rodam como dono (`security definer`).
 
 ## Jobs agendados
 
@@ -291,6 +409,7 @@ Decisão em `docs/decisoes/0004-motor-sla-no-postgres.md`. Regras em `docs/sla.m
 - Não roda em paralelo (trava consultiva) e é idempotente.
 - Rodar a migration de novo substitui o agendamento do mesmo nome.
 - Verificado localmente: `cron.job_run_details` mostra execuções com status `succeeded`.
+- A migration `20261214000100_cnpj.sql` agenda o job `tickets-limpar-cache-cnpj` (`17 4 * * *`, todo dia às 04h17 UTC). Comando: `select tickets.cnpj_cache_limpar()`. Apaga do cache a consulta com mais de 30 dias cujo CNPJ não está em nenhuma conta nem empresa cliente. Consulta de CNPJ que já virou cadastro fica.
 
 ### Monitoramento
 
@@ -332,16 +451,17 @@ O job dispara quando há e-mail `pendente` vencido ou preso em `enviando` há ma
 
 - Envio de e-mail das notificações: provedor [A DEFINIR] (código pronto para `resend`; `mailpit` no ambiente local).
 - Armazenamento de anexos: Supabase Storage (bucket `ticket-anexos`).
+- Dados do CNPJ: BrasilAPI (`https://brasilapi.com.br/api/cnpj/v1`), chamada só pelo servidor, com limite de 3 segundos. Serviço público e gratuito, sem contrato. A BrasilAPI responde `429` ao `User-Agent` padrão do Node, por isso o servidor manda `user-agent: ClivDesk/1.0`. Testado em 13/12/2026: `POST /cnpj/consultar` com `00000000000191`, pela API ligada à homologação na nuvem, devolveu BANCO DO BRASIL SA, ATIVA. Provedor de reserva: não há (etapa 2).
 
 ## Ambientes
 
-- Local: Supabase em Docker (`npm run db:start`). Veja `docs/como-rodar.md`.
-- Homologação: projeto Supabase de homologação. Ainda não foi ligado ao repositório.
+- Local: servidor Node na máquina (`npm run dev`) e, se quiser banco local, Supabase em Docker (`npm run db:start`). Veja `docs/como-rodar.md`.
+- Homologação: projeto Supabase de homologação (banco, login, anexos e jobs), criado em 13/12/2026 (`tacijmnykceoseapwojb`, São Paulo), com todas as migrations aplicadas, inclusive a do CNPJ. O servidor Node de homologação (hospedagem própria) ainda não existe: a API roda na máquina e aponta para esse projeto.
 - Produção: [A DEFINIR]
 
 ## Base de conhecimento (FAQ) por produto
 
-Migration `20261203000100_base_conhecimento.sql`, `supabase/functions/api/rotas/conhecimento.ts` e `supabase/functions/_shared/conhecimento.ts`. Tabelas: `produtos`, `empresa_produtos`, `artigos` e `artigo_produtos` (`docs/modelo-de-dados.md`). Rotas: `docs/api.md`.
+Migration `20261203000100_base_conhecimento.sql`, `servidor/rotas/conhecimento.js` e `compartilhado/conhecimento.js`. Tabelas: `produtos`, `empresa_produtos`, `artigos` e `artigo_produtos` (`docs/modelo-de-dados.md`). Rotas: `docs/api.md`.
 
 - **Visibilidade.** A regra fica na API, em `visivelParaCliente`: o cliente só vê artigo publicado dos produtos da empresa dele, ou artigo sem produto. O banco só isola por conta (RLS).
 - **Busca.** `buscarArtigos` roda em memória (a API carrega os artigos da conta e filtra), pensada para algumas centenas de artigos. A demonstração e as telas usam a mesma função.
@@ -353,9 +473,9 @@ Migration `20261203000100_base_conhecimento.sql`, `supabase/functions/api/rotas/
 
 ## Distribuição automática de chamados
 
-`supabase/functions/api/distribuicao.ts` e `supabase/functions/_shared/distribuicao.ts`. Sem migration: a configuração fica em `configuracoes_conta.politicas` (JSON). Rotas: `docs/api.md`. Decisão: `docs/decisoes/0013-distribuicao-automatica-e-visibilidade-do-atendente.md`.
+`servidor/distribuicao.js` e `compartilhado/distribuicao.js`. Sem migration: a configuração fica em `configuracoes_conta.politicas` (JSON). Rotas: `docs/api.md`. Decisão: `docs/decisoes/0013-distribuicao-automatica-e-visibilidade-do-atendente.md`.
 
-- **Regra pura.** `_shared/distribuicao.ts` (`validarDistribuicao`, `elegiveis`, `escolherResponsavel`) não acessa banco. A API carrega os membros da fila (status, chamados abertos, último chamado recebido) e a demonstração monta os mesmos dados em memória.
+- **Regra pura.** `compartilhado/distribuicao.js` (`validarDistribuicao`, `elegiveis`, `escolherResponsavel`) não acessa banco. A API carrega os membros da fila (status, chamados abertos, último chamado recebido) e a demonstração monta os mesmos dados em memória.
 - **Gatilhos.** `distribuirTicket` é chamada em `criarTicket`, `abrirTicketDoChat` (sem atendente definido) e `escalar` (se `ao_escalar`), e pelo botão "Distribuir agora". Se ninguém é escolhido, a notificação à fila inteira segue como antes.
 - **Concorrência.** Cada fila tem um `pg_advisory_xact_lock` dentro da transação, para dois chamados abertos ao mesmo tempo não pegarem a mesma vez do rodízio.
 - **Registro.** Evento `responsavel` sem autor, com `dados.automatico = true`. O "último recebido" do rodízio é lido desses eventos.
@@ -366,4 +486,7 @@ Migration `20261203000100_base_conhecimento.sql`, `supabase/functions/api/rotas/
 ## Pendências de arquitetura
 
 - Seeds só rodam localmente. Para homologação será preciso outro caminho para criar a conta e a configuração inicial.
-- O `homolog:deploy` ainda não envia migrations para a nuvem.
+- O `homolog:deploy` foi removido do `package.json`. `npm run homolog:migrations` envia só as migrations. Publicar o servidor Node é uma etapa nova, sem script e sem hospedagem definida.
+- O `scripts/homolog.mjs` ainda aceita o argumento `deploy` (`supabase functions deploy api`), que não faz mais sentido.
+- O envio de e-mails depende de o `pg_cron` do Supabase alcançar o servidor (`tickets_api_url` no Vault). Sem isso, use `EMAIL_ENVIO_NODE_SEGUNDOS`.
+- O preenchimento dos dados da Receita só roda pelo agendador do Node (`CNPJ_REVALIDAR_NODE_HORAS`). O `pg_cron` não chama `POST /interno/cnpj/revalidar`: só limpa o cache. A etapa 2 (revalidação de dados com mais de 30 dias, aviso quando o CNPJ vira irregular, provedor de reserva) não foi construída.

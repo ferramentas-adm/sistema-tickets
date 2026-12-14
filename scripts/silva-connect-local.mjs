@@ -8,7 +8,7 @@
 import crypto from "node:crypto";
 import http from "node:http";
 
-const API = process.env.API_URL ?? "http://127.0.0.1:44321/functions/v1/api/v1";
+const API = process.env.API_URL ?? "http://127.0.0.1:3000/api/v1";
 const WEB = process.env.WEB_URL ?? "http://localhost:5173";
 const PORTA = Number(process.env.PORTA ?? 5180);
 const TOKEN_CONTA = "tk_local_teste_grupo_silva";
@@ -126,7 +126,7 @@ const servidor = http.createServer(async (req, res) => {
   } catch (e) {
     res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ erro: e.cause?.code === "ECONNREFUSED"
-      ? "A API local não está no ar. Rode npm run db:start e npm run functions:serve."
+      ? "A API local não está no ar. Rode npm run dev (com servidor/.env apontando para o Supabase)."
       : e.message }));
   }
 });

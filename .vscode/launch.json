@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "servidor",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/servidor/main.js",
+      "cwd": "${workspaceFolder}",
+      "skipFiles": ["<node_internals>/**"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "testes unitários",
+      "type": "node",
+      "request": "launch",
+      "runtimeArgs": ["--test", "tests/unit/"],
+      "cwd": "${workspaceFolder}",
+      "skipFiles": ["<node_internals>/**"],
+      "console": "integratedTerminal"
+    }
+  ]
+}

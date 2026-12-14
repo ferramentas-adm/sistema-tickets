@@ -2,7 +2,7 @@
 // Reimportar atualiza pelos códigos (C-01, M-01...), sem duplicar.
 //
 // Uso:
-//   TICKETS_API_URL=http://127.0.0.1:44321/functions/v1/api/v1 TICKETS_TOKEN_CONTA=<token da conta> \
+//   TICKETS_API_URL=http://127.0.0.1:3000/api/v1 TICKETS_TOKEN_CONTA=<token da conta> \
 //     node scripts/importar-faq.mjs [dados/faq-grupo-silva.json]
 //
 // No PowerShell:

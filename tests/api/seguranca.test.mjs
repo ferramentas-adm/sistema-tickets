@@ -19,7 +19,7 @@ async function membro(apelido, papelId, perfilSso = "gestor") {
 before(async () => {
   await aquecer();
   const papeis = (await api("GET", "/admin/papeis", TOKEN_CONTA)).corpo.dados;
-  s.admin = papeis.find((p) => p.nome === "Administrador").id;
+  s.admin = papeis.find((p) => p.nome === "Gestor").id; // todas as permissões (não há Administrador)
   s.papelAtendente = papeis.find((p) => p.nome === "Atendente").id;
   const rh = await api("POST", "/admin/papeis", TOKEN_CONTA, { nome: `RH ${sufixo}`, permissoes: ["admin.equipe"] });
   assert.equal(rh.status, 201, JSON.stringify(rh.corpo));
@@ -51,7 +51,7 @@ test("quem só tem admin.equipe não dá a outra pessoa um papel com mais permis
   assert.equal(r.status, 403, JSON.stringify(r.corpo));
 });
 
-test("quem só tem admin.equipe não mexe em quem tem mais permissões (ex.: desativar o Administrador)", async () => {
+test("quem só tem admin.equipe não mexe em quem tem mais permissões (ex.: desativar um Gestor)", async () => {
   const chefe = await membro("chefe", s.admin);
   const r = await api("PATCH", `/admin/equipe/${chefe.id}`, s.usuarioRh.token, { ativo: false });
   assert.equal(r.status, 403, JSON.stringify(r.corpo));

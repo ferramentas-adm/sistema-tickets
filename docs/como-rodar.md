@@ -2,8 +2,9 @@
 
 ## Requisitos
 
-- Node.js LTS (inclui o npm), versão 20.12 ou mais nova (o script `homolog.mjs` usa `process.loadEnvFile`).
-- Docker Desktop, necessário para `supabase start`. No Windows, o Docker precisa do WSL2 (`wsl --install`, como administrador, e reiniciar o computador).
+- Node.js LTS (inclui o npm), versão 20.12 ou mais nova. O servidor usa `process.loadEnvFile` e o `--watch`.
+- Um projeto Supabase (banco, login, anexos e jobs). **Ainda não existe nenhum.** Sem ele, só rodam os testes unitários e a demonstração (veja "O que roda sem Supabase").
+- Docker Desktop, só se for usar o Supabase local (`supabase start`). No Windows, o Docker precisa do WSL2 (`wsl --install`, como administrador, e reiniciar o computador).
 - Git.
 
 Sistema operacional de referência: Windows. O Supabase CLI não precisa de instalação global.
@@ -14,9 +15,10 @@ Sistema operacional de referência: Windows. O Supabase CLI não precisa de inst
 git clone <endereço do repositório>
 cd sistema-tickets
 npm install
+npm run web:install
 ```
 
-O `npm install` instala o Supabase CLI 3.4.0 (`devDependencies`). Use sempre `npx supabase ...` ou os scripts `npm run`.
+O `npm install` instala a API (`express`, `jose` e `postgres`) e o Supabase CLI 3.4.0 (`devDependencies`). Use sempre `npx supabase ...` ou os scripts `npm run`. O `npm run web:install` instala as telas (`web/`).
 
 ### Skills do Claude Code (opcional)
 
@@ -36,44 +38,64 @@ Há dois modelos. Copie cada um e preencha. Os arquivos `.env` nunca vão para o
    - `SUPABASE_PROJECT_REF_HOMOLOG`: Reference ID do projeto de homologação.
    - `SUPABASE_ACCESS_TOKEN`: token pessoal de acesso. Opcional, se você rodar `npx supabase login`.
    - `SUPABASE_DB_PASSWORD`: senha do banco de homologação, usada pelo `link`.
-2. `supabase/functions/.env.example` para `supabase/functions/.env`. Segredos das functions, lidos por `npm run functions:serve`. As variáveis `SUPABASE_*` são injetadas pelo Supabase. Preencha:
-   - `TICKETS_SESSAO_SEGREDO`: obrigatória. Assina os tokens de sessão (mínimo 32 caracteres). Gere com `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
-   - `TICKETS_URL_PUBLICA`: opcional. Local: `http://127.0.0.1:44321` (para os links assinados de anexos abrirem no navegador).
-   - `TICKETS_DB_URL`: só local. O host injetado tem "_" e o Deno não resolve. Use `postgresql://postgres:postgres@db:5432/postgres`.
-   - `TICKETS_CRON_SEGREDO`: segredo da rota interna de e-mails (mínimo 32 caracteres). Precisa ser igual ao segredo `tickets_cron_segredo` do Vault. Local: copie o valor de teste que está no `supabase/seed.sql`.
-   - `EMAIL_PROVEDOR`: `desligado` (padrão: nada é enviado e os e-mails ficam na fila), `mailpit` (local) ou `resend`. Local: `mailpit`.
-   - `EMAIL_REMETENTE`: endereço do remetente (ex.: `suporte@seudominio.com.br`). O nome exibido é o nome da conta.
-   - `EMAIL_API_KEY`: chave do provedor, só para `resend`.
+2. `servidor/.env.example` para `servidor/.env`. Lido pelo servidor (`servidor/main.js` carrega o arquivo ao subir). A tabela completa está em `docs/arquitetura.md` (seção "Variáveis de ambiente do servidor"). O mínimo para subir e usar o login:
+   - `SUPABASE_DB_URL`: connection string do banco (Project Settings, Database, Connection string, URI). Use a do "Session pooler" se a rede não tiver IPv6.
+   - `SUPABASE_URL` e as chaves do projeto (Project Settings, API Keys). Use o par novo, `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_...`) e `SUPABASE_SECRET_KEY` (`sb_secret_...`), **ou** o par antigo da aba "Legacy API Keys", `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY`. O servidor aceita os dois: se as duas existirem, a chave antiga vale primeiro. As chaves `sb_` não são JWT, então o servidor as manda só no cabeçalho `apikey` (sem `Authorization: Bearer`). A chave secreta (ou de serviço) fica só no servidor.
+   - `TICKETS_SESSAO_SEGREDO`: obrigatória, mínimo 32 caracteres. Gere com `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Ela assina os tokens de sessão e de convite; trocar o valor derruba as sessões abertas e invalida os links de convite já enviados.
+   - `TICKETS_URL_TELAS`: endereço das telas, usado nos links dos e-mails (padrão `http://localhost:5173`).
+   - `TICKETS_CRON_SEGREDO`: segredo das rotas internas (`/interno/emails` e `/interno/cnpj/revalidar`), igual ao `tickets_cron_segredo` do Vault.
+   - `EMAIL_PROVEDOR` (`desligado`, `mailpit` ou `resend`), `EMAIL_REMETENTE` e, só para `resend`, `EMAIL_API_KEY`.
+   - `EMAIL_ENVIO_NODE_SEGUNDOS`: use `60` quando o servidor roda no seu computador e o `pg_cron` do Supabase não o alcança.
+   - `CNPJ_PROVEDOR`: quem responde à consulta de CNPJ. `brasilapi` (padrão, internet; sem chave), `falso` (dados fictícios, sem rede; para testes e desenvolvimento) ou `desligado` (toda consulta responde `502 servico_cnpj`, bom para testar a Receita fora do ar). Com `falso`, um CNPJ cuja raiz (8 primeiros caracteres) começa com `99` volta BAIXADA (irregular) e com `98` volta MEI. Atenção: o cache global (`tickets.cnpj_consultas`) vale com qualquer provedor, mas `consultar()` só usa o dado do cache se a `fonte` gravada for igual ao provedor atual: dado do provedor falso não sai como se fosse da BrasilAPI. Mesmo assim, evite rodar `falso` num banco que vai receber dados reais.
+   - `CNPJ_BRASILAPI_URL`: opcional. Endereço da BrasilAPI (padrão `https://brasilapi.com.br/api/cnpj/v1`). Útil para apontar para um servidor de teste.
+   - `CNPJ_REVALIDAR_NODE_HORAS`: o próprio Node completa, a cada N horas, os dados da Receita que ficaram faltando (CNPJ sem `dados_receita_em`). A primeira rodada sai 1 minuto depois de o servidor subir. 0 (padrão) desliga. Use `24` enquanto a API não tem endereço público para o `pg_cron` chamar `POST /interno/cnpj/revalidar`.
+   - `TICKETS_PROXY_CONFIAVEL`: só atrás de um proxy reverso. Para os testes de API do CNPJ, suba o servidor local com `TICKETS_PROXY_CONFIAVEL=1` (veja "Testes da API"); nunca use isso exposto sem proxy, porque o cabeçalho `X-Forwarded-For` passa a valer e qualquer um consegue forjar o IP.
+   - `PORT`: padrão 3000.
 
-Em homologação, os segredos das functions são enviados com `npx supabase secrets set NOME=valor --project-ref <ref>`.
+No painel do Supabase (Authentication), deixe **"Confirm email" ligado**, **desligue "Allow new users to sign up"** (ninguém se cadastra sozinho: as identidades nascem no aceite de um convite e no `scripts/criar-gestor.mjs`, sempre pela chave de serviço) e inclua o valor de `TICKETS_URL_TELAS` em "Redirect URLs": o link do e-mail de nova senha volta para esse endereço. O e-mail padrão do Supabase Auth serve para teste, mas tem limite baixo de envios.
+
+No `supabase/config.jsonc` do Supabase local, `enable_signup` é `false` (cadastro público desligado, como deve ficar na nuvem), `enable_confirmations` é `true`, `site_url` é `http://localhost:5173` e `additional_redirect_urls` aceita `http://localhost:5173/**` e `http://127.0.0.1:5173/**`. O e-mail de nova senha chega ao Mailpit (http://127.0.0.1:44324). O e-mail de convite sai pelo provedor do sistema (veja "Ver os e-mails locais").
+
+
+> Divergência do planejado: até 12/12/2026 o `config.jsonc` tinha `enable_confirmations: false` e `site_url` `http://127.0.0.1:3000`. Mudou em 13/12/2026 para o Supabase local se comportar como a nuvem.
+
+## O que roda sem Supabase
+
+- `npm run test:unit` (78 testes, `node --test`).
+- `npm --prefix web run build`, `build:lib` e `build:demo`.
+- A demonstração em HTML (veja "Demonstração sem servidor"). Ela usa uma API em memória e **não** tem o login próprio.
+
+Tudo o mais (`npm run dev` com as rotas de verdade, `npm run test:api` e `npm run test:db`) precisa de um banco com as migrations aplicadas e, para o login próprio, do Supabase Auth.
 
 ## Rodando localmente
 
-1. Abra o Docker Desktop. Não é preciso entrar na conta do Docker: as imagens do Supabase são públicas.
-2. Suba o Supabase local (na primeira vez ele baixa as imagens e demora alguns minutos):
+1. Tenha um banco com as migrations aplicadas e o `servidor/.env` preenchido. Duas opções:
+   - **Projeto Supabase na nuvem** (previsto, mas ainda não criado). Aplique as migrations com `npm run homolog:link` e `npm run homolog:migrations` (seção "Deploy em homologação").
+   - **Supabase local em Docker.** Abra o Docker Desktop e rode `npm run db:start` (na primeira vez baixa as imagens e demora alguns minutos). Ele aplica as migrations. Para recriar do zero, `npm run db:reset`. Os valores de `SUPABASE_DB_URL`, `SUPABASE_URL` e das chaves aparecem em `npm run db:status`. O `db:start` sobe só os serviços que o sistema usa (sem realtime, imgproxy, edge-runtime, logflare, vector e supavisor) e aplica as migrations e o `supabase/seed.sql`. Studio em http://127.0.0.1:44323 e Mailpit em http://127.0.0.1:44324.
+2. Suba a API:
    ```
-   npm run db:start
+   npm run dev          # usa o servidor/.env (em geral, o Supabase da nuvem)
+   npm run dev:local    # mesma API, apontando para o Supabase local do Docker
    ```
-   O `db:start` aplica as migrations, mas **não carrega** o `supabase/functions/.env`. Para usar a API localmente, serve as functions com o `.env` (deixe este terminal aberto):
-   ```
-   npm run functions:serve
-   ```
+   O `dev` usa `node --watch` e reinicia ao salvar. O `dev:local` (`scripts/dev-local.mjs`) lê `npx supabase status -o env` e sobe a API com `SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `SUPABASE_SECRET_KEY` do banco local, sem mexer no `servidor/.env`. As variáveis do ambiente valem mais que o `.env`, então as chaves antigas (`SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY`) e `TICKETS_URL_PUBLICA` ficam vazias, e `TICKETS_CRON_SEGREDO` usa o valor de teste do `seed.sql`. Os e-mails do sistema vão para o Mailpit (`EMAIL_PROVEDOR=mailpit`) e o próprio Node envia a fila a cada 60 segundos (`EMAIL_ENVIO_NODE_SEGUNDOS`, se você não definir outro valor). Pré-requisito: o Docker Desktop aberto e `npm run db:start` rodado. Se o Supabase local estiver fora do ar, o script avisa e sai. Para produção, `npm start`. Para depurar, `npm run debug` (`node --inspect`) ou, no VS Code, "Run and Debug", configuração **servidor** (`.vscode/launch.json`). A configuração **testes unitários** roda `node --test tests/unit/`.
 3. Teste a saúde da API:
    ```
-   curl http://127.0.0.1:44321/functions/v1/api/v1/saude
+   curl http://127.0.0.1:3000/api/v1/saude
    ```
-   Resposta esperada: `{"status":"ok","versao":"v1"}`.
+   Resposta esperada: `{"status":"ok","versao":"v1", ...}`. Dá `503 degradado` se o banco não responde ou se o job de SLA não roda (sem `pg_cron` rodando, por exemplo).
 
 ### Telas locais
 
-Com a API no ar (`db:start` e `functions:serve`):
+Com a API no ar:
 
 1. Instale as dependências das telas (uma vez): `npm run web:install`.
-2. Suba as telas: `npm run web:dev`. Abre em http://localhost:5173.
-3. Gere um link de acesso para um usuário de teste, em outro terminal: `npm run web:sso -- cliente` (ou `atendente`, `gestor`). O script cria a empresa e o usuário de demonstração pela API (o atendente entra em todas as filas ativas) e imprime um link válido por 8 horas. Abra o link no navegador.
-4. Para trocar de usuário, use "trocar usuário" no rodapé e gere outro link.
+2. Suba as telas: `npm run web:dev`. Abre em http://localhost:5173. A página usa a API em `http://127.0.0.1:3000/api/v1` (troque com `VITE_API_URL`).
+3. A página abre na landing, com "Entrar como cliente" e "Entrar como empresa". Não há cadastro público. Os caminhos `/entrar`, `/entrar/empresa` e `/termos` (o convite abre por `?convite=<token>`) abrem a tela direto (o Vite em `web:dev` e o Express com `web/dist` devolvem a mesma página para qualquer caminho fora de `/api`). A landing carrega o kit da Taste Skill de `web/public/taste/` só enquanto está na tela; a demonstração (`build:demo`) e a biblioteca (`build:lib`) não levam esse kit, porque usam `publicDir: false`. Para testar o login próprio, crie antes um gestor do produto (seção "Criar o gestor do produto", mais abaixo): entre com ele em "Entrar como empresa", e o painel da plataforma abre. Cadastre uma empresa assinante com o CNPJ e o e-mail do Operador. O convite chega ao Mailpit (e a tela mostra o link para copiar). O Operador aceita o convite, define a senha e entra. Ele convida a equipe em Administração, Usuários e acessos, e os clientes em Administração, Acessos de clientes (veja `docs/telas.md`).
+4. Para usar o SSO no lugar do login próprio (segundo caminho, só local): na página, no rodapé, "Ambiente local: entrar com JWT SSO", ou gere um link com `npm run web:sso -- cliente` (ou `atendente`, `gestor`). O script cria a empresa e o usuário de demonstração pela API (o atendente entra em todas as filas ativas) e imprime um link válido por 8 horas.
 
-O `web:sso` usa o token da conta e o segredo SSO de TESTE do `seed.sql`. Só vale no ambiente local. Em produção, o servidor do Silva Connect gera o JWT SSO (veja `docs/telas.md`).
+> Verificação (13/12/2026): o cadastro interno (gestor do produto, empresa assinante, convites de equipe e de cliente) passou na integração contra o Supabase local: `npm run test:unit` 78/78, `npm run test:api` 88/88 e pgTAP 111/111. A migration `20261214000200_cadastro_interno.sql` foi aplicada na homologação em 13/12/2026.
+
+O `web:sso` usa o token da conta e o segredo SSO de TESTE do `seed.sql`, por isso só vale com o Supabase local (`db:reset`). Em produção, o servidor do Silva Connect gera o JWT SSO (veja `docs/telas.md`).
 
 ### Testar de verdade com várias pessoas: simulador do Silva Connect
 
@@ -81,13 +103,13 @@ O `web:sso` usa o token da conta e o segredo SSO de TESTE do `seed.sql`. Só val
 
 - cria empresas clientes e marca os produtos contratados (eles definem o FAQ que o cliente vê);
 - cria pessoas: cliente (de uma empresa), atendente (escolhendo as filas) ou gestor;
-- clica em **Entrar** ao lado de qualquer pessoa da conta, e o sistema real abre logado como ela;
+- clica em **Entrar** ao lado de qualquer pessoa da conta, e o sistema real abre logado como ela (pelo SSO);
 - clica em **Plataforma** ao lado de um cliente: abre `web/plataforma.html` (em `WEB_URL`, padrão http://localhost:5173), uma página de exemplo do Silva Connect logada como esse cliente, só com o botão flutuante `<MenuSuporte>` e uma lista dos chamados recebidos por `aoCriarChamado` (id, número e assunto). Rota do simulador: `/plataforma?id=`. Serve para ver o menu do cliente e o aviso de chamado criado;
 - usa a seção **Localizar chamado** (rota `/localizar`): busca por número, id do cliente (`cliente_id_externo`) ou id da empresa (`empresa_id_externo`). O simulador chama `GET /tickets` com o token da conta (que fica só no servidor do simulador) e mostra a consulta usada e os chamados achados, com o link "Abrir" (`/?chamado=<id>`).
 
 Cada aba do navegador guarda o próprio login, então dá para ter o cliente numa aba e o atendente em outra ao mesmo tempo. Quem o gestor cadastra na tela Equipe também aparece na lista e entra pelo mesmo botão. O simulador usa os valores de TESTE do `seed.sql`, só aceita conexões da própria máquina e não existe em produção. Para começar do zero: `npm run db:reset` e depois importe o FAQ de novo (`scripts/importar-faq.mjs`).
 
-Variáveis (opcionais): `VITE_API_URL` troca a API que a página de desenvolvimento usa (padrão `http://127.0.0.1:44321/functions/v1/api/v1`). No `web:sso`, `API_URL` e `WEB_URL` mudam a API e o endereço das telas.
+Variáveis (opcionais): `VITE_API_URL` troca a API que a página das telas usa (padrão `http://127.0.0.1:3000/api/v1`). No `web:sso` e no simulador, `API_URL` e `WEB_URL` mudam a API e o endereço das telas.
 
 ### Demonstração sem servidor
 
@@ -103,44 +125,59 @@ Use a barra do topo para trocar de perfil (Carla, Bruno, André e Gabriela), "Co
 
 Para desenvolver a demonstração, `npm --prefix web run dev:demo` (abre o navegador). `npm --prefix web run build:demo` gera o arquivo único de cerca de 550 KB.
 
-> Atenção: a demonstração não substitui a homologação. Ela imita as regras principais com dados fictícios. O job de SLA real (encerramento automático, lembrete, alertas) e os e-mails não são simulados. Detalhes em `docs/telas.md`.
+> Atenção: a demonstração não substitui a homologação. Ela imita as regras principais com dados fictícios. O job de SLA real (encerramento automático, lembrete, alertas) e os e-mails não são simulados. O login próprio, o painel da plataforma e os convites também não: nas telas da demonstração, "Acessos de clientes" avisa que só funciona com a API real. Detalhes em `docs/telas.md`.
 
-Porta das telas: 5173. Portas locais (padrão do `config.jsonc`): API 44321, banco 44322, Studio 44323, e-mail de teste (Mailpit) 44324.
+Portas: telas 5173 e API 3000. Portas do Supabase local (padrão do `config.jsonc`, só se usar o Docker): API 44321, banco 44322, Studio 44323, e-mail de teste (Mailpit) 44324.
 
-> Por que 443xx e não 543xx: no Windows, o Hyper-V (usado pelo Docker Desktop e pelo WSL) reserva faixas de portas que podem pegar as portas 543xx do padrão do Supabase, e o `db:start` falha. As portas 443xx ficam fora dessas faixas. Se o `db:start` reclamar de porta em uso ou sem permissão, veja as faixas reservadas com `netsh int ipv4 show excludedportrange protocol=tcp` e escolha outras portas no `supabase/config.jsonc`. Se mudar, atualize também `TICKETS_URL_PUBLICA` e `API_URL`/`VITE_API_URL`.
+> Por que 443xx e não 543xx: no Windows, o Hyper-V (usado pelo Docker Desktop e pelo WSL) reserva faixas de portas que podem pegar as portas 543xx do padrão do Supabase, e o `db:start` falha. As portas 443xx ficam fora dessas faixas. Se o `db:start` reclamar de porta em uso ou sem permissão, veja as faixas reservadas com `netsh int ipv4 show excludedportrange protocol=tcp` e escolha outras portas no `supabase/config.jsonc`. Se mudar, atualize também `SUPABASE_DB_URL`, `SUPABASE_URL` e `TICKETS_URL_PUBLICA` no `servidor/.env`.
 
 ### Ver os e-mails locais
 
-Com `EMAIL_PROVEDOR=mailpit` e o `functions:serve` rodando, os e-mails das notificações aparecem no Mailpit, em http://127.0.0.1:44324. O `pg_cron` dispara o envio a cada minuto (em testes, cerca de 30 segundos depois do chamado aberto). O link do chamado vem de `url_chamado_modelo` (no seed: um endereço local fictício). Se nada chegar, confira se `TICKETS_CRON_SEGREDO` é igual ao do seed e consulte `select status, ultimo_erro from tickets.email_envios`.
+Com `EMAIL_PROVEDOR=mailpit` e o servidor rodando, os e-mails das notificações aparecem no Mailpit, em http://127.0.0.1:44324. O `EMAIL_MAILPIT_URL` aponta para o Mailpit (padrão `http://inbucket:8025`, o nome dentro do Docker; rodando o Node fora do Docker, use `http://127.0.0.1:44324`). O link do chamado vem de `url_chamado_modelo` (no seed: um endereço local fictício). Se nada chegar, consulte `select status, ultimo_erro from tickets.email_envios`.
+
+Quem envia a fila:
+
+- O `pg_cron` (a cada minuto) chama `POST /api/v1/interno/emails` com o segredo `TICKETS_CRON_SEGREDO`. A URL vem do segredo `tickets_api_url` do Vault. Ela precisa ser alcançável pelo banco, e o servidor no seu computador não é.
+- Por isso há o envio pelo próprio Node: defina `EMAIL_ENVIO_NODE_SEGUNDOS=60` e o servidor envia um lote da fila a cada 60 segundos.
+
+> Atenção: o `supabase/seed.sql` ainda grava `tickets_api_url` como `http://kong:8000/functions/v1/api`, o endereço da Edge Function antiga. Com o servidor Express, o `pg_cron` local não chega à API. Use `EMAIL_ENVIO_NODE_SEGUNDOS` ou troque o segredo no Vault. O e-mail de convite (`POST /equipe/convites`) não passa pela fila: sai na hora pelo provedor, e a resposta traz o link.
+
+O e-mail de nova senha **não** sai pelo provedor do sistema: quem manda é o Supabase Auth, com o modelo e o limite dele. Os convites (Operador, equipe e cliente) saem pelo provedor do sistema (`EMAIL_PROVEDOR`); sem provedor, a tela mostra o link do convite para copiar.
 
 Scripts disponíveis:
 
 | Script | O que faz |
 | --- | --- |
+| `npm start` | Sobe o servidor da API (`node servidor/main.js`) |
+| `npm run dev` | Igual ao `start`, com `node --watch` (reinicia ao salvar) |
+| `npm run dev:local` | Igual ao `dev`, mas apontando para o Supabase local do Docker (`scripts/dev-local.mjs`; exige `db:start`) |
+| `npm run debug` | Sobe o servidor com `node --inspect`, para depurar |
 | `npm run db:start` | Sobe o Supabase local (`supabase start`) |
 | `npm run db:stop` | Para o Supabase local |
 | `npm run db:status` | Mostra o estado e as URLs locais |
 | `npm run db:reset` | Recria o banco local, aplica as migrations e o `seed.sql` |
-| `npm run test:db` | Roda os testes do banco (pgTAP) com `supabase test db` |
-| `npm run functions:serve` | Serve as Edge Functions com o `supabase/functions/.env`, com os logs no terminal. Necessário para usar a API |
-| `npm run test:unit` | Testes unitários (`tests/unit`, Node) |
-| `npm run test:api` | Testes de integração da API (`tests/api`). Exige `db:start` e `functions:serve` rodando |
+| `npm run test:db` | Roda os testes do banco (pgTAP) com `supabase test db` (exige Docker) |
+| `npm run test:db:nuvem` | Roda os mesmos testes pgTAP direto no banco de `SUPABASE_DB_URL` (`servidor/.env`), sem Docker (`scripts/pgtap-nuvem.mjs`). Cada arquivo termina em rollback |
+| `npm run test:unit` | Testes unitários (`tests/unit/*.test.js`, Node). Não precisam de Supabase |
+| `npm run test:api` | Testes de integração da API (`tests/api`). Exigem o servidor no ar e um banco com as migrations |
 | `npm run web:install` | Instala as dependências das telas (`web/`) |
 | `npm run web:dev` | Sobe as telas em http://localhost:5173 |
 | `npm run test:desempenho` | Mede `GET /tickets` com 10 mil chamados na "Conta de Teste" local (veja Testes) |
 | `npm --prefix web run build:lib` | Gera a biblioteca das telas em `web/dist-lib/` (veja `docs/telas.md`) |
 | `npm --prefix web run build:demo` | Gera a demonstração sem servidor em `web/dist-demo/sistema-tickets-demonstracao.html` (veja abaixo) |
 | `npm --prefix web run dev:demo` | Sobe a demonstração em modo de desenvolvimento |
-| `npm run web:build` | Confere os tipos e gera o build das telas em `web/dist/` |
-| `npm run web:sso -- <perfil>` | Imprime o link de acesso local (`cliente`, `atendente` ou `gestor`) |
+| `npm run web:build` | Gera o build das telas em `web/dist/`. O servidor Express entrega essa pasta se ela existir. Leva junto `web/public/` (kit da landing, `landing.css`, `share.jpg` e `favicon.svg`, cerca de 920 KB). Não confere tipos (não há TypeScript) |
+| `npm run web:sso -- <perfil>` | Imprime o link de acesso local pelo SSO (`cliente`, `atendente` ou `gestor`) |
 | `npm run local:connect` | Simulador local do Silva Connect em http://localhost:5180: cria empresas e pessoas, entra como cada uma, abre a página de exemplo com o `<MenuSuporte>` (Plataforma) e localiza chamados (Localizar chamado) |
 | `npm run homolog:link` | Liga o repositório ao projeto de homologação |
 | `npm run homolog:migrations` | Envia as migrations pendentes ao projeto de homologação (`supabase db push --linked`) |
-| `npm run homolog:deploy` | Publica a função `api` em homologação |
+
+Saíram em 12/12/2026: `npm run functions:serve` (a API não é mais Edge Function) e `npm run homolog:deploy`.
 
 ## Banco e migrations
 
-- As migrations ficam em `supabase/migrations/`, em ordem: `base`, `contas_e_pessoas`, `configuracao`, `tickets`, `rls`, `motor_sla`, `jobs_pg_cron`, `api_autenticacao_e_anexos`, `emails`, `lgpd_limite_saude` e `nomes_dos_niveis`. A `jobs_pg_cron` agenda o job de SLA no `pg_cron` (a cada minuto), que passa a rodar assim que o banco local sobe. A última cria as funções de autenticação da API, a `criar_conta` e o bucket `ticket-anexos`.
+- As migrations ficam em `supabase/migrations/`, em ordem: `base`, `contas_e_pessoas`, `configuracao`, `tickets`, `rls`, `motor_sla`, `jobs_pg_cron`, `api_autenticacao_e_anexos`, `emails`, `lgpd_limite_saude` e `nomes_dos_niveis`. A `jobs_pg_cron` agenda o job de SLA no `pg_cron` (a cada minuto), que passa a rodar assim que o banco local sobe. A `api_autenticacao_e_anexos` cria as funções de autenticação da API, a `criar_conta` e o bucket `ticket-anexos`. Depois vêm `papeis_politicas_avaliacoes`, `chat_chatbots`, `relatorios`, `base_conhecimento` `20261213000100_login_autonomo.sql` (login próprio: `auth_id`, Dono, convites e as funções de login), `20261214000100_cnpj.sql` (CNPJ) e, a mais nova, `20261214000200_cadastro_interno.sql` (gestor do produto, convites de cliente, papel Administrador removido; veja `docs/modelo-de-dados.md`).
+- As migrations do login autônomo e do CNPJ estão na homologação e no Supabase local. A `20261214000200_cadastro_interno.sql` também (homologação em 13/12/2026; pgTAP 111/111 no local).
 - `npm run db:reset` recria o banco local, aplica as migrations e roda o `supabase/seed.sql`.
 - Os seeds só rodam localmente. Em homologação e produção não rodam.
 
@@ -169,7 +206,7 @@ Testes do banco, com pgTAP, em `supabase/tests/database/`. Com o Supabase local 
 npm run test:db
 ```
 
-O script roda `supabase test db`. Hoje são 71 testes em 6 arquivos. Cada arquivo roda dentro de uma transação que é desfeita no fim.
+O script roda `supabase test db`. Sem Docker, use `npm run test:db:nuvem`: ele lê `servidor/.env`, roda cada arquivo de `supabase/tests/database/` em ordem, dentro de uma transação que termina em `rollback` (nada fica gravado), e imprime quantos testes passaram por arquivo. Sai com código 1 se algum falhar. Cuidado: ele roda no banco que `SUPABASE_DB_URL` indicar. Até 11/12/2026 eram 71 testes em 6 arquivos. Agora há 7 arquivos: o `04_papeis.test.sql` foi ajustado (conta nova nasce com 5 papéis, com o Dono) e o `07_login_autonomo.test.sql` (16 testes planejados) é novo. **Nenhum dos dois foi executado** depois da mudança, porque não há banco. Cada arquivo roda dentro de uma transação que é desfeita no fim.
 
 `01_multiempresa.test.sql` (12 testes) confere:
 
@@ -189,9 +226,13 @@ O script roda `supabase test db`. Hoje são 71 testes em 6 arquivos. Cada arquiv
 - Alerta e vencimento pelo job, sem duplicar ao rodar duas vezes.
 - Lembrete e encerramento automático após 5 dias úteis, e fechamento de "Resolvido" após 7 dias corridos.
 
-`04_papeis.test.sql` (10 testes) cobre a fase 1 do sistema completo: conta nova recebe os 4 papéis padrão, permissões do Administrador e do Atendente, `criar_papeis_padrao` idempotente, papel automático para gestor e atendente novos, papel de outra conta recusado (`23503`), e isolamento por conta (papéis, log de acessos e criação de papel em outra conta).
+`04_papeis.test.sql` (10 testes) cobre a fase 1 do sistema completo: conta nova recebe os 4 papéis padrão (Dono, Gestor, Supervisor e Atendente), permissões do Gestor (todas as 16) e do Atendente, `criar_papeis_padrao` idempotente, papel automático para gestor e atendente novos, papel de outra conta recusado (`23503`), e isolamento por conta (papéis, log de acessos e criação de papel em outra conta).
 
 `06_base_conhecimento.test.sql` (8 testes) cobre a base de conhecimento: as quatro tabelas, o isolamento por conta e as referências entre contas.
+
+`07_login_autonomo.test.sql` (26 testes) cobre o cadastro interno e o login: `gestores_produto` sem acesso para `tickets_api`, `plataforma_criar_conta` (conta, papéis, filas, SLA de 24/48/72 horas, horário e feriados padrão, `criada_por_gestor_id`, CNPJ repetido com a dica `cnpj_ja_cadastrado`), convites de equipe e de cliente (`papel_id` ou `empresa_cliente_id`, nunca os dois, um pendente por e-mail e empresa cliente), `convite_por_hash`, `identidade_existe`, e-mail em minúsculas, um vínculo de equipe ativo por pessoa (`23505`), `equipe_em_outra_conta`, cliente em outra empresa, `vinculos_da_identidade`, Administrador convertido em Gestor, funções antigas removidas (`criar_conta_autonoma`, `codigo_cliente_por_hash`) e isolamento (a Empresa B não vê convites da A).
+
+`08_cnpj.test.sql` (14 testes) cobre o cadastro com CNPJ: o mesmo CNPJ em duas contas é aceito, repetido na mesma conta dá `23505`, o CNPJ só aceita o formato normalizado e a origem só os três valores, a API (`tickets_api`) vê só as empresas da própria conta e edita nicho e responsável da conta, não lê o cache `cnpj_consultas` direto (`42501`), grava e lê o cache pelas funções, não executa `cnpj_cache_limpar` (`42501`), e a limpeza apaga só o CNPJ com mais de 30 dias sem conta nem empresa cliente. Passa no Supabase local; a migration `20261214000100_cnpj.sql` foi aplicada na homologação em 13/12/2026.
 
 `05_chat.test.sql` (8 testes) cobre a fase 2: numeração das conversas por conta, um chat aberto por cliente, "em atendimento" exige atendente, ordem das mensagens na mesma transação, isolamento por conta e mensagens que a API não pode apagar.
 
@@ -199,23 +240,39 @@ Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depende
 
 ### Testes unitários
 
-`npm run test:unit` roda 47 testes, sem Supabase: 7 de `tests/unit/email.test.ts` (validação de e-mail: normalização, formato, limites de tamanho e caracteres de cabeçalho), 5 de `tests/unit/arquivos.test.ts` (conferência do conteúdo dos anexos pela assinatura, SVG e HTML recusados), 4 de `tests/unit/mascarar.test.ts` (mascaramento de chaves e senhas em textos), 9 de `tests/unit/metricas.test.ts` (KPIs de chamados, de satisfação e do chat, período anterior, série diária no fuso da conta, os 30 relatórios, personalizados e CSV), 11 de `tests/unit/conhecimento.test.ts` (visibilidade por produto, busca e validação do artigo) 3 de `tests/unit/chatbot.test.ts` (bloco `artigo` do chatbot) e 8 de `tests/unit/distribuicao.test.ts` (rodízio, menos ocupado, só online, limite por atendente, desativada, sem candidatos e validação da configuração).
+`npm run test:unit` roda 78 testes, sem Supabase (78/78 em 13/12/2026): 12 de `tests/unit/cnpj.test.js` (CNPJ numérico e alfanumérico, dígitos verificadores, situação, LGPD e consulta falsa), 18 de `tests/unit/acesso.test.js` (hierarquia Operador (Dono) > Gestor > Colaborador, convidar, desvincular e gerir clientes, prazos dos convites, validação da empresa nova, limitador por IP e leitura dos erros do Supabase Auth), 1 de `tests/unit/codigos-erro.test.js` (todo código de erro da API está na tabela do guia), 7 de `tests/unit/email.test.js` (validação de e-mail: normalização, formato, limites de tamanho e caracteres de cabeçalho), 5 de `tests/unit/arquivos.test.js` (conferência do conteúdo dos anexos pela assinatura, SVG e HTML recusados), 4 de `tests/unit/mascarar.test.js` (mascaramento de chaves e senhas em textos), 9 de `tests/unit/metricas.test.js` (KPIs de chamados, de satisfação e do chat, período anterior, série diária no fuso da conta, os 30 relatórios, personalizados e CSV), 11 de `tests/unit/conhecimento.test.js` (visibilidade por produto, busca e validação do artigo), 3 de `tests/unit/chatbot.test.js` (bloco `artigo` do chatbot) e 8 de `tests/unit/distribuicao.test.js` (rodízio, menos ocupado, só online, limite por atendente, desativada, sem candidatos e validação da configuração).
+
+### Testes do CNPJ
+
+Cadastro com CNPJ, Etapa 1 (13/12/2026).
+
+- **Unitários:** `tests/unit/cnpj.test.js` (12 testes, sem banco): CNPJ numérico e alfanumérico (dígitos com ASCII − 48), máscara e raiz, situação regular e irregular, conversão da BrasilAPI para a lista fixa (sem o quadro de sócios), MEI e empresário individual (CPF mascarado, sem contato), resumo público e consulta falsa. A conferência do CNPJ do cliente final (`conferirCnpjCliente`) saiu com o cadastro interno. `tests/unit/acesso.test.js` cobre `validarEmpresaNova` e a senha com caractere especial.
+- **Banco:** `08_cnpj.test.sql` (14 testes, veja acima).
+- **Integração:** `tests/api/cnpj.test.mjs`. Rodar com `node --test tests/api/cnpj.test.mjs`, **com o servidor local no ar com estas variáveis**: `CNPJ_PROVEDOR=falso` (dados fictícios, sem rede) e `TICKETS_PROXY_CONFIAVEL=1` (cada cliente do teste manda um `X-Forwarded-For` próprio, para não estourar o limite de tentativas de login por IP). No ambiente local do Docker: `CNPJ_PROVEDOR=falso TICKETS_PROXY_CONFIAVEL=1 npm run dev:local`.
+  - Roda sem Supabase Auth: CNPJ inválido e vazio, o erro de lote (`dados[1].cnpj`), a rota interna recusando segredo errado e `POST /cnpj/consultar` recusando quem não tem sessão. Esses precisam do banco com o `seed.sql` (token da conta de teste).
+  - O fluxo completo (gestor cadastra a empresa com CNPJ, empresa cliente, matriz e filial, conta sem CNPJ, CNPJ irregular e bloqueio) exige `TESTE_SUPABASE_URL` e `TESTE_SERVICE_ROLE_KEY` (a URL do projeto e a chave de serviço do Supabase que a API usa; o teste cria as identidades já confirmadas) e `TESTE_DB_URL` (a conexão do banco, onde o teste grava o gestor do produto em `tickets.gestores_produto`). Sem elas, o teste é pulado.
+  - O teste "CNPJ vindo da sincronização" (a rotina completa os dados da Receita) exige também `TESTE_CRON_SEGREDO`, igual ao `TICKETS_CRON_SEGREDO` do servidor. Sem ele, é pulado.
+  - `npm run test:api` (que roda `tests/api/*.test.mjs`) inclui este arquivo. Com o servidor sem `CNPJ_PROVEDOR=falso`, as consultas vão à BrasilAPI de verdade e os testes, que esperam dados fictícios, falham.
+  - Não use essas variáveis nem `CNPJ_PROVEDOR=falso` contra um banco com dados reais (veja a nota sobre o cache em "Variáveis de ambiente").
 
 ### Testes da API
 
-`npm run test:api` roda 77 testes de integração, em `tests/api/email.test.mjs` (2 testes: `POST /usuarios` recusa e-mail inválido e grava o normalizado), `tests/api/seguranca.test.mjs` (14 testes: limites de `admin.equipe`, perfil do SSO e de `POST /usuarios`, saída das filas, rotas por permissão do papel, anexo SVG e HTML disfarçado recusados, download forçado e fuso inválido em `PUT /admin/conta`), `tests/api/api.test.mjs`, `tests/api/limite.test.mjs`, `tests/api/fase1.test.mjs` (papéis, equipe, status, políticas, avaliações e log de acessos; 8 testes) e `tests/api/fase2.test.mjs` (chat: fila e visibilidade, aceitar, limite, encerrar e avaliar, transferir e converter em chamado, chatbot e configuração; 5 testes) `tests/api/fase3.test.mjs` (permissões, painel com filtros, catálogo dos 30 relatórios, personalizados e exportação sem fórmulas nem segredos; 5 testes) e `tests/api/conhecimento.test.mjs` (base de conhecimento: visibilidade do cliente por produto e rascunho, busca, visualização e votos, permissão para editar, importação sem duplicar e troca de produtos da empresa; 9 testes). `tests/api/distribuicao.test.mjs` (12 testes: configuração e permissão, os três modos, só online, limite, painel por fila, evento sem autor, visibilidade do atendente, filtro `atribuicao` e a aba Cliente do chamado, com fila e categoria próprias para não mexer nos outros chamados). Em `fase1.test.mjs` há também o teste de `GET /equipe/{id}/atividade` (agora 9 testes) e `tests/api/integracao.test.mjs` (6 testes: abertura devolve id e número, `GET /tickets?numero=` com e sem `#`, `id_externo` do cliente e da empresa no chamado, filtros `cliente_id_externo` e `empresa_id_externo`, número inválido recusado com `400` no campo `numero`, e cliente que só acha os chamados da própria empresa), com ajudantes em `tests/api/_comum.mjs`, um arquivo de cada vez (`--test-concurrency=1`). Antes, deixe rodando `npm run db:start` e `npm run functions:serve` (com o `.env` preenchido). Eles usam os tokens de teste do `seed.sql` (só local) e, se preciso, `API_URL` para apontar para outra base. Cobrem os casos 10, 11, 12, 13, 14, 17 e 18 da seção 15 do escopo, mais o fluxo completo do chamado, permissões e ordenação da fila. O teste de e-mails exige o Mailpit local (`MAILPIT_URL` muda o endereço): ele confere que a rota interna recusa segredo errado, esvazia a fila de envios em lotes de 50 (até 40 chamadas) e só então confere que o e-mail chegou. Sem isso, a fila acumulada no banco local podia deixar o e-mail do teste para um lote seguinte.
+`npm run test:api` roda 88 testes de integração, em `tests/api/email.test.mjs` (2 testes: `POST /usuarios` recusa e-mail inválido e grava o normalizado), `tests/api/seguranca.test.mjs` (14 testes: limites de `admin.equipe`, perfil do SSO e de `POST /usuarios`, saída das filas, rotas por permissão do papel, anexo SVG e HTML disfarçado recusados, download forçado e fuso inválido em `PUT /admin/conta`), `tests/api/api.test.mjs`, `tests/api/limite.test.mjs`, `tests/api/fase1.test.mjs` (papéis, equipe, status, políticas, avaliações e log de acessos; 8 testes) e `tests/api/fase2.test.mjs` (chat: fila e visibilidade, aceitar, limite, encerrar e avaliar, transferir e converter em chamado, chatbot e configuração; 5 testes) `tests/api/fase3.test.mjs` (permissões, painel com filtros, catálogo dos 30 relatórios, personalizados e exportação sem fórmulas nem segredos; 5 testes) e `tests/api/conhecimento.test.mjs` (base de conhecimento: visibilidade do cliente por produto e rascunho, busca, visualização e votos, permissão para editar, importação sem duplicar e troca de produtos da empresa; 9 testes). `tests/api/distribuicao.test.mjs` (12 testes: configuração e permissão, os três modos, só online, limite, painel por fila, evento sem autor, visibilidade do atendente, filtro `atribuicao` e a aba Cliente do chamado, com fila e categoria próprias para não mexer nos outros chamados). Em `fase1.test.mjs` há também o teste de `GET /equipe/{id}/atividade` (agora 9 testes) e `tests/api/integracao.test.mjs` (6 testes: abertura devolve id e número, `GET /tickets?numero=` com e sem `#`, `id_externo` do cliente e da empresa no chamado, filtros `cliente_id_externo` e `empresa_id_externo`, número inválido recusado com `400` no campo `numero`, e cliente que só acha os chamados da própria empresa), com ajudantes em `tests/api/_comum.mjs`, um arquivo de cada vez (`--test-concurrency=1`). Antes, deixe rodando o banco com as migrations e o servidor (`npm run dev`, com o `servidor/.env` preenchido). Eles usam os tokens de teste do `seed.sql` (só local) e, se preciso, `API_URL` para apontar para outra base (padrão `http://127.0.0.1:3000/api/v1`). Ou seja, precisam de um banco com o `seed.sql` aplicado, que hoje só o Supabase local (`db:reset`) oferece. Cobrem os casos 10, 11, 12, 13, 14, 17 e 18 da seção 15 do escopo, mais o fluxo completo do chamado, permissões e ordenação da fila. O teste de e-mails exige o Mailpit local (`MAILPIT_URL` muda o endereço): ele confere que a rota interna recusa segredo errado, esvazia a fila de envios em lotes de 50 (até 40 chamadas) e só então confere que o e-mail chegou. Sem isso, a fila acumulada no banco local podia deixar o e-mail do teste para um lote seguinte.
 
 > Conferido em 10/12/2026: 47 testes unitários e 71 de API passando no ambiente local.
-> Conferido em 11/12/2026: 48 unitários (inclui `tests/unit/codigos-erro.test.ts`, que garante que todo código de erro da API está na tabela do guia) e 77 de API passando, com os 6 novos de `tests/api/integracao.test.mjs`.
+> Atualização de 13/12/2026, depois do cadastro interno: pgTAP 111/111 no Supabase local (8 arquivos: 12, 23, 10, 10, 8, 8, 26 e 14 testes); testes de API 88/88 no local. Na nuvem, falta aplicar a migration `20261214000200_cadastro_interno.sql`. Os parágrafos abaixo descrevem estados anteriores.
+
+> Conferido em 13/12/2026: `npm run test:unit` 78/78; `npm run test:api` 88/88 contra a API local (Supabase local, `CNPJ_PROVEDOR=falso`, `TICKETS_PROXY_CONFIAVEL=1`, `EMAIL_PROVEDOR=mailpit` com `EMAIL_MAILPIT_URL=http://127.0.0.1:44324`, e `TESTE_SUPABASE_URL`, `TESTE_SERVICE_ROLE_KEY`, `TESTE_DB_URL` e `TESTE_CRON_SEGREDO` preenchidos); pgTAP 111/111 no local; build e `build:demo` ok. `tests/api/login.test.mjs` tem testes de validação, que respondem sem tocar no Supabase, e o fluxo completo (gestor do produto cadastra a empresa; Dono, equipe e cliente entram por convite; um vínculo de equipe por vez), que exige `TESTE_SUPABASE_URL`, `TESTE_SERVICE_ROLE_KEY` e `TESTE_DB_URL` e é pulado sem eles. Os ajudantes ficam em `tests/api/_plataforma.mjs`.
+> Conferido em 11/12/2026 (antes da troca de stack): 48 unitários (inclui `tests/unit/codigos-erro.test.js`, que garante que todo código de erro da API está na tabela do guia) e 77 de API passando, com os 6 novos de `tests/api/integracao.test.mjs`.
 
 O teste `limite.test.mjs` coloca o limite de 10 requisições por minuto na "Conta de Teste", confere o `429` com `Retry-After`, espera a janela virar e devolve o limite para 600. Pode levar até 1 minuto. `api.test.mjs` também cobre a LGPD (exportar e anonimizar) e o `GET /saude`.
 
-Total hoje: 39 unitários, 59 de integração e 71 do banco (pgTAP), todos passando em 09/12/2026.
+Total hoje (13/12/2026): 78 unitários passando; `npm run test:api` 88/88 contra a API local; pgTAP 111/111 no Supabase local (8 arquivos). Os números antigos (integração 77 e banco 71 em 11/12/2026) ficaram para trás.
 
 
 ### Teste de desempenho
 
-`npm run test:desempenho` (só local, com `db:start` e `functions:serve` no ar) cria 10 mil chamados na "Conta de Teste" (só na primeira vez, direto pelo contêiner do banco, com o `docker exec`) e mede `GET /tickets`, o painel (`GET /painel`, 30 e 90 dias) e um relatório (`GET /relatorios/op-atendentes`, 90 dias). O escopo (seção 12) pede menos de 1 segundo. Medianas da última medição: fila padrão 64 ms (máximo 106), filtro por status 65 ms, SLA vencido 52 ms, busca 43 ms e página de 100 itens 86 ms. A medição usou o token da conta; a visibilidade do atendente (subconsulta de filas) não foi medida. O nome do contêiner pode ser trocado com `DB_CONTAINER`.
+`npm run test:desempenho` (só local, com `db:start` e o servidor no ar) cria 10 mil chamados na "Conta de Teste" (só na primeira vez, direto pelo contêiner do banco, com o `docker exec`) e mede `GET /tickets`, o painel (`GET /painel`, 30 e 90 dias) e um relatório (`GET /relatorios/op-atendentes`, 90 dias). O escopo (seção 12) pede menos de 1 segundo. Medianas da última medição: fila padrão 64 ms (máximo 106), filtro por status 65 ms, SLA vencido 52 ms, busca 43 ms e página de 100 itens 86 ms. A medição usou o token da conta; a visibilidade do atendente (subconsulta de filas) não foi medida. O nome do contêiner pode ser trocado com `DB_CONTAINER`.
 
 Indicadores (fase 3), com 10 mil chamados: o painel tem cerca de 200 ms de mediana. O script também mede o painel de 90 dias e o relatório por atendente de 90 dias; confira os números na saída do comando (informado pelo desenvolvedor; não reexecutei).
 
@@ -236,20 +293,20 @@ Depois rode `wsl --shutdown` e abra o Docker Desktop de novo.
 
 O FAQ do Grupo Silva está em `dados/faq-grupo-silva.json` (146 perguntas e 2 produtos: Terceirização Comercial e Terceirização + Marketing). O script `scripts/importar-faq.mjs` envia o arquivo para `POST /artigos/importar`. Ele usa duas variáveis de ambiente, nunca arquivos do Git:
 
-- `TICKETS_API_URL`: base da API (ex.: local `http://127.0.0.1:44321/functions/v1/api/v1`).
+- `TICKETS_API_URL`: base da API (ex.: local `http://127.0.0.1:3000/api/v1`).
 - `TICKETS_TOKEN_CONTA`: token da conta que vai receber o FAQ.
 
-Localmente (com `db:start` e `functions:serve` no ar), no PowerShell:
+Localmente (com o banco e o servidor no ar), no PowerShell:
 
 ```
-$env:TICKETS_API_URL = "http://127.0.0.1:44321/functions/v1/api/v1"
+$env:TICKETS_API_URL = "http://127.0.0.1:3000/api/v1"
 $env:TICKETS_TOKEN_CONTA = "<token da conta do seed local>"
 node scripts/importar-faq.mjs
 ```
 
 O token local está no `supabase/seed.sql` (valor de teste, só para o ambiente local). Para outro arquivo, passe o caminho como argumento: `node scripts/importar-faq.mjs caminho/do-arquivo.json`.
 
-Em homologação, a API já precisa estar publicada com a migration `20261203000100` aplicada (`npm run homolog:migrations` e `npm run homolog:deploy`). Troque a URL por `https://<ref>.supabase.co/functions/v1/api/v1` e use o token da conta de homologação (o mesmo usado em "Criar uma conta em homologação"). Peça o token a quem criou a conta e não o grave em documento, no `.env` versionado nem no Git.
+Em homologação, o servidor já precisa estar no ar com a migration `20261203000100` aplicada (`npm run homolog:migrations`). Troque a URL por `https://<seu-servidor>/api/v1` e use o token da conta de homologação (o mesmo usado em "Criar uma conta em homologação"). Peça o token a quem criou a conta e não o grave em documento, no `.env` versionado nem no Git.
 
 O script mostra, no fim, quantos artigos e produtos foram importados e quantos entraram como rascunho.
 
@@ -274,16 +331,16 @@ O projeto de homologação no Supabase ainda não foi ligado a este repositório
    npm run homolog:migrations
    ```
    O script roda `supabase db push --linked` no projeto ligado, usando a senha de `SUPABASE_DB_PASSWORD`. Rode antes de criar a conta e de publicar a API.
-6. Publique a API:
-   ```
-   npm run homolog:deploy
-   ```
-   O script roda `supabase functions deploy api --project-ref <ref>`. Ele para com erro se `SUPABASE_PROJECT_REF_HOMOLOG` faltar.
-7. Teste: `https://<ref>.supabase.co/functions/v1/api/v1/saude`. Responde `200` com `"status": "ok"` quando o banco e o job de SLA estão bem. Ligue um monitor externo (UptimeRobot ou parecido) nessa URL: ela responde `503` se o job de SLA parar.
+6. Suba o servidor Node onde ele vai rodar (o `homolog:deploy` foi removido). Preencha o `servidor/.env` com os dados do projeto (`SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) e rode `npm start`. > A confirmar: a hospedagem do servidor ainda não foi definida.
+7. Teste: `https://<seu-servidor>/api/v1/saude`. Responde `200` com `"status": "ok"` quando o banco e o job de SLA estão bem. Ligue um monitor externo (UptimeRobot ou parecido) nessa URL: ela responde `503` se o job de SLA parar.
 
 Nunca coloque token, senha ou Reference ID real em documentos ou no Git.
 
-> A confirmar: a ação `homolog:migrations` ainda não foi executada. Ela é para homologação, com as credenciais de quem publica. A conta inicial sem o seed local é criada com `tickets.criar_conta` (seção abaixo).
+> A confirmar: a ação `homolog:migrations` ainda não foi executada. Ela é para homologação, com as credenciais de quem publica. Não há cadastro público: as empresas assinantes são criadas pelo gestor do produto, no painel da plataforma. A conta inicial com token e SSO (como a do Grupo Silva) é criada com `tickets.criar_conta` (seção abaixo).
+
+> Atenção: o `scripts/homolog.mjs` ainda aceita o argumento `deploy` (`supabase functions deploy api`), que não tem mais função para publicar. O script `homolog:deploy` já saiu do `package.json`.
+
+> CNPJ (13/12/2026): a migration `20261214000100_cnpj.sql` já está aplicada na homologação na nuvem (`tacijmnykceoseapwojb`), por ordem do usuário. O `--dry-run` mostrou só ela pendente; depois do `db push`, o `--dry-run` deu `upToDate`, e `npm run test:db:nuvem` passou os 8 arquivos (`08_cnpj.test.sql`: 14 ok). Para aplicar uma migration nova sem access token: `npx supabase db push --remote="$SUPABASE_DB_URL" --dry-run` e, se a lista estiver certa, o mesmo comando sem `--dry-run`. Se for usar o preenchimento pelo Node, defina `CNPJ_REVALIDAR_NODE_HORAS` no servidor.
 
 ## Criar uma conta em homologação
 
@@ -293,21 +350,43 @@ O seed não roda na nuvem. Para criar a conta, abra o SQL Editor do projeto de h
 select tickets.criar_conta('Nome da empresa', 'slug-da-empresa', '<token da conta, 32+ caracteres>', '<segredo do SSO, 32+ caracteres>');
 ```
 
-A função cria a conta, as configurações padrão, o calendário seg–sex 9h–18h, as filas Básico, Intermediário e Avançado e as políticas de 24/48/72 horas. O token é guardado só como hash e o segredo do SSO vai para o Vault. Gere valores aleatórios e guarde-os em um cofre de senhas, nunca em documentos ou no Git. A API não executa essa função. Também é preciso definir `TICKETS_SESSAO_SEGREDO` com `npx supabase secrets set TICKETS_SESSAO_SEGREDO=<valor> --project-ref <ref>`.
+A função cria a conta, as configurações padrão, o calendário seg–sex 9h–18h, as filas Básico, Intermediário e Avançado e as políticas de 24/48/72 horas. O token é guardado só como hash e o segredo do SSO vai para o Vault. Gere valores aleatórios e guarde-os em um cofre de senhas, nunca em documentos ou no Git. A API não executa essa função. Também é preciso definir `TICKETS_SESSAO_SEGREDO` no `servidor/.env` do servidor que vai rodar.
+
+A empresa assinante criada pelo painel da plataforma **não** usa essa função: ela nasce de `tickets.plataforma_criar_conta`, chamada por `POST /plataforma/contas` (sem token da conta e sem segredo SSO), e o Operador entra por convite. A API grava o CNPJ e os dados da Receita logo depois.
+
+A conta criada por `criar_conta` (como a do Grupo Silva) nasce **sem CNPJ**. O Dono informa o CNPJ depois, em Administração › Sua empresa › Conta (`PATCH /conta`), ou o token da conta chama a mesma rota.
+
+### Criar o gestor do produto
+
+O gestor do produto é quem usa o painel da plataforma e cadastra as empresas assinantes. Não há rota nem tela para criá-lo: só o script `scripts/criar-gestor.mjs` (decisão 0018). Ele cria (ou reativa) a linha em `tickets.gestores_produto` e a identidade no Supabase Auth, já com o e-mail confirmado.
+
+```bash
+node --env-file=servidor/.env scripts/criar-gestor.mjs ferramentas@ogruposilva.com.br "Ferramentas Grupo Silva"
+```
+
+- Variáveis lidas: `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (ou `SUPABASE_SERVICE_ROLE_KEY`) e `SUPABASE_DB_URL`. No Supabase local, exporte os valores de `npm run db:status` antes de rodar.
+- Senha: se `SENHA_GESTOR` estiver no ambiente, o script usa esse valor. Sem ela, o script gera uma senha forte e a mostra **uma única vez** na tela. Ela não é gravada em lugar nenhum. Se o e-mail já tem login e `SENHA_GESTOR` não veio, a senha atual continua.
+- O gestor entra por "Entrar como empresa". Como não tem vínculo com nenhuma empresa, a API devolve a sessão da plataforma e a tela abre o painel.
+
+Roteiro para a homologação (passos 1 e 2 feitos em 13/12/2026, com ordem do usuário; falta o 3):
+
+1. Aplicar a migration: `npx supabase db push --remote="$SUPABASE_DB_URL" --dry-run` e, se só a `20261214000200_cadastro_interno.sql` estiver pendente, o mesmo comando sem `--dry-run`. Depois, `npm run test:db:nuvem`.
+2. Criar o gestor com o comando acima.
+3. No painel do Supabase (Authentication), desligar "Allow new users to sign up".
 
 ### E-mails em homologação
 
 O seed não roda na nuvem, então os dois segredos do disparo precisam ser criados à mão. No SQL Editor do projeto:
 
 ```sql
-select vault.create_secret('https://<ref>.supabase.co/functions/v1/api', 'tickets_api_url');
+select vault.create_secret('https://<seu-servidor>/api', 'tickets_api_url');
 select vault.create_secret('<segredo do cron, 32+ caracteres>', 'tickets_cron_segredo');
 ```
 
 Depois:
 
-1. Defina o mesmo segredo na function: `npx supabase secrets set TICKETS_CRON_SEGREDO=<segredo> --project-ref <ref>`.
-2. Configure o provedor: `EMAIL_PROVEDOR`, `EMAIL_REMETENTE` e, para `resend`, `EMAIL_API_KEY`, também com `secrets set`. Sem `EMAIL_PROVEDOR`, nada é enviado e a fila acumula.
+1. Defina o mesmo segredo no `servidor/.env`: `TICKETS_CRON_SEGREDO=<segredo>`. O `pg_cron` chama `<tickets_api_url>/v1/interno/emails`, ou seja, `https://<seu-servidor>/api/v1/interno/emails`.
+2. Configure o provedor no `servidor/.env`: `EMAIL_PROVEDOR`, `EMAIL_REMETENTE` e, para `resend`, `EMAIL_API_KEY`. Sem `EMAIL_PROVEDOR`, nada é enviado e a fila acumula. Os convites saem por esse provedor. O e-mail de nova senha do login próprio sai pelo Supabase Auth (configure o SMTP dele em Authentication).
 3. Preencha `configuracoes_conta.url_chamado_modelo` da conta (com `{id}`) para o e-mail levar o link. O gestor também pode fazer isso na tela Configurações, aba Geral, ou por `PUT /configuracoes`.
 
 Gere o segredo com valores aleatórios e guarde-o em um cofre de senhas. Nunca coloque segredo ou chave de API em documentos ou no Git.

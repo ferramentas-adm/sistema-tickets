@@ -2,11 +2,28 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Suporte</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>ClivDesk</title>
+    <!-- A landing (/) é desta página: descrição e cartão de compartilhamento (Taste Skill, system.md, Head).
+         O canonical entra quando o domínio de produção existir:
+         <link rel="canonical" href="https://[domínio do ClivDesk]/"> -->
+    <meta name="description" content="Sistema de chamados do Grupo Silva: seus clientes abrem chamados com um código de acesso e cada um ganha prazo de 24, 48 ou 72 horas úteis." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="ClivDesk: sistema de chamados para equipes de suporte" />
+    <meta property="og:description" content="Fila de chamados com prazo por nível, nota interna, chat com chatbot, rodízio e avaliação de satisfação." />
+    <meta property="og:image" content="/landing/share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#ffffff" />
+    <!-- Fontes do design system do ClivDesk (Manrope nos títulos, Open Sans no texto; JetBrains Mono nos
+         trechos de interface da landing) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&family=Open+Sans:wght@400..600&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet" />
+    <style>body { margin: 0; }</style>
   </head>
   <body>
     <div id="raiz"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
