@@ -2,6 +2,12 @@
 
 ## [Não publicado]
 
+- Escopo da integração com o Silva Connect, para validação (14/12/2026). Só documentação. Nenhum código, API, banco ou migration mudou.
+  - Arquivos novos: `docs/escopo-integracao-silva-connect.html` e `docs/escopo-integracao-silva-connect.pdf` (gerado do HTML). Listados em `docs/README.md`.
+  - O documento descreve que o cliente usa só a aba "Chamados" (`<SuporteTickets>`) e o botão flutuante (`<MenuSuporte>`: abrir chamado, meus chamados e chat ao vivo), tudo via API. O time de suporte usa a Central de Suporte fora do Silva Connect.
+  - > A confirmar: o acesso do time de suporte à Central de Suporte (como será feito) ainda não está definido.
+  - Verificação dos princípios: nenhum quebrado.
+
 - Cadastro interno, sem cadastro público e sem papel Administrador (13/12/2026). Mudança de arquitetura, migration nova, rotas novas e rotas removidas. Decisão em `docs/decisoes/0018-cadastro-interno-sem-administrador.md`. Construída e testada no Supabase local: `npm run test:unit` 78/78, `npm run test:api` 88/88, pgTAP 111/111, build e `build:demo` ok.
   - > Alerta de arquitetura: a tabela `tickets.gestores_produto` não tem `conta_id` (princípio 3). É a segunda exceção aprovada pelo usuário em 13/12/2026, junto com `tickets.cnpj_consultas`. A tabela tem RLS ligada e `revoke all` para `tickets_api`, e o acesso é só por funções `security definer`.
   - Hierarquia nova: gestor do produto (cria empresas assinantes) > Operador (o Dono da empresa; convida equipe e clientes) > Gestor, Supervisor e Colaborador. O gestor do produto só nasce por `scripts/criar-gestor.mjs`. Nas telas, "Operador" é o papel `Dono` (`rotuloPapel`).
