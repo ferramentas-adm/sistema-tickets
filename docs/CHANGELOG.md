@@ -2,6 +2,12 @@
 
 ## [Não publicado]
 
+- Escopo da integração com o Silva Connect, para validação (14/12/2026). Só documentação. Nenhum código, API, banco ou migration mudou.
+  - Arquivos novos: `docs/escopo-integracao-silva-connect.html` e `docs/escopo-integracao-silva-connect.pdf` (gerado do HTML). Listados em `docs/README.md`.
+  - O documento descreve que o cliente usa só a aba "Chamados" (`<SuporteTickets>`) e o botão flutuante (`<MenuSuporte>`: abrir chamado, meus chamados e chat ao vivo), tudo via API. O time de suporte usa a Central de Suporte fora do Silva Connect.
+  - > A confirmar: o acesso do time de suporte à Central de Suporte (como será feito) ainda não está definido.
+  - Verificação dos princípios: nenhum quebrado.
+
 - Tabela de erros completa e teste que a protege (11/12/2026). Só documentação e teste. Sem mudança de API, banco ou migration.
   - `docs/guia-integracao.html` (seção 23) e `docs/api.md` (tabela de códigos de erro) agora listam `409 distribuicao_desativada` e `500 configuracao_ausente` (esta já estava em `docs/api.md`).
   - Teste novo `tests/unit/codigos-erro.test.ts`: falha se algum código de `ErroApi(...)` ou `respostaErro(...)` em `supabase/functions` não estiver na tabela do guia. Conferido em 11/12/2026: 48 unitários e 77 de API passando (`docs/como-rodar.md`). Isso corrige a contagem de 47 unitários da entrada abaixo.

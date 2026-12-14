@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Escopo da integração – Sistema de Tickets no Silva Connect</title>
+<style>
+  :root { --tinta:#1b2430; --suave:#5b6776; --linha:#d9dee5; --fundo:#f4f6f9; --marca:#1f5fbf; --ok:#1d7a46; --aviso:#9a6200; --erro:#b3261e; }
+  @page { size: A4; margin: 16mm 14mm 18mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: var(--tinta); font-size: 10.5pt; line-height: 1.5; margin: 0 auto; max-width: 820px; padding: 24px; background:#fff; }
+  @media print { body { padding: 0; max-width: none; } }
+  h1 { font-size: 22pt; margin: 0 0 4px; color: var(--marca); }
+  h2 { font-size: 14pt; color: var(--marca); border-bottom: 2px solid var(--marca); padding-bottom: 3px; margin: 26px 0 10px; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 16px 0 6px; break-after: avoid; }
+  p { margin: 0 0 8px; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9pt; background: var(--fundo); padding: 0 3px; border-radius: 3px; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 8.8pt; background: var(--fundo); border: 1px solid var(--linha); padding: 9px 11px; border-radius: 6px; white-space: pre; overflow-x: auto; margin: 6px 0 10px; break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; font-size: 9.5pt; }
+  th, td { border: 1px solid var(--linha); padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: var(--fundo); font-weight: 600; }
+  tr { break-inside: avoid; }
+  ul, ol { margin: 0 0 8px; padding-left: 20px; }
+  li { margin-bottom: 3px; }
+  .sub { font-size: 12pt; color: var(--suave); margin-bottom: 10px; }
+  .meta { font-size: 9pt; color: var(--suave); margin-bottom: 16px; }
+  .selo { display: inline-block; background: #fff4d6; color: var(--aviso); border: 1px solid #f0d58a; padding: 3px 9px; border-radius: 4px; font-weight: 600; font-size: 9pt; }
+  .info { border-left: 4px solid var(--marca); background: #eef4fd; padding: 8px 11px; margin: 8px 0 12px; break-inside: avoid; }
+  .aviso { border-left: 4px solid var(--aviso); background: #fff8e6; padding: 8px 11px; margin: 8px 0 12px; break-inside: avoid; }
+  .perigo { border-left: 4px solid var(--erro); background: #fdeeee; padding: 8px 11px; margin: 8px 0 12px; break-inside: avoid; }
+  .grade2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 12px; }
+  .caixa { border: 1px solid var(--linha); border-radius: 8px; padding: 10px 12px; break-inside: avoid; }
+  .caixa h3 { margin-top: 0; }
+  .caixa.cliente { border-top: 4px solid var(--ok); }
+  .caixa.time { border-top: 4px solid var(--marca); }
+  .sim { color: var(--ok); font-weight: 600; }
+  .nao { color: var(--erro); font-weight: 600; }
+  .pequeno { font-size: 9pt; color: var(--suave); }
+</style>
+</head>
+<body>
+
+<h1>Escopo da integração</h1>
+<div class="sub">Sistema de Tickets dentro do Silva Connect</div>
+<div class="meta">Grupo Silva · versão de 14/12/2026 · <span class="selo">Para validação</span></div>
+
+<div class="info">
+  <strong>Resumo em uma frase:</strong> no Silva Connect, o cliente só abre chamados, acompanha os próprios chamados e fala com o suporte pelo chat. Todo o resto (atender, distribuir, configurar, relatórios e administração) fica com o time de suporte, na Central de Suporte, fora do Silva Connect.
+</div>
+
+<h2>1. Objetivo</h2>
+<p>Permitir que o cliente do Silva Connect peça ajuda sem sair da plataforma, de duas formas:</p>
+<ul>
+  <li><strong>Abrir um chamado</strong> e acompanhar a resposta.</li>
+  <li><strong>Chamar o suporte no chat ao vivo</strong>.</li>
+</ul>
+<p>Tudo passa pela API do Sistema de Tickets. O Silva Connect não acessa o banco do sistema de tickets e não guarda cópia dos chamados.</p>
+
+<h2>2. Quem vê o quê</h2>
+<div class="grade2">
+  <div class="caixa cliente">
+    <h3>Cliente, dentro do Silva Connect</h3>
+    <ul>
+      <li><strong>Aba "Chamados"</strong> no menu do Silva Connect.</li>
+      <li><strong>Botão flutuante de suporte</strong> em todas as páginas, com:
+        <ul>
+          <li>Abrir chamado.</li>
+          <li>Meus chamados.</li>
+          <li>Chat ao vivo.</li>
+        </ul>
+      </li>
+      <li>Vê <strong>só os chamados da própria empresa</strong>.</li>
+      <li>Nunca vê notas internas, nomes de filas, distribuição, indicadores ou configurações.</li>
+    </ul>
+  </div>
+  <div class="caixa time">
+    <h3>Time de suporte, na Central de Suporte</h3>
+    <ul>
+      <li>Lista de chamados (Sem responsável / Com responsável), atendimento, respostas e notas internas.</li>
+      <li>Console do chat ao vivo, com janelas flutuantes.</li>
+      <li>Distribuição automática, SLA, filas e categorias.</li>
+      <li>Indicadores, relatórios e avaliações.</li>
+      <li>Administração: equipe, papéis, políticas, chatbot e FAQ.</li>
+    </ul>
+  </div>
+</div>
+
+<table>
+  <tr><th>Recurso</th><th>Cliente (Silva Connect)</th><th>Time de suporte (Central)</th></tr>
+  <tr><td>Abrir chamado</td><td class="sim">Sim</td><td class="sim">Sim (em nome do cliente)</td></tr>
+  <tr><td>Ver e responder os próprios chamados</td><td class="sim">Sim</td><td class="sim">Sim, todos os da fila</td></tr>
+  <tr><td>Anexar foto ou vídeo</td><td class="sim">Sim</td><td class="sim">Sim</td></tr>
+  <tr><td>Confirmar solução, reabrir e avaliar</td><td class="sim">Sim</td><td class="nao">Não</td></tr>
+  <tr><td>Chat ao vivo</td><td class="sim">Sim (janela flutuante)</td><td class="sim">Sim (console e janelas)</td></tr>
+  <tr><td>Nota interna</td><td class="nao">Nunca</td><td class="sim">Sim</td></tr>
+  <tr><td>Assumir, escalar, distribuir e mudar status</td><td class="nao">Não</td><td class="sim">Sim</td></tr>
+  <tr><td>Indicadores e relatórios</td><td class="nao">Não</td><td class="sim">Conforme o papel</td></tr>
+  <tr><td>Configurações e administração</td><td class="nao">Não</td><td class="sim">Conforme o papel</td></tr>
+</table>
+
+<h2>3. O que entra no Silva Connect</h2>
+
+<h3>3.1 Aba "Chamados"</h3>
+<p>Uma página nova no menu do Silva Connect. Dentro dela fica o componente pronto <code>&lt;SuporteTickets&gt;</code>. Para quem entra como cliente, o componente mostra só a área do cliente:</p>
+<ul>
+  <li><strong>Meus chamados:</strong> lista com número, assunto, status e prazo; ao clicar, a conversa com o suporte.</li>
+  <li><strong>Abrir chamado:</strong> categoria, assunto, descrição e anexos.</li>
+  <li><strong>Central de ajuda (FAQ):</strong> perguntas frequentes por produto, para o cliente tentar resolver sozinho antes de abrir o chamado.</li>
+</ul>
+<p>O link do chamado nos e-mails pode apontar para essa aba. Exemplo: <code>https://silvaconnect…/suporte/chamados/{id}</code>, abrindo direto no chamado.</p>
+
+<h3>3.2 Botão flutuante de suporte</h3>
+<p>O componente <code>&lt;MenuSuporte&gt;</code> fica no layout do Silva Connect e aparece em todas as páginas, no canto da tela, <strong>só para clientes</strong>. O menu tem:</p>
+<ol>
+  <li><strong>Abrir chamado:</strong> abre um painel lateral por cima da página, sem tirar o cliente do que estava fazendo.</li>
+  <li><strong>Meus chamados:</strong> o mesmo painel, com a lista e a conversa.</li>
+  <li><strong>Chat ao vivo:</strong> abre a janela de chat. Só aparece quando o chat está ligado.</li>
+</ol>
+<p>Quando o cliente abre um chamado, o Silva Connect recebe o número e o id do chamado, se quiser guardar no cadastro do cliente.</p>
+
+<h2>4. Como funciona, passo a passo</h2>
+
+<h3>4.1 Cliente abre um chamado</h3>
+<ol>
+  <li>O cliente está logado no Silva Connect e clica em <strong>Abrir chamado</strong>, na aba ou no botão flutuante.</li>
+  <li>O Silva Connect gera, <strong>no servidor</strong>, um login temporário (JWT de SSO) com nome, e-mail, <code>id_externo</code> do cliente e da empresa. O cliente não digita senha nenhuma.</li>
+  <li>O chamado é criado pela API. O sistema escolhe a fila pela categoria, calcula o prazo (SLA) e, se a distribuição estiver ligada, entrega a um atendente.</li>
+  <li>O cliente vê o número do chamado na tela, e o chamado fica em "Meus chamados".</li>
+  <li>O chamado aparece na hora na Central de Suporte, na aba "Sem responsável" ou já com o atendente escolhido. O time da fila é avisado.</li>
+</ol>
+
+<h3>4.2 Time de suporte atende</h3>
+<ol>
+  <li>O atendente assume, responde ao cliente ou grava nota interna, que o cliente não vê.</li>
+  <li>Quando o atendente pede informação, o status vira "Aguardando cliente" e o prazo pausa.</li>
+  <li>O cliente recebe e-mail a cada resposta e responde pela aba ou pelo botão flutuante.</li>
+  <li>O atendente marca como resolvido. O cliente confirma (ou reabre) e avalia o atendimento.</li>
+</ol>
+
+<h3>4.3 Cliente chama o suporte no chat</h3>
+<ol>
+  <li>O cliente clica em <strong>Chat ao vivo</strong>. Se houver chatbot configurado, ele faz a triagem primeiro.</li>
+  <li>A conversa entra na fila do chat. Um atendente disponível aceita e responde na Central de Suporte.</li>
+  <li>Se o assunto precisar de continuidade, o atendente transforma o chat em chamado.</li>
+</ol>
+
+<h3>4.4 Silva Connect localiza um chamado</h3>
+<p>Para mostrar ou conferir um chamado no próprio sistema, o <strong>servidor</strong> do Silva Connect consulta a API com o token da conta:</p>
+<pre>GET /tickets?numero=171
+GET /tickets?cliente_id_externo=&lt;id do cliente no Silva Connect&gt;
+GET /tickets?empresa_id_externo=&lt;id da empresa no Silva Connect&gt;</pre>
+
+<h2>5. Como o time de suporte acessa</h2>
+<p>O time não usa a aba do cliente. Ele acessa a <strong>Central de Suporte</strong>, a tela completa do Sistema de Tickets, num endereço próprio (exemplo: <code>suporte.gruposilva…</code>). O login continua vindo do Silva Connect: quem está cadastrado como equipe de suporte entra com o perfil de atendente ou gestor. O que cada pessoa vê depende do papel dela:</p>
+<table>
+  <tr><th>Papel</th><th>Acesso</th></tr>
+  <tr><td>Administrador</td><td>Tudo, inclusive dados da conta e segurança.</td></tr>
+  <tr><td>Gestor</td><td>Tudo, menos dados da conta e segurança.</td></tr>
+  <tr><td>Supervisor</td><td>Todos os chamados e chats, supervisão, relatórios e logs.</td></tr>
+  <tr><td>Atendente</td><td>Os chamados dele e os sem responsável das filas dele, chat e dados do cliente.</td></tr>
+</table>
+<div class="aviso"><strong>A confirmar:</strong> o endereço da Central de Suporte e de onde o time entra. A sugestão é um link "Central de Suporte" que aparece no Silva Connect só para a equipe de suporte e abre a Central já logada.</div>
+
+<h2>6. O que o time do Silva Connect precisa fazer</h2>
+<table>
+  <tr><th>#</th><th>Tarefa</th><th>Onde</th></tr>
+  <tr><td>1</td><td>Guardar a URL da API, o token da conta e o segredo do SSO em variáveis de ambiente. <strong>Nunca no navegador.</strong></td><td>Servidor</td></tr>
+  <tr><td>2</td><td>Enviar as empresas clientes (<code>POST /empresas-clientes</code>) e repetir quando uma empresa for criada ou alterada.</td><td>Servidor</td></tr>
+  <tr><td>3</td><td>Criar a rota que devolve o JWT de SSO do usuário logado (perfil <code>cliente</code> para clientes; <code>atendente</code> ou <code>gestor</code> para a equipe).</td><td>Servidor</td></tr>
+  <tr><td>4</td><td>Criar a aba "Chamados" com o <code>&lt;SuporteTickets&gt;</code>.</td><td>Telas</td></tr>
+  <tr><td>5</td><td>Colocar o <code>&lt;MenuSuporte&gt;</code> no layout principal.</td><td>Telas</td></tr>
+  <tr><td>6</td><td>(Opcional) Guardar número e id do chamado recebidos em <code>aoCriarChamado</code>.</td><td>Telas e servidor</td></tr>
+  <tr><td>7</td><td>(Opcional) Consultar chamados pela API para mostrar no cadastro do cliente.</td><td>Servidor</td></tr>
+</table>
+<p class="pequeno">O detalhe técnico de cada item (campos, exemplos de código e erros) está no Guia de Integração, seções 2, 3, 6, 9 e 10. Os códigos de erro estão na seção 23.</p>
+
+<h2>7. Segurança</h2>
+<ul>
+  <li>O cliente nunca digita senha no suporte: o login vem do Silva Connect.</li>
+  <li>O token da conta e o segredo do SSO ficam <strong>só no servidor</strong>. Com o segredo do SSO, alguém poderia entrar como qualquer usuário.</li>
+  <li>Cada cliente vê apenas os chamados da própria empresa. Notas internas nunca saem da Central.</li>
+  <li>Anexos ficam em armazenamento privado, com links que expiram.</li>
+  <li>Os dados de cada empresa que usa o sistema ficam isolados (multiempresa).</li>
+</ul>
+
+<h2>8. Fora deste escopo</h2>
+<ul>
+  <li>Telas do time de suporte dentro do Silva Connect: ficam na Central de Suporte.</li>
+  <li>Avisos automáticos para o Silva Connect quando um chamado muda (webhooks). Ainda não existem; previstos para a fase 5. Até lá, o Silva Connect consulta a API.</li>
+  <li>Abrir chamado por e-mail ou WhatsApp.</li>
+  <li>Cadastro de clientes pela tela do suporte: os clientes vêm do Silva Connect.</li>
+</ul>
+
+<h2>9. Pontos a confirmar</h2>
+<table>
+  <tr><th>Ponto</th><th>Sugestão</th></tr>
+  <tr><td>Endereço e entrada da Central de Suporte</td><td>Endereço próprio, com link visível só para a equipe no Silva Connect.</td></tr>
+  <tr><td>Como a biblioteca chega ao Silva Connect</td><td>Pacote npm privado ou arquivo em CDN.</td></tr>
+  <tr><td>Central de ajuda (FAQ) na aba do cliente</td><td>Manter: reduz chamados repetidos. Pode ser tirada se preferirem só os chamados.</td></tr>
+  <tr><td>Provedor de e-mail e domínio de envio</td><td>A definir, por exemplo Resend.</td></tr>
+  <tr><td>Feriados do calendário de SLA</td><td>Incluir Carnaval e Corpus Christi.</td></tr>
+  <tr><td>Regra de abertura (200 caracteres e foto ou vídeo)</td><td>Hoje só a tela cobra. Passar a cobrar também na API.</td></tr>
+</table>
+
+<h2>10. Etapas</h2>
+<ol>
+  <li><strong>Validação deste escopo</strong> com o Grupo Silva e o time do Silva Connect.</li>
+  <li><strong>Homologação:</strong> criar o ambiente de testes, configurar a conta (categorias, filas, SLA, horário e feriados) e integrar o Silva Connect de homologação.</li>
+  <li><strong>Testes com usuários reais:</strong> clientes abrem chamados e usam o chat; o time atende pela Central.</li>
+  <li><strong>Produção:</strong> publicação depois do aceite.</li>
+</ol>
+
+</body>
+</html>
