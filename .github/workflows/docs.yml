@@ -42,6 +42,8 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Usa o token do próprio workflow (sem OIDC nem GitHub App); as permissões vêm do bloco permissions acima.
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
             Você está no pull request #${{ github.event.pull_request.number }} do Sistema de Tickets.
             Leia o CLAUDE.md e siga as instruções de .claude/agents/documentador.md.
