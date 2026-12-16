@@ -22,6 +22,7 @@ O que ainda não foi construído aparece como **Planejado**. Onde o código dife
 | Documento | Conteúdo |
 | --- | --- |
 | [ESCOPO_Sistema_de_Tickets.md](ESCOPO_Sistema_de_Tickets.md) | Especificação original aprovada (não é alterada; mudanças viram decisões) |
+| [fluxo-clivdesk.md](fluxo-clivdesk.md) | Fluxograma do ClivDesk – suporte (objetivos CV1 a CV4, caminhos de contato, FAQ e chamado, tela de Contatos) |
 | [funcionalidades.md](funcionalidades.md) | Funções por fase e o status de cada uma |
 | [arquitetura.md](arquitetura.md) | Como o sistema é montado: banco, API, jobs, e-mails, telas e monitoramento |
 | [modelo-de-dados.md](modelo-de-dados.md) | Tabelas, campos, índices e funções do banco |
