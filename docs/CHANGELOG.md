@@ -2,6 +2,14 @@
 
 ## [Não publicado]
 
+- Aba "Contatos" (solicitações de contato) do time, só no protótipo (16/12/2026). Funcionalidade nova na demonstração. Sem back-end, sem migration e sem mudança na API real.
+  - Origem: quadros "Contato – Our side" e "ClivDesk – suporte" do Confluence. Menu "Contatos" (módulo `contatos`), tela `web/src/sistema/Contatos.tsx`, rotas da API de demonstração em `web/src/demo/rotasContatos.ts` (que definem o contrato), tipos em `web/src/api/tiposSistema.ts` e estilo em `sistema.css`.
+  - Regras: o assunto define a prioridade; status `novo`, `aguardando_cliente`, `aguardando_time` e `resolvido`; trâmites como troca de e-mail; aviso "Você tem uma nova solicitação de contato"; resolvido vira estatística (em aberto, aguardando nós, resolvidos em 30 dias, tempo médio).
+  - Documentado em `docs/funcionalidades.md`, `docs/telas.md` e `docs/api.md` (seção "Contatos (protótipo)").
+  - > A confirmar: o que é o campo "valor" (tratado como reais, opcional); a lista final de assuntos e prioridades (configurável por conta); a tela do cliente para solicitar contato; o back-end real (tabelas, RLS, e-mail).
+  - > Alerta de arquitetura: princípio 3 (multiempresa). Os dados de contatos ficam no estado do navegador e não têm `conta_id`. O back-end real precisa de tabelas com `conta_id` e RLS e de consultas filtradas por conta.
+  - Verificação dos demais princípios: a tela só fala com a API (princípio 1) e o código não usa tabelas do Silva Connect (princípio 2). Os clientes entram por referência (princípio 4). Os assuntos serão configuráveis por conta no back-end (princípio 5).
+
 - Escopo da integração com o Silva Connect, para validação (14/12/2026). Só documentação. Nenhum código, API, banco ou migration mudou.
   - Arquivos novos: `docs/escopo-integracao-silva-connect.html` e `docs/escopo-integracao-silva-connect.pdf` (gerado do HTML). Listados em `docs/README.md`.
   - O documento descreve que o cliente usa só a aba "Chamados" (`<SuporteTickets>`) e o botão flutuante (`<MenuSuporte>`: abrir chamado, meus chamados e chat ao vivo), tudo via API. O time de suporte usa a Central de Suporte fora do Silva Connect.

@@ -11,7 +11,7 @@ export type NomeTela =
   // time
   | "inicio" | "fila" | "chamados" | "kanban" | "configuracoes"
   | "chat" | "chat-historico" | "chat-equipe"
-  | "clientes" | "empresas" | "importar"
+  | "clientes" | "empresas" | "importar" | "contatos"
   | "avaliacoes" | "chatbots" | "artigos"
   | "indicadores" | "relatorios" | "relatorio" | "personalizados" | "exportar"
   | "admin" | "atendente";

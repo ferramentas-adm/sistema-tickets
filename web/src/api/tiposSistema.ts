@@ -183,3 +183,42 @@ export type AtividadeAtendente = {
   tratativas: { ticket_id: string; numero: number; assunto: string; cliente: string | null; texto: string; em: string }[];
   chats: { id: string; numero: number; cliente: string; status: string; atendido_em: string | null; encerrado_em: string | null }[];
 };
+
+// ---------------------------------------------------------------- solicitações de contato (protótipo)
+// Aba "Contatos" do time: o cliente ou o time pede um contato; a conversa segue em trâmites,
+// como uma troca de e-mail; quando resolvido, vira estatística para o cliente e para o atendente.
+
+/** Assunto do contato. É ele que define a prioridade ([A DEFINIR] a lista final, configurável por conta). */
+export type AssuntoContato = { id: string; nome: string; prioridade: "baixa" | "normal" | "alta" | "urgente"; ativo: boolean };
+
+/** novo: ninguém respondeu · aguardando_cliente: o time respondeu por último · aguardando_time: o cliente respondeu por último. */
+export type StatusContato = "novo" | "aguardando_cliente" | "aguardando_time" | "resolvido";
+
+export type Contato = {
+  id: string;
+  numero: number;
+  /** Quem pediu o contato: o cliente (pela plataforma) ou o time. */
+  origem: "cliente" | "time";
+  cliente: { id: string; nome: string; email: string; empresa: string | null };
+  assunto: { id: string; nome: string; prioridade: AssuntoContato["prioridade"] };
+  /** Campo "valor" do quadro do Confluence. [A DEFINIR] o que representa; tratado como valor em reais, opcional. */
+  valor: number | null;
+  responsavel: { id: string; nome: string } | null;
+  status: StatusContato;
+  criado_em: string;
+  ultimo_tramite_em: string;
+  tramites_qtd: number;
+  resolvido_em: string | null;
+};
+
+export type TramiteContato = {
+  id: string;
+  lado: "cliente" | "time";
+  autor_nome: string;
+  corpo: string;
+  /** O cliente recebeu o aviso por e-mail ("Você tem uma nova solicitação de contato"). */
+  email_enviado: boolean;
+  criado_em: string;
+};
+
+export type ResumoContatos = { em_aberto: number; aguardando_time: number; resolvidos_30d: number; tempo_medio_resolucao_h: number | null };

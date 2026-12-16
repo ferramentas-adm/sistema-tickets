@@ -22,6 +22,7 @@ import { Administracao } from "./sistema/Admin";
 import { AtividadeAtendente } from "./sistema/Atendente";
 import { ConsoleChat, HistoricoChat, WidgetChat } from "./sistema/Chat";
 import { Clientes, Empresas, ImportarClientes } from "./sistema/Clientes";
+import { Contatos } from "./sistema/Contatos";
 import { Inicio } from "./sistema/Painel";
 import { Relatorios } from "./sistema/Relatorios";
 import { Artigos } from "./sistema/Satisfacao";
@@ -153,6 +154,7 @@ function TelasTime() {
     case "inicio": case "central": return <Inicio />;
     case "chat": return so("chat.atender", <ConsoleChat />);
     case "chat-historico": return so("chat.atender", <HistoricoChat />);
+    case "contatos": return <Contatos />;
     case "clientes": return so("clientes.ver", <Clientes />);
     case "empresas": return so("clientes.ver", <Empresas />);
     case "importar": return so("clientes.editar", <ImportarClientes />);

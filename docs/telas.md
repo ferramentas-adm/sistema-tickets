@@ -145,6 +145,7 @@ Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referên
 | Início | Atalhos, indicadores e meus chamados (personalizável) | Time (módulo `inicio`) |
 | Chamados | Item único, sem submenus. Duas abas, "Sem responsável" e "Com responsável" ("Comigo" para quem não tem `chamados.ver_todos`), com filtros dentro da tela e visualização Lista ou Quadro. O item "Meus chamados" saiu do menu em 10/12/2026 | Existe no real |
 | Chat ao vivo | Atendimento, Histórico | `chat.atender` |
+| Contatos | Item único (módulo `contatos`, sem permissão própria; só o time). Solicitações de contato: resumo, abas Em aberto, Resolvidos e Todos, filtros, tabela, botão "Novo contato" e gaveta de detalhe com trâmites. Só na demonstração | Time. Protótipo |
 | Clientes | Clientes, Empresas, Importar clientes | `clientes.ver`; importar: `clientes.editar` |
 | Relatórios | Item único. Indicadores e relatórios na mesma tela, com abas (Chamados, Satisfação, Chat ao vivo, Canais e acessos) e "Exportar dados" dentro de cada aba | `relatorios.ver`; aba Satisfação: `satisfacao.ver`; exportar: `relatorios.exportar`. Existe no real (módulo `relatorios`) |
 | Base de conhecimento | Artigos (perguntas e respostas por produto) | `artigos.editar` para criar, editar e apagar; quem não tem só lê. Existe no real (módulo `artigos`) |
@@ -205,6 +206,16 @@ O grupo "Satisfação" saiu do menu: as avaliações estão na aba Satisfação 
   - Filtros (desativados com a distribuição desligada): "Só para quem está online" (pausa e offline ficam de fora), "Ao escalar, entregar para alguém da nova fila" e "Limite de chamados abertos por pessoa" (0 a 500; 0 = sem limite). Botões Salvar e Cancelar; valem para os próximos chamados.
   - **Filas agora** (atualiza a cada 15 segundos): para cada fila ativa, quantos chamados estão sem responsável, quem é o próximo a receber e a tabela de membros com status, chamados abertos, último recebido ("nunca" se for o caso) e se recebe ("Não (não está online)" ou "Não (no limite)").
   - **Distribuir agora** (por fila) e **Distribuir todos agora** entregam os chamados que já estão sem responsável. Ficam desabilitados com a distribuição desligada, sem chamados pendentes ou com alterações não salvas. A tela diz quantos foram distribuídos e quantos seguem sem responsável porque ninguém pode receber.
+- **Contatos** (`Contatos.tsx`, tela `contatos`, protótipo de 16/12/2026): solicitações de contato do cliente ou do time. Fonte: quadros "Contato – Our side" e "ClivDesk – suporte" do Confluence. Só aparece para o time; o cliente recebe `403 sem_permissao` nas rotas. Usa as rotas `/contatos` da API de demonstração (`web/src/demo/rotasContatos.ts`). Não existe back-end real.
+  - **Resumo** no topo: em aberto, aguardando nós (novos ou com resposta do cliente), resolvidos nos últimos 30 dias e tempo médio até resolver (em horas, últimos 30 dias).
+  - **Abas:** Em aberto (padrão), Resolvidos e Todos.
+  - **Filtros:** busca por nome, empresa, assunto ou `#número`; assunto; responsável (inclui "sem responsável"); quem pediu (cliente ou time). A tabela ordena por número, cliente, assunto, valor, último trâmite, responsável e prioridade.
+  - **Novo contato** (gaveta): escolher o cliente (busca por nome, e-mail ou empresa), assunto, valor (opcional, em reais), responsável (padrão: quem está criando) e mensagem de pelo menos 10 caracteres. A opção "avisar por e-mail" vem marcada. O contato nasce com origem "time" e status "aguardando cliente".
+  - **Detalhe** (gaveta): trocar o responsável ou o assunto, ver os trâmites (cada um mostra se o aviso saiu por e-mail), responder ao cliente (com a opção de já resolver), resolver e reabrir. Não dá para responder a contato resolvido: reabra antes.
+  - **Regras:** o assunto define a prioridade (baixa, normal, alta ou urgente). Status: novo (ninguém respondeu), aguardando cliente (o time respondeu por último), aguardando time (o cliente respondeu por último) e resolvido. Resolvido vira estatística. O e-mail ao cliente tem o título "Você tem uma nova solicitação de contato".
+  - > A confirmar: a tela do lado do cliente (solicitar contato) ainda não existe nem tem desenho.
+  - > A confirmar: o que o campo "valor" representa. Hoje é tratado como valor em reais, opcional.
+  - > A confirmar: a lista final de assuntos e prioridades, que deve ser configurável por conta. Hoje há 7 assuntos fixos na demonstração.
 - **Acompanhamento do atendente** (`Atendente.tsx`, tela `atendente`): abre ao clicar no nome do atendente em Relatórios, Equipe e pausas e Usuários e acessos. Usa `GET /equipe/{id}/atividade`. Mostra:
   - resumo (abertos, aguardando cliente, vencidos, resolvidos em 30 dias, TMR, nota média e chats ativos);
   - chamados em aberto, do mais antigo para o mais novo, com o tempo correndo, o prazo e o último envio ao cliente;

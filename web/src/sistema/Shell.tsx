@@ -20,6 +20,8 @@ export const MENU: Grupo[] = [
     { rotulo: "Atendimento", tela: { nome: "chat" }, contador: "chats" },
     { rotulo: "Histórico", tela: { nome: "chat-historico" } },
   ] }] },
+  // Solicitações de contato (protótipo: só na demonstração até existir o back-end).
+  { id: "contatos", rotulo: "Contatos", icone: "contato", tela: { nome: "contatos" }, modulo: "contatos" },
   { id: "clientes", rotulo: "Clientes", icone: "clientes", modulo: "clientes", perm: "clientes.ver", secoes: [{ itens: [
     { rotulo: "Clientes", tela: { nome: "clientes" } },
     { rotulo: "Empresas", tela: { nome: "empresas" } },
