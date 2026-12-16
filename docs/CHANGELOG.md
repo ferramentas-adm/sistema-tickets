@@ -2,6 +2,8 @@
 
 ## [Não publicado]
 
+- Removido o workflow `.github/workflows/docs.yml` (documentação automática no GitHub com a API da Anthropic), a pedido do usuário em 16/12/2026: a conta não usa essa API e o check falhava em todo pull request. A documentação continua sendo atualizada pelo subagente `documentador` antes de cada commit.
+
 - Contatos: o "valor" do quadro do Confluence é o texto escrito no contato, não um valor em reais (confirmado em 16/12/2026). Saiu o campo em reais; a tabela ganhou a coluna Mensagem com um trecho do primeiro trâmite (campo `mensagem` em `GET /contatos`).
 
 - Aba "Contatos" (solicitações de contato) do time, só no protótipo (16/12/2026). Funcionalidade nova na demonstração. Sem back-end, sem migration e sem mudança na API real.

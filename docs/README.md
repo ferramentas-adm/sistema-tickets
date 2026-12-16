@@ -1,6 +1,6 @@
 # Documentação – Sistema de Tickets
 
-Esta pasta descreve o que o sistema faz **hoje**. Ela é mantida pelo subagente `documentador` (Claude Code) e conferida a cada pull request pelo workflow `docs.yml`.
+Esta pasta descreve o que o sistema faz **hoje**. Ela é mantida pelo subagente `documentador` (Claude Code).
 
 O que ainda não foi construído aparece como **Planejado**. Onde o código difere do escopo, o documento traz `> Divergência do planejado:`; o que ainda depende de decisão aparece como `> A confirmar:`.
 
