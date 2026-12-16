@@ -24,7 +24,6 @@ Módulo de chamados de suporte. Começa dentro do Silva Connect, mas é constru�
 - A documentação fica em `/docs` e precisa refletir o código de hoje.
 - **Ao terminar qualquer funcionalidade, endpoint, migration, regra de SLA ou tela, chame o subagente `documentador` antes do commit.**
 - Para documentar manualmente: `/documentar`.
-- No GitHub, o workflow `docs.yml` confere cada pull request e completa a documentação que faltar.
 
 ## Convenções
 

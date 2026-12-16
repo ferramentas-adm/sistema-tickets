@@ -1223,6 +1223,117 @@ Mudanças em rotas que já existem: `GET /me` ganhou `papel`, `permissoes_sistem
 
 > Divergência do planejado: o escopo aprovado deixava o chat ao vivo fora do MVP, e avaliação e dashboard eram da fase 2. Veja a decisão 0009.
 
+## Contatos (protótipo)
+
+> Atenção: estas rotas existem só na API de demonstração em memória (`web/src/demo/rotasContatos.ts`). Não há back-end real, tabela nem e-mail. O arquivo define o contrato que o back-end vai seguir. Tipos em `web/src/api/tiposSistema.ts` (`Contato`, `TramiteContato`, `AssuntoContato`, `ResumoContatos`). Origem: quadros "Contato – Our side" e "ClivDesk – suporte" do Confluence (pedido de 16/12/2026).
+
+Perfis: só o time (qualquer perfil diferente de cliente). O cliente recebe `403 sem_permissao`. Não há permissão própria da matriz de papéis.
+
+Regras: o assunto define a prioridade (`baixa`, `normal`, `alta`, `urgente`). Status: `novo`, `aguardando_cliente`, `aguardando_time`, `resolvido`. A conversa é feita em trâmites, como uma troca de e-mail. O aviso ao cliente usa o título "Você tem uma nova solicitação de contato".
+
+| Rota | O que faz |
+| --- | --- |
+| `GET /contatos` | Lista contatos |
+| `POST /contatos` | Cria um contato e o primeiro trâmite |
+| `GET /contatos/{id}` | Contato e trâmites |
+| `PATCH /contatos/{id}` | Troca `responsavel_id` (ou `null`) e `assunto_id` |
+| `POST /contatos/{id}/tramites` | Responde ao cliente |
+| `POST /contatos/{id}/resolver` | Marca como resolvido |
+| `POST /contatos/{id}/reabrir` | Volta para `aguardando_time` |
+| `GET /contatos/assuntos` | Assuntos ativos, com prioridade |
+| `GET /contatos/resumo` | Números para os cartões da tela |
+| `GET /contatos/responsaveis` | Membros do time ativos (`id`, `nome`) |
+| `GET /contatos/clientes` | Clientes ativos (`id`, `nome`, `email`, `empresa`) |
+
+### GET /contatos
+
+Parâmetros de consulta, todos opcionais:
+
+- `situacao`: `abertos` (padrão), `resolvidos` ou `todos`.
+- `busca`: texto no `#número`, nome do cliente, empresa e assunto.
+- `assunto_id`, `origem` (`cliente` ou `time`).
+- `responsavel_id`: o id do responsável ou `sem` (sem responsável).
+- `ordenar`: `-criado_em` (padrão), `criado_em`, `nome`, `-nome`, `assunto`, `ultimo_tramite_em`, `responsavel` ou `prioridade`. O prefixo `-` inverte a ordem.
+
+```
+GET /contatos?situacao=abertos&responsavel_id=sem&ordenar=prioridade
+```
+
+```json
+{
+  "dados": [
+    {
+      "id": "c-001", "numero": 12, "origem": "cliente",
+      "cliente": { "id": "u-10", "nome": "Maria Exemplo", "email": "maria@exemplo.com.br", "empresa": "Empresa Exemplo" },
+      "assunto": { "id": "as-financeiro", "nome": "Financeiro e cobrança", "prioridade": "alta" },
+      "mensagem": "Recebi duas cobranças da mensalidade de dezembro…", "responsavel": null, "status": "novo",
+      "criado_em": "2026-12-16T12:00:00Z", "ultimo_tramite_em": "2026-12-16T12:00:00Z",
+      "tramites_qtd": 1, "resolvido_em": null
+    }
+  ],
+  "total": 1
+}
+```
+
+Erros: `403 sem_permissao`.
+
+### POST /contatos
+
+Corpo:
+
+- `cliente_id` (obrigatório, usuário com perfil cliente).
+- `assunto_id` (obrigatório, assunto ativo).
+- `mensagem` (obrigatória, mínimo de 10 caracteres).
+- `responsavel_id` (opcional; sem ele, quem cria vira o responsável).
+- `avisar_email` (opcional; `false` não avisa o cliente).
+
+```json
+{ "cliente_id": "u-10", "assunto_id": "as-contrato", "responsavel_id": "u-02",
+  "mensagem": "Olá! O contrato vence em 30 dias. Podemos conversar sobre a renovação?", "avisar_email": true }
+```
+
+Resposta `200`: o objeto contato (formato acima), com `origem: "time"` e `status: "aguardando_cliente"`.
+
+Erros: `400 validacao` (campos `cliente_id`, `assunto_id` ou `mensagem`); `403 sem_permissao`.
+
+### GET /contatos/{id}
+
+Resposta: `{ "contato": { ... }, "tramites": [ { "id", "lado", "autor_nome", "corpo", "email_enviado", "criado_em" } ] }`. `lado` é `cliente` ou `time`.
+
+Erros: `404 nao_encontrado`; `403 sem_permissao`.
+
+### PATCH /contatos/{id}
+
+Corpo: `{ "responsavel_id": "u-02" }` e/ou `{ "assunto_id": "as-outros" }`. Resposta: o contato. Erros: `400 validacao` (`assunto_id`), `404 nao_encontrado`, `403 sem_permissao`.
+
+### POST /contatos/{id}/tramites
+
+Corpo: `{ "corpo": "Já ajustamos a cobrança.", "resolver": false }`. `corpo` tem pelo menos 2 caracteres. O contato vai para `aguardando_cliente`; sem responsável, quem respondeu assume. Com `resolver: true`, vai direto para `resolvido`. Resposta: o contato.
+
+Erros: `400 validacao` (`corpo`); `409 contato_resolvido` (reabra antes de responder); `404 nao_encontrado`; `403 sem_permissao`.
+
+### POST /contatos/{id}/resolver e POST /contatos/{id}/reabrir
+
+Sem corpo (`{}`). Resposta: o contato. Reabrir limpa `resolvido_em`.
+
+Erros: `409 transicao_invalida` (resolver contato já resolvido, ou reabrir contato que não está resolvido); `404 nao_encontrado`; `403 sem_permissao`.
+
+### GET /contatos/resumo
+
+```json
+{ "em_aberto": 7, "aguardando_time": 3, "resolvidos_30d": 4, "tempo_medio_resolucao_h": 120 }
+```
+
+`aguardando_time` conta `novo` e `aguardando_time`. `tempo_medio_resolucao_h` é a média em horas dos resolvidos nos últimos 30 dias (`null` se não houver).
+
+### GET /contatos/assuntos, /responsaveis e /clientes
+
+Resposta: `{ "dados": [ ... ] }`. Assunto: `{ "id", "nome", "prioridade", "ativo" }`.
+
+> A confirmar: a lista final de assuntos e prioridades (configurável por conta), a paginação e o back-end real (tabelas com `conta_id` e RLS, envio do e-mail).
+
+> Divergência do planejado: a demonstração não filtra por `conta_id` nem grava em banco; o estado fica no navegador. O back-end real deve filtrar tudo por `conta_id`.
+
 ## Webhooks (fase 2)
 
 > Não implementado. A tabela é o planejado.

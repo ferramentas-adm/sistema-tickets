@@ -465,3 +465,81 @@
 .suporte .menu-suporte-topo .espaco { flex: 1; }
 .suporte .menu-suporte-corpo { flex: 1; overflow-y: auto; padding: 1rem; padding-bottom: 96px; }
 .suporte .menu-suporte-corpo .tela { max-width: none; margin: 0; padding: 0; }
+
+/* ---------------------------------------------------------------- Contatos (solicitações de contato) */
+.suporte .contatos-intro { margin: -.4rem 0 1rem; max-width: 75ch; }
+.suporte .contatos .kpi { text-align: left; font: inherit; color: inherit; }
+.suporte .contatos .kpi-clicavel { cursor: pointer; }
+.suporte .contatos .kpi-ativo { border-color: var(--cor-marca); box-shadow: 0 0 0 1px var(--cor-marca); }
+.suporte .busca-contatos { min-width: 280px; flex: 1 1 280px; max-width: 420px; }
+.suporte .filtros-barra .ordenar { display: inline-flex; align-items: center; gap: .4rem; }
+.suporte .filtros-barra .ordenar span { font-size: .85rem; color: var(--cor-discreto); }
+.suporte .tabela-contatos .col-numero { width: 4rem; }
+.suporte .th-ordenar { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; display: inline-flex; gap: .25rem; align-items: center; }
+.suporte .th-ordenar span { opacity: .45; }
+.suporte .th-ordenar.ativo { color: var(--cor-marca); }
+.suporte .th-ordenar.ativo span { opacity: 1; }
+.suporte .tabela-contatos tbody tr { cursor: pointer; }
+.suporte .tabela-contatos tbody tr:hover { background: #f7f9fc; }
+.suporte .tabela-contatos tbody tr:focus-visible { outline-offset: -3px; }
+.suporte .linha-pendente td:first-child { box-shadow: inset 3px 0 0 var(--cor-marca); }
+.suporte .linha-pendente strong { font-weight: 700; }
+.suporte .assunto-celula { display: block; }
+.suporte .assunto-meta { display: flex; gap: .35rem; align-items: center; margin-top: .2rem; flex-wrap: wrap; }
+.suporte .selo-origem { font-size: .74rem; color: var(--cor-discreto); }
+.suporte .vazio-tabela { text-align: center; padding: 2rem; }
+.suporte .prio-urgente { background: #fde8e7; color: #b42318; }
+.suporte .prio-alta { background: #fff1db; color: #93370d; }
+.suporte .prio-normal { background: #eaf1fb; color: #1f4f99; }
+.suporte .prio-baixa { background: #eef0f3; color: #4a5361; }
+.suporte .st-contato-novo { background: #eaf1fb; color: #1f4f99; }
+.suporte .st-contato-aguardando_time { background: #fff1db; color: #93370d; }
+.suporte .st-contato-aguardando_cliente { background: #eef0f3; color: #4a5361; }
+.suporte .st-contato-resolvido { background: #e6f4ea; color: #146c2e; }
+
+.suporte .gaveta-fundo { position: fixed; inset: 0; background: rgba(16, 24, 40, .35); z-index: 60; display: flex; justify-content: flex-end; }
+.suporte .gaveta { background: #fff; width: min(620px, 100%); height: 100%; display: flex; flex-direction: column; box-shadow: -8px 0 24px rgba(16, 24, 40, .12); }
+.suporte .gaveta-topo { display: flex; align-items: center; justify-content: space-between; padding: .9rem 1.2rem; border-bottom: 1px solid #e3e7ee; }
+.suporte .gaveta-topo h2 { margin: 0; font-size: 1.15rem; }
+.suporte .gaveta-corpo { padding: 1rem 1.2rem 1.4rem; overflow-y: auto; flex: 1; }
+.suporte .gaveta-rodape { position: sticky; bottom: -1.4rem; background: #fff; padding: .8rem 0; border-top: 1px solid #e3e7ee; display: flex; justify-content: flex-end; gap: .5rem; }
+.suporte .form-contato fieldset { margin-bottom: 1rem; }
+.suporte .form-contato legend { font-weight: 700; padding: 0 .3rem; }
+.suporte .form-contato textarea { width: 100%; resize: vertical; }
+.suporte .lista-escolha { list-style: none; margin: .4rem 0 0; padding: 0; border: 1px solid #e3e7ee; border-radius: 8px; max-height: 240px; overflow-y: auto; }
+.suporte .lista-escolha li { border-bottom: 1px solid #eef0f3; }
+.suporte .lista-escolha li:last-child { border-bottom: 0; }
+.suporte .lista-escolha li.discreto { padding: .5rem .7rem; }
+.suporte .lista-escolha button { width: 100%; text-align: left; background: none; border: 0; padding: .5rem .7rem; font: inherit; color: inherit; cursor: pointer; }
+.suporte .lista-escolha button:hover { background: #f2f6fd; }
+.suporte .cliente-escolhido { display: flex; align-items: center; gap: .7rem; }
+.suporte .cliente-escolhido .botao-link { margin-left: auto; }
+.suporte .campo-moeda { display: flex; align-items: center; border: 1px solid var(--cor-borda); border-radius: 6px; padding-left: .55rem; background: #fff; }
+.suporte .campo-moeda input { border: 0; flex: 1; }
+.suporte .campo-moeda span { color: var(--cor-discreto); }
+.suporte .contato-cabecalho { border: 1px solid #e3e7ee; border-radius: 12px; padding: .9rem 1rem; margin-bottom: 1rem; }
+.suporte .contato-titulo { display: flex; justify-content: space-between; gap: .6rem; align-items: flex-start; flex-wrap: wrap; font-size: 1.05rem; margin-bottom: .6rem; }
+.suporte .contato-fatos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; margin: 0; }
+.suporte .contato-fatos dt { font-size: .78rem; color: var(--cor-discreto); font-weight: 600; }
+.suporte .contato-fatos dd { margin: .1rem 0 0; }
+.suporte .tramites-titulo { font-size: 1rem; margin: 0 0 .5rem; }
+.suporte .tramites-contato { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; flex-direction: column; gap: .6rem; }
+.suporte .tramite { border: 1px solid #e3e7ee; border-radius: 10px; padding: .7rem .85rem; background: #fff; }
+.suporte .tramite.lado-cliente { background: #fafbfd; border-left: 3px solid #98a2b3; }
+.suporte .tramite.lado-time { border-left: 3px solid var(--cor-marca); }
+.suporte .tramite header { display: flex; align-items: center; gap: .55rem; margin-bottom: .35rem; }
+.suporte .tramite header time { margin-left: auto; font-size: .8rem; }
+.suporte .tramite p { margin: 0; white-space: pre-wrap; }
+.suporte .tramite-email { display: block; margin-top: .35rem; }
+.suporte .caixa-tramite .acoes { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.suporte .caixa-tramite .espaco { flex: 1; }
+.suporte .contato-resolvido { background: #e6f4ea; border-radius: 10px; padding: .8rem 1rem; }
+.suporte .contato-resolvido p { margin: 0 0 .6rem; }
+@media (max-width: 700px) { .suporte .contato-fatos { grid-template-columns: 1fr; } }
+.suporte .tabela-contatos th { white-space: nowrap; }
+.suporte .tabela-contatos td:nth-child(5) { white-space: nowrap; }
+.suporte .contatos .filtros-barra select { max-width: 240px; }
+.suporte .campo .campo-moeda input, .suporte .campo-moeda input:focus { border: 0; outline: none; box-shadow: none; }
+.suporte .campo-moeda:focus-within { outline: 3px solid var(--cor-marca); outline-offset: 2px; }
+.suporte .tabela-contatos .col-mensagem { min-width: 220px; max-width: 320px; }
+.suporte .trecho-mensagem { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--cor-discreto); font-size: .9rem; }

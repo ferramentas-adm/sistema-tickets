@@ -91,7 +91,6 @@ Leia primeiro:
 - **Antes de commitar:**
   - Rode os testes.
   - Atualize a documentação em `docs/` (com Claude Code: subagente `documentador` ou `/documentar`).
-  - No pull request, o workflow `docs.yml` confere se a documentação ficou completa.
 - **Para continuar com o Claude Code:** [CONTINUAR.md](CONTINUAR.md) tem um texto pronto para colar numa conversa nova. As contagens de testes nele são antigas; os números atuais estão em `docs/como-rodar.md`.
 
 ## Pendências conhecidas

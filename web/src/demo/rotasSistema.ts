@@ -7,6 +7,7 @@ import type { Artigo, BlocoChatbot, Chat, Chatbot, Painel, UsuarioEquipe } from 
 import type { Estado, TicketDemo, UsuarioDemo } from "./dados";
 import type { ChatDemo, EstadoSistema } from "./dadosSistema";
 import * as M from "./metricas";
+import { rotasContatos } from "./rotasContatos";
 
 export type Ctx = {
   estado: Estado;
@@ -152,6 +153,9 @@ export function rotearSistema(ctx: Ctx, metodo: string, partes: string[], q: URL
   const [a, b, d, f] = partes;
   const base = { e, s, agora: Date.now() };
   const time = u.perfil !== "cliente";
+
+  // ---------- solicitações de contato (aba Contatos)
+  if (a === "contatos") return rotasContatos(ctx, metodo, partes, q, c);
 
   // ---------- painel e relatórios
   if (a === "painel" && metodo === "GET") {
