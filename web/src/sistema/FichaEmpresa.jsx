@@ -1,5 +1,6 @@
 // CNPJ nas telas internas (docs/designs/cadastro-cnpj.md):
-// - Clientes › empresa: ficha da empresa cliente (dados da Receita, origem do CNPJ, edição e "Atualizar da Receita");
+// - Clientes › empresa: ficha da empresa cliente (dados da Receita, origem do CNPJ, edição e "Atualizar da Receita"),
+//   o colaborador responsável e a aba Documentos (docs/designs/meus-documentos.md);
 // - Administração › Conta: ficha da conta assinante (nicho, responsável, CNPJ), só do Operador da conta (papel Dono);
 // - "Nova empresa cliente": CNPJ primeiro, com a prévia dos dados da Receita antes de salvar, e o nome de usuário.
 // "Atualizar da Receita" é só do Operador (papel "Dono" vindo de /me), 5 por hora por conta.
@@ -9,6 +10,7 @@ import { normalizarCnpj } from "../../../compartilhado/cnpj.js";
 import { cnpjApi } from "../api/cliente";
 import { AvisoIrregular, DadosReceita, formatarCnpj, IdentidadeEmpresa, PreviaReceita, propsInputCnpj, useCampoCnpj } from "../componentes/cnpj";
 import { Aviso, Cabecalho, Carregando, MensagemErro } from "../componentes/comuns";
+import { documentosApi, NavegadorDocumentos } from "../componentes/documentos";
 import { useCarregar, useSuporte } from "../contexto";
 
 const PAPEIS_RECEITA = ["Dono"];
@@ -79,7 +81,7 @@ const vazio = (v) => (v === null || v === undefined ? "" : String(v));
  * Edição da ficha: nome, (nicho), CNPJ e contato do responsável. Manda só o que mudou.
  * podeCnpj: false mostra o CNPJ sem edição (conta: só o Operador troca).
  */
-function FormFicha({ ficha, comNicho = false, podeCnpj = true, dicaCnpj, salvar, aoCancelar }) {
+function FormFicha({ ficha, comNicho = false, podeCnpj = true, dicaCnpj, rotuloContato = "Contato do responsável", salvar, aoCancelar }) {
     const { api } = useSuporte();
     const [f, setF] = useState({
         nome: vazio(ficha.nome), nicho: vazio(ficha.nicho), responsavel_nome: vazio(ficha.responsavel_nome),
@@ -142,7 +144,7 @@ function FormFicha({ ficha, comNicho = false, podeCnpj = true, dicaCnpj, salvar,
             : <CampoFicha rotulo="CNPJ" nome="cnpj" value={ficha.cnpj ? formatarCnpj(ficha.cnpj) : "Sem CNPJ"} readOnly dica={dicaCnpj}/>}
       </div>
       {podeCnpj && normalizarCnpj(cnpj.texto) !== ficha.cnpj && <ConsultaInterna campo={cnpj} textoFora="Não conseguimos consultar a Receita agora. O CNPJ é salvo e os dados vêm depois."/>}
-      <p className="ficha-subtitulo">Contato do responsável</p>
+      <p className="ficha-subtitulo">{rotuloContato}</p>
       <div className="ficha-form">
         <CampoFicha rotulo="Nome" nome="responsavel_nome" value={f.responsavel_nome} onChange={muda("responsavel_nome")} erro={erros.responsavel_nome}/>
         <CampoFicha rotulo="E-mail" nome="responsavel_email" type="email" value={f.responsavel_email} onChange={muda("responsavel_email")} erro={erros.responsavel_email}/>
@@ -157,14 +159,15 @@ function FormFicha({ ficha, comNicho = false, podeCnpj = true, dicaCnpj, salvar,
 
 /**
  * Bloco só de leitura: nome de usuário em destaque com a razão social embaixo, CNPJ e situação,
- * (nicho) e o contato do responsável.
+ * (nicho) e o contato do responsável. contatoCliente: empresa cliente, onde o contato é a pessoa do
+ * lado do cliente (o colaborador responsável da equipe fica num bloco à parte).
  */
-function Identificacao({ ficha, comNicho, podeEditar, aoEditar }) {
+function Identificacao({ ficha, comNicho, contatoCliente = false, podeEditar, aoEditar }) {
     const linhas = [
         ...(comNicho ? [["Nicho", ficha.nicho || "—"]] : []),
-        ["Responsável", ficha.responsavel_nome || "—"],
-        ["E-mail do responsável", ficha.responsavel_email || "—"],
-        ["Telefone do responsável", ficha.responsavel_telefone || "—"],
+        [contatoCliente ? "Contato do cliente" : "Responsável", ficha.responsavel_nome || "—"],
+        [contatoCliente ? "E-mail do contato" : "E-mail do responsável", ficha.responsavel_email || "—"],
+        [contatoCliente ? "Telefone do contato" : "Telefone do responsável", ficha.responsavel_telefone || "—"],
     ];
     return (<section className="cartao" aria-labelledby="ficha-identificacao">
       <div className="cnpj-ficha-topo">
@@ -181,17 +184,74 @@ function Identificacao({ ficha, comNicho, podeEditar, aoEditar }) {
 
 // ---------------------------------------------------------------- empresa cliente
 
-/** Clientes › empresa: ficha da empresa cliente (GET /empresas-clientes/:id). */
+/**
+ * Colaborador responsável pela empresa cliente (Meus documentos): alguém da equipe que sobe e organiza
+ * os documentos dela. Trocar exige clientes.editar e documentos.gerenciar (ou o Operador, papel Dono).
+ */
+function ColaboradorResponsavel({ ficha, aoSalvar }) {
+    const { api, me, pode } = useSuporte();
+    const podeTrocar = pode("clientes.editar") && (me.papel === "Dono" || pode("documentos.gerenciar"));
+    const equipe = useCarregar(async () => (podeTrocar
+        ? (await api.get("/usuarios?por_pagina=100")).dados.filter((u) => u.perfil !== "cliente" && u.ativo)
+        : []), [podeTrocar]);
+    const atual = ficha.colaborador_responsavel_id ?? "";
+    const [escolha, setEscolha] = useState(atual);
+    const [erro, setErro] = useState(null);
+    const [ocupado, setOcupado] = useState(false);
+    const lista = equipe.dados ?? [];
+    // O responsável atual pode ter saído da lista (ex.: mais de 100 pessoas); continua como opção.
+    const opcoes = atual && !lista.some((u) => u.id === atual)
+        ? [{ id: atual, nome: ficha.colaborador_responsavel_nome ?? "Responsável atual" }, ...lista]
+        : lista;
+
+    async function salvar(e) {
+        e.preventDefault();
+        setOcupado(true);
+        setErro(null);
+        try {
+            await aoSalvar({ colaborador_responsavel_id: escolha || null });
+        }
+        catch (x) {
+            setErro(x);
+        }
+        finally {
+            setOcupado(false);
+        }
+    }
+
+    return (<section className="cartao" aria-labelledby="ficha-colaborador">
+      <h2 id="ficha-colaborador">Colaborador responsável</h2>
+      <p className="discreto">Pessoa da equipe que cuida desta empresa: envia e organiza os documentos dela, mesmo sem a permissão de gerenciar documentos.</p>
+      <MensagemErro erro={erro}/>
+      {podeTrocar ? (<form className="docs-acao-linha" onSubmit={salvar}>
+          <label className="campo docs-acao-campo" htmlFor="ficha-colaborador-select">
+            <span className="rotulo-oculto">Colaborador responsável</span>
+            <select id="ficha-colaborador-select" value={escolha} onChange={(e) => setEscolha(e.target.value)} disabled={equipe.carregando}>
+              <option value="">Sem colaborador responsável</option>
+              {opcoes.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
+            </select>
+          </label>
+          <button type="submit" className="botao-principal" disabled={ocupado || escolha === atual}>{ocupado ? "Salvando…" : "Salvar"}</button>
+        </form>) : (<p className="ficha-colaborador-atual"><strong>{ficha.colaborador_responsavel_nome ?? "Sem colaborador responsável"}</strong></p>)}
+      <MensagemErro erro={equipe.erro} aoTentar={equipe.recarregar}/>
+    </section>);
+}
+
+/** Clientes › empresa: ficha da empresa cliente (GET /empresas-clientes/:id), com a aba Documentos. */
 export function FichaEmpresaCliente({ id }) {
-    const { api, pode, voltar } = useSuporte();
+    const { api, me, pode, voltar } = useSuporte();
     const carga = useCarregar(() => cnpjApi.fichaEmpresa(api, id), [id]);
     const [ficha, setFicha] = useState(null);
     const [editando, setEditando] = useState(false);
     const [erro, setErro] = useState(null);
     const [ok, setOk] = useState(null);
+    const [aba, setAba] = useState("dados");
     const f = ficha ?? carga.dados;
     if (!f)
         return <div className="pagina">{carga.carregando ? <Carregando /> : <MensagemErro erro={carga.erro} aoTentar={carga.recarregar}/>}</div>;
+    // Documentos: documentos.ver, documentos.gerenciar, o Operador ou o colaborador responsável desta empresa.
+    const veDocumentos = me.papel === "Dono" || pode("documentos.ver") || pode("documentos.gerenciar")
+        || (!!f.colaborador_responsavel_id && f.colaborador_responsavel_id === me.usuario?.id);
 
     async function atualizar() {
         setErro(null);
@@ -207,19 +267,31 @@ export function FichaEmpresaCliente({ id }) {
 
     return (<div className="pagina">
       <Cabecalho titulo="Empresa cliente" aoVoltar={voltar}/>
-      <div className="ficha-empresa">
-        {f.cnpj_origem === "cliente" && <Aviso tipo="atencao" texto="Este CNPJ foi informado por um cliente. Confira se está certo."/>}
-        <MensagemErro erro={erro}/>
-        <Aviso tipo="sucesso" texto={ok}/>
-        {editando
-            ? <FormFicha ficha={f} aoCancelar={() => setEditando(false)} salvar={async (corpo) => {
+      {veDocumentos && (<div className="abas" role="tablist" aria-label="Ficha da empresa cliente">
+          <button type="button" role="tab" aria-selected={aba === "dados"} onClick={() => setAba("dados")}>Dados da empresa</button>
+          <button type="button" role="tab" aria-selected={aba === "documentos"} onClick={() => setAba("documentos")}>Documentos</button>
+        </div>)}
+      {veDocumentos && aba === "documentos" ? (<div className="ficha-documentos">
+          <p className="discreto">Os documentos de {f.nome}, nas pastas do modelo e nas pastas extras desta empresa. A pessoa da empresa cliente vê os mesmos arquivos em Meus documentos.</p>
+          <NavegadorDocumentos chave={id} carregar={() => documentosApi.daEmpresa(api, id)}/>
+        </div>) : (<div className="ficha-empresa">
+          {f.cnpj_origem === "cliente" && <Aviso tipo="atencao" texto="Este CNPJ foi informado por um cliente. Confira se está certo."/>}
+          <MensagemErro erro={erro}/>
+          <Aviso tipo="sucesso" texto={ok}/>
+          {editando
+            ? <FormFicha ficha={f} rotuloContato="Contato do cliente" aoCancelar={() => setEditando(false)} salvar={async (corpo) => {
+                    setFicha(await cnpjApi.editarEmpresa(api, id, corpo));
+                    setEditando(false);
+                    setOk("Alterações salvas.");
+                }}/>
+            : <Identificacao ficha={f} contatoCliente podeEditar={pode("clientes.editar")} aoEditar={() => { setOk(null); setEditando(true); }}/>}
+          <ColaboradorResponsavel key={f.colaborador_responsavel_id ?? "nenhum"} ficha={f} aoSalvar={async (corpo) => {
+                setOk(null);
                 setFicha(await cnpjApi.editarEmpresa(api, id, corpo));
-                setEditando(false);
-                setOk("Alterações salvas.");
+                setOk("Colaborador responsável salvo.");
             }}/>
-            : <Identificacao ficha={f} podeEditar={pode("clientes.editar")} aoEditar={() => { setOk(null); setEditando(true); }}/>}
-        <DadosReceita ficha={f} acoes={<BotaoAtualizar ficha={f} aoAtualizar={atualizar}/>}/>
-      </div>
+          <DadosReceita ficha={f} acoes={<BotaoAtualizar ficha={f} aoAtualizar={atualizar}/>}/>
+        </div>)}
     </div>);
 }
 
@@ -283,7 +355,7 @@ export function NovaEmpresaCliente({ aoCriar, aoCancelar }) {
         erro={erros.cnpj ?? (cnpj.estado === "invalido" ? cnpj.erro : undefined)}/>
       <ConsultaInterna campo={cnpj} textoFora="Não conseguimos consultar a Receita agora. Informe o nome de usuário para cadastrar assim mesmo: os dados vêm depois."/>
       <CampoNomeUsuario nome="nova-nome" value={nome} onChange={(e) => setNome(e.target.value)} erro={erros.nome} obrigatorio={fora} razaoSocial={cnpj.resumo?.razao_social}/>
-      <p className="ficha-subtitulo">Contato do responsável (opcional)</p>
+      <p className="ficha-subtitulo">Contato do cliente (opcional)</p>
       <div className="ficha-form">
         <CampoFicha rotulo="Nome" nome="nova-resp-nome" value={resp.responsavel_nome} onChange={mudaResp("responsavel_nome")} erro={erros.responsavel_nome}/>
         <CampoFicha rotulo="E-mail" nome="nova-resp-email" type="email" value={resp.responsavel_email} onChange={mudaResp("responsavel_email")} erro={erros.responsavel_email}/>

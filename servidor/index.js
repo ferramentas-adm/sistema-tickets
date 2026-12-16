@@ -15,6 +15,7 @@ import { enviarAnexos, urlDoAnexo } from "./rotas/anexos.js";
 import * as chat from "./rotas/chat.js";
 import * as cnpj from "./rotas/cnpj.js";
 import * as conhecimento from "./rotas/conhecimento.js";
+import * as documentos from "./rotas/documentos.js";
 import { processarEmails } from "./rotas/emails.js";
 import * as fase1 from "./rotas/fase1.js";
 import * as gerais from "./rotas/gerais.js";
@@ -193,6 +194,26 @@ rota("GET", "/artigos/:id", ({ c, p }) => conhecimento.verArtigo(c, p.id));
 rota("PATCH", "/artigos/:id", async ({ c, p, req }) => conhecimento.alterarArtigo(c, p.id, await lerJson(req)));
 rota("DELETE", "/artigos/:id", ({ c, p }) => conhecimento.apagarArtigo(c, p.id));
 rota("POST", "/artigos/:id/util", async ({ c, p, req }) => conhecimento.votarArtigo(c, p.id, await lerJson(req)));
+
+// Meus documentos, fase 1 (rotas/documentos.js, docs/designs/meus-documentos.md). Token da conta recusado (403).
+rota("GET", "/documentos/modelo", ({ c }) => documentos.verModelo(c));
+rota("POST", "/documentos/modelo/pastas", async ({ c, req }) => documentos.criarPastaModelo(c, await lerJson(req)));
+rota("PATCH", "/documentos/modelo/pastas/:id", async ({ c, p, req }) => documentos.alterarPastaModelo(c, p.id, await lerJson(req)));
+rota("POST", "/documentos/modelo/pastas/:id/arquivar", ({ c, p }) => documentos.arquivarPastaModelo(c, p.id));
+rota("GET", "/meus-documentos", ({ c }) => documentos.meusDocumentos(c));
+rota("GET", "/empresas-clientes/:id/documentos", ({ c, p }) => documentos.documentosDaEmpresa(c, p.id));
+rota("GET", "/empresas-clientes/:id/documentos/lixeira", ({ c, p }) => documentos.lixeiraDaEmpresa(c, p.id));
+rota("POST", "/empresas-clientes/:id/pastas", async ({ c, p, req }) => documentos.criarPasta(c, p.id, await lerJson(req)));
+rota("POST", "/pastas-documentos/:id/arquivos", ({ c, p, req }) => documentos.enviarDocumentos(c, p.id, req));
+rota("PATCH", "/pastas-documentos/:id", async ({ c, p, req }) => documentos.alterarPasta(c, p.id, await lerJson(req)));
+rota("POST", "/pastas-documentos/:id/lixeira", ({ c, p }) => documentos.pastaParaLixeira(c, p.id));
+rota("POST", "/pastas-documentos/:id/restaurar", ({ c, p }) => documentos.restaurarPasta(c, p.id));
+rota("DELETE", "/pastas-documentos/:id", ({ c, p }) => documentos.apagarPasta(c, p.id));
+rota("GET", "/documentos/:id/link", ({ c, p }) => documentos.linkDocumento(c, p.id));
+rota("PATCH", "/documentos/:id", async ({ c, p, req }) => documentos.alterarDocumento(c, p.id, await lerJson(req)));
+rota("POST", "/documentos/:id/lixeira", ({ c, p }) => documentos.documentoParaLixeira(c, p.id));
+rota("POST", "/documentos/:id/restaurar", ({ c, p }) => documentos.restaurarDocumento(c, p.id));
+rota("DELETE", "/documentos/:id", ({ c, p }) => documentos.apagarDocumento(c, p.id));
 
 // LGPD
 rota("GET", "/usuarios/:id/exportacao", ({ c, p }) => lgpd.exportarUsuario(c, p.id));

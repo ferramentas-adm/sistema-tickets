@@ -1,11 +1,10 @@
 // Limite de requisições por conta (decisão pendente 16). Rodar: npm run test:api
-// Usa a "Conta de Teste" do seed local com limite baixo e restaura 600 no fim.
+// Usa a segunda conta (a "Conta de Teste" do seed local, ou a criada por _ambiente.mjs) com limite
+// baixo e restaura 600 no fim.
 // Pode levar até 1 minuto: espera a janela virar para restaurar o limite.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-
-const BASE = process.env.API_URL ?? "http://127.0.0.1:3000/api/v1";
-const TOKEN_OUTRA_CONTA = "tk_local_teste_outra_conta_0123456789abcdef"; // valor de TESTE do seed.sql
+import { BASE, TOKEN_OUTRA_CONTA } from "./_comum.mjs";
 
 const chamar = (metodo = "GET", caminho = "/me", corpo) =>
   fetch(`${BASE}${caminho}`, {

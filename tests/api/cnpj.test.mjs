@@ -7,7 +7,7 @@
 //   node --test tests/api/cnpj.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { api, BASE, sufixo, TOKEN_CONTA } from "./_comum.mjs";
+import { api, bancoCompartilhado, BASE, sufixo, TOKEN_CONTA } from "./_comum.mjs";
 import { cnpj, comPlataforma, empresaNova, gestorProduto, R } from "./_plataforma.mjs";
 
 const CRON = process.env.TESTE_CRON_SEGREDO;
@@ -112,7 +112,12 @@ test("fluxo completo do CNPJ", { skip: !comPlataforma && "sem Supabase ou sem TE
   assert.match(irregular.corpo.aviso ?? "", /baixada/i);
 });
 
-test("CNPJ vindo da sincronização: a rotina completa os dados da Receita", { skip: !CRON && "sem TESTE_CRON_SEGREDO" }, async () => {
+test("CNPJ vindo da sincronização: a rotina completa os dados da Receita", {
+  skip: (!CRON && "sem TESTE_CRON_SEGREDO") ||
+    // A rotina preenche os CNPJs pendentes de TODAS as contas: num banco compartilhado, gravaria os dados
+    // falsos do CNPJ_PROVEDOR=falso nas contas de verdade.
+    (bancoCompartilhado && "banco de TESTE_DB_URL não é local: a rotina de CNPJ mexe em todas as contas"),
+}, async () => {
   const s = await api("POST", "/empresas-clientes", TOKEN_CONTA, { dados: [{ id_externo: `sinc-${sufixo}`, nome: `Sincronizada ${sufixo}`, cnpj: SINCRONIZADA }] });
   assert.equal(s.status, 200, JSON.stringify(s.corpo));
   const empresa = s.corpo.dados[0];

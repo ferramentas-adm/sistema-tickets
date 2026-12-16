@@ -68,7 +68,8 @@ servidor/                 API: servidor Node + Express (JavaScript, ESM)
   eventos.js              Eventos de auditoria e notificações
   util.js                 Leitura e validação de entrada, paginação
   rotas/tickets.js        Chamados, mensagens, resolver, confirmar, reabrir
-  rotas/anexos.js         Envio e URL assinada de anexos
+  rotas/anexos.js         Envio e URL assinada de anexos; também exporta os ajudantes de Storage que Meus documentos reutiliza (lerArquivos, validarArquivos, subirObjeto, linkAssinado, apagarObjetos, limiteDaConta, storage)
+  rotas/documentos.js     Meus documentos (fase 1): modelo de pastas (só o Dono), árvore e lixeira por empresa cliente, pastas extras, envio, link, renomear, mover, lixeira, restaurar e apagar de vez
   rotas/gerais.js         /me, categorias, notificações, configurações, sincronização
   rotas/admin.js          Configurações do gestor (filas, SLA, calendários, etc.)
   rotas/fase1.js          Papéis, equipe, status, pausas, políticas e avaliações
@@ -92,12 +93,13 @@ compartilhado/            Funções puras, usadas pela API, pelas telas e pela d
   arquivos.js             Conferência do conteúdo dos anexos pela assinatura dos primeiros bytes
   conhecimento.js         Regras do FAQ por produto (visibilidade, busca e validação)
   distribuicao.js         Regra da distribuição automática (validação, quem pode receber e quem é o próximo)
-  permissoes.js           As 16 chaves de permissão e as permissões por perfil
+  permissoes.js           As 18 chaves de permissão e as permissões por perfil
+  documentos.js           Meus documentos: quem pode o quê (acessoDocumentos), nomes, árvore com contagem recursiva e ordem, ciclo ao mover
   acesso.js               Login autônomo: hierarquia Dono (Operador) > demais papéis (sem Administrador), convites, validação da empresa nova do painel (CNPJ primeiro; senha com letra, número e caractere especial), limitador por IP e leitura dos erros do Supabase Auth
   cnpj.js                 CNPJ: formato numérico e alfanumérico (IN RFB 2.229/2024), dígitos verificadores, máscara, raiz, situação regular ou irregular, conversão da BrasilAPI para a lista fixa de campos, LGPD (MEI e empresário individual), resumo público e consulta falsa
 supabase/
   config.jsonc            Configuração do Supabase local (JSONC, não config.toml)
-  migrations/             Schema tickets: base, contas e pessoas, configuração, chamados, RLS, motor de SLA, jobs do pg_cron, login autônomo, CNPJ e cadastro interno
+  migrations/             Schema tickets: base, contas e pessoas, configuração, chamados, RLS, motor de SLA, jobs do pg_cron, login autônomo, CNPJ, cadastro interno e Meus documentos
   seed.sql                Dados de teste locais (conta Grupo Silva, "Conta de Teste" e configuração)
   tests/database/         Testes pgTAP (npm run test:db, ou npm run test:db:nuvem sem Docker)
 web/                      Telas (React, JavaScript): componente embutível SuporteTickets
@@ -114,6 +116,9 @@ web/                      Telas (React, JavaScript): componente embutível Supor
   src/clivdesk.css        Design system do ClivDesk nas telas internas (tokens sob .suporte, importado depois de sistema/sistema.css)
   src/componentes/marca.jsx  Logo e Etiqueta do ClivDesk
   src/componentes/cnpj.jsx   CNPJ nas telas: máscara, consulta do resumo, etiqueta de situação e dados da Receita
+  src/componentes/documentos.jsx  NavegadorDocumentos (explorador em tabela: pastas e arquivos da pasta aberta, caminho clicável, envio com arrastar e soltar, lixeira) e documentosApi, usados pelo cliente e pela equipe
+  src/telas/cliente/      Área do cliente final: ShellCliente.jsx (menu lateral), InicioCliente, TelasGenericas (Solicitar serviço), MeusDocumentos, chamados e Central de ajuda
+  src/sistema/ModeloPastas.jsx  Administração › Documentos › Modelo de pastas (só o Operador)
   src/sistema/FichaEmpresa.jsx  Ficha da empresa cliente, "Nova empresa cliente" e ficha da conta (Administração › Conta)
   plataforma.html         Só ambiente local: página de exemplo da plataforma com o MenuSuporte
   src/plataforma.jsx      Só ambiente local: código da página de exemplo (lista o que chega em aoCriarChamado)
@@ -131,7 +136,7 @@ scripts/importar-faq.mjs  Importa o FAQ (dados/faq-grupo-silva.json) pela API
 scripts/homolog.mjs       Liga o repositório ao projeto Supabase de homologação e envia as migrations
 dados/                    Dados de conteúdo (FAQ do Grupo Silva), usados pela importação e pela demonstração
 tests/
-  unit/                   Testes unitários (npm run test:unit; 86 testes em .js)
+  unit/                   Testes unitários (npm run test:unit; 92 testes em .js)
   api/                    Testes de integração da API (npm run test:api)
 .vscode/launch.json       Depuração no VS Code: "servidor" e "testes unitários"
 .env.example              Modelo das variáveis do CLI (homologação)
@@ -204,7 +209,7 @@ Ficam em `servidor/.env` (modelo `servidor/.env.example`; o `.env` nunca vai par
 
 Decisão em `docs/decisoes/0015-login-autonomo.md`; desenho aprovado em `docs/memos/login-autonomo.md`. Rotas em `docs/api.md` (seção "Login autônomo e equipe"). Tabelas em `docs/modelo-de-dados.md`.
 
-> Testado contra banco real em 13/12/2026. A migration `20261213000100_login_autonomo.sql` e o teste pgTAP `07_login_autonomo.test.sql` passaram na homologação e no local. O cadastro interno (decisão 0018) foi reescrito no mesmo dia e testado só no Supabase local: pgTAP 111/111 e `tests/api/login.test.mjs`. Falta aplicar a migration `20261214000200_cadastro_interno.sql` na homologação.
+> Testado contra banco real em 13/12/2026. A migration `20261213000100_login_autonomo.sql` e o teste pgTAP `07_login_autonomo.test.sql` passaram na homologação e no local. O cadastro interno (decisão 0018) foi reescrito no mesmo dia e testado só no Supabase local: pgTAP 111/111 e `tests/api/login.test.mjs`. A migration `20261214000200_cadastro_interno.sql` foi aplicada na homologação em 13/12/2026.
 
 ```
 telas ──► API (servidor/rotas/acesso.js) ──► Supabase Auth (só o servidor fala com ele)
@@ -267,6 +272,12 @@ telas ──► API (servidor/rotas/cnpj.js) ──► servidor/cnpj.js ──�
 
 Bucket privado `ticket-anexos` (limite de 50 MB no bucket; o limite por arquivo vem da conta, padrão 20 MB). Não há política de acesso: só a API grava, com a chave de serviço, no caminho `<conta_id>/<ticket_id>/<uuid>-<nome>`. O download é por URL assinada de 5 minutos.
 
+### Meus documentos
+
+Fase 1 (14/12/2026; desenho em `docs/designs/meus-documentos.md`; rotas em `docs/api.md`; tabelas em `docs/modelo-de-dados.md`). O modelo de pastas (`pastas_modelo`) é materializado em pastas reais por empresa cliente (`pastas_documentos`) pela função `tickets.materializar_modelo`, o único ponto que faz isso: a API a chama ao criar pasta no modelo, e o gatilho `after insert` de `empresas_clientes` a chama para empresa nova, o que cobre tela, sincronização e SQL. Os documentos ficam no bucket privado `documentos-clientes` (limite de 50 MB no bucket; limite por arquivo da conta, padrão 20 MB), no caminho `<conta_id>/<empresa_cliente_id>/<documento_id>`, com URL assinada de 5 minutos. Os ajudantes de Storage são os de `servidor/rotas/anexos.js` (a mesma conferência de tipo, extensão e assinatura do arquivo). Toda escrita grava um evento em `documentos_eventos` na mesma transação: é a fila de saída da fase 2 (robô do Google Drive), que **não foi construída**. O token da conta é recusado (`403`); a pessoa da empresa cliente só alcança a própria empresa (outra: `404`). Regras de quem pode o quê em `compartilhado/documentos.js` (`acessoDocumentos`) e em `docs/permissoes.md`.
+
+Pendências de engenharia: o objeto fica órfão no Storage se a transação falhar depois do envio (sem limpeza); `documentos_eventos` não tem retenção; "documentos" não está em `modulos` de `GET /me` (a confirmar).
+
 ### Respostas e registros
 
 Erros do Postgres (`23505`, `23503`, `23514`, `22P02`, `P0002`...) viram erros da API sem expor detalhes. Nenhum token, segredo ou corpo de requisição vai para o log da função.
@@ -277,7 +288,7 @@ Por conta, não por usuário. O `auth.js` chama `tickets.consumir_requisicao` as
 
 ### LGPD
 
-`GET /usuarios/{id}/exportacao` e `POST /usuarios/{id}/anonimizar`, só para gestor ou token da conta. A anonimização troca nome, e-mail e `id_externo`, desativa o usuário e troca o destinatário em `email_envios`. Chamados e mensagens ficam no histórico, com o texto original. O log da função registra conta, usuário e quem pediu, sem dados pessoais.
+`GET /usuarios/{id}/exportacao` e `POST /usuarios/{id}/anonimizar`, só para gestor ou token da conta. A anonimização troca nome, e-mail e `id_externo`, desativa o usuário e troca o destinatário em `email_envios`. Chamados e mensagens ficam no histórico, com o texto original. O log da função registra conta, usuário e quem pediu, sem dados pessoais. A exportação lista também os documentos que a pessoa enviou (`documentos_enviados`: só os dados do arquivo, sem o conteúdo). O documento pertence à empresa cliente: anonimizar a pessoa não apaga documentos, e o pedido de exclusão de um documento é atendido pelo Operador com "apagar de vez".
 
 > A confirmar: não há registro de leitura ("quem acessou o quê"). Só as alterações ficam em `ticket_eventos`; as leituras não são registradas.
 
@@ -290,6 +301,7 @@ Detalhes em `docs/telas.md`.
 - A pasta `web/` é um projeto próprio (React 19, JavaScript e Vite 8, sem `tsconfig`), com o `package.json` dele. Só fala com a API: o princípio 1 vale para as telas. Dependências: `react`, `react-dom` e `lucide-react` (ícones, desde 13/12/2026). Todas as telas seguem o design system do ClivDesk (`docs/designs/clivdesk-design-system.md`): `publico.css` e `Landing.jsx` nas públicas e `web/src/clivdesk.css` nas internas (importado em `SuporteTickets.jsx` depois de `sistema/sistema.css`; `estilos.css` e `sistema.css` continuam como base). As fontes Manrope e Open Sans vêm do Google Fonts, pelo `web/index.html` e pelo `web/demo.html` (o `index.html` também carrega JetBrains Mono, para os trechos de interface da landing). A landing (`Landing.jsx`) usa o kit da Taste Skill 2.5.1, copiado sem mudanças em `web/public/taste/`, com o CSS próprio em `web/public/landing/landing.css`. O hook `useKitTaste()` carrega o kit só enquanto a landing está montada e retira tudo ao sair, então as outras telas não o recebem. `web/vite.demo.config.js` e `web/vite.lib.config.js` usam `publicDir: false`: o kit não entra na demonstração nem na biblioteca embutível; só o build normal (`web/dist/`) leva `web/public/`. Detalhes em `docs/telas.md` ("Landing page"). A cor da marca de cada conta (`marca_cor`) não pinta mais as telas internas: vale só no `<MenuSuporte>` e no widget de chat do cliente. Decisão em `docs/decisoes/0016-nome-clivdesk-e-design-system.md`.
 - O produto são dois componentes que a plataforma de origem embute: `<SuporteTickets apiUrl obterTokenSso>` (página inteira de suporte) e `<MenuSuporte apiUrl obterTokenSso aoCriarChamado>` (botão flutuante do cliente). O `main.jsx` é a página das telas do produto autônomo: sem sessão mostra a parte pública (`src/publico/`: landing, entrar, cadastro, código, convite e senha) e, com a sessão emitida pela API, mostra o `SuporteTickets`. O `plataforma.html` e o `plataforma.jsx` são só do ambiente local.
 - A navegação é por estado (pilha de telas no contexto), sem rotas de URL, para não brigar com o roteador do host.
+- A área do cliente final tem menu lateral desde 14/12/2026 (`web/src/telas/cliente/ShellCliente.jsx`: Início, Solicitar serviço, Solicitar chamado, Meus documentos e FAQ), no lugar da barra superior. O `<MenuSuporte>` embutível continua usando `TelasCliente`. Detalhes em `docs/telas.md`.
 - Dois caminhos de sessão. SSO: o JWT é gerado no servidor da plataforma, e o componente o troca por uma sessão em `POST /auth/sso` e renova sozinho. Login próprio: a parte pública recebe a sessão pronta de `POST /auth/login` (ou de convite e código) e a passa ao `SuporteTickets` na prop `sessao`; o cliente HTTP renova com `POST /auth/renovar` quando faltam menos de 10 minutos.
 - O CORS da API está aberto, então a plataforma pode chamar a API de qualquer origem.
 
@@ -346,7 +358,7 @@ A fase 2 implementou o chat com consulta periódica (polling), sem Supabase Real
 
 ### Fase 1 do back-end (implementada)
 
-Migration `20261201000100_papeis_politicas_avaliacoes.sql` e `servidor/rotas/fase1.js`. Papéis e permissões por conta (lista de 16 chaves em `compartilhado/permissoes.js`, usada pela API e pelas telas), status e pausas do atendente, políticas e dados da conta em colunas `jsonb` de `configuracoes_conta`, avaliação do chamado e log de acessos. A API carrega o papel a cada requisição (`auth.js`) e confere com `tem`/`exigirPerm`. O `GET /me` informa `modulos`, e as telas escondem o que o back-end ainda não oferece. Tabelas: `docs/modelo-de-dados.md`. Rotas: `docs/api.md`.
+Migration `20261201000100_papeis_politicas_avaliacoes.sql` e `servidor/rotas/fase1.js`. Papéis e permissões por conta (lista de 16 chaves na época, 18 desde 14/12/2026, em `compartilhado/permissoes.js`, usada pela API e pelas telas), status e pausas do atendente, políticas e dados da conta em colunas `jsonb` de `configuracoes_conta`, avaliação do chamado e log de acessos. A API carrega o papel a cada requisição (`auth.js`) e confere com `tem`/`exigirPerm`. O `GET /me` informa `modulos`, e as telas escondem o que o back-end ainda não oferece. Tabelas: `docs/modelo-de-dados.md`. Rotas: `docs/api.md`.
 
 ### Fase 2 do back-end (implementada)
 

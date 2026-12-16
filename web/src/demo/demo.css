@@ -22,3 +22,7 @@ body { margin: 0; }
 .demo-ajuda ol { margin: .3rem 0; padding-left: 1.3rem; }
 .demo-ajuda p { margin: .3rem 0; }
 @media (max-width: 640px) { .demo-texto { display: none; } }
+/* Menu lateral fixo abaixo da barra grudada (a altura vem de main.jsx); no celular ele vira gaveta e não precisa. */
+@media (min-width: 901px) {
+  body .suporte .lateral-menu { top: var(--demo-barra-altura, 0px); height: calc(100vh - var(--demo-barra-altura, 0px)); }
+}

@@ -56,7 +56,7 @@ const PAPEIS = [
     { id: "papel-gestor", nome: "Gestor", descricao: "Gerencia a operação: equipe, estrutura, conta, relatórios e satisfação. Convites ficam com o Operador.", sistema: true,
         permissoes: TODAS },
     { id: "papel-supervisor", nome: "Supervisor", descricao: "Acompanha a operação, a fila do chat e os relatórios.", sistema: true,
-        permissoes: ["chamados.ver_todos", "chamados.atender", "chat.atender", "chat.supervisionar", "clientes.ver", "satisfacao.ver", "relatorios.ver", "admin.logs"] },
+        permissoes: ["chamados.ver_todos", "chamados.atender", "chat.atender", "chat.supervisionar", "clientes.ver", "satisfacao.ver", "relatorios.ver", "admin.logs", "documentos.ver"] },
     { id: "papel-atendente", nome: "Atendente", descricao: "Atende chamados e chats das próprias filas.", sistema: true,
         permissoes: ["chamados.atender", "chat.atender", "clientes.ver"] },
 ];

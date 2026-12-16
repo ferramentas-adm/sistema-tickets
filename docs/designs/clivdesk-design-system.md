@@ -89,7 +89,7 @@ O h1 era 32/40 no design original e passou para 40/48 no passe "bolder" de 13/12
 
 ## Assinaturas visuais
 
-1. **Marca-texto:** no título de cada tela, a palavra-chave ganha um fundo `#B5C7AC` com canto de 4px. Use uma vez por tela.
+1. **Marca-texto:** só nas telas públicas (landing e telas de entrada), na palavra-chave da frase, com fundo `#B5C7AC` e canto de 4px. As telas internas não usam marca-texto no título desde 15/12/2026, a pedido do usuário.
 2. **Etiqueta em pílula com seta:** fundo preto, texto verde-limão em caixa alta e "↗" no fim. Use para nomes de seção e filtros ativos.
 3. **Card do número-chave:** fundo preto, canto de 16px, número grande em verde-limão e legenda em `#FAFAFA`.
 
@@ -108,7 +108,7 @@ O h1 era 32/40 no design original e passou para 40/48 no passe "bolder" de 13/12
 
 - **Ícones no código:** `web/src/sistema/icones.jsx` mapeia cada nome para um componente Lucide (tamanho 18, traço 1.5). Os ícones de status e de SLA ficam em `web/src/componentes/comuns.jsx` (`IconeStatus` e componentes Lucide). Todos os emojis e símbolos de texto (clipe, sino, estrela, check, X, pausa, setas, engrenagem e semelhantes) foram trocados por ícones Lucide ou removidos. As estrelas da avaliação são o ícone `Star`.
 - **Logo provisório:** "Cliv" em Manrope 800, cor `#0A1008`, seguido de "Desk" com marca-texto verde-limão atrás. No código: `Logo` e `Etiqueta`, em `web/src/componentes/marca.jsx`. Aparece na barra lateral (`sistema/Shell.jsx`) e no topo do cliente, com o nome e o logo da conta ao lado (`.marca-conta`).
-- **Marca-texto no título:** `Cabecalho` e `TituloMarcado` (`web/src/componentes/comuns.jsx`) aplicam o marca-texto na última palavra do título de cada tela, ou na palavra da prop `destaque`.
+- **Título das telas internas:** `Cabecalho` (`web/src/componentes/comuns.jsx`) mostra o título sem marca-texto desde 15/12/2026; a prop `destaque` é ignorada. `TituloMarcado` continua exportado, sem uso.
 - **Forma orgânica decorativa** (verde-limão ou verde-sálvia): só nas telas de entrada (login).
 - **Telas de entrada, layout dividido (aplicado, 13/12/2026):** `PainelMarca` (`web/src/publico/comum.jsx`) é um painel preto com canto de 28px e a mancha verde-limão orgânica (240 x 220 px) no canto superior direito. Mostra a frase "Cada chamado com dono, prazo e histórico." e o card do número-chave (`.cd-card-chave`) com os prazos 24h, 48h e 72h, que saem em verde-limão com 40px. À direita fica o formulário, sem moldura de cartão. Abaixo de 960px, uma coluna só, com o painel compacto. Estilos `.publico-dividido`, `.publico-painel`, `.publico-painel-frase`, `.publico-painel-prazos` e `.publico-coluna-form` em `web/src/publico/publico.css`.
 - **Layout das telas internas (aplicado):**

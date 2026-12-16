@@ -4,7 +4,7 @@
 // Rodar: npm run test:api
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
-import { api, aquecer, login, sufixo, TOKEN_CONTA } from "./_comum.mjs";
+import { api, aquecer, login, SEGREDO_SSO, SLUG_CONTA, sufixo, TOKEN_CONTA, TOKEN_OUTRA_CONTA } from "./_comum.mjs";
 
 const s = {};
 
@@ -125,7 +125,8 @@ test("exportação: CSV sem fórmulas e cópia de segurança sem segredos", asyn
   const bk = await api("GET", "/exportar/backup", ges);
   assert.equal(bk.status, 200, JSON.stringify(bk.corpo));
   const dados = JSON.parse(bk.corpo.conteudo);
-  assert.equal(dados.conta.slug, "grupo-silva");
+  assert.equal(dados.conta.slug, SLUG_CONTA);
   assert.ok(dados.chamados.some((t) => t.id === s.ticket));
   assert.ok(!/tk_local_teste|sso_local_teste|token_hash|segredo/i.test(bk.corpo.conteudo), "sem tokens ou segredos");
+  for (const valor of [TOKEN_CONTA, TOKEN_OUTRA_CONTA, SEGREDO_SSO]) assert.ok(!bk.corpo.conteudo.includes(valor), "sem tokens ou segredos da conta");
 });

@@ -1,6 +1,6 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261214000200`).
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261215000100`).
 
 > A migration `20261213000100_login_autonomo.sql` (colunas novas em `contas` e `usuarios`, tabelas `convites_equipe` e `codigos_clientes`, papel Dono e cinco funções de login) foi aplicada na homologação e no Supabase local em 13/12/2026, e o teste pgTAP `07_login_autonomo.test.sql` passa nos dois. Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
 
@@ -8,12 +8,14 @@ Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migratio
 
 > A migration `20261214000200_cadastro_interno.sql` (decisão `docs/decisoes/0018-cadastro-interno-sem-administrador.md`) cria `gestores_produto`, generaliza `convites_equipe`, tira o papel Administrador e remove `criar_conta_autonoma` e `codigo_cliente_por_hash`. Está aplicada e testada (pgTAP 111/111) no Supabase local. Aplicada na homologação em 13/12/2026.
 
+> A migration `20261215000100_documentos.sql` (Meus documentos, fase 1; desenho em `docs/designs/meus-documentos.md`) cria `pastas_modelo`, `pastas_documentos`, `documentos` e `documentos_eventos`, a coluna `empresas_clientes.colaborador_responsavel_id`, o bucket `documentos-clientes` e as chaves `documentos.ver` e `documentos.gerenciar`. Foi aplicada na homologação em 14/12/2026, por ordem do usuário. O teste pgTAP `09_documentos.test.sql` (27 testes) passou na homologação (138/138 no total). Ainda não foi rodada no Supabase local (Docker).
+
 ## Regras gerais
 
 - Toda tabela tem `conta_id`, exceto `contas`, que é a própria conta, `cnpj_consultas` (cache global de CNPJ, exceção aprovada em 13/12/2026; veja a seção "CNPJ" e a decisão `docs/decisoes/0017-cache-global-de-cnpj-sem-conta-id.md`) e `gestores_produto` (quem usa o painel da plataforma, segunda exceção aprovada em 13/12/2026; veja "Login autônomo" e a decisão `docs/decisoes/0018-cadastro-interno-sem-administrador.md`). Em `configuracoes_conta` e `ticket_contadores`, `conta_id` é a chave primária.
 - Chave primária `id` do tipo `uuid` (`gen_random_uuid()`), salvo onde indicado.
 - Datas em `timestamptz` (UTC). Fuso padrão `America/Sao_Paulo`.
-- Todas as tabelas têm `criado_em` e `atualizado_em` (gatilho `definir_atualizado_em`), exceto `ticket_eventos`, `pausas`, `avaliacoes`, `log_acessos` e `relatorios_personalizados`, que são registros e não têm `atualizado_em` (`pausas` nem tem `criado_em`: usa `inicio` e `fim`). As tabelas de ligação `empresa_produtos` e `artigo_produtos` também não têm `atualizado_em`, nem `id` próprio: a chave primária é o par de ids (`artigo_produtos` não tem `criado_em`).
+- Todas as tabelas têm `criado_em` e `atualizado_em` (gatilho `definir_atualizado_em`), exceto `ticket_eventos`, `pausas`, `avaliacoes`, `log_acessos` e `relatorios_personalizados`, que são registros e não têm `atualizado_em`. As tabelas de Meus documentos (`pastas_modelo`, `pastas_documentos`, `documentos` e `documentos_eventos`) também não têm `atualizado_em`, e `documentos_eventos` tem `id` `bigint` e não tem `unique (conta_id, id)` (`pausas` nem tem `criado_em`: usa `inicio` e `fim`). As tabelas de ligação `empresa_produtos` e `artigo_produtos` também não têm `atualizado_em`, nem `id` próprio: a chave primária é o par de ids (`artigo_produtos` não tem `criado_em`).
 - Cada tabela com `conta_id` tem `unique (conta_id, id)`. Ele serve de alvo para chaves estrangeiras compostas `(conta_id, x_id)`. Assim o banco recusa referência a registro de outra conta (erro `23503`).
 - Índices únicos sempre incluem `conta_id`.
 - Row Level Security (RLS) ativa em todas as tabelas, com a política `isolamento_conta`. Veja `docs/arquitetura.md`.
@@ -83,7 +85,8 @@ Empresas atendidas pela conta.
 | cnpj | text | Normalizado, mesmo formato de `contas.cnpj`. Opcional |
 | cnpj_origem | text | Quem informou o CNPJ: `administrador` (tela), `integracao` (sincronização em lote) ou `cliente` (valor de dados antigos: CNPJ informado pelo cliente ao entrar com código; o convite por e-mail não grava mais). Check. Nulo sem CNPJ |
 | razao_social, nome_fantasia, situacao_cadastral, situacao_em, cnae_principal, porte, capital_social, natureza_juridica, endereco, telefone_receita, email_receita, dados_receita_em | | Os mesmos de `contas` (lista fixa de campos da Receita; mesmas regras para MEI e empresário individual) |
-| responsavel_nome, responsavel_email, responsavel_telefone | text | Contato do responsável, digitado |
+| responsavel_nome, responsavel_email, responsavel_telefone | text | Contato do responsável **do lado do cliente**, digitado (nas telas, "Contato do cliente") |
+| colaborador_responsavel_id | uuid | FK composta `(conta_id, colaborador_responsavel_id)` para `usuarios`, `on delete set null`. Pessoa **da equipe** que sobe e organiza os documentos da empresa (Meus documentos). Opcional. Nome diferente de propósito, para não confundir com `responsavel_*` |
 
 Únicos: `(conta_id, id_externo)`, `(conta_id, id)` e o índice único parcial `empresas_clientes_cnpj_unico (conta_id, cnpj)` onde `cnpj` não é nulo: **o CNPJ é único por conta**. Repetir na mesma conta dá `23505`, traduzido em `409 cnpj_ja_cadastrado`. Empresas clientes de contas diferentes podem ter o mesmo CNPJ.
 
@@ -420,7 +423,7 @@ Papéis e permissões da conta. Migration `20261201000100_papeis_politicas_avali
 | nome | text | Único por conta |
 | descricao | text | Padrão vazio |
 | sistema | boolean | `true` nos 4 papéis padrão (Dono, Gestor, Supervisor e Atendente), que não podem ser apagados. Padrão `false`. O papel Administrador foi removido em 13/12/2026 (migration `20261214000200`) |
-| permissoes | text[] | Chaves de permissão (as 16 de `docs/permissoes.md`). Padrão vazio |
+| permissoes | text[] | Chaves de permissão (as 18 de `docs/permissoes.md`). Padrão vazio |
 | criado_em, atualizado_em | timestamptz | |
 
 Únicos: `(conta_id, nome)`, `(conta_id, id)`. Quem valida as chaves é a API, não o banco.
@@ -765,6 +768,94 @@ Job do `pg_cron`: `tickets-limpar-cache-cnpj`, todo dia às 04:17 (`17 4 * * *`)
 
 > Atenção: `cnpj_pendentes` e `cnpj_aplicar` rodam como dono, leem e gravam linhas de várias contas e não filtram por `conta_id`. É exceção deliberada, como as funções do login. Quem chama (`servidor/rotas/cnpj.js`) só passa o que acabou de sair de `cnpj_pendentes` e da consulta à Receita.
 
+## Meus documentos
+
+Migration `20261215000100_documentos.sql`. Desenho em `docs/designs/meus-documentos.md` (fase 1; as colunas `drive_id` ficam nulas até a fase 2, que não foi construída). Teste pgTAP: `supabase/tests/database/09_documentos.test.sql` (27 testes). Todas as tabelas abaixo têm `conta_id`, RLS ligada e a política `isolamento_conta` (comparando com `tickets.conta_atual()`), como as demais. Rotas em `docs/api.md` (seção "Meus documentos").
+
+### pastas_modelo
+
+Modelo de pastas da conta, feito pelo Operador (papel `Dono`). Vale para todas as empresas clientes e é "materializado" em `pastas_documentos`.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK `contas` |
+| pai_id | uuid | FK composta `(conta_id, pai_id)` para `pastas_modelo`. Nulo = raiz |
+| nome | text | De 1 a 120 caracteres (sem contar espaços das pontas) |
+| ordem | integer | Padrão 0. Ordem entre as irmãs; as pastas reais herdam essa ordem |
+| criado_em | timestamptz | |
+| arquivada_em | timestamptz | Arquivar tira a pasta (e as subpastas) do modelo. Não há desarquivar na fase 1 |
+
+Únicos: `(conta_id, id)` e o índice `pastas_modelo_nome_unico`: nome único entre irmãs ativas, sem diferenciar maiúsculas (`lower(nome)`). Índice: `pastas_modelo_pai_idx (conta_id, pai_id)`. Permissões de `tickets_api`: `select`, `insert` e `update` (sem `delete`: a pasta é arquivada, nunca apagada). Esta tabela não tem `atualizado_em`.
+
+### pastas_documentos
+
+As pastas reais de cada empresa cliente: as que vêm do modelo (`modelo_id` preenchido) e as extras, só daquela empresa.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id, empresa_cliente_id | uuid | FK composta para `empresas_clientes` |
+| pai_id | uuid | FK composta `(conta_id, empresa_cliente_id, pai_id)` para `pastas_documentos`: a pasta só fica dentro de outra pasta **da mesma empresa**. Nulo = raiz |
+| nome | text | De 1 a 120 caracteres |
+| modelo_id | uuid | FK composta `(conta_id, modelo_id)` para `pastas_modelo`. Nulo = pasta extra. Pasta do modelo não é editada na empresa |
+| criado_em | timestamptz | |
+| lixeira_em | timestamptz | Nulo = fora da lixeira |
+| lixeira_lote | uuid | Itens que foram juntos para a lixeira na mesma operação têm o mesmo lote. Check: `lixeira_em` e `lixeira_lote` são nulos ou preenchidos juntos |
+| drive_id | text | Reservado para uma integração com o Google Drive (sem desenho desde 14/12/2026). Sempre nulo |
+
+Únicos: `(conta_id, id)`, `(conta_id, empresa_cliente_id, id)` e os índices parciais `pastas_documentos_nome_unico` (nome único entre irmãs **fora da lixeira**, sem diferenciar maiúsculas), `pastas_documentos_modelo_unico (conta_id, empresa_cliente_id, modelo_id)` (uma pasta real por pasta do modelo em cada empresa) e `pastas_documentos_drive_unico (conta_id, drive_id)`. Check `pastas_documentos_modelo_fora_da_lixeira`: pasta do modelo nunca fica na lixeira (ao arquivar no modelo, ela perde o `modelo_id` antes). Índices de apoio: pai, modelo e lote. Permissões de `tickets_api`: `select`, `insert`, `update` e `delete` (só "apagar de vez", pela API, a partir da lixeira).
+
+### documentos
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id, empresa_cliente_id | uuid | FK composta para `empresas_clientes` |
+| pasta_id | uuid | FK composta `(conta_id, empresa_cliente_id, pasta_id)` para `pastas_documentos`: o documento só fica numa pasta da própria empresa |
+| nome | text | De 1 a 255 caracteres. Pode repetir na mesma pasta |
+| chave_storage | text | Caminho no bucket `documentos-clientes`: `<conta_id>/<empresa_cliente_id>/<documento_id>` |
+| tamanho_bytes | bigint | 0 ou mais |
+| tipo_mime | text | |
+| enviado_por_id | uuid | FK composta para `usuarios`. Opcional |
+| origem | text | `sistema` (padrão). `drive` é aceito pelo banco, mas nada grava |
+| criado_em | timestamptz | |
+| lixeira_em, lixeira_por_id, lixeira_lote | | Como em `pastas_documentos`; `lixeira_por_id` é FK composta para `usuarios` |
+| drive_id | text | Reservado, sempre nulo. Índice único parcial `documentos_drive_unico (conta_id, drive_id)` |
+
+Único: `(conta_id, id)`. Índices: pasta, empresa, `enviado_por_id` e lote. Permissões de `tickets_api`: `select`, `insert`, `update` e `delete`. Esta tabela não tem `atualizado_em`.
+
+### documentos_eventos
+
+Registro de tudo que muda em pastas e documentos. Era a fila de saída para o robô do Drive da fase 2, que foi retirada em 14/12/2026; hoje só se grava, e ninguém lê.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | bigint | PK, `generated always as identity` |
+| conta_id, empresa_cliente_id | uuid | FK composta para `empresas_clientes` |
+| tipo | text | Check: `pasta_criada`, `pasta_renomeada`, `pasta_movida`, `pasta_lixeira`, `pasta_restaurada`, `pasta_apagada`, `documento_criado`, `documento_renomeado`, `documento_movido`, `documento_lixeira`, `documento_restaurado`, `documento_apagado` |
+| alvo_id | uuid | Pasta ou documento. Sem FK: o item pode ter sido apagado de vez |
+| autor_id | uuid | FK composta para `usuarios`. Nulo = sistema (ex.: materialização do modelo numa empresa nova pela integração) |
+| dados | jsonb | Detalhes do evento (nome, nome anterior, pasta de origem e destino, lote...). Padrão `{}` |
+| criado_em | timestamptz | |
+| aplicado_em | timestamptz | Sempre nulo (não há robô que aplique) |
+
+Índices: `(conta_id, empresa_cliente_id, id)` e `(conta_id, alvo_id)`. Permissões de `tickets_api`: `select` e `insert` (mais o uso da sequência). Não tem `delete` nem `update` na fase 1.
+
+> Atenção: `documentos_eventos` não tem `atualizado_em`, não tem prazo de retenção (cresce sem limpeza) e ninguém a consome na fase 1. É pendência de engenharia.
+
+### Gatilhos e funções de Meus documentos
+
+| Item | O que faz |
+| --- | --- |
+| `tickets.materializar_modelo(p_conta, p_empresa, p_autor)` | Único ponto que transforma o modelo em pastas reais. Cria, de cima para baixo, as pastas do modelo que faltam em cada empresa cliente da conta (ou só em `p_empresa`). Pasta extra com o mesmo nome no mesmo lugar é **adotada** (ganha o `modelo_id`). Cada pasta criada grava um evento `pasta_criada`. Devolve quantas criou. Roda com os direitos de quem chama (a RLS vale). `tickets_api` executa |
+| `empresas_clientes_modelo_documentos` (gatilho `after insert` em `empresas_clientes`, função `tickets.empresa_recebe_modelo`) | Empresa cliente nova recebe a árvore inteira do modelo. Cobre todos os caminhos de criação: tela, sincronização pela integração e SQL |
+| `tickets.arquivar_pasta_modelo(p_conta, p_modelo, p_autor)` | Arquiva a pasta e as subpastas do modelo. Em cada empresa, de baixo para cima: a pasta sem documento e sem subpasta fora da lixeira vai para a lixeira e perde o `modelo_id`; as demais só perdem o `modelo_id`. Um único `lixeira_lote` por operação. Devolve `pastas_modelo`, `para_lixeira` e `viraram_extras`, ou nulo se a pasta não existe ou já foi arquivada. `tickets_api` executa |
+| `usuarios_limpar_colaborador_responsavel` (gatilho `after update of ativo, perfil` em `usuarios`, função `tickets.limpar_colaborador_responsavel`) | Pessoa desativada ou que virou cliente deixa de ser colaborador responsável, na mesma transação |
+| `tickets.criar_papeis_padrao(p_conta)` | Recriada: Dono e Gestor nascem com `documentos.ver` e `documentos.gerenciar`; Supervisor com `documentos.ver`; Atendente (Colaborador) sem nenhuma. A migration também acrescentou as chaves nos papéis do sistema que já existiam |
+
+> Atenção: a coluna `empresas_clientes.colaborador_responsavel_id` tem índice parcial `empresas_clientes_colaborador_idx (conta_id, colaborador_responsavel_id)`. Papéis personalizados da conta não ganham as chaves sozinhos: recebem pela tela de papéis.
+
 ## Funções de apoio à API
 
 Migration `20261130000800_api_autenticacao_e_anexos.sql`. As funções do motor de SLA estão em `docs/sla.md`.
@@ -814,7 +905,7 @@ Funções e gatilhos da fase 1 (migration `20261201000100_papeis_politicas_avali
 | `tickets.papel_padrao_usuario()` | Gatilho `usuarios_papel_padrao` | Usuário novo, que não é cliente e está sem papel, recebe Gestor (perfil gestor) ou Atendente |
 | `tickets.registrar_acesso(p_conta, p_usuario, p_nome, p_perfil, p_acao, p_ip, p_dispositivo, p_sucesso)` | `tickets_api` (`security definer`) | Grava em `log_acessos`. Roda como dono porque o SSO recusado acontece antes de a conta estar no contexto da transação |
 
-Papéis padrão (permissões em `docs/permissoes.md`): Dono (Operador nas telas) e Gestor têm as 16; Supervisor e Atendente têm conjuntos menores. O Atendente é o Colaborador nas telas. Quem pode convidar, desvincular e cuidar dos acessos de clientes é decidido pela API pelo **nome** do papel (só o Dono), não pelas chaves de permissão.
+Papéis padrão (permissões em `docs/permissoes.md`): Dono (Operador nas telas) e Gestor têm as 18; Supervisor e Atendente têm conjuntos menores. O Atendente é o Colaborador nas telas. Quem pode convidar, desvincular e cuidar dos acessos de clientes é decidido pela API pelo **nome** do papel (só o Dono), não pelas chaves de permissão.
 
 > Atenção: `registrar_acesso` roda como dono e aceita qualquer `conta_id` recebido. Quem chama (`servidor/auth.js` e `servidor/rotas/acesso.js`) passa a conta já resolvida pelo SSO ou pelo login próprio.
 
@@ -847,7 +938,11 @@ Funções do cadastro interno (migration `20261214000200_cadastro_interno.sql`).
 
 Bucket `ticket-anexos`, criado pela mesma migration. É privado (`public = false`), com limite de 50 MB por arquivo e sem políticas de acesso. Só a API grava, com a chave de serviço, no caminho `<conta_id>/<ticket_id>/<uuid>-<nome>` (guardado em `ticket_anexos.chave_storage`). O download é por URL assinada de 5 minutos.
 
-> Atenção: `storage.buckets` é do Supabase e não tem `conta_id`. O isolamento por conta vem do caminho do arquivo e da API, que só assina URL de anexo que o RLS deixa ler.
+Bucket `documentos-clientes` (migration `20261215000100_documentos.sql`, Meus documentos). Também privado, com limite de 50 MB por arquivo e sem políticas de acesso. Só a API grava, com a chave de serviço, no caminho `<conta_id>/<empresa_cliente_id>/<documento_id>` (guardado em `documentos.chave_storage`). O limite por arquivo da conta (`tamanho_max_anexo_mb`) vale também aqui. O download é por URL assinada de 5 minutos.
+
+> Atenção: `storage.buckets` é do Supabase e não tem `conta_id`. O isolamento por conta vem do caminho do arquivo e da API, que só assina URL de anexo ou de documento que o RLS deixa ler.
+
+> Atenção: o envio grava o arquivo no Storage antes de a transação do banco terminar. Se a transação falhar depois, o objeto fica órfão no bucket (vale para anexos e documentos). Não há limpeza de órfãos.
 
 ## Pendentes de fases futuras
 

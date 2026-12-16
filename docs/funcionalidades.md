@@ -45,6 +45,9 @@ Status: **Planejado**, **Em desenvolvimento** ou **Pronto**. O documentador atua
 | SSO do Silva Connect (JWT) como segundo caminho de login | Pronto (existia antes; segue valendo ao lado do login próprio) |
 | Termos de uso e política de privacidade (texto) | Planejado. A tela diz "em aprovação"; falta quem escreva e aprove (pergunta em aberto nº 6 do memo) |
 | Login pelo Google, verificação em duas etapas, endereço próprio por empresa e pagamento por plano | Planejado (ficam para depois, decisão 0015) |
+| Meus documentos, fase 1: modelo de pastas do Operador, pastas e documentos por empresa cliente (envio, download por link de 5 minutos, renomear, mover), lixeira e apagar de vez (só o Operador), colaborador responsável, registro de eventos (`documentos_eventos`) e exportação LGPD dos documentos enviados | Pronto (14/12/2026), API e telas. Migration `20261215000100_documentos.sql` aplicada na homologação em 14/12/2026. Testado: unit 92/92 e pgTAP 138/138 na homologação; `tests/api/documentos.test.mjs` passou o teste principal na homologação (a recusa do token da conta não foi provada lá); o resto da suíte de API e o Docker local não rodaram. Pendências: objetos órfãos no Storage se a transação falhar após o envio; sem retenção de `documentos_eventos`; `documentos` fora de `modulos` de `GET /me` (a confirmar). Desenho: `docs/designs/meus-documentos.md` |
+| Meus documentos, fase 2: espelho no Google Drive por robô (Apps Script) e entrada de arquivos pelo Drive | Planejado. Só existe no desenho (`docs/designs/meus-documentos.md`); nada foi construído. Só será construída se a meta de uso da fase 1 for atingida (critério de sucesso do desenho) |
+| Menu lateral da área do cliente final (Início, Solicitar serviço, Solicitar chamado, Meus documentos, FAQ) | Pronto (14/12/2026), tela. "Solicitar serviço" é genérica por enquanto ("Em breve"); "Solicitar chamado" leva aos chamados que já existiam; "FAQ" é a Central de ajuda |
 
 ## Fase 2
 
@@ -89,7 +92,7 @@ Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no f
 | Integração por e-mail (abrir e responder chamados por e-mail, modelos, logs) | Protótipo (demonstração), back-end pendente. Notificações por e-mail já existem (M11) |
 | API: tokens com escopos | Protótipo (demonstração), back-end pendente. Hoje existe só o token da conta |
 | Webhooks (cadastro, teste e entregas) | Protótipo (demonstração), back-end pendente |
-| Papéis e permissões (16 permissões, 4 papéis padrão: Dono [Operador nas telas], Gestor, Supervisor e Atendente [Colaborador]) | Pronto (back-end, fase 1). O papel Dono veio com o login próprio; o Administrador saiu em 13/12/2026 e o Gestor passou a ter as 16 permissões |
+| Papéis e permissões (18 permissões, 4 papéis padrão: Dono [Operador nas telas], Gestor, Supervisor e Atendente [Colaborador]) | Pronto (back-end, fase 1). O papel Dono veio com o login próprio; o Administrador saiu em 13/12/2026 e o Gestor passou a ter todas as permissões (18 desde as chaves de documentos, em 14/12/2026) |
 | Usuários e acessos (equipe, papel, filas, ativar e desativar) | Pronto (back-end, fase 1) |
 | Status do atendente (online, pausa, offline) e pausas | Pronto (back-end, fase 1). `chats_ativos` e `fila_espera` são reais desde a fase 2 |
 | Clientes e empresas (cadastro e importação CSV) | Protótipo (demonstração), back-end pendente |

@@ -4,7 +4,7 @@ A API é um servidor Node + Express, em `servidor/` (`servidor/index.js` tem a l
 
 Base: `https://<seu-servidor>/api/v1`. Local: `http://127.0.0.1:3000/api/v1`. Todos os exemplos abaixo usam dados fictícios e `$BASE` para a base.
 
-> Verificação (13/12/2026, cadastro interno): contra o Supabase local, `npm run test:unit` 78/78, `npm run test:api` 88/88 (com `CNPJ_PROVEDOR=falso`, `TICKETS_PROXY_CONFIAVEL=1`, Mailpit e as variáveis `TESTE_*` de `docs/como-rodar.md`) e pgTAP 111/111. A migration `20261214000200_cadastro_interno.sql` ainda **não** foi aplicada na homologação na nuvem, e o gestor do produto ainda não foi criado lá.
+> Verificação (13/12/2026, cadastro interno): contra o Supabase local, `npm run test:unit` 78/78, `npm run test:api` 88/88 (com `CNPJ_PROVEDOR=falso`, `TICKETS_PROXY_CONFIAVEL=1`, Mailpit e as variáveis `TESTE_*` de `docs/como-rodar.md`) e pgTAP 111/111. A migration `20261214000200_cadastro_interno.sql` foi aplicada na homologação na nuvem em 13/12/2026, e o gestor do produto foi criado lá. A migration `20261215000100_documentos.sql` (Meus documentos) foi aplicada na homologação em 14/12/2026 (veja "Meus documentos").
 
 ## Autenticação
 
@@ -111,14 +111,18 @@ Todo e-mail recebido pela API passa por `validarEmail` (`compartilhado/email.js`
 | 409 | `chat_desativado` | O chat está desligado na conta (`chat_config.ativo`) |
 | 409 | `sem_fila` | A conta não tem fila ativa para receber a conversa |
 | 409 | `limite_chats` | O atendente já está no limite de conversas simultâneas |
+| 409 | `nome_em_uso` | Meus documentos: já existe pasta com esse nome no mesmo lugar (criar, renomear, mover ou restaurar). No modelo de pastas, a mensagem lista as empresas clientes onde o nome colide |
+| 409 | `pasta_do_modelo` | Meus documentos: tentou renomear, mover ou mandar para a lixeira, dentro da empresa cliente, uma pasta que vem do modelo de pastas |
+| 409 | `movimento_invalido` | Meus documentos: mover uma pasta (do modelo ou extra) para dentro dela mesma ou de uma subpasta dela |
+| 409 | `fora_da_lixeira` | Meus documentos: restaurar ou apagar de vez um item que não está na lixeira |
 | 409 | `distribuicao_desativada` | `POST /admin/distribuicao/executar` com a distribuição automática desligada |
 | 410 | `convite_expirado` | Link de convite com mais de 7 dias |
 | 429 | `limite_requisicoes` | Conta passou do limite de requisições por minuto. Vem com `Retry-After` |
 | 429 | `limite_tentativas` | Login próprio: muitas tentativas de login, senha ou convite vindas do mesmo IP. Também: consulta de CNPJ (30 a cada 15 minutos por sessão do painel ou por conta) e "Atualizar da Receita" (5 por hora por conta). Vem com `Retry-After` |
-| 413 | `anexo_grande_demais` | Arquivo acima do limite da conta |
+| 413 | `anexo_grande_demais` | Arquivo acima do limite da conta (anexo de chamado e documento) |
 | 500 | `erro_interno` | Erro não tratado (o log não guarda corpo nem cabeçalhos) |
 | 500 | `configuracao_ausente` | Falta variável de ambiente (ex.: `TICKETS_SESSAO_SEGREDO`, `SUPABASE_URL` ou as chaves do Supabase) |
-| 502 | `erro_storage` | Falha no armazenamento de anexos |
+| 502 | `erro_storage` | Falha no armazenamento de anexos e de documentos |
 | 502 | `servico_autenticacao` | Login próprio: o Supabase Auth não respondeu ou recusou o pedido |
 | 502 | `servico_cnpj` | A consulta à Receita (BrasilAPI) falhou ou passou de 3 segundos. As telas liberam o preenchimento à mão |
 
@@ -609,7 +613,8 @@ Ficha da **empresa cliente** (`GET /empresas-clientes/{id}`):
   "porte": "EMPRESA DE PEQUENO PORTE", "capital_social": 50000, "natureza_juridica": "206-2 - Sociedade Empresária Limitada",
   "endereco": { "logradouro": "Avenida Paulista", "numero": "1000", "complemento": "Sala 1", "bairro": "Bela Vista", "municipio": "São Paulo", "uf": "SP", "cep": "01310100" },
   "telefone_receita": "1130000000", "email_receita": "contato@exemplo.com.br", "dados_receita_em": "2026-12-13T15:00:00.000Z",
-  "responsavel_nome": "Rita Responsável", "responsavel_email": "rita@exemplo.com", "responsavel_telefone": "(11) 90000-0000"
+  "responsavel_nome": "Rita Responsável", "responsavel_email": "rita@exemplo.com", "responsavel_telefone": "(11) 90000-0000",
+  "colaborador_responsavel_id": "7c1d2e3f-0000-4000-8000-0000000000a1", "colaborador_responsavel_nome": "Ana Atendente"
 }
 ```
 
@@ -617,6 +622,7 @@ Ficha da **empresa cliente** (`GET /empresas-clientes/{id}`):
 - `situacao`: `regular` (ATIVA), `irregular` (BAIXADA, INAPTA, SUSPENSA ou NULA) ou `null`.
 - `dados_receita_em`: data da consulta que gerou os dados. `null` com CNPJ preenchido quer dizer "dados pendentes": a rotina de preenchimento (`POST /interno/cnpj/revalidar`) ou o botão "Atualizar da Receita" completa.
 - Os campos da Receita (`razao_social` até `email_receita`) vêm `null` enquanto não houver consulta.
+- `responsavel_nome`, `responsavel_email` e `responsavel_telefone` são o **contato do cliente** (a pessoa do lado da empresa cliente; nas telas, "Contato do cliente"). Não confunda com `colaborador_responsavel_id` e `colaborador_responsavel_nome`: a pessoa **da equipe** que cuida dos documentos desta empresa (veja "Meus documentos"). Ficam `null` sem colaborador responsável.
 - A ficha da **conta** (`GET /conta`) tem os mesmos campos, sem `id_externo`, `ativa` e `cnpj_origem`, e com `nicho` (ramo da empresa).
 
 > A confirmar: `situacao_em` é uma coluna de data. O servidor não converte datas (`postgres.js`), então a resposta sai como ISO com hora (`2020-01-15T00:00:00.000Z`). A tela `dataCurta` formata no fuso de São Paulo, o que pode mostrar o dia anterior. Não foi conferido no navegador.
@@ -630,13 +636,14 @@ Ficha da **empresa cliente** (`GET /empresas-clientes/{id}`):
 
 ### PATCH /empresas-clientes/{id}
 
-- Perfis: permissão `clientes.editar` (e token da conta).
-- Corpo (envie só o que muda, ao menos um): `nome` (2 a 300 caracteres), `cnpj` (informa ou troca), `responsavel_nome` (até 200), `responsavel_email`, `responsavel_telefone`. `null` apaga o contato.
+- Perfis: permissão `clientes.editar` (e token da conta). Para mexer em `colaborador_responsavel_id`, também é preciso `documentos.gerenciar` ou ser o Dono (só `clientes.editar` não basta, para ninguém se nomear responsável e ganhar acesso aos documentos). O token da conta também pode.
+- Corpo (envie só o que muda, ao menos um): `nome` (2 a 300 caracteres), `cnpj` (informa ou troca), `responsavel_nome` (até 200), `responsavel_email`, `responsavel_telefone`. `null` apaga o contato. `colaborador_responsavel_id`: UUID de um usuário **da equipe e ativo** da conta; `null` tira o colaborador responsável.
 - Requisição: `curl -X PATCH $BASE/empresas-clientes/<id> -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nome": "Matriz", "responsavel_email": "compras@exemplo.com" }'`
 - Resposta `200`: a ficha da empresa cliente, já com as mudanças.
 - Efeito: ao informar ou trocar o `cnpj`, a API consulta a Receita (com cache), grava os dados novos, põe `cnpj_origem = administrador` e zera `dados_receita_em` até gravar a consulta. Com a Receita fora do ar, o CNPJ é salvo e os dados ficam pendentes. Mandar o mesmo CNPJ que a empresa já tem não altera os dados da Receita gravados. Mandar o `nome` não troca a razão social, que continua em `razao_social`.
 - Bloqueio: com `bloquear_cnpj_irregular` ligado, trocar para um CNPJ irregular dá `409 cnpj_irregular`.
-- Erros: `400 validacao` (campo inválido, ou nada para alterar), `400 cnpj_invalido`, `403 sem_permissao`, `404 nao_encontrado`, `409 cnpj_ja_cadastrado`, `409 cnpj_irregular`.
+- Efeito do colaborador responsável: ele sobe e organiza os documentos da empresa mesmo sem a permissão `documentos.gerenciar`. O campo volta a `null` sozinho, por gatilho no banco, quando a pessoa é desativada ou vira cliente.
+- Erros: `400 validacao` (campo inválido, nada para alterar, ou `colaborador_responsavel_id` que não é de alguém ativo da equipe), `400 cnpj_invalido`, `403 sem_permissao` (inclui mexer no colaborador responsável sem `documentos.gerenciar`), `404 nao_encontrado`, `409 cnpj_ja_cadastrado`, `409 cnpj_irregular`.
 
 > Atenção: a consulta à Receita e o `POST /empresas-clientes/nova` não têm limite próprio. Valem só o limite de requisições da conta e o tempo máximo de 3 segundos por consulta.
 
@@ -683,6 +690,204 @@ Ficha da **empresa cliente** (`GET /empresas-clientes/{id}`):
 
 > Estado: coberto por `tests/api/cnpj.test.mjs` (provedor `falso`). Falta rodar com a BrasilAPI de verdade e contra a homologação na nuvem: a migration do CNPJ só foi aplicada no Supabase local.
 
+## Meus documentos
+
+Fase 1 (desenho: `docs/designs/meus-documentos.md`; código: `servidor/rotas/documentos.js` e `compartilhado/documentos.js`). Cada empresa cliente tem uma árvore de pastas e os documentos dela. O Operador (papel `Dono`) monta um **modelo de pastas** que vale para todas as empresas clientes da conta. A pasta que vem do modelo ("pasta do modelo") não se renomeia, não se move e não vai para a lixeira dentro da empresa. A pasta criada só para uma empresa é a "pasta extra". A fase 2 (espelho no Google Drive) não existe: só está no desenho.
+
+Regras que valem para todas as rotas desta seção:
+
+- **Token da conta:** recusado em todas (`403 sem_permissao`). Só sessão de usuário.
+- **Quem pode o quê.** Pessoa da empresa cliente: só na própria empresa. Vê, baixa, envia, renomeia, move e manda documentos para a lixeira. Não cria pasta, não vê a lixeira e não restaura. Equipe: `documentos.gerenciar`, o papel `Dono` ou ser o **colaborador responsável** da empresa dá todos os poderes, menos apagar de vez. `documentos.gerenciar` implica ver. `documentos.ver` só vê (inclusive a lixeira). Apagar de vez é só do Dono. O colaborador responsável vê e gerencia a árvore e a lixeira da empresa dele, mas não apaga de vez.
+- **Conferência da empresa em toda rota por item.** A API carrega a pasta ou o documento e confere a empresa. Para a pessoa da empresa cliente, item de outra empresa, ou item que está na lixeira, responde `404` (nunca `403`). Para a equipe sem permissão, `403 sem_permissao`.
+- **Mover** só aceita destino da mesma empresa e fora da lixeira; senão `404`.
+- **Nomes.** Pasta: de 1 a 120 caracteres. Documento: de 1 a 255. Espaços das pontas saem e espaços repetidos viram um. Não aceita `.` nem `..`, barras (`/` e `\`) nem caracteres de controle (`400 validacao`, com o `campo`). O nome da pasta é único entre as pastas irmãs fora da lixeira, sem diferenciar maiúsculas (`409 nome_em_uso`). Documentos da mesma pasta podem ter o mesmo nome.
+- **Toda escrita grava um evento** em `tickets.documentos_eventos`, na mesma transação (fila de saída da fase 2; hoje ninguém a consome).
+- **Armazenamento.** Bucket privado `documentos-clientes`, caminho `<conta_id>/<empresa_cliente_id>/<documento_id>`. Download por link assinado de 5 minutos.
+
+Objetos devolvidos:
+
+```json
+{ "id": "…", "pasta_id": "…", "nome": "contrato.pdf", "tamanho_bytes": 20480, "tipo_mime": "application/pdf", "origem": "sistema",
+  "criado_em": "2026-12-14T12:00:00.000Z", "enviado_por": { "id": "…", "nome": "Maria Cliente" } }
+```
+
+`enviado_por` é `null` quando não há autor. `origem` é sempre `sistema`. Pasta (criar, renomear, mover): `{ "id", "empresa_cliente_id", "pai_id", "nome", "modelo_id", "do_modelo", "criado_em", "lixeira_em" }`, em que `do_modelo` é `true` quando `modelo_id` não é nulo.
+
+### GET /documentos/modelo
+
+- Perfis: só o Operador (papel `Dono`).
+- Requisição: `curl $BASE/documentos/modelo -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: a árvore do modelo (sem as pastas arquivadas) e quantas empresas clientes ele alcança. Irmãs saem por `ordem` e depois por nome.
+  ```json
+  { "pastas": [{ "id": "…", "pai_id": null, "nome": "Contratos", "ordem": 1, "criado_em": "…", "subpastas": [{ "id": "…", "pai_id": "…", "nome": "Assinados", "ordem": 1, "criado_em": "…", "subpastas": [] }] }],
+    "empresas_clientes": 12 }
+  ```
+- Erros: `403 sem_permissao`.
+
+### POST /documentos/modelo/pastas
+
+- Perfis: só o Operador.
+- Corpo: `nome`* (até 120), `pai_id` (pasta do modelo; ausente ou `null` = raiz), `ordem` (inteiro; padrão: a próxima entre as irmãs).
+- Requisição: `curl -X POST $BASE/documentos/modelo/pastas -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nome": "Contratos" }'`
+- Resposta `201`: `{ "id", "pai_id", "nome", "ordem", "criado_em", "pastas_criadas": 12 }`. `pastas_criadas` é quantas pastas reais nasceram, uma por empresa cliente.
+- Efeito: a pasta nasce em todas as empresas clientes da conta, inclusive nas que já existiam (função `tickets.materializar_modelo`). Se a empresa já tem uma pasta extra com o mesmo nome no mesmo lugar, essa pasta é **adotada** (ganha o vínculo com o modelo) em vez de criar outra.
+- Erros: `400 validacao`, `403 sem_permissao`, `404 nao_encontrado` (`pai_id` que não existe no modelo), `409 nome_em_uso` (já existe pasta irmã com esse nome no modelo).
+
+### PATCH /documentos/modelo/pastas/{id}
+
+- Perfis: só o Operador.
+- Corpo (ao menos um): `nome`, `pai_id` (`null` leva para a raiz), `ordem`.
+- Requisição: `curl -X PATCH $BASE/documentos/modelo/pastas/<id> -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nome": "Contratos assinados" }'`
+- Resposta `200`: `{ "id", "pai_id", "nome", "ordem", "criado_em" }`.
+- Efeito: renomear ou mover vale em todas as empresas clientes. Antes de aplicar, a API confere se o novo nome ou lugar colide com outra pasta (extra) em alguma empresa. Se colidir, recusa tudo.
+- Erros: `400 validacao`, `403 sem_permissao`, `404 nao_encontrado` (pasta ou novo pai fora do modelo), `409 nome_em_uso` (a mensagem lista as empresas onde o nome colide, até 5 e "e mais N"), `409 movimento_invalido` (mover para dentro dela mesma ou de uma subpasta).
+
+### POST /documentos/modelo/pastas/{id}/arquivar
+
+- Perfis: só o Operador.
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/documentos/modelo/pastas/<id>/arquivar -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "id": "…", "pastas_modelo": 2, "para_lixeira": 9, "viraram_extras": 3 }`.
+- Efeito: tira do modelo a pasta e as subpastas dele. Em cada empresa, de baixo para cima: a pasta sem documento e sem subpasta fora da lixeira vai para a lixeira e vira pasta extra (pode ser restaurada); as outras ficam e viram pastas extras. Um único `lixeira_lote` por operação. Não apaga documento. **Não há "desarquivar"** na fase 1.
+- Erros: `403 sem_permissao`, `404 nao_encontrado` (já arquivada ou inexistente).
+
+### GET /meus-documentos
+
+- Perfis: só a pessoa da empresa cliente (a empresa vem da sessão; a rota não recebe id).
+- Requisição: `curl $BASE/meus-documentos -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  { "empresa": { "id": "…", "nome": "Padaria Exemplo" },
+    "pastas": [{ "id": "…", "pai_id": null, "nome": "Contratos", "modelo_id": "…", "do_modelo": true, "criado_em": "…",
+                 "arquivos": 3, "ultimo_envio_em": "2026-12-14T12:00:00.000Z",
+                 "documentos": [ { "id": "…", "pasta_id": "…", "nome": "contrato.pdf", "tamanho_bytes": 20480, "tipo_mime": "application/pdf", "origem": "sistema", "criado_em": "…", "enviado_por": { "id": "…", "nome": "Maria Cliente" } } ],
+                 "subpastas": [] }],
+    "permissoes": { "enviar": true, "organizar": true, "criar_pasta": false, "ver_lixeira": false, "restaurar": false, "apagar_de_vez": false, "responsavel": false } }
+  ```
+  - `pastas` é a árvore fora da lixeira. As pastas do modelo vêm primeiro, pela ordem do modelo; as extras vêm no fim, por nome. Documentos saem por nome.
+  - `arquivos` e `ultimo_envio_em` contam a pasta e **todas as subpastas** (recursivo). Pasta vazia: `0` e `null`.
+  - `permissoes` diz o que a sessão pode fazer; as telas mostram as ações por ela.
+- Erros: `403 sem_permissao` (token da conta, ou sessão que não é de cliente: a equipe usa a rota abaixo).
+
+### GET /empresas-clientes/{id}/documentos
+
+- Perfis: equipe com `documentos.ver` ou `documentos.gerenciar`, o Dono ou o colaborador responsável da empresa. A pessoa da empresa cliente também pode, só na própria empresa (outra empresa: `404`).
+- Requisição: `curl $BASE/empresas-clientes/<id>/documentos -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: o mesmo formato de `GET /meus-documentos`. Para a equipe, `empresa` traz também `colaborador_responsavel_id`, e `permissoes.responsavel` diz se a sessão é a responsável.
+- Erros: `403 sem_permissao`, `404 nao_encontrado`.
+
+### GET /empresas-clientes/{id}/documentos/lixeira
+
+- Perfis: equipe com `documentos.ver` ou `documentos.gerenciar`, o Dono ou o colaborador responsável. A pessoa da empresa cliente recebe `403` (a lixeira fica com a equipe).
+- Requisição: `curl $BASE/empresas-clientes/<id>/documentos/lixeira -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  { "pastas": [{ "id": "…", "pai_id": "…", "nome": "Rascunhos", "lixeira_em": "…", "lixeira_lote": "…", "pai_na_lixeira": false, "arquivos": 2 }],
+    "documentos": [{ "id": "…", "pasta_id": "…", "nome": "contrato.pdf", "tamanho_bytes": 20480, "tipo_mime": "application/pdf", "origem": "sistema", "criado_em": "…",
+                     "enviado_por": { "id": "…", "nome": "Maria Cliente" }, "pasta_nome": "Contratos", "pasta_na_lixeira": false,
+                     "lixeira_em": "…", "lixeira_lote": "…", "lixeira_por": { "id": "…", "nome": "Rita Equipe" } }],
+    "permissoes": { "enviar": true, "organizar": true, "criar_pasta": true, "ver_lixeira": true, "restaurar": true, "apagar_de_vez": false, "responsavel": false } }
+  ```
+  Lista do mais recente para o mais antigo. Itens do mesmo `lixeira_lote` foram juntos para a lixeira.
+- Erros: `403 sem_permissao`, `404 nao_encontrado`.
+
+### POST /empresas-clientes/{id}/pastas
+
+- Perfis: equipe com `documentos.gerenciar`, o Dono ou o colaborador responsável da empresa.
+- Corpo: `nome`* (até 120), `pai_id` (pasta da mesma empresa, fora da lixeira; ausente ou `null` = raiz). Pode ficar dentro de uma pasta do modelo.
+- Requisição: `curl -X POST $BASE/empresas-clientes/<id>/pastas -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nome": "Fotos da obra", "pai_id": "<id-da-pasta>" }'`
+- Resposta `201`: o objeto pasta (`do_modelo: false`).
+- Erros: `400 validacao`, `403 sem_permissao`, `404 nao_encontrado` (empresa ou `pai_id`), `409 nome_em_uso`.
+
+### POST /pastas-documentos/{id}/arquivos
+
+- Perfis: pessoa da empresa cliente (só da própria empresa), equipe com `documentos.gerenciar`, o Dono ou o colaborador responsável.
+- Corpo: `multipart/form-data`, campo `arquivo` (de 1 a 10 arquivos). Mesmos limites, tipos aceitos e conferência de conteúdo de `POST /tickets/{id}/anexos`: o tamanho máximo por arquivo é o `tamanho_max_anexo_mb` da conta (padrão 20 MB; o bucket aceita até 50 MB).
+- Requisição: `curl -X POST $BASE/pastas-documentos/<id>/arquivos -H "Authorization: Bearer $TOKEN" -F "arquivo=@contrato.pdf"`
+- Resposta `201`: `{ "dados": [ <objeto documento> ] }`.
+- Efeito: o nome do arquivo vira o nome do documento (se tiver barras ou caracteres de controle, a API troca por `_`). Pasta na lixeira: `404`.
+- Erros: `400 validacao` (sem arquivo, mais de 10, tipo não aceito, conteúdo que não confere), `403 sem_permissao`, `404 nao_encontrado`, `413 anexo_grande_demais`, `502 erro_storage`.
+
+> Atenção: o arquivo é gravado no Storage antes de a transação do banco terminar. Se o banco falhar depois do envio, o objeto fica órfão no bucket. Não há limpeza de órfãos (pendência de engenharia).
+
+### PATCH /pastas-documentos/{id}
+
+- Perfis: equipe com `documentos.gerenciar`, o Dono ou o colaborador responsável. Só pasta extra. A pessoa da empresa cliente recebe `403`.
+- Corpo (ao menos um): `nome`, `pai_id` (`null` leva para a raiz).
+- Requisição: `curl -X PATCH $BASE/pastas-documentos/<id> -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nome": "Fotos da obra 2026" }'`
+- Resposta `200`: o objeto pasta.
+- Erros: `400 validacao`, `403 sem_permissao`, `404 nao_encontrado` (pasta, pasta na lixeira ou destino), `409 pasta_do_modelo`, `409 nome_em_uso`, `409 movimento_invalido`.
+
+### POST /pastas-documentos/{id}/lixeira
+
+- Perfis: equipe com `documentos.gerenciar`, o Dono ou o colaborador responsável. Só pasta extra.
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/pastas-documentos/<id>/lixeira -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "id": "…", "lote": "…", "pastas": 2, "documentos": 5 }` (quantas pastas e documentos foram para a lixeira).
+- Efeito: em cascata. A pasta, as subpastas e os documentos fora da lixeira recebem o mesmo `lixeira_em` e o mesmo `lixeira_lote`. Nada é apagado.
+- Erros: `403 sem_permissao`, `404 nao_encontrado` (inclui pasta que já está na lixeira), `409 pasta_do_modelo` (a pasta, ou alguma subpasta, é do modelo).
+
+### POST /pastas-documentos/{id}/restaurar
+
+- Perfis: equipe com `documentos.gerenciar`, o Dono ou o colaborador responsável. A pessoa da empresa cliente recebe `404` (o item na lixeira não existe para ela).
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/pastas-documentos/<id>/restaurar -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "id": "…", "pastas": 3, "documentos": 5 }`.
+- Efeito: restaura o lote inteiro da pasta e também as pastas acima dela que estiverem na lixeira.
+- Erros: `403 sem_permissao`, `404 nao_encontrado`, `409 fora_da_lixeira`, `409 nome_em_uso` (já existe pasta irmã com esse nome fora da lixeira).
+
+### DELETE /pastas-documentos/{id}
+
+- Perfis: só o Operador (papel `Dono`). Só pasta que está na lixeira.
+- Requisição: `curl -X DELETE $BASE/pastas-documentos/<id> -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "id": "…", "pastas": 2, "documentos": 5 }`.
+- Efeito: apaga de vez, em cascata: a pasta, as subpastas, os documentos (linhas e objetos do Storage) e grava um evento por item. A remoção no Storage roda dentro da transação: se falhar, nada é apagado do banco e dá para tentar de novo. Só vale se **toda** a subárvore já está na lixeira.
+- Erros: `403 sem_permissao`, `404 nao_encontrado`, `409 fora_da_lixeira` (a pasta, ou alguma subpasta, não está na lixeira), `502 erro_storage`.
+
+### GET /documentos/{id}/link
+
+- Perfis: quem vê a empresa do documento (pessoa da empresa cliente, equipe com `documentos.ver`/`gerenciar`, o Dono ou o colaborador responsável).
+- Requisição: `curl $BASE/documentos/<id>/link -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "url": "<TICKETS_URL_PUBLICA>/storage/v1/object/sign/documentos-clientes/…?token=<assinatura>&download=contrato.pdf", "expira_em": "2026-12-14T12:05:00.000Z", "nome": "contrato.pdf" }`. A URL vale 5 minutos e força o download.
+- Erros: `403 sem_permissao`, `404 nao_encontrado` (inclui documento na lixeira, para a pessoa da empresa cliente), `502 erro_storage`.
+
+### PATCH /documentos/{id}
+
+- Perfis: pessoa da empresa cliente (só da própria empresa), equipe com `documentos.gerenciar`, o Dono ou o colaborador responsável.
+- Corpo (ao menos um): `nome`, `pasta_id` (pasta de destino da mesma empresa, fora da lixeira; todo documento fica numa pasta, então `null` dá `400`).
+- Requisição: `curl -X PATCH $BASE/documentos/<id> -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "pasta_id": "<id-da-pasta>" }'`
+- Resposta `200`: o objeto documento.
+- Erros: `400 validacao`, `403 sem_permissao`, `404 nao_encontrado` (documento, documento na lixeira ou pasta de destino).
+
+### POST /documentos/{id}/lixeira
+
+- Perfis: os mesmos de `PATCH /documentos/{id}`.
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/documentos/<id>/lixeira -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "id": "…", "lote": "…" }`.
+- Erros: `403 sem_permissao`, `404 nao_encontrado` (inclui documento que já está na lixeira).
+
+### POST /documentos/{id}/restaurar
+
+- Perfis: equipe com `documentos.gerenciar`, o Dono ou o colaborador responsável. A pessoa da empresa cliente recebe `404`.
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/documentos/<id>/restaurar -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "id": "…", "pastas_restauradas": 1 }`.
+- Efeito: restaura o documento e **só a cadeia de pastas** acima dele que estiver na lixeira (não o lote inteiro da pasta).
+- Erros: `403 sem_permissao`, `404 nao_encontrado`, `409 fora_da_lixeira`, `409 nome_em_uso` (a pasta a restaurar colide com uma irmã).
+
+### DELETE /documentos/{id}
+
+- Perfis: só o Operador (papel `Dono`). Só documento que está na lixeira.
+- Requisição: `curl -X DELETE $BASE/documentos/<id> -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "id": "…", "apagado": true }`.
+- Efeito: apaga a linha, o objeto do Storage e grava o evento `documento_apagado`. É o jeito de atender um pedido de exclusão (LGPD).
+- Erros: `403 sem_permissao`, `404 nao_encontrado`, `409 fora_da_lixeira`, `502 erro_storage`.
+
+> Atenção: `documentos_eventos` não tem prazo de retenção. Cresce sem limpeza e, na fase 1, ninguém lê a fila (pendência de engenharia).
+
+> Verificação (14/12/2026): `npm run test:unit` 92/92 (14 testes em `tests/unit/documentos.test.js`). pgTAP `09_documentos.test.sql` (27 testes) na homologação: 138/138 no total, rodando a migration dentro de uma transação desfeita, antes da aplicação definitiva. `tests/api/documentos.test.mjs` contra a homologação: o teste principal (modelo, envio, isolamento, lixeira, apagar de vez e eventos) passou. A recusa do token da conta deu `401` na homologação, porque o token de teste só existe no banco local: a recusa `403` não foi provada lá. O resto da suíte de API e os testes no Docker local não rodaram (falta de memória).
+
 ## Usuário e categorias
 
 ### GET /me
@@ -706,10 +911,11 @@ Ficha da **empresa cliente** (`GET /empresas-clientes/{id}`):
   ```
   - `conta.razao_social` e `conta.cnpj`: dados da Receita da empresa assinante (`null` quando a conta não tem CNPJ). `conta.nome` é o nome de usuário da empresa.
   - `empresa_cliente`: para quem é cliente, `{ "id", "nome", "razao_social", "cnpj" }` da empresa cliente dele; para os demais (equipe e token da conta), `null`.
-  - `papel` e `permissoes_sistema`: papel do usuário e as chaves de permissão dele (as 16 de `docs/permissoes.md`). Para cliente, `papel` é `null` e a lista é vazia. Com token da conta, `papel` é `Sistema` e a lista traz todas as chaves.
+  - `papel` e `permissoes_sistema`: papel do usuário e as chaves de permissão dele (as 18 de `docs/permissoes.md`). Para cliente, `papel` é `null` e a lista é vazia. Com token da conta, `papel` é `Sistema` e a lista traz todas as chaves.
   - `status`: `online`, `pausa` ou `offline` (status de atendimento; o token da conta fica `offline`).
   - `papel`: nome do papel no banco (`Dono`, `Gestor`, `Supervisor`, `Atendente` ou o de um papel criado pela conta). As telas mostram `Dono` como "Operador" e `Atendente` como "Colaborador". O papel `Administrador` deixou de existir em 13/12/2026 (decisão 0018).
   - `modulos`: módulos que o back-end já oferece. As telas escondem o que não está na lista. O módulo `acesso` (login autônomo: convites de equipe e de clientes, desvincular e transferência do Operador) entrou em 12/12/2026. O objeto `permissoes` (`abrir_chamado` etc.) continua como antes.
+  > A confirmar: a lista `MODULOS` (`servidor/rotas/fase1.js`) **não inclui `documentos`**. As telas de Meus documentos (menu do cliente, aba Documentos da ficha e Modelo de pastas) não dependem de módulo: o menu do cliente sempre mostra o item e as telas usam as chaves `documentos.*` e as `permissoes` devolvidas pela própria API de documentos. Não está decidido se o módulo deve entrar na lista, como `acesso` entrou.
   Com token da conta, `perfil` é `sistema` e `usuario` é `null`.
   - `permissoes.configurar` é `true` para quem tem `admin.estrutura`.
 - Erros: `401`.
@@ -986,9 +1192,10 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
     "chamados_abertos": [{ "id": "…", "numero": 12, "assunto": "…", "descricao": "…", "status": "novo", "campos_extras": {}, "criado_em": "…", "fechado_em": null }],
     "mensagens_escritas": [{ "id": "…", "chamado": 12, "tipo": "publica", "corpo": "…", "criado_em": "…" }],
     "anexos_enviados": [{ "id": "…", "chamado": 12, "nome_arquivo": "captura.png", "tamanho_bytes": 20480, "tipo_mime": "image/png", "criado_em": "…" }],
+    "documentos_enviados": [{ "id": "…", "nome": "contrato.pdf", "pasta": "Contratos", "empresa_cliente": "Empresa Exemplo", "tamanho_bytes": 20480, "tipo_mime": "application/pdf", "origem": "sistema", "criado_em": "…", "lixeira_em": null }],
     "notificacoes": [{ "tipo": "mensagem_publica", "lida": false, "criado_em": "…" }],
     "emails": [{ "para": "maria@exemplo.com", "assunto": "…", "status": "enviado", "criado_em": "…", "enviado_em": "…" }],
-    "observacao": "Os arquivos anexados podem ser baixados pelo time em GET /anexos/{id}." }
+    "observacao": "Os arquivos anexados podem ser baixados pelo time em GET /anexos/{id}. Os documentos enviados pertencem à empresa cliente: o arquivo sai por GET /documentos/{id}/link e o pedido de exclusão é atendido pelo Operador com \"apagar de vez\"." }
   ```
 - Erros: `403 sem_permissao`, `404`.
 
@@ -1069,7 +1276,7 @@ Cada recurso tem: `GET /recurso` (lista, `{ "dados": [...] }`), `POST /recurso` 
 
 ## Papéis, equipe, políticas e avaliações
 
-Sistema completo, fase 1 (decisão 0009). Código em `servidor/rotas/fase1.js`. A permissão exigida é uma das 16 chaves de `docs/permissoes.md`; o token da conta tem todas. Sem a permissão, `403 sem_permissao`. Exemplos com dados fictícios.
+Sistema completo, fase 1 (decisão 0009). Código em `servidor/rotas/fase1.js`. A permissão exigida é uma das 18 chaves de `docs/permissoes.md`; o token da conta tem todas. Sem a permissão, `403 sem_permissao`. Exemplos com dados fictícios.
 
 ### PUT /me/status
 
@@ -1116,7 +1323,7 @@ Sistema completo, fase 1 (decisão 0009). Código em `servidor/rotas/fase1.js`. 
 - Perfis: permissão `admin.equipe`.
 - Corpo do POST: `nome` (obrigatório), `descricao`, `permissoes` (lista de chaves válidas). O PUT aceita os mesmos campos; em papel padrão o nome não muda.
 - Limite de concessão: quem não é o token da conta só concede permissões que o próprio papel já tem (no POST e no PUT), e não edita nem apaga papel que tenha permissões que ele não tem.
-- Papel Dono (Operador, login próprio): o PUT não tira nenhuma das 16 permissões dele (`409 conflito`, "O Operador mantém todas as permissões."). O Dono é um dos papéis padrão e não pode ser apagado. O Gestor também nasce com as 16 permissões, mas as telas e a API reservam ao Operador convidar, desvincular, os acessos de clientes e a ficha da conta.
+- Papel Dono (Operador, login próprio): o PUT não tira nenhuma das 18 permissões dele (`409 conflito`, "O Operador mantém todas as permissões."). O Dono é um dos papéis padrão e não pode ser apagado. O Gestor também nasce com as 18 permissões, mas as telas e a API reservam ao Operador convidar, desvincular, os acessos de clientes e a ficha da conta.
 - Requisição: `curl -X POST $BASE/admin/papeis -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nome": "Auditor", "permissoes": ["relatorios.ver", "admin.logs"] }'`
 - Resposta: `GET` `200` com `{ "dados": [{ "id": "…", "nome": "Atendente", "descricao": "…", "sistema": true, "permissoes": ["chamados.atender"], "usuarios": 4 }] }` (`usuarios` é quantos usam o papel). `POST` `201` com o papel. `PUT` `200` com o papel. `DELETE` `204`.
 - Erros: `400 validacao` (nome vazio ou chave de permissão inexistente), `403 sem_permissao` (inclui conceder permissão que o seu papel não tem e mexer em papel com permissões que o seu papel não tem), `404` (papel), `409 conflito` (apagar papel padrão; apagar papel com usuários; tirar permissão do Dono (Operador); nome já usado na conta).
@@ -1702,7 +1909,7 @@ Os tipos de notificação que viram e-mail estão em `docs/arquitetura.md` (seç
 
 > **Parte destas rotas já existe no back-end real (fase 1, seção "Papéis, equipe, políticas e avaliações"; fase 2, seção "Chat ao vivo e chatbots"; fase 3, seção "Indicadores e relatórios").** As demais existem só na API de demonstração em memória (`web/src/demo/rotasSistema.js`) e são o contrato proposto para o back-end. Os formatos de resposta estão em `web/src/api/tiposSistema.js`. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`.
 
-A permissão exigida é uma das 16 chaves da matriz de papéis (ex.: `relatorios.ver`). Quando falta a permissão, a API responde `403 sem_permissao`.
+A permissão exigida é uma das 18 chaves da matriz de papéis (ex.: `relatorios.ver`). Quando falta a permissão, a API responde `403 sem_permissao`.
 
 Já implementadas na fase 1: `GET /equipe/status`, `PUT /me/status`, `GET /pausas`, `GET /avaliacoes`, `POST /tickets/{id}/avaliar`, `GET /tickets/{id}/avaliacao`, `/admin/equipe`, `/admin/papeis`, `/admin/conta`, `/admin/politicas`, `/admin/seguranca`, `/admin/chat-config`, `/admin/inativos`, `/admin/auditoria` e `/admin/log-acessos`. As outras linhas da tabela continuam só no protótipo. Já implementada a base de conhecimento (seção "Base de conhecimento (FAQ) por produto"): `/produtos`, `/artigos` e `PUT /empresas-clientes/{id}/produtos`. Também já implementadas na fase 2 (seção "Chat ao vivo e chatbots"): todas as rotas de chat e de chatbots. As avaliações de chat entram em `GET /avaliacoes`. Já implementadas na fase 3 (seção "Indicadores e relatórios"): `/painel`, `/inicio`, `/inicio/contadores`, `/relatorios/*`, `/relatorios-personalizados/*`, `/exportar/{chave}` e `GET /equipe/{id}/atividade`.
 

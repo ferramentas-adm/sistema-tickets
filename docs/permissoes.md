@@ -69,7 +69,7 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 
 ## Papéis e permissões
 
-Cada usuário do time (atendente ou gestor) tem um **papel**, e cada papel tem uma lista de permissões. A lista de chaves está em `compartilhado/permissoes.js` (16 chaves). A API confere com `tem` e `exigirPerm` (`servidor/permissoes.js`). O token da conta tem todas as permissões. Cliente não tem papel nem permissões.
+Cada usuário do time (atendente ou gestor) tem um **papel**, e cada papel tem uma lista de permissões. A lista de chaves está em `compartilhado/permissoes.js` (18 chaves). A API confere com `tem` e `exigirPerm` (`servidor/permissoes.js`). O token da conta tem todas as permissões. Cliente não tem papel nem permissões.
 
 | Chave | O que libera |
 | --- | --- |
@@ -85,18 +85,20 @@ Cada usuário do time (atendente ou gestor) tem um **papel**, e cada papel tem u
 | `relatorios.ver` | Ver indicadores e relatórios |
 | `relatorios.exportar` | Exportar dados e backup |
 | `artigos.editar` | Criar, editar, apagar e importar artigos da base de conhecimento |
+| `documentos.ver` | Ver os documentos de todas as empresas clientes (inclusive a lixeira) |
+| `documentos.gerenciar` | Em qualquer empresa cliente: subir, renomear, mover, mandar para a lixeira, restaurar e criar pastas extras. Implica ver. Não apaga de vez |
 | `admin.equipe` | Gerenciar usuários e papéis; exportar e anonimizar dados de usuário (LGPD) |
 | `admin.estrutura` | Filas, categorias, prazos, horários, calendários, turnos e membros de fila; ver categorias inativas |
 | `admin.conta` | Dados da conta, aparência, políticas e segurança |
 | `admin.logs` | Ver log de acessos e auditoria |
 
-Papéis padrão de toda conta (`sistema = true`, não podem ser apagados; o nome não muda, mas as permissões podem; o Dono mantém as 16):
+Papéis padrão de toda conta (`sistema = true`, não podem ser apagados; o nome não muda, mas as permissões podem; o Dono mantém as 18):
 
 | Papel | Permissões |
 | --- | --- |
-| Dono (Operador nas telas) | As 16. É quem o gestor do produto convida ao cadastrar a empresa. Só muda por transferência |
-| Gestor | As 16 (desde 13/12/2026; antes não tinha `admin.conta`). Mas só o Dono convida, desvincula, cuida dos acessos de clientes e da ficha da conta: a API confere pelo **nome** do papel |
-| Supervisor | `chamados.ver_todos`, `chamados.atender`, `chat.atender`, `chat.supervisionar`, `clientes.ver`, `satisfacao.ver`, `relatorios.ver`, `admin.logs` |
+| Dono (Operador nas telas) | As 18. É quem o gestor do produto convida ao cadastrar a empresa. Só muda por transferência |
+| Gestor | As 18 (as 16 de 13/12/2026, mais `documentos.ver` e `documentos.gerenciar` de 14/12/2026; antes não tinha `admin.conta`). Mas só o Dono convida, desvincula, cuida dos acessos de clientes e da ficha da conta: a API confere pelo **nome** do papel |
+| Supervisor | `chamados.ver_todos`, `chamados.atender`, `chat.atender`, `chat.supervisionar`, `clientes.ver`, `satisfacao.ver`, `relatorios.ver`, `admin.logs`, `documentos.ver` |
 | Atendente (Colaborador nas telas) | `chamados.atender`, `chat.atender`, `clientes.ver` |
 
 - Conta nova nasce com os quatro papéis (o Dono veio com o login próprio, em 12/12/2026). Contas que já existiam ganharam o papel Dono **sem ninguém nele**; o token da conta nomeia o primeiro Dono por `POST /equipe/transferir-dono`. A migration `20261214000200` (13/12/2026) **apagou o papel Administrador**: quem o tinha virou Gestor, e os convites pendentes dele foram revogados.
@@ -104,7 +106,7 @@ Papéis padrão de toda conta (`sistema = true`, não podem ser apagados; o nome
 - Perfil vindo do SSO e de `POST /usuarios`: a plataforma de origem só define se a pessoa é cliente ou do time. Para quem já é do time, o perfil e o papel definidos no Ticket são mantidos (o SSO não promove a gestor). Cliente que passa a ser do time entra como atendente, sem papel. Quem vira cliente perde o papel e sai de todas as filas.
 - Usuário sem papel (caso raro) cai nas permissões do perfil: gestor tem todas; atendente tem `chamados.atender`, `chat.atender` e `clientes.ver`.
 - Em `POST` e `PATCH /admin/equipe`, o perfil do usuário muda junto com o papel: `gestor` se o papel tem `admin.equipe`, `admin.estrutura` ou `admin.conta`; senão `atendente`.
-- O Dono não perde nenhuma das 16 permissões. Papel com usuários não é apagado. Ninguém desativa o próprio acesso.
+- O Dono não perde nenhuma das 18 permissões. Papel com usuários não é apagado. Ninguém desativa o próprio acesso.
 - O papel Dono (Operador) não se atribui por `POST` nem `PATCH /admin/equipe` (`409 conflito`). Desativar o Dono ou trocar o papel dele dá `409 dono_protegido`.
 - Limites de quem tem `admin.equipe` (o token da conta pode tudo): só concede permissões que o próprio papel tem (`403` caso contrário); não edita nem apaga papel que tenha permissões que ele não tem; não ativa, desativa nem troca o papel de usuário que tenha permissões que ele não tem; ninguém troca o próprio papel. Sem isso, quem só tinha `admin.equipe` podia se dar todas as outras permissões.
 
@@ -130,6 +132,25 @@ Regras do chat (fase 2):
 - Atendente sem `chat.supervisionar` só transfere se a política `atendente.pode_transferir_chat` da conta estiver ligada (padrão: ligada).
 - O token da conta não usa o console do chat (`/chats/*`), porque não tem usuário. Ele gerencia chatbots.
 
+Regras de Meus documentos (14/12/2026; código em `compartilhado/documentos.js`, função `acessoDocumentos`; rotas em `docs/api.md`):
+
+| Ação | Pessoa da empresa cliente | Equipe com `documentos.ver` | Equipe com `documentos.gerenciar`, colaborador responsável da empresa ou Operador | Só o Operador (Dono) |
+| --- | --- | --- | --- | --- |
+| Ver e baixar documentos | Só da própria empresa (outra empresa: `404`) | Sim, de todas | Sim | Sim |
+| Enviar, renomear e mover documentos, mandar para a lixeira | Sim, na própria empresa | Não | Sim | Sim |
+| Criar, renomear, mover pasta extra e mandá-la para a lixeira | Não | Não | Sim | Sim |
+| Ver a lixeira | Não | Sim | Sim | Sim |
+| Restaurar da lixeira | Não | Não | Sim | Sim |
+| Apagar de vez (só o que está na lixeira) | Não | Não | Não | Sim |
+| Modelo de pastas (`/documentos/modelo*`) | Não | Não | Não | Sim |
+
+- **Gerenciar implica ver.** Quem tem só `documentos.gerenciar` (ou é o responsável da empresa) vê a árvore e a lixeira, mesmo sem `documentos.ver`.
+- **Colaborador responsável:** o colaborador definido em `empresas_clientes.colaborador_responsavel_id` tem, na empresa dele, os mesmos poderes de `documentos.gerenciar`, mesmo sem a chave (por exemplo, um Colaborador/Atendente, que não tem nenhuma chave de documentos). Ele não apaga de vez. Fora da empresa dele, não tem poder nenhum.
+- **Quem define o colaborador responsável:** `PATCH /empresas-clientes/{id}` com `colaborador_responsavel_id` exige `clientes.editar` **e** (`documentos.gerenciar` ou ser o Dono). Só `clientes.editar` não basta: assim ninguém se nomeia responsável para ganhar acesso aos documentos.
+- **Modelo de pastas e apagar de vez** são conferidos pelo **nome** do papel (`Dono`), como as outras ações exclusivas do Operador. O Gestor, mesmo com as duas chaves, não os faz.
+- **Token da conta:** recusado em todas as rotas de documentos (`403`).
+- **Papéis personalizados** da conta não ganham as chaves sozinhos: o Operador as concede pela tela de papéis.
+
 ## Hierarquia da equipe (login próprio)
 
 Desde 12/12/2026 (decisão `docs/decisoes/0015-login-autonomo.md`), simplificada em 13/12/2026 (decisão `docs/decisoes/0018-cadastro-interno-sem-administrador.md`: sem Administrador). Vale para convidar, revogar convite, desvincular, acessos de clientes e a ficha da conta. Código em `compartilhado/acesso.js` (`nivelPapel`, `podeConvidar`, `podeDesvincular`, `podeGerirClientes`).
@@ -143,11 +164,11 @@ Desde 12/12/2026 (decisão `docs/decisoes/0015-login-autonomo.md`), simplificada
 - Ninguém convida para o papel Dono. Ele só muda por transferência.
 - O Dono nunca é desvinculado, e ninguém desvincula a si mesmo.
 - Além do nível, convidar exige `admin.equipe` e só concede papel cujas permissões o próprio papel já tem.
-- O nível vem do **nome** do papel (`Dono`). Um papel criado pela conta, e o Gestor, ficam sempre no nível 1, mesmo com as 16 permissões.
+- O nível vem do **nome** do papel (`Dono`). Um papel criado pela conta, e o Gestor, ficam sempre no nível 1, mesmo com as 18 permissões.
 - Cadastrar empresa cliente (`POST /empresas-clientes/nova`) pede só `clientes.editar`, não o nível 2: o Gestor também cadastra. Já convidar clientes pede o nível 2.
 - **Um vínculo de equipe por vez.** Quem é equipe ativa de uma empresa não pode ser convidado nem entrar na equipe de outra, até ser desvinculado (índice `usuarios_um_vinculo_equipe`). O cliente pode ter vários vínculos.
 
-> Divergência do planejado: o Gestor tem as 16 permissões, inclusive `admin.equipe`, mas a API recusa os convites, o desvincular, os acessos de clientes e a ficha da conta (`403`), porque pedem nível 2. As telas já escondem o que a API recusa (Convites, Transferir papel, Acessos de clientes), menos o item "Desvincular da empresa" do menu da equipe, que aparece para quem tem `admin.equipe` e dá `403` para o Gestor.
+> Divergência do planejado: o Gestor tem as 18 permissões, inclusive `admin.equipe`, mas a API recusa os convites, o desvincular, os acessos de clientes e a ficha da conta (`403`), porque pedem nível 2. As telas já escondem o que a API recusa (Convites, Transferir papel, Acessos de clientes), menos o item "Desvincular da empresa" do menu da equipe, que aparece para quem tem `admin.equipe` e dá `403` para o Gestor.
 
 > A confirmar: não há saída para o colaborador "preso" se o Operador da empresa antiga sumir (pergunta em aberto nº 1 do memo `docs/memos/login-autonomo.md`). Hoje o gestor do produto pode convidar outro Operador só enquanto a empresa não tem Operador ativo (`POST /plataforma/contas/{id}/convite-dono`).
 

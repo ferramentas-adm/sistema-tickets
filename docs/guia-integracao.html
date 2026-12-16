@@ -131,7 +131,7 @@ Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de s
   <tr><td>Conta</td><td>Cada empresa que usa o produto (ex.: Grupo Silva). Todo dado pertence a uma conta e nunca aparece em outra.</td></tr>
   <tr><td>Empresa cliente</td><td>Empresa atendida pela conta. Os clientes finais pertencem a uma empresa cliente.</td></tr>
   <tr><td>Perfil</td><td><code>cliente</code>, <code>atendente</code> ou <code>gestor</code>. O token da conta age como <code>sistema</code>.</td></tr>
-  <tr><td>Papel e permissões</td><td>O time tem um papel (Dono, Gestor, Supervisor, Atendente ou próprio) com até 16 permissões (seção 22).</td></tr>
+  <tr><td>Papel e permissões</td><td>O time tem um papel (Dono, Gestor, Supervisor, Atendente ou próprio) com até 18 permissões (seção 22).</td></tr>
   <tr><td>Nível</td><td>N1, N2 e N3 na API. Na tela: <b>Básico</b>, <b>Intermediário</b> e <b>Avançado</b>. SLA padrão de 24, 48 e 72 horas úteis.</td></tr>
   <tr><td>Fila</td><td>Grupo de atendentes de um nível. O chamado entra na fila da categoria.</td></tr>
   <tr><td>Status do chamado</td><td><code>novo</code> → <code>em_atendimento</code> ⇄ <code>aguardando_cliente</code> → <code>resolvido</code> → <code>fechado</code>. Resolvido pode ser reaberto. Em "aguardando cliente" o prazo pausa.</td></tr>
@@ -518,6 +518,56 @@ curl -X POST $BASE/tickets/&lt;id&gt;/mensagens -H "Authorization: Bearer $TOKEN
 <pre><code>200 { "url": "https://&lt;projeto&gt;…/storage/v1/object/sign/…", "expira_em": "…", "nome_arquivo": "captura.png" }</code></pre>
 <p>Link assinado, válido por <b>5 minutos</b>. Peça um novo a cada abertura; não guarde a URL.</p></div>
 
+<h3>Documentos das empresas clientes (Meus documentos)</h3>
+<p>Cada empresa cliente tem pastas e documentos próprios, em um bucket privado separado dos anexos de chamado. O Operador (papel Dono) monta um <b>modelo de pastas</b> que vale para todas as empresas clientes. A pasta que vem do modelo não se renomeia, não se move e não vai para a lixeira dentro da empresa. A pasta criada só para uma empresa é a "pasta extra". Nada é apagado de verdade pelo uso normal: vai para a lixeira, e só o Operador apaga de vez. O <b>token da conta é recusado</b> (<code>403</code>) em todas estas rotas. A pessoa da empresa cliente só alcança a própria empresa (outra empresa responde <code>404</code>). O arquivo sobe e desce como no anexo de chamado: mesmo limite por arquivo da conta, mesmos tipos aceitos e link assinado de 5 minutos. O contrato completo está em <code>docs/api.md</code> (seção "Meus documentos").</p>
+
+<div class="rota"><h4><span class="m GET">GET</span>/meus-documentos</h4>
+<p class="q"><b>Quem:</b> a pessoa da empresa cliente (a empresa vem da sessão). A equipe usa a rota abaixo.</p>
+<pre><code>200 { "empresa": { "id": "…", "nome": "Padaria Exemplo" },
+      "pastas": [{ "id": "…", "pai_id": null, "nome": "Contratos", "do_modelo": true, "arquivos": 3, "ultimo_envio_em": "…",
+                   "documentos": [{ "id": "…", "pasta_id": "…", "nome": "contrato.pdf", "tamanho_bytes": 20480, "tipo_mime": "application/pdf", "origem": "sistema", "criado_em": "…", "enviado_por": { "id": "…", "nome": "Maria Cliente" } }],
+                   "subpastas": [] }],
+      "permissoes": { "enviar": true, "organizar": true, "criar_pasta": false, "ver_lixeira": false, "restaurar": false, "apagar_de_vez": false, "responsavel": false } }</code></pre>
+<p><code>arquivos</code> e <code>ultimo_envio_em</code> contam a pasta e as subpastas. Use <code>permissoes</code> para mostrar ou esconder as ações.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/empresas-clientes/{id}/documentos e /empresas-clientes/{id}/documentos/lixeira</h4>
+<p class="q"><b>Quem:</b> equipe com <code>documentos.ver</code> ou <code>documentos.gerenciar</code>, o Dono ou o colaborador responsável da empresa. A primeira rota também serve à pessoa da própria empresa; a lixeira fica só com a equipe.</p>
+<p>A árvore tem o mesmo formato de <code>GET /meus-documentos</code>. A lixeira devolve <code>pastas</code>, <code>documentos</code> (com <code>lixeira_em</code>, <code>lixeira_lote</code> e <code>lixeira_por</code>) e <code>permissoes</code>. <b>Erros:</b> <code>403 sem_permissao</code>, <code>404</code>.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/pastas-documentos/{id}/arquivos</h4>
+<p class="q"><b>Quem:</b> a pessoa da empresa cliente (própria empresa), equipe com <code>documentos.gerenciar</code>, o Dono ou o colaborador responsável. <b>Corpo:</b> <code>multipart/form-data</code>, campo <code>arquivo</code> (1 a 10).</p>
+<pre><code>curl -X POST $BASE/pastas-documentos/&lt;id&gt;/arquivos -H "Authorization: Bearer $TOKEN" -F "arquivo=@contrato.pdf"
+201 { "dados": [{ "id": "…", "pasta_id": "…", "nome": "contrato.pdf", "tamanho_bytes": 20480, "tipo_mime": "application/pdf", "origem": "sistema", "criado_em": "…", "enviado_por": { "id": "…", "nome": "Maria Cliente" } }] }</code></pre>
+<p><b>Erros:</b> <code>400 validacao</code>, <code>403</code>, <code>404</code> (pasta na lixeira ou de outra empresa), <code>413 anexo_grande_demais</code>, <code>502 erro_storage</code>.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/documentos/{id}/link</h4>
+<p class="q"><b>Quem:</b> quem vê a empresa do documento.</p>
+<pre><code>200 { "url": "https://&lt;projeto&gt;…/storage/v1/object/sign/documentos-clientes/…", "expira_em": "…", "nome": "contrato.pdf" }</code></pre>
+<p>Link assinado, válido por <b>5 minutos</b>, que força o download. Peça um novo a cada abertura.</p></div>
+
+<div class="rota"><h4>Organizar documentos e pastas</h4>
+<p class="q"><b>Quem:</b> documentos: a pessoa da empresa cliente (própria empresa), equipe com <code>documentos.gerenciar</code>, o Dono ou o colaborador responsável. Pastas: só equipe (e só pasta extra).</p>
+<pre><code>PATCH  /documentos/{id}                 { "nome"?, "pasta_id"? }   renomear ou mover (para pasta da mesma empresa)
+POST   /documentos/{id}/lixeira                                    manda para a lixeira
+POST   /documentos/{id}/restaurar                                  só equipe; restaura o documento e a cadeia de pastas
+POST   /empresas-clientes/{id}/pastas   { "nome", "pai_id"? }      cria pasta extra
+PATCH  /pastas-documentos/{id}          { "nome"?, "pai_id"? }     renomear ou mover pasta extra
+POST   /pastas-documentos/{id}/lixeira                             pasta, subpastas e documentos vão juntos (mesmo lote)
+POST   /pastas-documentos/{id}/restaurar                           restaura o lote e as pastas acima
+DELETE /documentos/{id}  e  DELETE /pastas-documentos/{id}         apagar de vez: só o Operador, só o que está na lixeira</code></pre>
+<p><b>Erros:</b> <code>400 validacao</code>, <code>403 sem_permissao</code>, <code>404</code>, <code>409 nome_em_uso</code>, <code>409 pasta_do_modelo</code>, <code>409 movimento_invalido</code>, <code>409 fora_da_lixeira</code>, <code>502 erro_storage</code>.</p></div>
+
+<div class="rota"><h4>Modelo de pastas (só o Operador)</h4>
+<pre><code>GET    /documentos/modelo                                        árvore do modelo e quantas empresas clientes ele alcança
+POST   /documentos/modelo/pastas       { "nome", "pai_id"?, "ordem"? }   cria no modelo e em todas as empresas clientes
+PATCH  /documentos/modelo/pastas/{id}  { "nome"?, "pai_id"?, "ordem"? }  vale para todas as empresas
+POST   /documentos/modelo/pastas/{id}/arquivar                   tira a pasta (e as subpastas) do modelo; não apaga documentos</code></pre>
+<p>Renomear ou mover no modelo é recusado com <code>409 nome_em_uso</code> (a mensagem lista as empresas) se colidir com uma pasta extra. Mover para dentro dela mesma: <code>409 movimento_invalido</code>. Empresa cliente nova recebe a árvore inteira do modelo ao ser cadastrada.</p></div>
+
+<div class="rota"><h4><span class="m PATCH">PATCH</span>/empresas-clientes/{id}</h4>
+<p class="q"><b>Quem:</b> <code>clientes.editar</code>; para <code>colaborador_responsavel_id</code>, também <code>documentos.gerenciar</code> ou o Dono.</p>
+<p>O <b>colaborador responsável</b> é uma pessoa ativa da equipe (<code>"colaborador_responsavel_id": "&lt;id do usuário&gt;"</code>; <code>null</code> tira). Ele sobe e organiza os documentos daquela empresa mesmo sem a permissão de gerenciar. Detalhes e os demais campos em <code>docs/api.md</code>.</p></div>
+
 <!-- ============================================================ 12 -->
 <h2>12. Chat ao vivo · lado do cliente</h2>
 <p>Rotas <code>/chat/*</code> são do <b>cliente</b> logado por SSO. Não há tempo real: consulte a conversa a cada <b>2 segundos</b> enquanto a janela estiver aberta.</p>
@@ -824,7 +874,7 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
 
 <div class="rota"><h4><span class="m GET">GET</span>/usuarios/{id}/exportacao</h4>
 <p class="q"><b>Quem:</b> gestor e token da conta.</p>
-<p>Dados do usuário: cadastro, chamados abertos, mensagens escritas, anexos enviados, notificações e e-mails.</p></div>
+<p>Dados do usuário: cadastro, chamados abertos, mensagens escritas, anexos enviados, documentos enviados em Meus documentos (só os dados do arquivo), notificações e e-mails.</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/usuarios/{id}/anonimizar</h4>
 <p class="q"><b>Quem:</b> gestor e token da conta.</p>
@@ -844,6 +894,8 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td><code>chatbot.editar</code></td><td>Criar e editar chatbots</td></tr>
   <tr><td><code>clientes.ver</code> / <code>clientes.editar</code></td><td>Ver e editar clientes e empresas</td></tr>
   <tr><td><code>artigos.editar</code></td><td>Criar, editar, apagar e importar artigos do FAQ</td></tr>
+  <tr><td><code>documentos.ver</code></td><td>Ver os documentos de todas as empresas clientes, inclusive a lixeira</td></tr>
+  <tr><td><code>documentos.gerenciar</code></td><td>Subir, renomear, mover, mandar para a lixeira, restaurar e criar pastas extras (implica ver). Não apaga de vez</td></tr>
   <tr><td><code>satisfacao.ver</code></td><td>Avaliações e NPS</td></tr>
   <tr><td><code>relatorios.ver</code> / <code>relatorios.exportar</code></td><td>Painel, relatórios e exportação</td></tr>
   <tr><td><code>admin.estrutura</code></td><td>Filas, categorias, SLA, chat, inativos e produtos</td></tr>
@@ -851,7 +903,7 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td><code>admin.conta</code></td><td>Dados da conta, políticas, segurança e backup</td></tr>
   <tr><td><code>admin.logs</code></td><td>Log de acessos e auditoria</td></tr>
 </table>
-<p>Papéis padrão: <b>Dono</b> (todas; "Operador" nas telas), <b>Gestor</b> (todas as 16 permissões, mas só o Dono convida, desvincula e gere os acessos de clientes), <b>Supervisor</b> e <b>Atendente</b> ("Colaborador" nas telas). O papel Administrador deixou de existir em 13/12/2026. Na sua tela, mostre ou esconda ações conforme <code>permissoes_sistema</code> de <code>GET /me</code>; a API recusa com <code>403</code> o que não for permitido.</p>
+<p>Papéis padrão: <b>Dono</b> (todas; "Operador" nas telas), <b>Gestor</b> (todas as 18 permissões, mas só o Dono convida, desvincula e gere os acessos de clientes), <b>Supervisor</b> e <b>Atendente</b> ("Colaborador" nas telas). O papel Administrador deixou de existir em 13/12/2026. Na sua tela, mostre ou esconda ações conforme <code>permissoes_sistema</code> de <code>GET /me</code>; a API recusa com <code>403</code> o que não for permitido.</p>
 
 <!-- ============================================================ 23 -->
 <h2>23. Tabela de erros</h2>
@@ -887,6 +939,10 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td>409</td><td><code>desativado</code></td><td>Recurso desligado por política</td><td>Esconder a ação</td></tr>
   <tr><td>409</td><td><code>chat_desativado</code> / <code>sem_fila</code></td><td>Chat desligado ou sem fila ativa</td><td>Esconder o botão do chat</td></tr>
   <tr><td>409</td><td><code>limite_chats</code></td><td>Atendente no limite de conversas</td><td>Encerrar uma conversa antes</td></tr>
+  <tr><td>409</td><td><code>nome_em_uso</code></td><td>Meus documentos: já existe pasta com esse nome no mesmo lugar (criar, renomear, mover ou restaurar). No modelo de pastas, a mensagem lista as empresas clientes onde o nome colide</td><td>Escolher outro nome ou renomear a pasta que ocupa o nome</td></tr>
+  <tr><td>409</td><td><code>pasta_do_modelo</code></td><td>Meus documentos: tentou renomear, mover ou mandar para a lixeira, dentro da empresa cliente, uma pasta que vem do modelo de pastas</td><td>Alterar no modelo de pastas (só o Operador)</td></tr>
+  <tr><td>409</td><td><code>movimento_invalido</code></td><td>Meus documentos: mover uma pasta (do modelo ou extra) para dentro dela mesma ou de uma subpasta dela</td><td>Escolher outro destino</td></tr>
+  <tr><td>409</td><td><code>fora_da_lixeira</code></td><td>Meus documentos: restaurar ou apagar de vez um item que não está na lixeira</td><td>Mandar para a lixeira antes de apagar de vez; recarregar a lista</td></tr>
   <tr><td>409</td><td><code>distribuicao_desativada</code></td><td>Pediu "Distribuir agora" com a distribuição automática desligada</td><td>Ligar a distribuição em Administração › Distribuição</td></tr>
   <tr><td>410</td><td><code>convite_expirado</code></td><td>Link de convite com mais de 7 dias</td><td>Pedir um novo convite</td></tr>
   <tr><td>413</td><td><code>anexo_grande_demais</code> / <code>muito_grande</code></td><td>Arquivo ou exportação acima do limite</td><td>Reduzir o tamanho</td></tr>

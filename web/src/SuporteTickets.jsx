@@ -12,16 +12,16 @@
 // O componente decide as telas pelo perfil do usuário: cliente ou time (atendente/gestor).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiTickets } from "./api/cliente";
-import { NomeEmpresa } from "./componentes/cnpj";
 import { Carregando, MensagemErro } from "./componentes/comuns";
-import { Logo } from "./componentes/marca";
-import { Sino } from "./componentes/notificacoes";
-import { BotaoSair, TrocaEmpresa } from "./componentes/trocaEmpresa";
 import { ProvedorSuporte, useSuporte } from "./contexto";
 import { AbrirChamado } from "./telas/cliente/AbrirChamado";
 import { CentralAjuda } from "./telas/cliente/CentralAjuda";
 import { DetalheCliente } from "./telas/cliente/DetalheCliente";
+import { InicioCliente } from "./telas/cliente/InicioCliente";
 import { MeusChamados } from "./telas/cliente/MeusChamados";
+import { ShellCliente } from "./telas/cliente/ShellCliente";
+import { MeusDocumentos } from "./telas/cliente/MeusDocumentos";
+import { SolicitarServico } from "./telas/cliente/TelasGenericas";
 import { Configuracoes } from "./telas/gestor/Configuracoes";
 import { DetalheTime } from "./telas/time/DetalheTime";
 import { Fila } from "./telas/time/Fila";
@@ -70,46 +70,15 @@ export function SuporteTickets({ apiUrl, obterTokenSso, api: apiPronta, chamadoI
     return (<div className="suporte">
 
       <ProvedorSuporte api={api} me={me} aoMudarTela={aoMudarTela} acoesSessao={acoesSessao} inicial={[
-            cliente ? { nome: "central" } : me.demonstracao || me.modulos?.includes("inicio") ? { nome: "inicio" } : { nome: "fila" },
+            cliente ? { nome: "inicio" } : me.demonstracao || me.modulos?.includes("inicio") ? { nome: "inicio" } : { nome: "fila" },
             ...(chamadoInicial ? [{ nome: "detalhe", id: chamadoInicial }] : []),
         ]}>
         {cliente ? (<>
-            <BarraTopo />
-            <main><TelasCliente /></main>
+            <ShellCliente><TelasCliente /></ShellCliente>
             {(me.demonstracao || me.modulos?.includes("chat")) && <WidgetChat />}
           </>) : (<Shell><TelasTime /></Shell>)}
       </ProvedorSuporte>
     </div>);
-}
-
-function BarraTopo() {
-    const { me, ir } = useSuporte();
-    const cliente = me.perfil === "cliente";
-    // O time usa o <Shell> (perfil da conta no menu lateral); aqui o perfil é o da empresa cliente.
-    const perfil = cliente ? me.empresa_cliente ?? null : null;
-    return (<nav className="barra-topo" aria-label="Suporte">
-      <span className="marca">
-        <Logo/>
-        <span className="marca-conta">
-          {me.conta.marca_logo_url && <img src={me.conta.marca_logo_url} alt="" height={20}/>}
-          <span>{me.conta.nome.replace(" (demonstração)", "")}</span>
-        </span>
-      </span>
-      {cliente ? (<>
-          <button type="button" className="botao-link" onClick={() => ir({ nome: "central" })}>Central de ajuda</button>
-          <button type="button" className="botao-link" onClick={() => ir({ nome: "meus" })}>Meus chamados</button>
-        </>) : (<>
-          <button type="button" className="botao-link" onClick={() => ir({ nome: "fila" })}>Fila</button>
-          {me.perfil === "gestor" && <button type="button" className="botao-link" onClick={() => ir({ nome: "configuracoes" })}>Configurações</button>}
-        </>)}
-      <span className="espaco"/>
-      <TrocaEmpresa />
-      {/* Perfil do cliente: nome de usuário da empresa cliente em destaque, a razão social embaixo e o nome da pessoa. */}
-      <span className="discreto">{me.usuario?.nome}</span>
-      {perfil && <span className="perfil-topo"><NomeEmpresa nome={perfil.nome} razaoSocial={perfil.razao_social}/></span>}
-      <Sino />
-      <BotaoSair />
-    </nav>);
 }
 
 export function TelasCliente() {
@@ -118,6 +87,9 @@ export function TelasCliente() {
         case "abrir": return <AbrirChamado key={tela.categoriaId ?? "nova"} categoriaInicial={tela.categoriaId}/>;
         case "meus": return <MeusChamados />;
         case "detalhe": return <DetalheCliente key={tela.id} id={tela.id}/>;
+        case "inicio": return <InicioCliente />;
+        case "servico": return <SolicitarServico />;
+        case "documentos": return <MeusDocumentos />;
         default: return <CentralAjuda />;
     }
 }

@@ -14,6 +14,7 @@ import { Icone } from "./icones";
 import { Chatbots } from "./Satisfacao";
 import { AcessosClientes } from "./Clientes";
 import { FichaConta } from "./FichaEmpresa";
+import { ModeloPastas } from "./ModeloPastas";
 
 const FUSO = "America/Sao_Paulo";
 
@@ -544,7 +545,7 @@ function Auditoria() {
 }
 
 export function Administracao({ secao }) {
-    const { pode: podePerm, navegar, temModulo } = useSuporte();
+    const { pode: podePerm, navegar, temModulo, me } = useSuporte();
     // Seção só aparece se o papel tiver a permissão e o back-end já oferecer o módulo.
     const MODULO_DA_SECAO = {
         conta: "conta", inativos: "conta", politicas: "politicas", distribuicao: "distribuicao",
@@ -584,9 +585,12 @@ export function Administracao({ secao }) {
                 { id: "blacklist", rotulo: "Lista de bloqueio", perm: "admin.conta", render: () => <ListaSimples titulo="Lista de bloqueio" descricao="E-mails e domínios que não podem abrir chamados por e-mail." rota="/admin/blacklist" campo="valor" placeholder="email@dominio.com ou dominio.com"/> },
                 { id: "ips", rotulo: "IPs de acesso", perm: "admin.conta", render: () => <ListaSimples titulo="IPs de acesso do time" descricao="Se a lista tiver itens, o time só acessa a partir dessas faixas." rota="/admin/ips" campo="faixa" placeholder="177.10.0.0/16"/> },
             ] },
+        // Meus documentos: modelo de pastas de todas as empresas clientes (só o Operador, papel Dono).
+        { titulo: "Documentos", secoes: [{ id: "modelo-pastas", rotulo: "Modelo de pastas", perm: "admin.conta", soDono: true, render: () => <ModeloPastas /> }] },
         { titulo: "Auditoria e logs", secoes: [{ id: "auditoria", rotulo: "Auditoria e acessos", perm: "admin.logs", render: () => <Auditoria /> }] },
     ];
-    const pode = (perm, id) => podePerm(perm) && temModulo(id ? MODULO_DA_SECAO[id] : undefined);
+    const soDono = new Set(grupos.flatMap((g) => g.secoes).filter((s) => s.soDono).map((s) => s.id));
+    const pode = (perm, id) => podePerm(perm) && temModulo(id ? MODULO_DA_SECAO[id] : undefined) && (!soDono.has(id) || me.papel === "Dono");
     const visiveis = grupos.map((g) => ({ ...g, secoes: g.secoes.filter((s) => pode(s.perm, s.id) && (!busca || `${g.titulo} ${s.rotulo}`.toLowerCase().includes(busca.toLowerCase()))) })).filter((g) => g.secoes.length);
     const atual = grupos.flatMap((g) => g.secoes).find((s) => s.id === secao && pode(s.perm, s.id)) ?? visiveis[0]?.secoes[0];
     return (<div className="pagina">

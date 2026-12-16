@@ -1,6 +1,6 @@
 // Página da DEMONSTRAÇÃO: as telas reais do suporte com a API de demonstração (em memória).
 // Gera um único HTML que abre direto no navegador, sem servidor e sem internet.
-import { StrictMode, useMemo, useState } from "react";
+import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { SuporteTickets } from "../SuporteTickets";
 import { apiDemo, recomecarDemonstracao, usuariosDemo } from "./apiDemo";
@@ -31,6 +31,18 @@ function Demo() {
     const [versao, setVersao] = useState(0);
     const [ajuda, setAjuda] = useState(false);
     const api = useMemo(() => apiDemo(usuario), [usuario, versao]);
+    // A barra da demonstração fica grudada no alto: o menu lateral começa logo abaixo dela (demo.css).
+    const barra = useRef(null);
+    useEffect(() => {
+        const el = barra.current;
+        if (!el || typeof ResizeObserver === "undefined")
+            return;
+        const medir = () => document.documentElement.style.setProperty("--demo-barra-altura", `${el.offsetHeight}px`);
+        const obs = new ResizeObserver(medir);
+        obs.observe(el);
+        medir();
+        return () => obs.disconnect();
+    }, []);
 
     function trocar(uid) {
         try {
@@ -41,7 +53,7 @@ function Demo() {
     }
 
     return (<>
-      <div className="demo-barra" role="region" aria-label="Demonstração">
+      <div ref={barra} className="demo-barra" role="region" aria-label="Demonstração">
         <span className="demo-selo" title="Data e hora em que este arquivo foi gerado">Versão de teste · {__VERSAO_DEMO__}</span>
         <span className="demo-texto">Entrar como:</span>
         <div className="demo-usuarios" role="radiogroup" aria-label="Usuário">

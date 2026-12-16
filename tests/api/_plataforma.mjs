@@ -3,10 +3,14 @@
 //   TESTE_SUPABASE_URL e TESTE_SERVICE_ROLE_KEY  criam identidades já confirmadas;
 //   TESTE_DB_URL                                 grava o gestor do produto em tickets.gestores_produto
 //                                                (a API não tem rota para isso, como em scripts/criar-gestor.mjs).
+// Gestores e identidades criados aqui ficam marcados ("Teste automatizado ..." e
+// user_metadata.teste_automatizado) e são apagados no fim do arquivo, com as contas que criaram
+// (_ambiente.mjs, scripts/limpar-contas-teste.mjs).
 // O servidor deve rodar com CNPJ_PROVEDOR=falso e TICKETS_PROXY_CONFIAVEL=1 (apiDeOutroIp troca o IP).
 import assert from "node:assert/strict";
 import postgres from "postgres";
 import { digitosCnpj } from "../../compartilhado/cnpj.js";
+import { criadosNoTeste } from "./_ambiente.mjs";
 import { api, BASE, sufixo } from "./_comum.mjs";
 
 export const SUPABASE = process.env.TESTE_SUPABASE_URL;
@@ -27,10 +31,12 @@ export async function identidade(email, dados = {}) {
     method: "POST",
     // Chave nova (sb_secret_...) não é JWT: vai só em apikey.
     headers: { apikey: SERVICO, ...(SERVICO.startsWith("sb_") ? {} : { Authorization: `Bearer ${SERVICO}` }), "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password: SENHA, email_confirm: true, user_metadata: dados }),
+    body: JSON.stringify({ email, password: SENHA, email_confirm: true, user_metadata: { ...dados, teste_automatizado: true } }),
   });
   assert.ok(r.ok, `criar identidade: ${r.status}`);
-  return (await r.json()).id;
+  const { id } = await r.json();
+  criadosNoTeste.identidades.push(id);
+  return id;
 }
 
 let ips = 0;
@@ -50,7 +56,9 @@ export async function gestorProduto(nome = "gp") {
   const authId = await identidade(email, { nome: `Gestor ${nome}`, cadastro: "gestor_produto" });
   const sql = postgres(DB, { prepare: false, max: 1 });
   try {
-    await sql`insert into tickets.gestores_produto (auth_id, email, nome) values (${authId}, ${email}, ${`Gestor ${nome}`})`;
+    const [g] = await sql`insert into tickets.gestores_produto (auth_id, email, nome)
+      values (${authId}, ${email}, ${`Teste automatizado gestor ${nome}`}) returning id`;
+    criadosNoTeste.gestores.push(g.id);
   } finally {
     await sql.end();
   }

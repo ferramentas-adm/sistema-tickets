@@ -42,9 +42,10 @@ export function TrocaEmpresa() {
     </label>);
 }
 
-export function BotaoSair({ className = "botao-link" }) {
+/** Botão Sair. Com `children` (ex.: só um ícone), passe também `aria-label` e `title`. */
+export function BotaoSair({ className = "botao-link", children = "Sair", ...resto }) {
     const { acoesSessao, me } = useSuporte();
     if (!acoesSessao?.sair || me.demonstracao)
         return null;
-    return <button type="button" className={className} onClick={() => acoesSessao.sair()}>Sair</button>;
+    return <button type="button" className={className} onClick={() => acoesSessao.sair()} {...resto}>{children}</button>;
 }

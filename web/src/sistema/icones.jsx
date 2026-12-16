@@ -1,8 +1,9 @@
 // Ícones do sistema: biblioteca Lucide, traço de 1.5px (design system do ClivDesk).
 // A cor vem do texto em volta (currentColor); o CSS define olive, green-deep ou verde-limão conforme o lugar.
 import {
-    Bell, BookOpen, Bot, ChartColumn, ChevronDown, CircleHelp, Columns3, Download, House, Menu, MessagesSquare,
-    Plus, Search, Send, Settings, Star, Ticket, User, Users, X,
+    Archive, ArrowLeft, Bell, BookOpen, Bot, BriefcaseBusiness, ChartColumn, ChevronDown, ChevronRight, CircleHelp, Columns3, Download, FileText,
+    Folder, FolderInput, FolderOpen, FolderPlus, House, LogOut, Menu, MessagesSquare, Pencil, Plus, RotateCcw, Search, Send, Settings, Star,
+    Ticket, Trash2, Upload, User, Users, X,
 } from "lucide-react";
 
 const ICONES = {
@@ -25,7 +26,23 @@ const ICONES = {
     baixar: Download,
     fechar: X,
     ajuda: CircleHelp,
+    sair: LogOut,
     enviar: Send,
+    servico: BriefcaseBusiness,
+    documentos: FolderOpen,
+    // Meus documentos (componentes/documentos.jsx e Configurações › Modelo de pastas)
+    pasta: Folder,
+    pastaAberta: FolderOpen,
+    novaPasta: FolderPlus,
+    arquivo: FileText,
+    subir: Upload,
+    renomear: Pencil,
+    mover: FolderInput,
+    lixeira: Trash2,
+    restaurar: RotateCcw,
+    arquivar: Archive,
+    direita: ChevronRight,
+    voltar: ArrowLeft,
 };
 
 export function Icone({ nome, tamanho = 18 }) {

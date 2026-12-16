@@ -9,6 +9,10 @@ import {
     classificarSituacao, colunasDaReceita, dadosFalsos, fichaDaConsulta, MSG_CNPJ_INVALIDO, normalizarCnpj, raizCnpj,
 } from "../../../compartilhado/cnpj.js";
 import { podeGerirClientes } from "../../../compartilhado/acesso.js";
+import {
+    acessoDocumentos, arvoreDoModelo, criaCiclo, idsDaSubarvore, listaDeNomes, mesmoNome, montarArvore, NOME_DOCUMENTO_MAX, NOME_PASTA_MAX,
+    permissoesParaTela, validarNome,
+} from "../../../compartilhado/documentos.js";
 import { ErroApi } from "../api/cliente";
 import { CAL, estadoInicial, VERSAO } from "./dados";
 import { gerarSistema } from "./dadosSistema";
@@ -38,6 +42,7 @@ function carregar() {
     criarExemplos(e);
     const prazo = { N1: 1440, N2: 2880, N3: 4320 };
     e.sistema = gerarSistema(e, (inicio, nivel) => calcularVencimento(inicio, prazo[nivel], CAL));
+    e.docs = documentosIniciais(e);
     return e;
 }
 
@@ -803,11 +808,13 @@ const fichaDe = (x) => ({
     porte: x.porte ?? null, capital_social: x.capital_social ?? null, natureza_juridica: x.natureza_juridica ?? null, endereco: x.endereco ?? null,
     telefone_receita: x.telefone_receita ?? null, email_receita: x.email_receita ?? null, dados_receita_em: x.dados_receita_em ?? null,
     responsavel_nome: x.responsavel_nome ?? null, responsavel_email: x.responsavel_email ?? null, responsavel_telefone: x.responsavel_telefone ?? null,
+    colaborador_responsavel_id: x.colaborador_responsavel_id ?? null,
+    colaborador_responsavel_nome: x.colaborador_responsavel_id ? nome(x.colaborador_responsavel_id) : null,
 });
 
 function fichaConta() {
     const s = estado.sistema.conta;
-    const { id: _i, id_externo: _e, ativa: _a, cnpj_origem: _o, ...resto } = fichaDe({ ...s, id: estado.conta.id });
+    const { id: _i, id_externo: _e, ativa: _a, cnpj_origem: _o, colaborador_responsavel_id: _c, colaborador_responsavel_nome: _n, ...resto } = fichaDe({ ...s, id: estado.conta.id });
     return { id: estado.conta.id, ...resto, nome: s.nome, nicho: s.nicho ?? null };
 }
 
@@ -923,6 +930,7 @@ function rotearCnpj(u, metodo, partes, c) {
         if (dados)
             gravarReceita(emp, dados);
         estado.empresas.push(emp);
+        materializar(docsEstado(), estado.empresas, emp.id); // empresa nova recebe as pastas do modelo
         return { id: emp.id, nome: emp.nome, ativa: true, cnpj: n, situacao: classificarSituacao(dados?.situacao_cadastral), dados_receita: !!dados };
     }
     if (a === "empresas-clientes" && b) {
@@ -951,6 +959,15 @@ function rotearCnpj(u, metodo, partes, c) {
                 if (nome.length < 2)
                     throw invalido("nome", "O nome precisa ter pelo menos 2 caracteres.");
                 alteracoes.nome = nome.slice(0, 300);
+            }
+            // Colaborador responsável (Meus documentos): também exige documentos.gerenciar ou o Operador.
+            if (c.colaborador_responsavel_id !== undefined) {
+                if (ps.papel !== "Dono" && !tem("documentos.gerenciar"))
+                    throw semPermissao("Definir o colaborador responsável exige a permissão de gerenciar documentos.");
+                const cid = c.colaborador_responsavel_id;
+                if (cid !== null && !estado.usuarios.some((x) => x.id === cid && x.perfil !== "cliente" && x.ativo))
+                    throw invalido("colaborador_responsavel_id", "Escolha alguém ativo da equipe para ser o colaborador responsável.");
+                alteracoes.colaborador_responsavel_id = cid;
             }
             const n = cnpjDoCorpo(c, false);
             if (!Object.keys(alteracoes).length && !n)
@@ -1017,6 +1034,501 @@ function rotearCnpj(u, metodo, partes, c) {
     return undefined;
 }
 
+// ---------------------------------------------------------------- Meus documentos (mesmas regras de servidor/rotas/documentos.js)
+// Modelo de pastas materializado em cada empresa cliente, pasta do modelo não editável na empresa,
+// lixeira em lote, permissões (cliente da empresa, colaborador responsável, documentos.*, Dono) e 404
+// para item de outra empresa. Sem upload real: guarda nome, tamanho e tipo; o link é um blob: do navegador.
+
+const nomeEmUso = (m = "Já existe uma pasta com esse nome neste lugar.") => erro(409, "nome_em_uso", m, "nome");
+const pastaDoModeloErro = () => erro(409, "pasta_do_modelo", "Esta pasta faz parte do modelo de pastas e não pode ser renomeada, movida nem ir para a lixeira aqui. O Operador altera no modelo de pastas.");
+const movimentoInvalido = () => erro(409, "movimento_invalido", "Não dá para mover uma pasta para dentro dela mesma ou de uma subpasta dela.", "pai_id");
+const foraDaLixeira = () => erro(409, "fora_da_lixeira", "Este item não está na lixeira.");
+
+/** Pastas do modelo ativas, de cima para baixo (pai antes dos filhos). */
+function modeloEmOrdem(d) {
+    const saida = [];
+    const visitar = (lista, nivel) => lista.forEach((m) => { saida.push({ ...m, nivel }); visitar(m.subpastas, nivel + 1); });
+    visitar(arvoreDoModelo(d.modelo.filter((m) => !m.arquivada_em)), 0);
+    return saida;
+}
+
+/** Cria (ou adota a pasta extra de mesmo nome no mesmo lugar) as pastas do modelo nas empresas. Devolve quantas criou. */
+function materializar(d, empresas, empresaId = null) {
+    let criadas = 0;
+    for (const m of modeloEmOrdem(d)) {
+        for (const emp of empresas.filter((x) => !empresaId || x.id === empresaId)) {
+            const daEmpresa = d.pastas.filter((p) => p.empresa_cliente_id === emp.id);
+            if (daEmpresa.some((p) => p.modelo_id === m.id))
+                continue;
+            const pai = m.pai_id ? daEmpresa.find((p) => p.modelo_id === m.pai_id) : null;
+            if (m.pai_id && !pai)
+                continue;
+            const paiId = pai?.id ?? null;
+            const extra = daEmpresa.find((p) => !p.modelo_id && !p.lixeira_em && (p.pai_id ?? null) === paiId && mesmoNome(p.nome, m.nome));
+            if (extra) {
+                extra.modelo_id = m.id;
+                continue;
+            }
+            d.pastas.push({ id: id(), empresa_cliente_id: emp.id, pai_id: paiId, nome: m.nome, modelo_id: m.id, criado_em: agoraIso(), lixeira_em: null, lixeira_lote: null });
+            criadas++;
+        }
+    }
+    return criadas;
+}
+
+/** Dados iniciais: modelo com Contratos, Fiscal › Notas fiscais e Pessoal; alguns arquivos na Empresa Demonstração. */
+function documentosIniciais(e) {
+    const d = { modelo: [], pastas: [], documentos: [] };
+    const quando = (dias) => new Date(Date.now() - dias * 86_400_000).toISOString();
+    const m = (nome, pai, ordem) => {
+        const x = { id: id(), pai_id: pai, nome, ordem, criado_em: quando(30), arquivada_em: null };
+        d.modelo.push(x);
+        return x;
+    };
+    const contratos = m("Contratos", null, 1);
+    const fiscal = m("Fiscal", null, 2);
+    const notas = m("Notas fiscais", fiscal.id, 1);
+    m("Pessoal", null, 3);
+    materializar(d, e.empresas);
+    const demo = e.empresas.find((x) => x.id === "emp-demo");
+    if (demo) {
+        // André (Colaborador, sem as permissões de documentos) é o responsável: vê e organiza os documentos desta empresa.
+        demo.colaborador_responsavel_id = "u-andre";
+        const pastaDo = (modeloId) => d.pastas.find((p) => p.empresa_cliente_id === demo.id && p.modelo_id === modeloId);
+        const extra = { id: id(), empresa_cliente_id: demo.id, pai_id: pastaDo(contratos.id).id, nome: "Aditivos", modelo_id: null, criado_em: quando(10), lixeira_em: null, lixeira_lote: null };
+        d.pastas.push(extra);
+        const doc = (pasta, nome, kb, tipo, por, dias) => d.documentos.push({
+            id: id(), empresa_cliente_id: demo.id, pasta_id: pasta.id, nome, tamanho_bytes: kb * 1024, tipo_mime: tipo, origem: "sistema",
+            criado_em: quando(dias), enviado_por_id: por, lixeira_em: null, lixeira_lote: null, lixeira_por_id: null,
+        });
+        doc(pastaDo(contratos.id), "Contrato de prestação de serviços.pdf", 482, "application/pdf", "u-andre", 21);
+        doc(extra, "Aditivo 01 - reajuste 2026.pdf", 131, "application/pdf", "u-carla", 6);
+        doc(pastaDo(notas.id), "NF 1043 - novembro.pdf", 88, "application/pdf", "u-carla", 3);
+        doc(pastaDo(notas.id), "NF 1027 - outubro.pdf", 91, "application/pdf", "u-carla", 34);
+    }
+    return d;
+}
+
+function docsEstado() {
+    estado.docs ??= documentosIniciais(estado);
+    return estado.docs;
+}
+
+/** Sessão no formato de compartilhado/documentos.js › acessoDocumentos. */
+function sessaoDocs(u) {
+    const ps = permissoesDe(estado.sistema, u);
+    return { usuario: { id: u.id, perfil: u.perfil, papel: ps.papel, permissoes: ps.permissoes, empresaClienteId: u.empresa_cliente_id ?? null } };
+}
+const exigirDoc = (acesso, chave, m = "Você não tem permissão para esta ação nos documentos desta empresa.") => {
+    if (!acesso[chave])
+        throw semPermissao(m);
+};
+const acessoDaEmpresa = (s, empresaId) => acessoDocumentos(s, { id: empresaId, colaborador_responsavel_id: estado.empresas.find((x) => x.id === empresaId)?.colaborador_responsavel_id ?? null });
+
+function empresaDocs(s, empresaId) {
+    if (s.usuario.perfil === "cliente" && s.usuario.empresaClienteId !== empresaId)
+        throw naoEncontrado("Empresa cliente não encontrada.");
+    const emp = estado.empresas.find((x) => x.id === empresaId);
+    if (!emp)
+        throw naoEncontrado("Empresa cliente não encontrada.");
+    const acesso = acessoDaEmpresa(s, empresaId);
+    exigirDoc(acesso, "ver", "Seu papel não tem permissão para ver os documentos desta empresa.");
+    return { emp, acesso };
+}
+function pastaDocs(s, pid) {
+    const p = docsEstado().pastas.find((x) => x.id === pid);
+    if (!p)
+        throw naoEncontrado("Pasta não encontrada.");
+    const acesso = acessoDaEmpresa(s, p.empresa_cliente_id);
+    if (acesso.cliente && (!acesso.mesmaEmpresa || p.lixeira_em))
+        throw naoEncontrado("Pasta não encontrada.");
+    exigirDoc(acesso, "ver", "Seu papel não tem permissão para ver os documentos desta empresa.");
+    return { pasta: p, acesso };
+}
+function documentoDocs(s, did) {
+    const x = docsEstado().documentos.find((y) => y.id === did);
+    if (!x)
+        throw naoEncontrado("Documento não encontrado.");
+    const acesso = acessoDaEmpresa(s, x.empresa_cliente_id);
+    if (acesso.cliente && (!acesso.mesmaEmpresa || x.lixeira_em))
+        throw naoEncontrado("Documento não encontrado.");
+    exigirDoc(acesso, "ver", "Seu papel não tem permissão para ver os documentos desta empresa.");
+    return { documento: x, acesso };
+}
+function destinoDocs(empresaId, pid) {
+    const p = docsEstado().pastas.find((x) => x.id === pid && x.empresa_cliente_id === empresaId && !x.lixeira_em);
+    if (!p)
+        throw naoEncontrado("Pasta de destino não encontrada.");
+    return p;
+}
+function nomeDocs(c, campo, max) {
+    const r = validarNome(c[campo], { max, rotulo: "o nome" });
+    if (!r.ok)
+        throw invalido(campo, r.motivo);
+    return r.valor;
+}
+/** Índice único do banco: nome entre pastas irmãs fora da lixeira, sem diferenciar maiúsculas. */
+function conferirNomePasta(empresaId, paiId, nome, exceto) {
+    if (docsEstado().pastas.some((p) => p.empresa_cliente_id === empresaId && !p.lixeira_em && p.id !== exceto && (p.pai_id ?? null) === (paiId ?? null) && mesmoNome(p.nome, nome)))
+        throw nomeEmUso();
+}
+const subarvoreDocs = (empresaId, pid) => {
+    const daEmpresa = docsEstado().pastas.filter((p) => p.empresa_cliente_id === empresaId);
+    const ids = idsDaSubarvore(daEmpresa, pid);
+    return daEmpresa.filter((p) => ids.has(p.id));
+};
+/** Tira da lixeira a pasta e as pastas acima dela. */
+function restaurarCadeiaDocs(pid) {
+    const d = docsEstado();
+    let p = d.pastas.find((x) => x.id === pid);
+    let n = 0;
+    while (p) {
+        if (p.lixeira_em) {
+            p.lixeira_em = null;
+            p.lixeira_lote = null;
+            n++;
+        }
+        p = p.pai_id ? d.pastas.find((x) => x.id === p.pai_id) : null;
+    }
+    return n;
+}
+const saidaDoc = (x) => ({
+    id: x.id, pasta_id: x.pasta_id, nome: x.nome, tamanho_bytes: x.tamanho_bytes, tipo_mime: x.tipo_mime, origem: x.origem, criado_em: x.criado_em,
+    enviado_por: x.enviado_por_id ? { id: x.enviado_por_id, nome: nome(x.enviado_por_id) } : null,
+});
+const saidaPastaDocs = (p) => ({ id: p.id, empresa_cliente_id: p.empresa_cliente_id, pai_id: p.pai_id, nome: p.nome, modelo_id: p.modelo_id, do_modelo: !!p.modelo_id, criado_em: p.criado_em, lixeira_em: p.lixeira_em ?? null });
+
+function arvoreDocs(s, empresaId) {
+    const d = docsEstado();
+    const { emp, acesso } = empresaDocs(s, empresaId);
+    // No banco, um gatilho dá o modelo à empresa nova em qualquer caminho de cadastro; aqui, na primeira leitura.
+    materializar(d, estado.empresas, empresaId);
+    const ordem = new Map(d.modelo.map((m) => [m.id, m.ordem]));
+    const pastas = d.pastas.filter((p) => p.empresa_cliente_id === empresaId && !p.lixeira_em)
+        .map((p) => ({ id: p.id, pai_id: p.pai_id, nome: p.nome, modelo_id: p.modelo_id, ordem_modelo: p.modelo_id ? ordem.get(p.modelo_id) ?? null : null, criado_em: p.criado_em }));
+    const docs = d.documentos.filter((x) => x.empresa_cliente_id === empresaId && !x.lixeira_em).map(saidaDoc);
+    return {
+        empresa: acesso.cliente ? { id: emp.id, nome: emp.nome } : { id: emp.id, nome: emp.nome, colaborador_responsavel_id: emp.colaborador_responsavel_id ?? null },
+        pastas: montarArvore(pastas, docs),
+        permissoes: permissoesParaTela(acesso),
+    };
+}
+
+function rotearDocumentos(u, metodo, partes, c, corpo) {
+    const [a, b, d, e] = partes;
+    const ehDocs = a === "meus-documentos" || a === "pastas-documentos" || a === "documentos"
+        || (a === "empresas-clientes" && b && (d === "documentos" || d === "pastas"));
+    if (!ehDocs)
+        return undefined;
+    const s = sessaoDocs(u);
+    const ds = docsEstado();
+
+    // Modelo de pastas: só o Operador (papel Dono).
+    if (a === "documentos" && b === "modelo") {
+        if (s.usuario.papel !== "Dono")
+            throw semPermissao("Só o Operador cuida do modelo de pastas.");
+        const ativo = (mid) => {
+            const m = ds.modelo.find((x) => x.id === mid && !x.arquivada_em);
+            if (!m)
+                throw naoEncontrado("Pasta do modelo não encontrada.");
+            return m;
+        };
+        const nomeModeloLivre = (paiId, nm, exceto) => {
+            if (ds.modelo.some((x) => !x.arquivada_em && x.id !== exceto && (x.pai_id ?? null) === (paiId ?? null) && mesmoNome(x.nome, nm)))
+                throw nomeEmUso();
+        };
+        const saidaM = (m) => ({ id: m.id, pai_id: m.pai_id, nome: m.nome, ordem: m.ordem, criado_em: m.criado_em });
+        if (!d && metodo === "GET")
+            return { pastas: arvoreDoModelo(ds.modelo.filter((m) => !m.arquivada_em).map(saidaM)), empresas_clientes: estado.empresas.length };
+        if (d === "pastas" && !e && metodo === "POST") {
+            const nm = nomeDocs(c, "nome", NOME_PASTA_MAX);
+            const paiId = c.pai_id ?? null;
+            if (paiId)
+                ativo(paiId);
+            nomeModeloLivre(paiId, nm);
+            const irmas = ds.modelo.filter((x) => !x.arquivada_em && (x.pai_id ?? null) === paiId);
+            const m = { id: id(), pai_id: paiId, nome: nm, ordem: Number.isInteger(c.ordem) ? c.ordem : Math.max(0, ...irmas.map((x) => x.ordem)) + 1, criado_em: agoraIso(), arquivada_em: null };
+            ds.modelo.push(m);
+            return { ...saidaM(m), pastas_criadas: materializar(ds, estado.empresas) };
+        }
+        if (d === "pastas" && e && partes.length === 4 && metodo === "PATCH") {
+            const m = ativo(e);
+            const nm = c.nome === undefined ? undefined : nomeDocs(c, "nome", NOME_PASTA_MAX);
+            const mover = c.pai_id !== undefined;
+            const paiId = mover ? c.pai_id ?? null : undefined;
+            if (nm === undefined && !mover && c.ordem === undefined)
+                throw invalido("corpo", "Nada para alterar.");
+            const renomear = nm !== undefined && nm !== m.nome;
+            const moverDeFato = mover && paiId !== (m.pai_id ?? null);
+            if (moverDeFato && paiId) {
+                ativo(paiId);
+                if (criaCiclo(ds.modelo.filter((x) => !x.arquivada_em), m.id, paiId))
+                    throw movimentoInvalido();
+            }
+            if (renomear || moverDeFato) {
+                const novoNome = renomear ? nm : m.nome;
+                const novoPai = moverDeFato ? paiId : m.pai_id ?? null;
+                nomeModeloLivre(novoPai, novoNome, m.id);
+                materializar(ds, estado.empresas);
+                // Nome ou lugar novo colide com pasta extra em alguma empresa: recusa e lista as empresas.
+                const reais = ds.pastas.filter((p) => p.modelo_id === m.id);
+                const destinoReal = (p) => {
+                    if (!moverDeFato)
+                        return p.pai_id ?? null;
+                    return novoPai ? ds.pastas.find((x) => x.empresa_cliente_id === p.empresa_cliente_id && x.modelo_id === novoPai)?.id ?? null : null;
+                };
+                const colisoes = reais.filter((p) => ds.pastas.some((o) => o.empresa_cliente_id === p.empresa_cliente_id && o.id !== p.id && !o.lixeira_em
+                    && mesmoNome(o.nome, novoNome) && (o.pai_id ?? null) === destinoReal(p)))
+                    .map((p) => estado.empresas.find((x) => x.id === p.empresa_cliente_id)?.nome ?? "");
+                if (colisoes.length)
+                    throw nomeEmUso(`Já existe uma pasta com esse nome nesse lugar nas empresas: ${listaDeNomes(colisoes.sort())}. Renomeie ou mova essas pastas antes.`);
+                for (const p of reais) {
+                    const destino = destinoReal(p);
+                    p.nome = novoNome;
+                    p.pai_id = destino;
+                }
+                m.nome = novoNome;
+                m.pai_id = novoPai;
+            }
+            if (Number.isInteger(c.ordem))
+                m.ordem = c.ordem;
+            return saidaM(m);
+        }
+        if (d === "pastas" && e && partes[4] === "arquivar" && metodo === "POST") {
+            ativo(e);
+            const ativos = ds.modelo.filter((x) => !x.arquivada_em);
+            const ids = idsDaSubarvore(ativos, e);
+            const nivel = (mid) => {
+                let n = 0;
+                for (let x = ativos.find((y) => y.id === mid); x && x.id !== e; x = ativos.find((y) => y.id === x.pai_id))
+                    n++;
+                return n;
+            };
+            const lote = id();
+            let paraLixeira = 0;
+            let extras = 0;
+            const afetadas = ds.pastas.filter((p) => p.modelo_id && ids.has(p.modelo_id)).sort((x, y) => nivel(y.modelo_id) - nivel(x.modelo_id));
+            for (const p of afetadas) {
+                const ocupada = ds.pastas.some((f) => f.pai_id === p.id && !f.lixeira_em) || ds.documentos.some((x) => x.pasta_id === p.id && !x.lixeira_em);
+                p.modelo_id = null;
+                if (ocupada)
+                    extras++;
+                else {
+                    p.lixeira_em = agoraIso();
+                    p.lixeira_lote = lote;
+                    paraLixeira++;
+                }
+            }
+            for (const x of ativos.filter((y) => ids.has(y.id)))
+                x.arquivada_em = agoraIso();
+            return { id: e, pastas_modelo: ids.size, para_lixeira: paraLixeira, viraram_extras: extras };
+        }
+        throw naoEncontrado("Rota não encontrada.");
+    }
+
+    if (a === "meus-documentos" && !b && metodo === "GET") {
+        if (u.perfil !== "cliente")
+            throw semPermissao("Rota da pessoa da empresa cliente. A equipe usa GET /empresas-clientes/{id}/documentos.");
+        return arvoreDocs(s, u.empresa_cliente_id);
+    }
+
+    if (a === "empresas-clientes") {
+        if (d === "documentos" && !e && metodo === "GET")
+            return arvoreDocs(s, b);
+        if (d === "documentos" && e === "lixeira" && metodo === "GET") {
+            const { acesso } = empresaDocs(s, b);
+            exigirDoc(acesso, "verLixeira", "A lixeira fica com a equipe.");
+            const pastas = ds.pastas.filter((p) => p.empresa_cliente_id === b && p.lixeira_em)
+                .sort((x, y) => y.lixeira_em.localeCompare(x.lixeira_em) || x.nome.localeCompare(y.nome))
+                .map((p) => ({ id: p.id, pai_id: p.pai_id, nome: p.nome, lixeira_em: p.lixeira_em, lixeira_lote: p.lixeira_lote,
+                pai_na_lixeira: !!ds.pastas.find((x) => x.id === p.pai_id)?.lixeira_em, arquivos: ds.documentos.filter((x) => x.pasta_id === p.id).length }));
+            const documentos = ds.documentos.filter((x) => x.empresa_cliente_id === b && x.lixeira_em)
+                .sort((x, y) => y.lixeira_em.localeCompare(x.lixeira_em) || x.nome.localeCompare(y.nome))
+                .map((x) => {
+                const p = ds.pastas.find((y) => y.id === x.pasta_id);
+                return { ...saidaDoc(x), pasta_nome: p?.nome ?? null, pasta_na_lixeira: !!p?.lixeira_em, lixeira_em: x.lixeira_em, lixeira_lote: x.lixeira_lote,
+                    lixeira_por: x.lixeira_por_id ? { id: x.lixeira_por_id, nome: nome(x.lixeira_por_id) } : null };
+            });
+            return { pastas, documentos, permissoes: permissoesParaTela(acesso) };
+        }
+        if (d === "pastas" && !e && metodo === "POST") {
+            const nm = nomeDocs(c, "nome", NOME_PASTA_MAX);
+            const paiId = c.pai_id ?? null;
+            const { acesso } = empresaDocs(s, b);
+            exigirDoc(acesso, "criarPasta", "Só a equipe cria pastas.");
+            if (paiId)
+                destinoDocs(b, paiId);
+            conferirNomePasta(b, paiId, nm);
+            const p = { id: id(), empresa_cliente_id: b, pai_id: paiId, nome: nm, modelo_id: null, criado_em: agoraIso(), lixeira_em: null, lixeira_lote: null };
+            ds.pastas.push(p);
+            return saidaPastaDocs(p);
+        }
+    }
+
+    if (a === "pastas-documentos" && b) {
+        if (d === "arquivos" && metodo === "POST") {
+            const lista = corpo instanceof FormData ? corpo.getAll("arquivo").filter((x) => x instanceof File) : [];
+            if (!lista.length)
+                throw invalido("arquivo", "Nenhum arquivo enviado.");
+            if (lista.length > 10)
+                throw invalido("arquivo", "Envie até 10 arquivos por vez.");
+            const { pasta, acesso } = pastaDocs(s, b);
+            if (pasta.lixeira_em)
+                throw naoEncontrado("Pasta não encontrada.");
+            exigirDoc(acesso, "enviar", "Você não pode enviar documentos para esta empresa.");
+            const limite = estado.config.tamanho_max_anexo_mb * 1024 * 1024;
+            for (const f of lista) {
+                if (f.size > limite)
+                    throw erro(413, "anexo_grande_demais", `O arquivo ${f.name} passa do limite de ${estado.config.tamanho_max_anexo_mb} MB.`, "arquivo");
+                if (/\.(exe|bat|cmd|com|msi|scr|dll|ps1|vbs|js|jar|sh|apk)$/i.test(f.name))
+                    throw invalido("arquivo", `Tipo de arquivo não aceito: ${f.name}.`);
+            }
+            const dados = lista.map((f) => {
+                const ok = validarNome(f.name, { max: NOME_DOCUMENTO_MAX });
+                const x = {
+                    id: id(), empresa_cliente_id: pasta.empresa_cliente_id, pasta_id: pasta.id,
+                    nome: ok.ok ? ok.valor : f.name.replace(/[\\/\u0000-\u001f\u007f]/g, "_").trim().slice(-NOME_DOCUMENTO_MAX) || "arquivo",
+                    tamanho_bytes: f.size, tipo_mime: f.type || "application/octet-stream", origem: "sistema", criado_em: agoraIso(),
+                    enviado_por_id: u.id, lixeira_em: null, lixeira_lote: null, lixeira_por_id: null,
+                };
+                ds.documentos.push(x);
+                arquivos.set(x.id, URL.createObjectURL(f));
+                return saidaDoc(x);
+            });
+            return { dados };
+        }
+        if (!d && metodo === "PATCH") {
+            const nm = c.nome === undefined ? undefined : nomeDocs(c, "nome", NOME_PASTA_MAX);
+            const mover = c.pai_id !== undefined;
+            const paiId = mover ? c.pai_id ?? null : undefined;
+            if (nm === undefined && !mover)
+                throw invalido("corpo", "Nada para alterar.");
+            const { pasta, acesso } = pastaDocs(s, b);
+            if (pasta.lixeira_em)
+                throw naoEncontrado("Pasta não encontrada.");
+            exigirDoc(acesso, "gerenciar", "Só a equipe organiza as pastas.");
+            if (pasta.modelo_id)
+                throw pastaDoModeloErro();
+            const novoPai = mover ? paiId : pasta.pai_id ?? null;
+            if (mover && paiId && paiId !== pasta.pai_id) {
+                destinoDocs(pasta.empresa_cliente_id, paiId);
+                if (criaCiclo(ds.pastas.filter((x) => x.empresa_cliente_id === pasta.empresa_cliente_id), pasta.id, paiId))
+                    throw movimentoInvalido();
+            }
+            conferirNomePasta(pasta.empresa_cliente_id, novoPai, nm ?? pasta.nome, pasta.id);
+            if (nm !== undefined)
+                pasta.nome = nm;
+            pasta.pai_id = novoPai;
+            return saidaPastaDocs(pasta);
+        }
+        if (d === "lixeira" && metodo === "POST") {
+            const { pasta, acesso } = pastaDocs(s, b);
+            if (pasta.lixeira_em)
+                throw naoEncontrado("Pasta não encontrada.");
+            exigirDoc(acesso, "gerenciar", "Só a equipe manda pastas para a lixeira.");
+            const sub = subarvoreDocs(pasta.empresa_cliente_id, pasta.id);
+            if (sub.some((p) => p.modelo_id))
+                throw pastaDoModeloErro();
+            const lote = id();
+            const agora = agoraIso();
+            const ids = new Set(sub.filter((p) => !p.lixeira_em).map((p) => p.id));
+            sub.filter((p) => ids.has(p.id)).forEach((p) => Object.assign(p, { lixeira_em: agora, lixeira_lote: lote }));
+            const docs = ds.documentos.filter((x) => ids.has(x.pasta_id) && !x.lixeira_em);
+            docs.forEach((x) => Object.assign(x, { lixeira_em: agora, lixeira_lote: lote, lixeira_por_id: u.id }));
+            return { id: pasta.id, lote, pastas: ids.size, documentos: docs.length };
+        }
+        if (d === "restaurar" && metodo === "POST") {
+            const { pasta, acesso } = pastaDocs(s, b);
+            exigirDoc(acesso, "restaurar", "Só a equipe restaura da lixeira.");
+            if (!pasta.lixeira_em)
+                throw foraDaLixeira();
+            const lote = pasta.lixeira_lote;
+            let pastas = restaurarCadeiaDocs(pasta.id);
+            for (const p of ds.pastas.filter((x) => x.empresa_cliente_id === pasta.empresa_cliente_id && x.lixeira_lote === lote)) {
+                Object.assign(p, { lixeira_em: null, lixeira_lote: null });
+                pastas++;
+            }
+            const docs = ds.documentos.filter((x) => x.empresa_cliente_id === pasta.empresa_cliente_id && x.lixeira_lote === lote);
+            docs.forEach((x) => Object.assign(x, { lixeira_em: null, lixeira_lote: null, lixeira_por_id: null }));
+            return { id: pasta.id, pastas, documentos: docs.length };
+        }
+        if (!d && metodo === "DELETE") {
+            const { pasta, acesso } = pastaDocs(s, b);
+            exigirDoc(acesso, "apagarDeVez", "Só o Operador apaga de vez.");
+            if (!pasta.lixeira_em)
+                throw foraDaLixeira();
+            const sub = subarvoreDocs(pasta.empresa_cliente_id, pasta.id);
+            if (sub.some((p) => !p.lixeira_em))
+                throw foraDaLixeira();
+            const ids = new Set(sub.map((p) => p.id));
+            const docs = ds.documentos.filter((x) => ids.has(x.pasta_id));
+            docs.forEach((x) => { const l = arquivos.get(x.id); if (l) URL.revokeObjectURL(l); arquivos.delete(x.id); });
+            ds.documentos = ds.documentos.filter((x) => !ids.has(x.pasta_id));
+            ds.pastas = ds.pastas.filter((p) => !ids.has(p.id));
+            return { id: pasta.id, pastas: ids.size, documentos: docs.length };
+        }
+    }
+
+    if (a === "documentos" && b) {
+        if (d === "link" && metodo === "GET") {
+            const { documento: x } = documentoDocs(s, b);
+            let link = arquivos.get(x.id);
+            if (!link) {
+                // Arquivo de exemplo (ou de outra sessão): a demonstração não guarda o conteúdo.
+                link = URL.createObjectURL(new Blob([`Arquivo de demonstração: ${x.nome}\nNa demonstração, o conteúdo dos arquivos não é guardado.\n`], { type: "text/plain" }));
+                arquivos.set(x.id, link);
+            }
+            return { url: link, expira_em: new Date(Date.now() + 300_000).toISOString(), nome: x.nome };
+        }
+        if (!d && metodo === "PATCH") {
+            const nm = c.nome === undefined ? undefined : nomeDocs(c, "nome", NOME_DOCUMENTO_MAX);
+            if (c.pasta_id === null)
+                throw invalido("pasta_id", "Todo documento fica numa pasta.");
+            if (nm === undefined && c.pasta_id === undefined)
+                throw invalido("corpo", "Nada para alterar.");
+            const { documento: x, acesso } = documentoDocs(s, b);
+            if (x.lixeira_em)
+                throw naoEncontrado("Documento não encontrado.");
+            exigirDoc(acesso, "organizarDocumentos", "Você não pode alterar documentos desta empresa.");
+            if (c.pasta_id !== undefined && c.pasta_id !== x.pasta_id)
+                x.pasta_id = destinoDocs(x.empresa_cliente_id, c.pasta_id).id;
+            if (nm !== undefined)
+                x.nome = nm;
+            return saidaDoc(x);
+        }
+        if (d === "lixeira" && metodo === "POST") {
+            const { documento: x, acesso } = documentoDocs(s, b);
+            if (x.lixeira_em)
+                throw naoEncontrado("Documento não encontrado.");
+            exigirDoc(acesso, "organizarDocumentos", "Você não pode mandar documentos desta empresa para a lixeira.");
+            Object.assign(x, { lixeira_em: agoraIso(), lixeira_lote: id(), lixeira_por_id: u.id });
+            return { id: x.id, lote: x.lixeira_lote };
+        }
+        if (d === "restaurar" && metodo === "POST") {
+            const { documento: x, acesso } = documentoDocs(s, b);
+            exigirDoc(acesso, "restaurar", "Só a equipe restaura da lixeira.");
+            if (!x.lixeira_em)
+                throw foraDaLixeira();
+            const n = restaurarCadeiaDocs(x.pasta_id);
+            Object.assign(x, { lixeira_em: null, lixeira_lote: null, lixeira_por_id: null });
+            return { id: x.id, pastas_restauradas: n };
+        }
+        if (!d && metodo === "DELETE") {
+            const { documento: x, acesso } = documentoDocs(s, b);
+            exigirDoc(acesso, "apagarDeVez", "Só o Operador apaga de vez.");
+            if (!x.lixeira_em)
+                throw foraDaLixeira();
+            const l = arquivos.get(x.id);
+            if (l)
+                URL.revokeObjectURL(l);
+            arquivos.delete(x.id);
+            ds.documentos = ds.documentos.filter((y) => y.id !== x.id);
+            return { id: x.id, apagado: true };
+        }
+    }
+    throw naoEncontrado("Rota não encontrada.");
+}
+
 // ---------------------------------------------------------------- roteador
 
 async function rotear(uid, metodo, caminho, corpo) {
@@ -1026,6 +1538,11 @@ async function rotear(uid, metodo, caminho, corpo) {
     const partes = url.pathname.split("/").filter(Boolean);
     const c = (corpo && !(corpo instanceof FormData) ? corpo : {});
     const [a, b, d, e] = partes;
+
+    // Meus documentos (pastas, documentos, lixeira e modelo de pastas).
+    const docs = rotearDocumentos(u, metodo, partes, c, corpo);
+    if (docs !== undefined)
+        return docs;
 
     // CNPJ, acessos de clientes e conta assinante.
     const cnpj = rotearCnpj(u, metodo, partes, c);

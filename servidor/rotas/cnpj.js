@@ -10,8 +10,8 @@ import { ErroApi, invalido, naoEncontrado, semPermissao } from "../../compartilh
 import { autenticar, autenticarPlataforma } from "../auth.js";
 import { cnpjDoCorpo, consultar, consultarOuNulo } from "../cnpj.js";
 import { comConta, semConta } from "../db.js";
-import { exigirPerm } from "../permissoes.js";
-import { texto } from "../util.js";
+import { exigirPerm, tem } from "../permissoes.js";
+import { texto, uuid } from "../util.js";
 
 // Na memória deste processo, como os demais limites (compartilhado/acesso.js › criarLimitador).
 const LIMITE_CONSULTA = criarLimitador({ limite: 30, janelaMs: 15 * 60_000 });
@@ -152,18 +152,44 @@ export function saidaFicha(l) {
 
 // ---------------------------------------------------------------- empresa cliente
 
+// Ficha da empresa cliente: dados da Receita, contato do cliente e o colaborador responsável (Meus documentos).
+const SELECT_EMPRESA = `select e.id, e.id_externo, e.nome, e.ativa, e.cnpj_origem, ${CAMPOS_FICHA.replace(/(^|,\s*)(\w)/g, "$1e.$2")},
+  e.colaborador_responsavel_id, u.nome as colaborador_responsavel_nome
+  from tickets.empresas_clientes e left join tickets.usuarios u on u.id = e.colaborador_responsavel_id
+  where e.id = $1`;
+
+/**
+ * colaborador_responsavel_id do corpo: null tira; senão precisa ser usuário de equipe ativo da conta.
+ * Definir o responsável dá acesso aos documentos da empresa: editarEmpresa exige clientes.editar E
+ * documentos.gerenciar (ou o Dono), para ninguém se nomear responsável só com clientes.editar.
+ */
+async function colaboradorDoCorpo(tx, corpo) {
+    if (corpo.colaborador_responsavel_id === undefined)
+        return undefined;
+    const id = uuid(corpo, "colaborador_responsavel_id");
+    if (id === null)
+        return null;
+    const [u] = await tx `select id from tickets.usuarios where id = ${id} and perfil <> 'cliente' and ativo`;
+    if (!u)
+        throw invalido("colaborador_responsavel_id", "Escolha alguém ativo da equipe para ser o colaborador responsável.");
+    return id;
+}
+
 /** GET /empresas-clientes/:id — ficha com os dados da Receita (Clientes › empresa). */
 export async function fichaEmpresa(c, id) {
     exigirPerm(c, "clientes.ver");
     return await comConta(c.contaId, async (tx) => {
-        const [e] = await tx.unsafe(`select id, id_externo, nome, ativa, cnpj_origem, ${CAMPOS_FICHA} from tickets.empresas_clientes where id = $1`, [id]);
+        const [e] = await tx.unsafe(SELECT_EMPRESA, [id]);
         if (!e)
             throw naoEncontrado("Empresa cliente não encontrada.");
         return saidaFicha(e);
     });
 }
 
-/** PATCH /empresas-clientes/:id { nome?, cnpj?, responsavel_* } (permissão clientes.editar). */
+/**
+ * PATCH /empresas-clientes/:id { nome?, cnpj?, responsavel_*, colaborador_responsavel_id? } (permissão clientes.editar;
+ * colaborador_responsavel_id também exige documentos.gerenciar ou o Dono).
+ */
 export async function editarEmpresa(c, id, corpo) {
     exigirPerm(c, "clientes.editar");
     const alteracoes = { ...responsavelDoCorpo(corpo) };
@@ -171,14 +197,22 @@ export async function editarEmpresa(c, id, corpo) {
     if (nome !== undefined)
         alteracoes.nome = nome;
     const cnpj = cnpjDoCorpo(corpo, "cnpj", false);
+    if (corpo.colaborador_responsavel_id !== undefined) {
+        if (!c.sistema && papelDe(c) !== PAPEL_DONO && !tem(c, "documentos.gerenciar"))
+            throw semPermissao("Definir o colaborador responsável exige a permissão de gerenciar documentos.");
+        uuid(corpo, "colaborador_responsavel_id"); // formato (400) antes de consultar a Receita
+    }
     // Consulta antes da transação (a rede não segura a transação aberta).
     const receita = cnpj ? await consultarOuNulo(cnpj) : null;
-    if (!Object.keys(alteracoes).length && !cnpj)
+    if (!Object.keys(alteracoes).length && !cnpj && corpo.colaborador_responsavel_id === undefined)
         throw invalido("corpo", "Nada para alterar.");
     return await comConta(c.contaId, async (tx) => {
         const [e] = await tx `select id, cnpj from tickets.empresas_clientes where id = ${id} for update`;
         if (!e)
             throw naoEncontrado("Empresa cliente não encontrada.");
+        const colaborador = await colaboradorDoCorpo(tx, corpo);
+        if (colaborador !== undefined)
+            alteracoes.colaborador_responsavel_id = colaborador;
         if (cnpj && cnpj !== e.cnpj) {
             exigirRegular(receita?.dados, await bloqueioLigado(tx));
             alteracoes.cnpj = cnpj;
@@ -194,7 +228,7 @@ export async function editarEmpresa(c, id, corpo) {
         }
         if (cnpj && cnpj !== e.cnpj && receita)
             await gravarReceita(tx, "empresas_clientes", id, receita.dados);
-        const [f] = await tx.unsafe(`select id, id_externo, nome, ativa, cnpj_origem, ${CAMPOS_FICHA} from tickets.empresas_clientes where id = $1`, [id]);
+        const [f] = await tx.unsafe(SELECT_EMPRESA, [id]);
         return saidaFicha(f);
     });
 }
@@ -211,7 +245,7 @@ export async function atualizarEmpresa(c, id) {
     const r = await consultar(e.cnpj, { forcar: true });
     return await comConta(c.contaId, async (tx) => {
         await gravarReceita(tx, "empresas_clientes", id, r.dados);
-        const [f] = await tx.unsafe(`select id, id_externo, nome, ativa, cnpj_origem, ${CAMPOS_FICHA} from tickets.empresas_clientes where id = $1`, [id]);
+        const [f] = await tx.unsafe(SELECT_EMPRESA, [id]);
         return saidaFicha(f);
     });
 }

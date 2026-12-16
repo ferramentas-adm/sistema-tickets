@@ -62,7 +62,8 @@ export function TituloMarcado({ titulo, destaque }) {
 export function Cabecalho({ titulo, destaque, aoVoltar, children }) {
     return (<header className="cabecalho-tela">
       {aoVoltar && <button type="button" className="botao-voltar" onClick={aoVoltar} aria-label="Voltar"><ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true"/> Voltar</button>}
-      <h1><TituloMarcado titulo={titulo} destaque={destaque}/></h1>
+      {/* Sem marca-texto nas telas internas (pedido do usuário em 15/12/2026); ela fica só nas telas públicas. `destaque` é ignorado. */}
+      <h1>{titulo}</h1>
       <div className="cabecalho-acoes">{children}</div>
     </header>);
 }

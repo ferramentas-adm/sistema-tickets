@@ -13,6 +13,8 @@ export const PERMISSOES = [
     { chave: "relatorios.ver", grupo: "Relatórios", rotulo: "Ver indicadores e relatórios" },
     { chave: "relatorios.exportar", grupo: "Relatórios", rotulo: "Exportar dados e backup" },
     { chave: "artigos.editar", grupo: "Base de conhecimento", rotulo: "Criar e editar artigos" },
+    { chave: "documentos.ver", grupo: "Documentos", rotulo: "Ver documentos de todas as empresas clientes" },
+    { chave: "documentos.gerenciar", grupo: "Documentos", rotulo: "Subir, organizar, mandar para a lixeira e restaurar documentos" },
     { chave: "admin.equipe", grupo: "Administração", rotulo: "Gerenciar usuários e papéis" },
     { chave: "admin.estrutura", grupo: "Administração", rotulo: "Filas, categorias, prazos e horários" },
     { chave: "admin.conta", grupo: "Administração", rotulo: "Dados da conta, aparência e políticas" },

@@ -8,7 +8,7 @@
 //   node --test tests/api/login.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { api, sufixo } from "./_comum.mjs";
+import { api, sufixo, TOKEN_CONTA } from "./_comum.mjs";
 import {
   apiDeOutroIp, cnpj, comPlataforma, comSupabase, empresaNova, identidade, gestorProduto, R, SENHA, tokenDoLink,
 } from "./_plataforma.mjs";
@@ -30,7 +30,7 @@ test("painel da plataforma exige a sessão da plataforma", async () => {
   const sem = await api("GET", "/plataforma/contas", null);
   assert.equal(sem.status, 401);
   // Token de conta (servidor a servidor) não abre o painel.
-  const conta = await api("GET", "/plataforma/contas", "tk_local_teste_grupo_silva");
+  const conta = await api("GET", "/plataforma/contas", TOKEN_CONTA);
   assert.equal(conta.status, 401);
 });
 

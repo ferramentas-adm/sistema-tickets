@@ -28,6 +28,14 @@ export async function exportarUsuario(c, id) {
       select a.id, t.numero as chamado, a.nome_arquivo, a.tamanho_bytes, a.tipo_mime, a.criado_em
       from tickets.ticket_anexos a join tickets.tickets t on t.id = a.ticket_id
       where a.enviado_por_id = ${id} order by a.criado_em`;
+        // Meus documentos: só os metadados (o documento pertence à empresa cliente, não à pessoa).
+        const documentos = await tx `
+      select d.id, d.nome, p.nome as pasta, e.nome as empresa_cliente, d.tamanho_bytes, d.tipo_mime, d.origem,
+             d.criado_em, d.lixeira_em
+      from tickets.documentos d
+      join tickets.pastas_documentos p on p.id = d.pasta_id
+      join tickets.empresas_clientes e on e.id = d.empresa_cliente_id
+      where d.enviado_por_id = ${id} order by d.criado_em`;
         const notificacoes = await tx `
       select tipo, lida, criado_em from tickets.notificacoes where usuario_id = ${id} order by criado_em`;
         const emails = await tx `
@@ -40,9 +48,10 @@ export async function exportarUsuario(c, id) {
             chamados_abertos: chamados,
             mensagens_escritas: mensagens,
             anexos_enviados: anexos,
+            documentos_enviados: documentos.map((d) => ({ ...d, tamanho_bytes: Number(d.tamanho_bytes) })),
             notificacoes,
             emails,
-            observacao: "Os arquivos anexados podem ser baixados pelo time em GET /anexos/{id}.",
+            observacao: "Os arquivos anexados podem ser baixados pelo time em GET /anexos/{id}. Os documentos enviados pertencem à empresa cliente: o arquivo sai por GET /documentos/{id}/link e o pedido de exclusão é atendido pelo Operador com \"apagar de vez\".",
         };
     });
 }

@@ -1,5 +1,6 @@
 // Testes de integração da API (escopo seção 15: casos 10–14, 17 e 18, mais o fluxo completo).
-// Requer o servidor Express no ar (npm run dev) ligado a um banco Supabase com o seed.sql aplicado.
+// Requer o servidor Express no ar (npm run dev) ligado a um banco Supabase com o seed.sql aplicado,
+// ou com TESTE_DB_URL apontando para o banco do servidor (contas criadas por _ambiente.mjs).
 // Rodar: npm run test:api
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -192,10 +193,12 @@ test("permissões e autenticação", async () => {
   assert.equal((await api("GET", "/tickets/nao-e-uuid", s.gestor.token_sessao)).status, 404);
 });
 
-test("e-mails: rota interna exige o segredo e entrega no Mailpit", async () => {
-  const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:44324";
-  const SEGREDO_CRON = "cron_local_teste_0123456789abcdef0123"; // valor de TESTE do seed.sql
+// Segredo do cron: TESTE_CRON_SEGREDO ou o valor de TESTE do seed.sql (o do servidor local, scripts/dev-local.mjs).
+const SEGREDO_CRON = process.env.TESTE_CRON_SEGREDO ?? "cron_local_teste_0123456789abcdef0123";
+const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:44324";
+const enviarFilaEmails = () => fetch(`${BASE}/interno/emails`, { method: "POST", headers: { "X-Tickets-Cron": SEGREDO_CRON } });
 
+test("e-mails: rota interna exige o segredo; link do chamado precisa de {id}", async () => {
   const negado = await fetch(`${BASE}/interno/emails`, { method: "POST", headers: { "X-Tickets-Cron": "errado" } });
   assert.equal(negado.status, 401);
 
@@ -205,12 +208,24 @@ test("e-mails: rota interna exige o segredo e entrega no Mailpit", async () => {
     { url_chamado_modelo: "http://localhost:3000/suporte/chamados/{id}" });
   assert.equal(link.status, 200, JSON.stringify(link.corpo));
   assert.equal(link.corpo.url_chamado_modelo, "http://localhost:3000/suporte/chamados/{id}");
+});
+
+test("e-mails: o job entrega no Mailpit", async (tt) => {
+  // Precisa do segredo do cron do servidor e do servidor enviando pelo Mailpit (EMAIL_PROVEDOR=mailpit).
+  const teste = await enviarFilaEmails();
+  if (teste.status === 401 && !process.env.TESTE_CRON_SEGREDO) {
+    return tt.skip("o servidor não usa o segredo do cron do seed.sql: defina TESTE_CRON_SEGREDO");
+  }
+  const primeiro = await teste.json();
+  assert.equal(teste.status, 200, JSON.stringify(primeiro));
+  if (primeiro.provedor !== "mailpit") return tt.skip(`o servidor não envia pelo Mailpit (provedor: ${primeiro.provedor})`);
+  assert.equal(primeiro.falhas, 0);
 
   const t = await abrir(s.clienteA.token_sessao, { assunto: `Teste de e-mail ${sufixo}` });
   assert.equal(t.status, 201);
   // O job envia em lotes de 50: no banco local de testes a fila acumula, então esvazia até zerar.
   for (let i = 0; i < 40; i++) {
-    const r = await fetch(`${BASE}/interno/emails`, { method: "POST", headers: { "X-Tickets-Cron": SEGREDO_CRON } });
+    const r = await enviarFilaEmails();
     const resultado = await r.json();
     assert.equal(r.status, 200, JSON.stringify(resultado));
     assert.equal(resultado.falhas, 0);
