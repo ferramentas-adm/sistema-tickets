@@ -71,7 +71,7 @@ Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no f
 | Papéis e permissões (16 permissões, 4 papéis padrão) | Pronto (back-end, fase 1) |
 | Usuários e acessos (equipe, papel, filas, ativar e desativar) | Pronto (back-end, fase 1) |
 | Status do atendente (online, pausa, offline) e pausas | Pronto (back-end, fase 1). `chats_ativos` e `fila_espera` são reais desde a fase 2 |
-| Contatos: solicitações de contato do cliente ou do time (assunto define a prioridade, conversa em trâmites como troca de e-mail, resolvido vira estatística) | Protótipo (demonstração), back-end pendente (16/12/2026). Só a aba do time; falta a tela do cliente para solicitar contato. [A DEFINIR]: o que é o campo "valor", a lista final de assuntos e prioridades |
+| Contatos: solicitações de contato do cliente ou do time (assunto define a prioridade, conversa em trâmites como troca de e-mail, resolvido vira estatística) | Protótipo (demonstração), back-end pendente (16/12/2026). Só a aba do time; falta a tela do cliente para solicitar contato. [A DEFINIR]: a lista final de assuntos e prioridades |
 | Clientes e empresas (cadastro e importação CSV) | Protótipo (demonstração), back-end pendente |
 | Base de conhecimento (FAQ) por produto: produtos da conta e da empresa, artigos com seção, busca, votos "isso ajudou?", rascunho e "a validar", importação por código | Pronto (back-end e telas). Pendências: 32 perguntas "a validar" são rascunho e precisam de validação interna antes de publicar; os tutoriais WIKI-001 a WIKI-026 ainda não têm link (não foram gravados); o produto ainda não é gravado no chamado |
 | Log de acessos (login SSO, com recusas) e auditoria de eventos dos chamados | Pronto (back-end, fase 1) |

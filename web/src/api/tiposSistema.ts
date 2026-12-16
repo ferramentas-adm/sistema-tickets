@@ -201,8 +201,8 @@ export type Contato = {
   origem: "cliente" | "time";
   cliente: { id: string; nome: string; email: string; empresa: string | null };
   assunto: { id: string; nome: string; prioridade: AssuntoContato["prioridade"] };
-  /** Campo "valor" do quadro do Confluence. [A DEFINIR] o que representa; tratado como valor em reais, opcional. */
-  valor: number | null;
+  /** O "valor" do quadro do Confluence: o que foi escrito no contato (trecho do primeiro trâmite). */
+  mensagem: string;
   responsavel: { id: string; nome: string } | null;
   status: StatusContato;
   criado_em: string;

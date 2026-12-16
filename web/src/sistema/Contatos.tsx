@@ -29,10 +29,9 @@ const ORDENS: { valor: string; texto: string }[] = [
   { valor: "prioridade", texto: "Prioridade (urgente primeiro)" },
 ];
 const COLUNA_TEXTO: Record<string, string> = {
-  nome: "nome", assunto: "assunto", criado_em: "data do contato", ultimo_tramite_em: "último trâmite", responsavel: "responsável", valor: "valor",
+  nome: "nome", assunto: "assunto", criado_em: "data do contato", ultimo_tramite_em: "último trâmite", responsavel: "responsável",
 };
 
-const reais = (v: number | null) => (v === null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
 
 export function EtiquetaPrioridade({ p }: { p: Contato["assunto"]["prioridade"] }) {
   return <span className={`etiqueta prio-${p}`}><span aria-hidden="true">{p === "urgente" ? "!!" : p === "alta" ? "!" : "·"}</span> {PRIORIDADE_TEXTO[p]}</span>;
@@ -140,7 +139,7 @@ export function Contatos() {
               <th className="col-numero">#</th>
               <Th campo="nome">Nome</Th>
               <Th campo="assunto">Assunto</Th>
-              <Th campo="valor" className="num">Valor</Th>
+              <th>Mensagem</th>
               <Th campo="criado_em">Data do contato</Th>
               <Th campo="ultimo_tramite_em">Último trâmite</Th>
               <Th campo="responsavel">Responsável</Th>
@@ -160,7 +159,7 @@ export function Contatos() {
                   <span className="assunto-celula">{c.assunto.nome}</span>
                   <span className="assunto-meta"><EtiquetaPrioridade p={c.assunto.prioridade} /> <span className="selo-origem">{c.origem === "cliente" ? "Pedido pelo cliente" : "Pedido pelo time"}</span></span>
                 </td>
-                <td className="num">{reais(c.valor)}</td>
+                <td className="col-mensagem"><span className="trecho-mensagem" title={c.mensagem}>{c.mensagem}</span></td>
                 <td title={dataHora(c.criado_em, me.conta.fuso_padrao)}>{dataHora(c.criado_em, me.conta.fuso_padrao)}</td>
                 <td title={dataHora(c.ultimo_tramite_em, me.conta.fuso_padrao)}>{relativo(c.ultimo_tramite_em)}<br /><small className="discreto">{c.tramites_qtd} {c.tramites_qtd === 1 ? "trâmite" : "trâmites"}</small></td>
                 <td>{c.responsavel?.nome ?? <span className="discreto">Sem responsável</span>}</td>
@@ -208,7 +207,7 @@ function NovoContato({ assuntos, equipe, aoFechar, aoCriar }: { assuntos: Assunt
   const { api, me } = useSuporte();
   const clientes = useCarregar(() => api.get<{ dados: ClienteOpcao[] }>("/contatos/clientes"), []);
   const [buscaCliente, setBuscaCliente] = useState("");
-  const [f, setF] = useState({ cliente_id: "", assunto_id: "", valor: "", responsavel_id: me.usuario?.id ?? "", mensagem: "", avisar_email: true });
+  const [f, setF] = useState({ cliente_id: "", assunto_id: "", responsavel_id: me.usuario?.id ?? "", mensagem: "", avisar_email: true });
   const [erro, setErro] = useState<Error | null>(null);
   const [enviando, setEnviando] = useState(false);
   const assunto = assuntos.find((a) => a.id === f.assunto_id);
@@ -222,8 +221,7 @@ function NovoContato({ assuntos, equipe, aoFechar, aoCriar }: { assuntos: Assunt
     e.preventDefault();
     setErro(null); setEnviando(true);
     try {
-      const valor = f.valor.trim() ? Number(f.valor.replace(/\./g, "").replace(",", ".")) : null;
-      aoCriar(await api.post<Contato>("/contatos", { ...f, valor }));
+      aoCriar(await api.post<Contato>("/contatos", f));
     } catch (x) { setErro(x as Error); } finally { setEnviando(false); }
   }
 
@@ -262,9 +260,6 @@ function NovoContato({ assuntos, equipe, aoFechar, aoCriar }: { assuntos: Assunt
           </label>
           <p className="dica">{assunto ? <>Prioridade definida pelo assunto: <EtiquetaPrioridade p={assunto.prioridade} /></> : "O assunto define a prioridade do contato."}</p>
           <div className="linha-campos">
-            <label className="campo"><span>Valor (opcional)</span>
-              <span className="campo-moeda"><span aria-hidden="true">R$</span><input inputMode="decimal" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value.replace(/[^\d.,]/g, "") })} placeholder="0,00" /></span>
-            </label>
             <label className="campo"><span>Responsável</span>
               <select value={f.responsavel_id} onChange={(e) => setF({ ...f, responsavel_id: e.target.value })}>
                 {equipe.map((p) => <option key={p.id} value={p.id}>{p.id === me.usuario?.id ? `${p.nome} (eu)` : p.nome}</option>)}
@@ -274,7 +269,7 @@ function NovoContato({ assuntos, equipe, aoFechar, aoCriar }: { assuntos: Assunt
         </fieldset>
 
         <fieldset>
-          <legend>Primeiro trâmite</legend>
+          <legend>O que será escrito</legend>
           <label className="campo"><span>Mensagem para o cliente <span aria-hidden="true">*</span></span>
             <textarea required minLength={10} rows={6} value={f.mensagem} onChange={(e) => setF({ ...f, mensagem: e.target.value })}
               placeholder="Escreva como num e-mail: o motivo do contato e o que você precisa do cliente." />
@@ -324,7 +319,6 @@ function DetalheContato({ id, equipe, aoFechar, aoMudar }: { id: string; equipe:
             </div>
             <dl className="contato-fatos">
               <div><dt>Cliente</dt><dd>{c.cliente.nome}<br /><small className="discreto">{c.cliente.empresa ?? "—"} · {c.cliente.email}</small></dd></div>
-              <div><dt>Valor</dt><dd>{reais(c.valor)}</dd></div>
               <div><dt>Data do contato</dt><dd>{dataHora(c.criado_em, fuso)}<br /><small className="discreto">{c.origem === "cliente" ? "Pedido pelo cliente" : "Pedido pelo time"}</small></dd></div>
               <div><dt>Responsável</dt><dd>
                 <select aria-label="Responsável" value={c.responsavel?.id ?? ""} disabled={ocupado}

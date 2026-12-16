@@ -541,3 +541,5 @@
 .suporte .contatos .filtros-barra select { max-width: 240px; }
 .suporte .campo .campo-moeda input, .suporte .campo-moeda input:focus { border: 0; outline: none; box-shadow: none; }
 .suporte .campo-moeda:focus-within { outline: 3px solid var(--cor-marca); outline-offset: 2px; }
+.suporte .tabela-contatos .col-mensagem { min-width: 220px; max-width: 320px; }
+.suporte .trecho-mensagem { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--cor-discreto); font-size: .9rem; }

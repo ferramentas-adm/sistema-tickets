@@ -1253,7 +1253,7 @@ Parâmetros de consulta, todos opcionais:
 - `busca`: texto no `#número`, nome do cliente, empresa e assunto.
 - `assunto_id`, `origem` (`cliente` ou `time`).
 - `responsavel_id`: o id do responsável ou `sem` (sem responsável).
-- `ordenar`: `-criado_em` (padrão), `criado_em`, `nome`, `-nome`, `assunto`, `valor`, `ultimo_tramite_em`, `responsavel` ou `prioridade`. O prefixo `-` inverte a ordem.
+- `ordenar`: `-criado_em` (padrão), `criado_em`, `nome`, `-nome`, `assunto`, `ultimo_tramite_em`, `responsavel` ou `prioridade`. O prefixo `-` inverte a ordem.
 
 ```
 GET /contatos?situacao=abertos&responsavel_id=sem&ordenar=prioridade
@@ -1266,7 +1266,7 @@ GET /contatos?situacao=abertos&responsavel_id=sem&ordenar=prioridade
       "id": "c-001", "numero": 12, "origem": "cliente",
       "cliente": { "id": "u-10", "nome": "Maria Exemplo", "email": "maria@exemplo.com.br", "empresa": "Empresa Exemplo" },
       "assunto": { "id": "as-financeiro", "nome": "Financeiro e cobrança", "prioridade": "alta" },
-      "valor": 4800, "responsavel": null, "status": "novo",
+      "mensagem": "Recebi duas cobranças da mensalidade de dezembro…", "responsavel": null, "status": "novo",
       "criado_em": "2026-12-16T12:00:00Z", "ultimo_tramite_em": "2026-12-16T12:00:00Z",
       "tramites_qtd": 1, "resolvido_em": null
     }
@@ -1284,18 +1284,17 @@ Corpo:
 - `cliente_id` (obrigatório, usuário com perfil cliente).
 - `assunto_id` (obrigatório, assunto ativo).
 - `mensagem` (obrigatória, mínimo de 10 caracteres).
-- `valor` (opcional, número maior ou igual a 0).
 - `responsavel_id` (opcional; sem ele, quem cria vira o responsável).
 - `avisar_email` (opcional; `false` não avisa o cliente).
 
 ```json
-{ "cliente_id": "u-10", "assunto_id": "as-contrato", "valor": 12500, "responsavel_id": "u-02",
+{ "cliente_id": "u-10", "assunto_id": "as-contrato", "responsavel_id": "u-02",
   "mensagem": "Olá! O contrato vence em 30 dias. Podemos conversar sobre a renovação?", "avisar_email": true }
 ```
 
 Resposta `200`: o objeto contato (formato acima), com `origem: "time"` e `status: "aguardando_cliente"`.
 
-Erros: `400 validacao` (campos `cliente_id`, `assunto_id`, `mensagem` ou `valor`); `403 sem_permissao`.
+Erros: `400 validacao` (campos `cliente_id`, `assunto_id` ou `mensagem`); `403 sem_permissao`.
 
 ### GET /contatos/{id}
 
@@ -1331,7 +1330,7 @@ Erros: `409 transicao_invalida` (resolver contato já resolvido, ou reabrir cont
 
 Resposta: `{ "dados": [ ... ] }`. Assunto: `{ "id", "nome", "prioridade", "ativo" }`.
 
-> A confirmar: o campo `valor` (hoje valor em reais, opcional), a lista final de assuntos e prioridades (configurável por conta), a paginação e o back-end real (tabelas com `conta_id` e RLS, envio do e-mail).
+> A confirmar: a lista final de assuntos e prioridades (configurável por conta), a paginação e o back-end real (tabelas com `conta_id` e RLS, envio do e-mail).
 
 > Divergência do planejado: a demonstração não filtra por `conta_id` nem grava em banco; o estado fica no navegador. O back-end real deve filtrar tudo por `conta_id`.
 
