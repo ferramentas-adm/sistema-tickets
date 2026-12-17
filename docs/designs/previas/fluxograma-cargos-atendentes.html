@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClivDesk · Banco de cargos e atendentes (hoje × proposto)</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --mute:#5d6678; --line:#d9dee7;
+    --hoje:#8a94a6; --hoje-bg:#eef0f4;
+    --novo:#2563eb; --novo-bg:#e8f0ff;
+    --add:#0f8a5f; --add-bg:#e4f6ee;
+    --warn:#b45309; --warn-bg:#fff4e0;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+  header{padding:28px 32px 8px;max-width:1400px;margin:auto}
+  h1{margin:0 0 4px;font-size:24px}
+  header p{margin:4px 0;color:var(--mute)}
+  .legenda{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:13px}
+  .legenda span{display:inline-flex;align-items:center;gap:6px}
+  .sw{width:14px;height:14px;border-radius:4px;border:2px solid}
+  main{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:16px 32px 32px;max-width:1400px;margin:auto}
+  @media (max-width:980px){main{grid-template-columns:1fr}}
+  section.col{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+  section.col h2{margin:0 0 2px;font-size:19px}
+  section.col .sub{color:var(--mute);margin:0 0 16px;font-size:13px}
+  .col.hoje h2{color:#475069}
+  .col.novo h2{color:var(--novo)}
+  .flow{display:flex;flex-direction:column;align-items:stretch}
+  .step{border:2px solid;border-radius:10px;padding:10px 14px;position:relative}
+  .step > b{display:block;font-size:15px}
+  .step small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
+  .step code, .tb code{font-size:12px;background:#0000000d;padding:1px 5px;border-radius:4px}
+  .s-hoje{border-color:var(--hoje);background:var(--hoje-bg)}
+  .s-novo{border-color:var(--novo);background:var(--novo-bg)}
+  .s-add{border-color:var(--add);background:var(--add-bg)}
+  .s-warn{border-color:var(--warn);background:var(--warn-bg)}
+  .tag{position:absolute;top:-10px;right:10px;font-size:11px;font-weight:700;padding:1px 8px;border-radius:20px;color:#fff}
+  .tag.add{background:var(--add)} .tag.muda{background:var(--novo)} .tag.lim{background:var(--warn)}
+  .arrow{align-self:center;width:2px;height:26px;background:#9aa3b5;position:relative;margin:2px 0}
+  .arrow::after{content:"";position:absolute;bottom:-2px;left:-5px;border:6px solid transparent;border-top-color:#9aa3b5}
+  .arrow[data-l]::before{content:attr(data-l);position:absolute;left:10px;top:4px;font-size:11.5px;color:var(--mute);white-space:nowrap}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tbls{margin-top:22px}
+  .tbls h3{font-size:15px;margin:0 0 8px}
+  .tb{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;overflow:hidden}
+  .tb .nm{padding:6px 12px;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;align-items:center}
+  .tb .nm em{font-style:normal;font-weight:600;font-size:11px;padding:1px 8px;border-radius:20px;color:#fff}
+  .tb ul{margin:0;padding:6px 12px 8px 28px;font-size:12.5px;color:#333}
+  .tb.hoje .nm{background:var(--hoje-bg)}
+  .tb.add .nm{background:var(--add-bg)} .tb.add .nm em{background:var(--add)}
+  .tb.muda .nm{background:var(--novo-bg)} .tb.muda .nm em{background:var(--novo)}
+  .prob{background:var(--warn-bg);border:1px solid #f1c27d;border-radius:10px;padding:10px 14px;margin-top:16px;font-size:13.5px}
+  .prob ul{margin:4px 0 0;padding-left:20px}
+  .extra{max-width:1400px;margin:auto;padding:0 32px 40px}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:20px}
+  .box h2{margin:0 0 10px;font-size:18px}
+  table.ex{border-collapse:collapse;width:100%;font-size:13.5px}
+  table.ex th,table.ex td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+  table.ex th{background:#f0f2f6}
+  ol.q li{margin-bottom:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Banco de dados de colaboradores: como é hoje × como vai ficar</h1>
+  <p>Prévia para aprovação (versão 7). Nada foi alterado no código nem no banco.</p>
+  <p>O lado esquerdo foi lido direto do banco no Supabase (projeto <b>sistema-tickets</b>, 16/12/2026). O ClivDesk é tratado como <b>sistema à parte</b>, com login próprio.</p>
+  <div class="legenda">
+    <span><i class="sw" style="border-color:var(--hoje);background:var(--hoje-bg)"></i>Já existe e continua</span>
+    <span><i class="sw" style="border-color:var(--add);background:var(--add-bg)"></i>Novo</span>
+    <span><i class="sw" style="border-color:var(--novo);background:var(--novo-bg)"></i>Existe, mas muda</span>
+    <span><i class="sw" style="border-color:var(--warn);background:var(--warn-bg)"></i>Limitação de hoje</span>
+  </div>
+</header>
+
+<main>
+  <section class="col hoje">
+    <h2>Como é hoje (no banco)</h2>
+    <p class="sub">20 empresas assinantes, 104 vínculos de usuário, 39 convites (30 aceitos), 54 logins no Supabase Auth.</p>
+    <div class="flow">
+      <div class="step s-hoje">
+        <b>1. Gestor do produto cadastra a empresa assinante</b>
+        <small>Painel da plataforma (<code>gestores_produto</code>, 6 pessoas). A conta nasce com filas, SLA, feriados e os papéis padrão.</small>
+      </div>
+      <div class="arrow" data-l="convite com papel Dono"></div>
+      <div class="step s-hoje">
+        <b>2. Operador (papel "Dono") recebe convite e cria a senha</b>
+        <small>Login próprio pelo Supabase Auth (e-mail e senha). Nenhuma senha fica nas tabelas do sistema.</small>
+      </div>
+      <div class="arrow" data-l="Operador convida"></div>
+      <div class="split">
+        <div class="step s-warn">
+          <span class="tag lim">1 papel só</span>
+          <b>3a. Convite de equipe</b>
+          <small><code>convites_equipe</code> com <b>um</b> <code>papel_id</code>. O convite vale 7 dias.</small>
+        </div>
+        <div class="step s-hoje">
+          <b>3b. Convite de cliente</b>
+          <small>Mesmo convite, com <code>empresa_cliente_id</code> e sem papel.</small>
+        </div>
+      </div>
+      <div class="arrow" data-l="aceita e cria a senha"></div>
+      <div class="step s-hoje">
+        <b>4. <code>usuarios</code> (vínculo da pessoa com a empresa)</b>
+        <small><code>auth_id</code> (login) + <code>perfil</code> (cliente / atendente / gestor) + <b>um</b> <code>papel_id</code>.</small>
+      </div>
+      <div class="arrow" data-l="papel = permissões"></div>
+      <div class="step s-warn">
+        <span class="tag lim">sem assunto</span>
+        <b>5. <code>papeis</code></b>
+        <small>Dono, Gestor, Supervisor, Atendente e os personalizados (ex.: "RH"). O papel só diz <b>o que a pessoa pode ver e fazer</b>. Não diz quais assuntos ela atende.</small>
+      </div>
+      <div class="arrow" data-l="gestor coloca na fila"></div>
+      <div class="step s-warn">
+        <span class="tag lim">por nível</span>
+        <b>6. <code>filas</code> + <code>fila_membros</code> → <code>categorias</code></b>
+        <small>Filas por nível: Básico, Intermediário, Avançado. Cada categoria (assunto) aponta para uma fila. Todos os assuntos do mesmo nível caem nas mesmas pessoas.</small>
+      </div>
+      <div class="arrow" data-l="chamado aberto"></div>
+      <div class="step s-hoje">
+        <b>7. Distribuição</b>
+        <small>Rodízio ou "menos ocupado" entre os membros da fila. A empresa do cliente não é considerada.</small>
+      </div>
+      <div class="arrow"></div>
+      <div class="step s-warn">
+        <span class="tag lim">1 pessoa só</span>
+        <b>8. Aba Clientes: <code>empresas_clientes.colaborador_responsavel_id</code></b>
+        <small>Cada empresa tem no máximo <b>um</b> colaborador responsável, e ele só é usado em Documentos. Hoje nenhuma das 36 empresas tem esse campo preenchido.</small>
+      </div>
+    </div>
+    <div class="prob">
+      <b>O que falta hoje</b>
+      <ul>
+        <li>O convite leva só um papel de acesso; não existe "cargo" de atendimento.</li>
+        <li>Assunto não tem atendentes próprios: o grupo é por nível.</li>
+        <li>A empresa cliente aceita só um colaborador, e ele não entra na distribuição de chamados.</li>
+      </ul>
+    </div>
+    <div class="tbls">
+      <h3>Tabelas envolvidas hoje</h3>
+      <div class="tb hoje"><div class="nm">gestores_produto</div><ul><li>auth_id, email, nome, ativo (sem conta_id: dono do produto)</li></ul></div>
+      <div class="tb hoje"><div class="nm">convites_equipe</div><ul><li>conta_id, email, nome, papel_id <b>ou</b> empresa_cliente_id</li><li>token_hash, convidado_por_id, expira_em, aceito_em, aceito_por_id, revogado_em</li></ul></div>
+      <div class="tb hoje"><div class="nm">usuarios</div><ul><li>conta_id, auth_id, id_externo, nome, email, perfil, papel_id, empresa_cliente_id</li><li>status_atendimento, termos_aceitos_em, cnpj_informado</li></ul></div>
+      <div class="tb hoje"><div class="nm">papeis</div><ul><li>conta_id, nome, descricao, sistema, permissoes[]</li></ul></div>
+      <div class="tb hoje"><div class="nm">filas, fila_membros, categorias</div><ul><li>filas: nome, nivel · fila_membros: fila_id, usuario_id</li><li>categorias: nome, nivel_padrao, fila_padrao_id</li></ul></div>
+      <div class="tb hoje"><div class="nm">empresas_clientes</div><ul><li>nome, cnpj e dados da Receita, colaborador_responsavel_id</li></ul></div>
+    </div>
+  </section>
+
+  <section class="col novo">
+    <h2>Como vai ficar</h2>
+    <p class="sub">Aproveita o que já funciona (painel, login próprio, convites, papéis). Os <b>4 cargos são fixos</b>. O Operador cria os assuntos, diz qual cargo responde cada um, dá um ou mais cargos a cada colaborador e escolhe quem atende cada empresa.</p>
+    <div class="flow">
+      <div class="step s-hoje">
+        <b>1. Gestor do produto cadastra a empresa e convida o Operador</b>
+        <small>Igual a hoje.</small>
+      </div>
+      <div class="arrow" data-l="a conta nasce com"></div>
+      <div class="step s-add">
+        <span class="tag add">novo</span>
+        <b>2. Cargos fixos</b>
+        <small>Toda empresa já nasce com: <b>Project Manager</b>, <b>Auditoria</b>, <b>TI</b> e <b>Analista de CRM</b>. Ninguém cria, renomeia ou apaga cargo.</small>
+      </div>
+      <div class="arrow" data-l="tela Assuntos"></div>
+      <div class="step s-novo">
+        <span class="tag muda">muda</span>
+        <b>3. Operador cria o assunto e escolhe o cargo que responde</b>
+        <small>Na mesma tela de criar assunto há o campo "Cargo que responde". No banco, <code>categorias</code> ganha <code>cargo_id</code>. Ex.: assunto "Integração parou" → cargo "TI".</small>
+      </div>
+      <div class="arrow" data-l="tela Equipe → Criar acesso"></div>
+      <div class="step s-novo">
+        <span class="tag muda">muda</span>
+        <b>4. Operador cria o acesso e marca um ou mais cargos</b>
+        <small>O convite de hoje (<code>convites_equipe</code>) ganha a lista de cargos (<code>convite_cargos</code>). A pessoa recebe o e-mail e cria a senha, como hoje.</small>
+      </div>
+      <div class="arrow" data-l="aceita o convite"></div>
+      <div class="step s-novo">
+        <span class="tag muda">muda</span>
+        <b>5. Colaborador fica separado por cargo</b>
+        <small>Os cargos da pessoa ficam em <code>usuario_cargos</code>. Ex.: Ana é Project Manager e Analista de CRM. O Operador pode tirar ou pôr cargos depois.</small>
+      </div>
+      <div class="arrow" data-l="assunto → cargo → colaboradores"></div>
+      <div class="split">
+        <div class="step s-add">
+          <span class="tag add">novo</span>
+          <b>6a. Quem atende o assunto</b>
+          <small>Todos que têm o cargo ligado ao assunto, mesmo que tenham outros cargos. Assuntos diferentes, atendentes diferentes.</small>
+        </div>
+        <div class="step s-add">
+          <span class="tag add">novo</span>
+          <b>6b. Aba Clientes: Operador atribui</b>
+          <small>O Operador escolhe os atendentes de cada empresa (<code>carteira_clientes</code>), vários por empresa.</small>
+        </div>
+      </div>
+      <div class="arrow" data-l="chamado aberto"></div>
+      <div class="step s-novo">
+        <span class="tag muda">muda</span>
+        <b>7. Distribuição</b>
+        <small>Primeiro tenta quem é do cargo do assunto e está na carteira da empresa. Se não houver, tenta qualquer colaborador do cargo. Se ainda não houver, usa a fila do nível, como hoje. Dentro do grupo, segue rodízio ou "menos ocupado".</small>
+      </div>
+      <div class="arrow"></div>
+      <div class="step s-hoje">
+        <b>8. SLA e níveis continuam iguais</b>
+        <small>Básico 24h, Intermediário 48h, Avançado 72h. Muda só quem recebe o chamado.</small>
+      </div>
+    </div>
+    <div class="tbls">
+      <h3>Mudanças no banco</h3>
+      <div class="tb add"><div class="nm">cargos <em>nova</em></div><ul><li>id, conta_id, nome, descricao, ordem, ativo</li><li>Os 4 cargos fixos são criados sozinhos em cada conta. A API só lê.</li></ul></div>
+      <div class="tb muda"><div class="nm">categorias (assuntos) <em>+ cargo_id</em></div><ul><li>cargo_id → cargos: o cargo que responde o assunto</li></ul></div>
+      <div class="tb add"><div class="nm">convite_cargos <em>nova</em></div><ul><li>conta_id, convite_id → convites_equipe, cargo_id → cargos</li></ul></div>
+      <div class="tb add"><div class="nm">usuario_cargos <em>nova</em></div><ul><li>conta_id, usuario_id, cargo_id, atribuido_por_id, criado_em</li><li>Único: (conta_id, usuario_id, cargo_id). Cliente não tem cargo.</li></ul></div>
+      <div class="tb add"><div class="nm">carteira_clientes <em>nova</em></div><ul><li>conta_id, empresa_cliente_id, usuario_id, atribuido_por_id</li></ul></div>
+      <div class="tb hoje"><div class="nm">papeis, gestores_produto, login</div><ul><li>continuam como estão</li></ul></div>
+    </div>
+  </section>
+</main>
+
+<div class="extra">
+  <div class="box">
+    <h2>Exemplo prático</h2>
+    <table class="ex">
+      <tr><th>Cargo</th><th>Assuntos criados pelo Operador</th><th>Colaboradores do cargo</th><th>Aba Clientes</th></tr>
+      <tr><td>Project Manager</td><td>Andamento do projeto, Reunião</td><td>Ana, Bruno</td><td>Ana → Empresa A e B · Bruno → Empresa C</td></tr>
+      <tr><td>TI</td><td>Integração parou, Erro no sistema</td><td>Carla</td><td>Carla → todas</td></tr>
+      <tr><td>Analista de CRM</td><td>Funil, Relatório do CRM</td><td>Diego, Elisa, Ana (tem 2 cargos)</td><td>(sem carteira: rodízio entre os três)</td></tr>
+    </table>
+    <p style="font-size:13.5px;color:var(--mute);margin:10px 0 0">Empresa A abre "Andamento do projeto" → Ana. Empresa C abre "Integração parou" → Carla. Empresa B abre "Funil" → rodízio entre Diego, Elisa e Ana.</p>
+  </div>
+  <div class="box">
+    <h2>Decidido (16/12/2026)</h2>
+    <ul style="font-size:14px;margin:0 0 14px;padding-left:20px">
+      <li>Cargos fixos: Project Manager, Auditoria, TI e Analista de CRM (17/12).</li>
+      <li>Um colaborador pode ter um ou mais cargos.</li>
+      <li>O Operador cria os assuntos e, na mesma tela, escolhe o cargo que responde.</li>
+      <li>Ao criar o acesso do colaborador, o Operador marca os cargos dele.</li>
+      <li>Na aba Clientes, o Operador define quem atende cada empresa.</li>
+    </ul>
+    <h2>Perguntas que ainda faltam</h2>
+    <ol class="q">
+            <li><b>O papel de acesso continua separado?</b> Proponho que sim: o papel (Gestor, Supervisor, Atendente) diz o que a pessoa vê, e o cargo diz o que ela atende.</li>
+    </ol>
+  </div>
+</div>
+</body>
+</html>
