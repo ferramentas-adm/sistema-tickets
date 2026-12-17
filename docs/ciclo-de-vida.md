@@ -16,7 +16,7 @@ As transições manuais estão na API (etapa 4) e as automáticas no job de SLA 
 
 | De | Para | Quem | Como |
 | --- | --- | --- | --- |
-| Novo | Em atendimento | Time | `PATCH /tickets/{id}` com `status`, ou `POST .../assumir` (atendente membro da fila, designado pela PM, PM do cliente ou da carteira do cliente com o chamado sem responsável; ou gestor) |
+| Novo | Em atendimento | Time | `PATCH /tickets/{id}` com `status`, ou `POST .../assumir` (só quem tem cargo de chamados; o atendente, se o chamado é dele, está sem responsável, ou é da fila ou da carteira do cliente; ou gestor com o cargo) |
 | Novo | Em atendimento | Time | Primeira resposta pública do time (gatilho `primeira_resposta`) |
 | Em atendimento | Aguardando cliente | Time | `PATCH` com `status`, ou mensagem pública com `aguardar_cliente: true`. O SLA pausa |
 | Aguardando cliente | Em atendimento | Cliente | Cliente responde em `POST .../mensagens` (gatilho `mensagem_cliente`). O SLA retoma |
@@ -30,13 +30,14 @@ As transições manuais estão na API (etapa 4) e as automáticas no job de SLA 
 Regras:
 
 - `PATCH` só aceita as transições Novo para Em atendimento, Em atendimento para Aguardando cliente e o fechamento pelo gestor. Qualquer outra responde `409 transicao_invalida`.
+- **Cargo de chamados (desde 17/12/2026, decisão 0021).** Passar para Em atendimento ou Aguardando cliente, assumir e resolver exigem cargo de chamados (Auditoria ou Responsável), seja qual for o papel; o token da conta passa. Sem o cargo, `403 sem_permissao`, e o status não muda. O fechamento manual não exige o cargo (só a permissão `chamados.encerrar`; o atendente sem cargo recebe `403` em qualquer `PATCH`). Responder ao cliente em Aguardando cliente (`aguardar_cliente`) também exige o cargo.
 - Cliente que envia `status` no `PATCH` recebe `409 transicao_invalida`. Ele só confirma ou reabre pelas rotas próprias.
 - Resolver só vale a partir de Em atendimento.
 - Chamado Fechado não recebe mensagem nem anexo (`409`). Cliente não responde em chamado Resolvido: precisa reabrir ou confirmar.
 - Escalar (`POST .../escalar` ou `PATCH` com `nivel`) só vale em Novo e Em atendimento e exige motivo.
 - Prorrogar o prazo (`POST .../prorrogar`) vale em Novo, Em atendimento e Aguardando cliente, e **não muda o status**. Em Resolvido ou Fechado responde `409 transicao_invalida`. Só o responsável pelo chamado e o Operador prorrogam.
 - Resposta do cliente por e-mail num chamado Novo ou Em atendimento só acrescenta a mensagem (o status não muda). Em chamado Fechado, ou Resolvido fora do prazo de reabertura ou com a reabertura desligada, **nada é gravado no chamado**: a pessoa recebe um e-mail com o link para abrir outro. Chamado fechado não reabre por e-mail. Veja "Resposta por e-mail" em `docs/api.md`.
-- A distribuição automática (a PM do cliente ou, sem PM, a fila) só define o responsável (evento `responsavel`, sem autor). A designação feita pela PM também só troca o responsável. Não muda o status: o chamado distribuído continua Novo até o atendente começar a atender (ou responder).
+- A distribuição automática (quem tem cargo de chamados na carteira do cliente ou, sem ninguém, a fila) só define o responsável (evento `responsavel`, sem autor). A designação feita por quem tem cargo de chamados (ou por Gestor, Operador e token da conta) também só troca o responsável. Não muda o status: o chamado distribuído continua Novo até o atendente começar a atender (ou responder).
 - Cada mudança grava o evento `status` com o gatilho nos dados, quando houver.
 
 > Divergência do planejado: o gestor também encerra manualmente chamados Resolvidos. O escopo falava só em chamados abertos.

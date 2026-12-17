@@ -1,8 +1,10 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261218000100`).
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261219000100`).
 
-> A migration `20261218000100_tramites_prazos_email.sql` (decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-email.md`) acrescenta a data esperada pelo cliente, a prorrogação do prazo e a resposta por e-mail: colunas novas em `tickets`, `ticket_mensagens`, `email_envios` e `configuracoes_conta`; tabelas `prazo_prorrogacoes` e `emails_recebidos`; o valor `prazo_prorrogado` em `tipo_evento`; e o job `tickets-limpar-emails-recebidos`. **Não foi aplicada em nenhum banco compartilhado**: espera a aprovação do usuário. O teste pgTAP `11_tramites_prazos_email.test.sql` planeja 35 testes. > A confirmar: o resultado da execução; este documento não registra nenhuma rodada.
+> A migration `20261219000100_quem_responde.sql` (decisão `docs/decisoes/0021-quem-responde-contatos-e-chamados.md`) acrescenta `atende_contatos` e `atende_chamados` em `cargos`, o cargo Responsável, a função `responde_chamados` e três gatilhos que só deixam responder chamados (e ser o responsável por um) quem tem cargo de chamados. Veja "Cargos e carteira de clientes". **Não foi aplicada em nenhum banco compartilhado**: espera a aprovação do usuário. O teste pgTAP `12_quem_responde.test.sql` planeja 14 testes. > A confirmar: o resultado da execução; este documento não registra nenhuma rodada.
+
+> A migration `20261218000100_tramites_prazos_email.sql` (decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-email.md`) acrescenta a data esperada pelo cliente, a prorrogação do prazo e a resposta por e-mail: colunas novas em `tickets`, `ticket_mensagens`, `email_envios` e `configuracoes_conta`; tabelas `prazo_prorrogacoes` e `emails_recebidos`; o valor `prazo_prorrogado` em `tipo_evento`; e o job `tickets-limpar-emails-recebidos`. **Não foi aplicada em nenhum banco compartilhado**: espera a aprovação do usuário. O teste pgTAP `11_tramites_prazos_email.test.sql` planeja 36 testes. Em 17/12/2026 a função `sla_prorrogar` mudou: prorrogar depois do vencimento mantém `sla_vencido` verdadeiro (veja `docs/sla.md`). > A confirmar: o resultado da execução; este documento não registra nenhuma rodada.
 
 > A migration `20261217000100_cargos_e_carteira.sql` (cargos, carteira de clientes e chamado sem categoria; decisão `docs/decisoes/0019-cargos-carteira-e-pm.md`) cria `cargos`, `convite_cargos`, `usuario_cargos` e `carteira_clientes` e tira o `not null` de `tickets.categoria_id`. **Não foi aplicada na homologação**: espera a aprovação do usuário. Foi aplicada só em um banco local de teste (Postgres 17 nativo, sem Docker), onde o teste pgTAP `10_cargos_e_carteira.test.sql` (25 testes) passou. No total, pgTAP 163 ok em 10 arquivos.
 
@@ -293,7 +295,7 @@ Tabela central.
 | sla_pausado_em | timestamptz | |
 | sla_minutos_consumidos | integer | Padrão 0. Minutos úteis gastos antes do trecho atual |
 | sla_alerta_enviado | boolean | Padrão `false` |
-| sla_vencido | boolean | Padrão `false` |
+| sla_vencido | boolean | Padrão `false`. A prorrogação do prazo não zera a marca de um chamado já vencido; só `sla_iniciar` (escalação e reabertura) a zera |
 | lembrete_enviado | boolean | Padrão `false`. Lembrete ao cliente na metade do prazo de encerramento automático |
 | primeira_resposta_em, resolvido_em, fechado_em | timestamptz | |
 | motivo_fechamento | text | |
@@ -915,7 +917,9 @@ Registro de tudo que muda em pastas e documentos. Era a fila de saída para o ro
 
 Migration `20261217000100_cargos_e_carteira.sql`. Decisão em `docs/decisoes/0019-cargos-carteira-e-pm.md`; desenho em `docs/designs/cargos-e-carteira.md`. Quatro tabelas novas, todas com `conta_id`, RLS e a política `isolamento_conta` (`for all to tickets_api`, com `using` e `with check` por `tickets.conta_atual()`).
 
-O **cargo** diz o que a pessoa atende. O **papel** (tabela `papeis`) diz o que ela pode fazer. Um não muda o outro.
+O **cargo** diz o que a pessoa atende e, desde a migration `20261219000100_quem_responde.sql` (decisão `docs/decisoes/0021-quem-responde-contatos-e-chamados.md`), em qual canal ela responde ao cliente: contatos, chamados ou os dois. O **papel** (tabela `papeis`) diz o que ela pode fazer. Um não muda o outro: nenhum papel dispensa o cargo de chamados.
+
+> A migration `20261219000100_quem_responde.sql` **não foi aplicada em nenhum banco compartilhado**: espera a aprovação do usuário. Foi testada só em um Postgres 17 local (pgTAP `12_quem_responde.test.sql` e testes de API; decisão 0021).
 
 ### cargos
 
@@ -925,13 +929,25 @@ Os cargos da conta. São fixos: a API só lê.
 | --- | --- | --- |
 | id | uuid | PK |
 | conta_id | uuid | FK `contas` |
-| nome | text | De 1 a 60 caracteres. Os quatro padrão: Project Manager, Auditoria, TI e Analista de CRM |
+| nome | text | De 1 a 60 caracteres. Os cinco padrão: Project Manager, Auditoria, TI, Analista de CRM e Responsável (este desde a migration `20261219000100`) |
 | descricao | text | Opcional |
-| ordem | integer | Padrão 0. Os quatro padrão têm 1, 2, 3 e 4 |
+| ordem | integer | Padrão 0. Os cinco padrão têm 1, 2, 3, 4 e 5 |
+| atende_contatos | boolean | Padrão `false`, não nulo (migration `20261219000100`). Quem tem este cargo responde aos contatos |
+| atende_chamados | boolean | Padrão `false`, não nulo (migration `20261219000100`). Quem tem este cargo responde aos chamados e pode ser o responsável por eles |
 | ativo | boolean | Padrão `true` |
 | criado_em, atualizado_em | timestamptz | Gatilho `definir_atualizado_em` |
 
 Únicos: `(conta_id, nome)` e `(conta_id, id)`. Permissão: `tickets_api` só tem `select` (criar, renomear e apagar cargo dão `42501`).
+
+Valores dos cinco cargos padrão:
+
+| Cargo | `atende_contatos` | `atende_chamados` |
+| --- | --- | --- |
+| Project Manager | sim | não |
+| Auditoria | sim | sim |
+| TI | sim | não |
+| Analista de CRM | sim | não |
+| Responsável | não | sim |
 
 ### convite_cargos
 
@@ -978,14 +994,17 @@ Chave primária `(empresa_cliente_id, usuario_id)`. Índice `carteira_clientes_u
 
 | Item | O que faz |
 | --- | --- |
-| `tickets.criar_cargos_padrao(p_conta)` | Cria os quatro cargos padrão, sem repetir (`on conflict do nothing`). `security definer`, `revoke` de `public`: a API não executa. A migration a rodou para todas as contas que já existiam |
+| `tickets.criar_cargos_padrao(p_conta)` | Cria os cargos padrão, sem repetir. Desde a migration `20261219000100` são cinco (entra o Responsável) e, se o cargo já existe, atualiza `atende_contatos` e `atende_chamados` (`on conflict … do update`). `security definer`, `revoke` de `public`: a API não executa. A migration a rodou para todas as contas que já existiam |
+| `tickets.responde_chamados(p_usuario)` | Devolve `true` se a pessoa é da equipe (perfil diferente de `cliente`), está ativa e tem um cargo ativo com `atende_chamados`. `stable`, `execute` para `tickets_api`. A API a usa em `servidor/auth.js` (`atendeChamados`), na distribuição, na visibilidade e nos avisos |
+| `tickets_responsavel_com_cargo_novo` (`before insert` em `tickets`) e `tickets_responsavel_com_cargo` (`before update of responsavel_id`), função `tickets.exigir_responsavel_de_chamado` | Recusam (`23514`, "o responsável precisa ter um cargo que responde chamados") um responsável sem cargo de chamados. O de insert vale quando `responsavel_id` não é nulo; o de update só quando o responsável **muda** e o novo não é nulo: o chamado que já tinha responsável sem o cargo continua com ele até alguém passar adiante |
+| `ticket_mensagens_cargo` (`before insert` em `ticket_mensagens`), função `tickets.exigir_cargo_na_resposta` | Recusa (`23514`, "só quem tem cargo de chamados responde ao cliente") mensagem **pública** de um autor da equipe sem cargo de chamados. Ficam de fora a nota interna, a mensagem do cliente e a mensagem do sistema (sem autor) |
 | `tickets.depois_criar_conta()` | Recriada: conta nova nasce com os papéis padrão **e** os cargos (gatilho `contas_papeis_padrao`). Vale também para as contas criadas pelo painel da plataforma |
 | `usuario_cargos_equipe_ativa` e `carteira_clientes_equipe_ativa` (função `tickets.exigir_equipe_ativa`) | Antes de gravar, recusam (`23514`) pessoa inativa ou cliente. A leitura usa `for share`: desativar a pessoa ao mesmo tempo espera a transação terminar |
 | `usuarios_limpar_cargos_e_carteira` (gatilho `after update of ativo, perfil` em `usuarios`, função `tickets.limpar_cargos_e_carteira`) | Pessoa desativada, desvinculada ou que virou cliente perde os cargos e sai das carteiras, na mesma transação |
 
 A migration também copiou o `colaborador_responsavel_id` de cada empresa cliente (Meus documentos) para a carteira dela, quando a pessoa está ativa e é da equipe. A coluna `empresas_clientes.colaborador_responsavel_id` continua existindo; daí em diante, carteira e colaborador responsável são independentes.
 
-> Atenção: quem já estava na equipe antes da migration começa **sem cargo**. Sem PM na conta, o chamado segue a distribuição da fila, como antes.
+> Atenção: quem já estava na equipe antes da migration começa **sem cargo**. Depois da migration `20261219000100`, ninguém tem o cargo Responsável, e quem só tinha Project Manager, TI ou Analista de CRM deixa de responder chamados. Sem ninguém com cargo de chamados, o chamado novo fica sem responsável.
 
 ## Funções de apoio à API
 
@@ -1032,7 +1051,7 @@ Funções e gatilhos da fase 1 (migration `20261201000100_papeis_politicas_avali
 | Função | Quem executa | O que faz |
 | --- | --- | --- |
 | `tickets.criar_papeis_padrao(p_conta)` | Só o dono (`security definer`; `revoke` de `public`). A API não executa | Cria Dono, Gestor, Supervisor e Atendente (sem repetir) e dá papel aos gestores (Gestor) e atendentes (Atendente) sem papel. Recriada na migration `20261214000200`, que também apagou o papel Administrador das contas que existiam (quem tinha o papel virou Gestor; convites pendentes dele foram revogados e os antigos passaram a apontar para o Gestor) |
-| `tickets.depois_criar_conta()` | Gatilho `contas_papeis_padrao` | Conta nova já nasce com os papéis padrão e, desde a migration `20261217000100`, com os quatro cargos (veja "Cargos e carteira de clientes") |
+| `tickets.depois_criar_conta()` | Gatilho `contas_papeis_padrao` | Conta nova já nasce com os papéis padrão e, desde a migration `20261217000100`, com os cinco cargos (veja "Cargos e carteira de clientes") |
 | `tickets.papel_padrao_usuario()` | Gatilho `usuarios_papel_padrao` | Usuário novo, que não é cliente e está sem papel, recebe Gestor (perfil gestor) ou Atendente |
 | `tickets.registrar_acesso(p_conta, p_usuario, p_nome, p_perfil, p_acao, p_ip, p_dispositivo, p_sucesso)` | `tickets_api` (`security definer`) | Grava em `log_acessos`. Roda como dono porque o SSO recusado acontece antes de a conta estar no contexto da transação |
 
@@ -1070,7 +1089,7 @@ Funções de trâmites, prazos e resposta por e-mail (migration `20261218000100_
 | Função | Quem executa | O que faz |
 | --- | --- | --- |
 | `tickets.validar_expectativa_cliente()` | Gatilho `tickets_validar_expectativa` (antes do `insert`, só com a data preenchida) | Recusa data esperada anterior a hoje (no fuso da conta) ou além de 1 ano (`23514`) |
-| `tickets.sla_prorrogar(p_ticket, p_vence, p_justificativa, p_autor, p_agora)` | `tickets_api` | Troca o prazo por uma data maior (`23514` se não for maior que o atual e que `p_agora`). Guarda o original na primeira vez, soma a contagem, grava `sla_prazo_min` e `sla_alerta_min`, refaz o alerta, zera `sla_alerta_enviado` e `sla_vencido`, e grava em `prazo_prorrogacoes` e o evento `prazo_prorrogado`. Devolve o id da prorrogação. Quem pode e em que situação é conferido pela API |
+| `tickets.sla_prorrogar(p_ticket, p_vence, p_justificativa, p_autor, p_agora)` | `tickets_api` | Troca o prazo por uma data maior (`23514` se não for maior que o atual e que `p_agora`). Guarda o original na primeira vez, soma a contagem, grava `sla_prazo_min` e `sla_alerta_min`, refaz o alerta, zera `sla_alerta_enviado` e **mantém** `sla_vencido` (fica `true` se já estava, ou se o prazo antigo já tinha passado com o relógio andando; prorrogar depois do vencimento não apaga o atraso), e grava em `prazo_prorrogacoes` e o evento `prazo_prorrogado`. Devolve o id da prorrogação. Quem pode e em que situação é conferido pela API |
 | `tickets.sla_iniciar(...)` | `tickets_api` | Recriada: além do que já fazia, limpa `sla_vence_original_em`, `sla_prazo_min` e `sla_alerta_min` (prazo novo na escalação e na reabertura). Não zera `prorrogacoes_qtd` |
 | `tickets.sla_retomar(...)` | `tickets_api` | Recriada: com `sla_prazo_min` preenchido, o novo prazo usa os minutos da prorrogação, e nunca fica antes da data prometida. Desconta a pausa também do prazo original, a não ser que ele já tivesse vencido antes da pausa. O alerta usa `sla_alerta_min` |
 | `tickets.conversa_do_email(p_ticket, p_usuario)` | `tickets_api` | Devolve o id da conversa (o primeiro e-mail do chamado para essa pessoa), ou nulo se não houve |

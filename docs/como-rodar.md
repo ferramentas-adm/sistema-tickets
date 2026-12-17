@@ -239,7 +239,9 @@ O script roda `supabase test db`. Sem Docker, use `npm run test:db:nuvem`: ele l
 
 `09_documentos.test.sql` (27 testes) cobre Meus documentos (14/12/2026): os papéis padrão têm as chaves `documentos.*` (Dono e Gestor as duas, Supervisor só `documentos.ver`, Atendente nenhuma), a materialização do modelo (empresa existente e empresa nova pelo gatilho), a adoção de pasta extra com o mesmo nome, as chaves estrangeiras compostas (pasta e documento só da própria empresa), nomes únicos entre irmãs, arquivar no modelo, o colaborador responsável que sai quando a pessoa é desativada e o isolamento por conta (RLS) das quatro tabelas novas. Passou na homologação (138/138 no total, rodando a migration dentro de uma transação desfeita, antes da aplicação definitiva). Não foi rodado no Supabase local.
 
-`11_tramites_prazos_email.test.sql` (35 testes planejados) cobre a migration `20261218000100` (17/12/2026): a data esperada (passada e além de 1 ano recusadas, hoje aceito, opcional), a prorrogação (prazo original guardado e mantido na segunda prorrogação, alerta refeito e sem repetir, histórico e evento, recusa de prazo menor), a pausa depois de prorrogar e prorrogando durante a pausa, o prazo nunca antes da data prometida, escalar ou reabrir limpando o original e mantendo a contagem, o e-mail do prazo alterado, a conversa única por pessoa, `emails_recebidos` sem duplicar (mesmo aviso e mesmo `Message-ID`), o token do chamado, o isolamento por conta e que a prorrogação não se altera nem se apaga. > A confirmar: o resultado da execução; este documento não registra nenhuma rodada.
+`11_tramites_prazos_email.test.sql` (36 testes planejados) cobre a migration `20261218000100` (17/12/2026): a data esperada (passada e além de 1 ano recusadas, hoje aceito, opcional), a prorrogação (prazo original guardado e mantido na segunda prorrogação, alerta refeito e sem repetir, histórico e evento, recusa de prazo menor), a pausa depois de prorrogar e prorrogando durante a pausa, o prazo nunca antes da data prometida, escalar ou reabrir limpando o original e mantendo a contagem, o e-mail do prazo alterado, a conversa única por pessoa, `emails_recebidos` sem duplicar (mesmo aviso e mesmo `Message-ID`), o token do chamado, o isolamento por conta e que a prorrogação não se altera nem se apaga. > A confirmar: o resultado da execução; este documento não registra nenhuma rodada.
+
+`12_quem_responde.test.sql` (14 testes planejados) cobre a migration `20261219000100` (17/12/2026, decisão 0021): os cinco cargos padrão com `atende_contatos` e `atende_chamados`, a função `responde_chamados`, e os gatilhos que recusam responsável e resposta pública de quem não tem cargo de chamados. Nenhuma rodada está registrada aqui. > A confirmar: o resultado. A migration não foi aplicada na homologação.
 
 Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depender do relógio.
 
@@ -265,7 +267,7 @@ Cadastro com CNPJ, Etapa 1 (13/12/2026).
 Desde 17/12/2026 (decisão 0020). Nenhuma rodada está registrada aqui. > A confirmar: o resultado de cada item abaixo.
 
 - **Unitários:** `tests/unit/prazos.test.js` (data esperada: de hoje a 1 ano, ano bissexto, hoje no fuso da conta), `tests/unit/email-entrada.test.js` (texto novo sem citação e assinatura, resposta automática, endereço e token no destinatário, token do chamado e assinatura do webhook) e o teste de prazo em `tests/unit/metricas.test.js` (`situacaoPrazo` e o relatório `sla-atendentes`). Sem banco: `node --test tests/unit/prazos.test.js tests/unit/email-entrada.test.js tests/unit/metricas.test.js`.
-- **Banco:** `11_tramites_prazos_email.test.sql`, veja acima. O `03_emails.test.sql` foi ajustado ao assunto novo.
+- **Banco:** `11_tramites_prazos_email.test.sql`, veja acima. O `03_emails.test.sql` foi ajustado ao assunto novo. Em 17/12/2026 o teste de prorrogação passou a esperar que `sla_vencido` continue verdadeiro depois de prorrogar um chamado já vencido.
 - **Integração:** `tests/api/tramites.test.mjs`. Rodar com `node --test tests/api/tramites.test.mjs`, com o servidor no ar (`TICKETS_PROXY_CONFIAVEL=1`, como nos outros). Os testes de data esperada e de prorrogação rodam com o ambiente normal de teste. Os de **resposta por e-mail** só rodam, senão são pulados, se o servidor foi iniciado com `EMAIL_ENTRADA_PROVEDOR=falso`, um `EMAIL_ENTRADA_DOMINIO` (o teste usa o mesmo valor, ou `entrada.exemplo.com`) e um `EMAIL_WEBHOOK_SEGREDO`, e se o teste recebe o **mesmo** `EMAIL_WEBHOOK_SEGREDO` e `TESTE_DB_URL` (para ler o token do chamado). Ele esvazia a fila de e-mails por `POST /interno/emails` (é no envio que o chamado ganha o token), então o servidor precisa estar com `TICKETS_CRON_SEGREDO` igual a `TESTE_CRON_SEGREDO` (padrão do `seed.sql`). O teste dos cabeçalhos da conversa só confere o que o `MAILPIT_URL` devolver.
   - Use `EMAIL_ENTRADA_PROVEDOR=falso` só em banco de teste: o conteúdo do e-mail vem no próprio webhook.
 
@@ -278,6 +280,14 @@ Meus documentos, fase 1 (14/12/2026).
 - **Integração:** `tests/api/documentos.test.mjs`. Rodar com `node --test tests/api/documentos.test.mjs`, com o servidor no ar (`CNPJ_PROVEDOR=falso` e `TICKETS_PROXY_CONFIAVEL=1`, como nos testes do CNPJ). O teste principal (modelo de pastas, envio, isolamento entre empresas, lixeira, apagar de vez e eventos) exige `TESTE_SUPABASE_URL`, `TESTE_SERVICE_ROLE_KEY` e `TESTE_DB_URL`; sem elas, é pulado. O teste "token da conta é recusado nas rotas de documentos" usa o token da conta de teste (o do `seed.sql` no local, ou o da conta criada por `tests/api/_ambiente.mjs` com `TESTE_DB_URL`).
 - **Conferido em 14/12/2026:** `tests/api/documentos.test.mjs` contra a homologação: o teste principal passou. O teste da recusa do token da conta deu `401` (o token do `seed.sql` não existe na homologação), então a recusa `403` **não foi provada** lá. O resto da suíte de API (`npm run test:api`) e os testes no Docker local não rodaram nesta mudança (falta de memória na máquina de 8 GB).
 - Builds `npm --prefix web run build` e `build:demo` passaram.
+
+### Testes de quem responde chamados e de Contatos
+
+Desde 17/12/2026 (decisão 0021). Nenhuma rodada completa está registrada aqui. > A confirmar: o resultado de cada item.
+
+- **Unitários:** `tests/unit/distribuicao.test.js` (só quem responde chamados recebe; `escolherDaCarteira`) e `tests/unit/contatos.test.js` (regras de Contatos em `web/src/demo/rotasContatos.js`: briefing, avisos de transferência, ordem dos assuntos, filtros e quem responde). Sem banco. Os dois passaram em 17/12/2026 na máquina do documentador (25 testes, em conjunto).
+- **Banco:** `12_quem_responde.test.sql`, veja acima.
+- **Integração:** `tests/api/cargos.test.mjs` (os cinco cargos, `GET /me` com `responde`, quem responde, assume e resolve, distribuição pela carteira e pela fila) e ajustes em `tests/api/api.test.mjs`. Rodar com o servidor no ar, como os outros.
 
 ### Testes da API
 
@@ -312,7 +322,7 @@ Total hoje (13/12/2026): 78 unitários passando; `npm run test:api` 88/88 contra
 
 Indicadores (fase 3), com 10 mil chamados: o painel tem cerca de 200 ms de mediana. O script também mede o painel de 90 dias e o relatório por atendente de 90 dias; confira os números na saída do comando (informado pelo desenvolvedor; não reexecutei).
 
-> A confirmar: o desempenho da fila vista por um atendente (com as subconsultas das filas de que ele é membro, da carteira e do cargo de PM, estas desde 17/12/2026) não foi medido.
+> A confirmar: o desempenho da fila vista por um atendente (com as subconsultas das filas de que ele é membro, da carteira e dos cargos de chamados, estas desde 17/12/2026) não foi medido.
 
 ### Memória do Docker local
 

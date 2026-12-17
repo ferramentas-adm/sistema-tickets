@@ -7,18 +7,18 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 | Ação | Cliente | Atendente | Gestor | Sistema |
 | --- | --- | --- | --- | --- |
 | Abrir chamado | Sim (própria empresa; prioridade normal, a não ser que a política `cliente.pode_definir_prioridade` esteja ligada) | Sim (informa a empresa) | Sim | Sim (informa a empresa) |
-| Ver chamados | Só da própria empresa | Os atribuídos a ele, os sem responsável das filas de que é membro e das empresas da carteira dele e, se for a PM do cliente, todos os do cliente; a não ser que o papel tenha `chamados.ver_todos`. Não vê chamado de outro atendente fora disso, mesmo da mesma fila (veja "Visibilidade de chamados") | Todos da conta (papéis Dono, Gestor e Supervisor têm `chamados.ver_todos`) | Todos da conta |
-| Responder (mensagem pública) | Sim | Sim | Sim | Sim |
-| Nota interna (criar e ver) | Não, nem vê | Sim | Sim | Sim |
+| Ver chamados | Só da própria empresa | Os atribuídos a ele e os sem responsável das filas de que é membro e das empresas da carteira dele; se tem cargo de chamados, também todos os das empresas da carteira dele e os sem responsável em que nem a carteira nem a fila têm quem responda; a não ser que o papel tenha `chamados.ver_todos`. Não vê chamado de outro atendente fora disso, mesmo da mesma fila (veja "Visibilidade de chamados") | Todos da conta (papéis Dono, Gestor e Supervisor têm `chamados.ver_todos`) | Todos da conta |
+| Responder (mensagem pública) | Sim | Só com cargo de chamados (Auditoria ou Responsável); sem ele, `403` | Só com cargo de chamados; sem ele, `403` (nem o Operador responde sem o cargo) | Sim |
+| Nota interna (criar e ver) | Não, nem vê | Sim, mesmo sem cargo de chamados | Sim | Sim |
 | Ver eventos (histórico) do chamado | Não | Sim | Sim | Sim |
 | Enviar e baixar anexos | Sim, só de chamados que vê; não vê anexo de nota interna | Sim | Sim | Sim |
-| Assumir chamado | Não | Se for membro da fila, se já é o responsável (foi designado), se é a PM do cliente ou, com o chamado sem responsável, se está na carteira do cliente | Sim | Não (precisa de usuário) |
-| Atribuir responsável (PATCH) | Não | A PM do cliente: a si ou a um colaborador da carteira do cliente, nunca `null`. Os demais: a si ou a membro da fila do chamado, se for membro | Sim, a qualquer pessoa da equipe | Sim |
+| Assumir chamado | Não | Só com cargo de chamados (senão `403`). Se o chamado tem outro responsável, só se for membro da fila do chamado ou da carteira do cliente; chamado dele ou sem responsável, assume | Só com cargo de chamados (senão `403`) | Não (precisa de usuário) |
+| Atribuir responsável (PATCH) | Não | Só com cargo de chamados, a qualquer pessoa com cargo de chamados (`400` se a pessoa escolhida não tem o cargo), e só em chamado dele, sem responsável, ou da fila ou da carteira do cliente (senão `403`) | Sim, a qualquer pessoa com cargo de chamados (mesmo sem ter o cargo) | Sim |
 | Ver os cargos da conta (`GET /cargos`) e a carteira de uma empresa cliente (`GET /empresas-clientes/{id}/atendentes`, com `clientes.ver`) | Não | Sim (a carteira, só com `clientes.ver`) | Sim | Sim |
 | Definir os cargos de uma pessoa (`PUT /equipe/{id}/cargos`) e a carteira de uma empresa cliente (`PUT /empresas-clientes/{id}/atendentes`) | Não | Não | Só o Dono (Operador). O Gestor recebe `403` | Sim |
-| Mudar status Novo para Em atendimento e Em atendimento para Aguardando cliente | Não | Sim | Sim | Sim |
-| Resolver | Não | Sim | Sim | Sim |
-| Escalar nível e mudar prioridade | Não | Sim | Sim | Sim |
+| Mudar status Novo para Em atendimento e Em atendimento para Aguardando cliente | Não | Só com cargo de chamados | Só com cargo de chamados | Sim |
+| Resolver | Não | Só com cargo de chamados | Só com cargo de chamados | Sim |
+| Escalar nível e mudar prioridade | Não | Só com cargo de chamados | Sim, sem precisar do cargo | Sim |
 | Prorrogar o prazo (`POST /tickets/{id}/prorrogar`), só em chamado aberto | Não (`403`) | Só se for o responsável pelo chamado. Outro atendente que vê o chamado recebe `403`; quem não o vê, `404` | Só o Operador (papel `Dono`) ou o próprio responsável pelo chamado. O Gestor que não é o responsável recebe `403` | Sim |
 | Informar a data esperada ao abrir o chamado (`expectativa_cliente_em`) | Sim | Sim | Sim | Sim. Ninguém edita depois |
 | Ver o prazo original e a contagem de prorrogações (`sla.vence_original_em`, `sla.prorrogacoes`) | Não | Sim | Sim | Sim |
@@ -26,7 +26,7 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 | Ver os cargos do autor de cada mensagem e do responsável (`autor_cargos`, `responsavel.cargos`) | Não | Sim | Sim | Sim |
 | Ver os e-mails de resposta recusados ou ignorados (`GET /emails-recebidos`) | Não | Não | Só o Dono (Operador). O Gestor recebe `403` | Sim |
 | Responder o chamado por e-mail (`POST /webhooks/email`, chamado pelo provedor) | Sim, o cliente ativo da mesma empresa do chamado, não só quem o abriu | Não | Não | Não |
-| Fechar manualmente (exige motivo) | Não | Só com `chamados.encerrar` no papel | Só com `chamados.encerrar` no papel (Dono e Gestor têm) | Sim |
+| Fechar manualmente (exige motivo) | Não | Só com cargo de chamados e `chamados.encerrar` no papel | Só com `chamados.encerrar` no papel (Dono e Gestor têm); não precisa do cargo | Sim |
 | Confirmar solução | Sim | Não | Não | Não |
 | Reabrir | Sim, dentro do prazo e se a conta permitir (`reabertura.permitida`) | Não | Não | Não |
 | Avaliar o atendimento (`POST /tickets/{id}/avaliar`) | Sim, em chamado Resolvido ou Fechado | Não | Não | Não |
@@ -74,7 +74,7 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 
 > Divergência do planejado: a tabela inicial dizia que atendente e gestor reabrem. No código só o cliente reabre e confirma.
 
-> Divergência do planejado: a tabela inicial dizia "da sua fila". Até 09/12/2026 o atendente via todos os chamados das filas dele e os atribuídos a ele. Desde 10/12/2026 vê os atribuídos a ele e só os **sem responsável** das filas dele. Quando outro atendente assume, o chamado some da lista dos demais (decisão 0013). Desde 17/12/2026, a carteira e o cargo de PM ampliam o que ele vê (decisão 0019).
+> Divergência do planejado: a tabela inicial dizia "da sua fila". Até 09/12/2026 o atendente via todos os chamados das filas dele e os atribuídos a ele. Desde 10/12/2026 vê os atribuídos a ele e só os **sem responsável** das filas dele. Quando outro atendente assume, o chamado some da lista dos demais (decisão 0013). Desde 17/12/2026, a carteira e o cargo de chamados ampliam o que ele vê (decisões 0019 e 0021).
 
 ## Papéis e permissões
 
@@ -183,16 +183,19 @@ Desde 12/12/2026 (decisão `docs/decisoes/0015-login-autonomo.md`), simplificada
 
 ## Cargos e carteira
 
-Desde 17/12/2026 (decisão `docs/decisoes/0019-cargos-carteira-e-pm.md`; desenho em `docs/designs/cargos-e-carteira.md`). O **cargo** diz o que a pessoa atende; o **papel** diz o que ela pode fazer. O cargo não dá nem tira permissão. Código em `servidor/rotas/cargos.js`, `servidor/distribuicao.js` e `compartilhado/distribuicao.js` (`escolherPm`, `podeDesignar`).
+Desde 17/12/2026 (decisões `docs/decisoes/0019-cargos-carteira-e-pm.md` e `docs/decisoes/0021-quem-responde-contatos-e-chamados.md`; desenho em `docs/designs/cargos-e-carteira.md`). O **cargo** diz o que a pessoa atende e em qual canal responde ao cliente; o **papel** diz o que ela pode fazer e ver. O cargo não dá nem tira permissão por chave, mas **nenhum papel dispensa o cargo de chamados**. Código em `servidor/rotas/cargos.js`, `servidor/permissoes.js` (`respondeChamados`), `servidor/distribuicao.js` e `compartilhado/distribuicao.js` (`escolherDaCarteira`).
 
-- Cargos fixos da conta: Project Manager, Auditoria, TI e Analista de CRM. Ninguém cria, renomeia ou apaga cargo pela API.
+- Cargos fixos da conta: Project Manager, Auditoria, TI, Analista de CRM e Responsável. Ninguém cria, renomeia ou apaga cargo pela API.
+- **Quem responde o quê:** Project Manager, TI e Analista de CRM respondem contatos; Auditoria responde contatos e chamados; Responsável responde chamados. `GET /me` devolve isso em `responde`.
+- **Chamados:** só quem tem cargo de chamados (Auditoria ou Responsável) responde ao cliente, assume, resolve, muda o status para Em atendimento ou Aguardando cliente, e pode ser o responsável por um chamado. Vale para atendente, Gestor e Operador. O token da conta responde. Nota interna qualquer pessoa do time escreve. Quem administra (Gestor, Operador, token da conta) continua mudando nível, prioridade e responsável, e encerrando o chamado, sem ter o cargo. O atendente sem o cargo recebe `403` em qualquer `PATCH` de chamado e em `escalar`. O banco repete a regra (gatilhos `tickets_responsavel_com_cargo` e `ticket_mensagens_cargo`).
+- **Contatos (só na demonstração e nos dados de exemplo):** responde quem tem cargo de contatos e é o responsável, ou quando o contato está sem responsável, ou quem designa. Designam: Operador, Gestor e quem tem o cargo Project Manager.
 - Só o **Operador** (papel `Dono`, conferido pelo nome do papel) ou o token da conta define os cargos de uma pessoa e a carteira de uma empresa cliente. O Gestor, mesmo com `admin.equipe`, recebe `403`.
 - Todo o time lê a lista de cargos. A carteira de uma empresa pede `clientes.ver`. O cliente final recebe `403` nas duas.
 - Cargo e carteira são só da equipe ativa. Quem é desativado, desvinculado ou vira cliente perde os dois.
-- **PM do cliente:** quem tem o cargo Project Manager e está na carteira da empresa. Se a carteira não tem nenhuma PM, qualquer pessoa com o cargo Project Manager na conta faz esse papel para aquela empresa.
-- A PM do cliente designa: atribui o chamado a ela mesma ou a alguém da carteira do cliente. Não deixa o chamado sem responsável e não escolhe quem está fora da carteira (`400`, campo `responsavel_id`). Gestor, Operador e o token da conta atribuem a qualquer pessoa da equipe, como antes.
-- Quem foi designado assume por `POST /tickets/{id}/assumir`, mesmo sem ser membro da fila. Só repassa o chamado se for membro da fila dele (regra de antes); senão recebe `403`.
-- Quem foi designado, sendo o responsável, também prorroga o prazo do chamado (desde 17/12/2026, decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-email.md`). A PM do cliente que **não** é a responsável não prorroga: só o responsável e o Operador. Conferido pelo nome do papel (`Dono`) e por `responsavel_id`, e não por chave de permissão.
+- A **carteira** da empresa diz quem cuida dela: o chamado novo vai primeiro para quem tem cargo de chamados na carteira (regra `carteira`), e a pessoa vê todos os chamados da carteira dela. **Não existe mais "PM do cliente"** (decisão 0021): a PM não recebe o chamado novo nem designa por causa do cargo.
+- Quem designa o responsável de um chamado: Gestor, Operador e token da conta (a qualquer pessoa com cargo de chamados) e o atendente com cargo de chamados, em chamado dele, sem responsável, ou da fila ou da carteira do cliente. A lista de quem pode ser escolhido vem em `designaveis` (`GET /tickets/{id}`).
+- Quem foi designado assume por `POST /tickets/{id}/assumir` se tiver cargo de chamados e o chamado for dele, estiver sem responsável, ou for da fila ou da carteira do cliente.
+- Quem é o responsável pelo chamado também prorroga o prazo (desde 17/12/2026, decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-email.md`): só o responsável e o Operador. Conferido pelo nome do papel (`Dono`) e por `responsavel_id`, e não por chave de permissão nem por cargo.
 - Chamado de outro cliente, sem relação com a pessoa: `404`, como sempre.
 
 > Atenção: `POST` e `PATCH /admin/equipe` (equipe do SSO) não pedem nem definem cargo. Quem entra por esse caminho fica sem cargo até o Operador definir por `PUT /equipe/{id}/cargos`.
@@ -212,7 +215,7 @@ Desde 13/12/2026 (decisão 0018). O **gestor do produto** é quem cadastra as em
   - os chamados em que são o responsável;
   - os que estão **sem responsável** nas filas de que são membros;
   - os que estão **sem responsável** e são de empresa cliente da carteira deles (desde 17/12/2026);
-  - **todos os chamados do cliente**, quando são a PM dele (desde 17/12/2026): o cargo Project Manager e estar na carteira da empresa, ou, se a empresa não tem PM na carteira, ter o cargo Project Manager na conta. É para a PM acompanhar quem ela designou.
+  - quem tem cargo de chamados (decisão 0021, 17/12/2026) vê também **todos os chamados** das empresas da carteira dele (acompanha quem recebeu) e os **sem responsável** em que nem a carteira do cliente nem a fila têm quem responda (senão o chamado ficaria parado sem ninguém ver).
 
   Chamado de outro atendente fora desses casos só aparece com `chamados.ver_todos`.
 - Chamado que o perfil não vê responde **404**, nunca 403. A API não revela que ele existe. O mesmo vale para chamado de outra conta e para id malformado.

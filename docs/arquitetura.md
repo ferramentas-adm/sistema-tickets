@@ -63,13 +63,13 @@ servidor/                 API: servidor Node + Express (JavaScript, ESM)
   auth.js                 Token da conta, SSO, sessão (emitirSessao), token de identidade do login próprio e sessão da plataforma (emitirSessaoPlataforma, autenticarPlataforma)
   supabaseAuth.js         Cliente do Supabase Auth (login, nova senha, identidade já confirmada no aceite de convite; sem cadastro público)
   db.js                   Conexão com o Postgres e transações por conta (comConta e semConta)
-  permissoes.js           Perfis, permissões por chave e visibilidade de chamados
-  distribuicao.js         Distribuição automática: lê a configuração, carrega os candidatos (a PM do cliente primeiro, depois a fila), grava a atribuição e as rotas /admin/distribuicao
+  permissoes.js           Perfis, permissões por chave, visibilidade de chamados e a regra de quem responde chamados (`respondeChamados`, `exigirRespondeChamados`: pelo cargo, desde 17/12/2026)
+  distribuicao.js         Distribuição automática: lê a configuração, carrega os candidatos (quem tem cargo de chamados na carteira do cliente primeiro, depois a fila), grava a atribuição e as rotas /admin/distribuicao
   eventos.js              Eventos de auditoria e notificações
   util.js                 Leitura e validação de entrada, paginação
   rotas/tickets.js        Chamados, mensagens, resolver, confirmar, reabrir
   rotas/anexos.js         Envio e URL assinada de anexos; também exporta os ajudantes de Storage que Meus documentos reutiliza (lerArquivos, validarArquivos, subirObjeto, linkAssinado, apagarObjetos, limiteDaConta, storage)
-  rotas/cargos.js         Cargos fixos da conta, cargos de cada pessoa da equipe e carteira de clientes (só o Operador grava)
+  rotas/cargos.js         Cargos fixos da conta (com o que cada um responde: contatos, chamados ou os dois), cargos de cada pessoa da equipe, carteira de clientes (só o Operador grava) e `quemRespondeChamados` (lista `designaveis` do chamado)
   rotas/documentos.js     Meus documentos (fase 1): modelo de pastas (só o Dono), árvore e lixeira por empresa cliente, pastas extras, envio, link, renomear, mover, lixeira, restaurar e apagar de vez
   rotas/gerais.js         /me, categorias, notificações, configurações, sincronização
   rotas/admin.js          Configurações do gestor (filas, SLA, calendários, etc.)
@@ -97,7 +97,7 @@ compartilhado/            Funções puras, usadas pela API, pelas telas e pela d
   prazos.js               Data esperada pelo cliente: dia de hoje no fuso da conta e a regra de 0 a 1 ano (a mesma na API, na tela e na demonstração)
   arquivos.js             Conferência do conteúdo dos anexos pela assinatura dos primeiros bytes
   conhecimento.js         Regras do FAQ por produto (visibilidade, busca e validação)
-  distribuicao.js         Regra da distribuição automática (validação, quem pode receber e quem é o próximo) e a regra da PM do cliente (`escolherPm`, `podeDesignar`, `CARGO_PM`)
+  distribuicao.js         Regra da distribuição automática (validação, quem pode receber e quem é o próximo) e a regra da carteira do cliente (`escolherDaCarteira`; `elegiveis` só aceita quem responde chamados)
   permissoes.js           As 18 chaves de permissão e as permissões por perfil
   documentos.js           Meus documentos: quem pode o quê (acessoDocumentos), nomes, árvore com contagem recursiva e ordem, ciclo ao mover
   acesso.js               Login autônomo: hierarquia Dono (Operador) > demais papéis (sem Administrador), convites, validação da empresa nova do painel (CNPJ primeiro; senha com letra, número e caractere especial), limitador por IP e leitura dos erros do Supabase Auth
@@ -121,8 +121,12 @@ web/                      Telas (React, JavaScript): componente embutível Supor
   src/clivdesk.css        Design system do ClivDesk nas telas internas (tokens sob .suporte, importado depois de sistema/sistema.css)
   src/componentes/marca.jsx  Logo e Etiqueta do ClivDesk
   src/componentes/cnpj.jsx   CNPJ nas telas: máscara, consulta do resumo, etiqueta de situação e dados da Receita
+  src/componentes/MenuPopover.jsx  Menu suspenso na camada do topo do navegador (atributo `popover`): Designar e "Mais opções de envio" da conversa de contato
+  src/sistema/Contatos.jsx, ContatoConversa.jsx e AssuntosContato.jsx  Aba Contatos do time, conversa em balões (também usada pelo cliente) e Administração › Contatos › Assuntos de contato. Só front (veja `docs/telas.md`)
+  src/sistema/contatosExemplo.js  Dados de exemplo de Contatos no sistema real (respondem às rotas `/contatos` no navegador)
+  src/demo/rotasContatos.js  Regras de Contatos na demonstração e nos dados de exemplo; é o contrato da futura API (`docs/api.md`)
   src/componentes/documentos.jsx  NavegadorDocumentos (explorador em tabela: pastas e arquivos da pasta aberta, caminho clicável, envio com arrastar e soltar, lixeira) e documentosApi, usados pelo cliente e pela equipe
-  src/telas/cliente/      Área do cliente final: ShellCliente.jsx (menu lateral), InicioCliente, TelasGenericas (Solicitar serviço), MeusDocumentos, chamados e Central de ajuda
+  src/telas/cliente/      Área do cliente final: ShellCliente.jsx (menu lateral), InicioCliente, TelasGenericas (Solicitar serviço), MeusDocumentos, ContatosCliente (só na demonstração), chamados e Central de ajuda
   src/sistema/ModeloPastas.jsx  Administração › Documentos › Modelo de pastas (só o Operador)
   src/sistema/FichaEmpresa.jsx  Ficha da empresa cliente, "Nova empresa cliente" e ficha da conta (Administração › Conta)
   plataforma.html         Só ambiente local: página de exemplo da plataforma com o MenuSuporte
@@ -520,13 +524,14 @@ Migration `20261203000100_base_conhecimento.sql`, `servidor/rotas/conhecimento.j
 
 ## Distribuição automática de chamados
 
-`servidor/distribuicao.js` e `compartilhado/distribuicao.js`. A configuração fica em `configuracoes_conta.politicas` (JSON). Os cargos e a carteira que a regra da PM usa ficam em tabelas próprias (migration `20261217000100`; veja `docs/modelo-de-dados.md`). Rotas: `docs/api.md`. Decisão: `docs/decisoes/0013-distribuicao-automatica-e-visibilidade-do-atendente.md`.
+`servidor/distribuicao.js` e `compartilhado/distribuicao.js`. A configuração fica em `configuracoes_conta.politicas` (JSON). Os cargos e a carteira que a regra da carteira usa ficam em tabelas próprias (migration `20261217000100`; veja `docs/modelo-de-dados.md`). Rotas: `docs/api.md`. Decisão: `docs/decisoes/0013-distribuicao-automatica-e-visibilidade-do-atendente.md`.
 
-- **Regra pura.** `compartilhado/distribuicao.js` (`validarDistribuicao`, `elegiveis`, `escolherResponsavel`, `escolherPm`, `podeDesignar`) não acessa banco. A API carrega os membros da fila e as PMs da conta (status, chamados abertos, último chamado recebido, se estão na carteira da empresa). A demonstração ainda não monta os dados da PM.
-- **PM do cliente antes da fila (17/12/2026, decisão 0019).** Ao abrir, `distribuirTicket` tenta a PM da carteira da empresa (regra `pm_da_carteira`), depois outra PM da conta (`pm`) e só então a fila (`fila`). A PM recebe mesmo com a distribuição desligada. Na escalação a ordem se inverte: fila do novo nível, depois a PM. Desenho em `docs/designs/cargos-e-carteira.md`.
-- **Gatilhos.** `distribuirTicket` é chamada em `criarTicket`, `abrirTicketDoChat` (sem atendente definido) e `escalar`, e pelo botão "Distribuir agora" (que responde `409` só com a distribuição desligada e sem PM na conta). Se ninguém é escolhido, a notificação à fila inteira segue como antes.
+- **Regra pura.** `compartilhado/distribuicao.js` (`validarDistribuicao`, `elegiveis`, `escolherResponsavel`, `escolherDaCarteira`) não acessa banco. A API carrega os membros da fila e quem tem cargo de chamados na carteira da empresa (status, chamados abertos, último chamado recebido e `atende_chamados`, vindo de `tickets.responde_chamados`). A demonstração monta os candidatos da fila com o cargo, mas não tem carteira de clientes.
+- **Quem cuida do cliente antes da fila (17/12/2026, decisões 0019 e 0021).** Só recebe chamado quem tem cargo de chamados (Auditoria ou Responsável). Ao abrir, `distribuirTicket` tenta quem tem esse cargo na carteira da empresa (regra `carteira`) e só então a fila (`fila`), também só entre quem tem o cargo. A carteira recebe mesmo com a distribuição desligada. Na escalação a ordem se inverte: fila do novo nível, depois a carteira. As regras `pm_da_carteira` e `pm` da decisão 0019 deixaram de existir. Desenho em `docs/designs/cargos-e-carteira.md`.
+- **O cargo diz em qual canal a pessoa responde (decisão 0021).** `tickets.cargos` tem `atende_contatos` e `atende_chamados`; a função `tickets.responde_chamados` diz se a pessoa tem um cargo de chamados. `autenticar` (`servidor/auth.js`) carrega `cargos`, `atendeContatos` e `atendeChamados` em cada requisição, e `GET /me` os devolve (`cargos`, `responde`). Nenhum papel dispensa o cargo: responder ao cliente, assumir, resolver, mudar status e ser o responsável exigem o cargo (`403`/`400`), e os gatilhos do banco repetem a regra. O que o cargo de contatos libera existe só na demonstração e nos dados de exemplo (nenhum servidor).
+- **Gatilhos.** `distribuirTicket` é chamada em `criarTicket`, `abrirTicketDoChat` (sem atendente definido) e `escalar`, e pelo botão "Distribuir agora" (que responde `409` só com a distribuição desligada e sem ninguém com cargo de chamados em nenhuma carteira). Se ninguém é escolhido, o aviso vai aos membros da fila que respondem chamados (`notificarFila`) ou, se nenhum responde, a todas as pessoas da conta com cargo de chamados.
 - **Concorrência.** Cada conta tem um `pg_advisory_xact_lock` dentro da transação (por fila até 16/12/2026), para dois chamados abertos ao mesmo tempo não pegarem a mesma vez do rodízio.
-- **Registro.** Evento `responsavel` sem autor, com `dados.automatico = true` e `dados.regra` (`pm_da_carteira`, `pm` ou `fila`). O "último recebido" do rodízio é lido desses eventos.
+- **Registro.** Evento `responsavel` sem autor, com `dados.automatico = true` e `dados.regra` (`carteira` ou `fila`; eventos de antes de 17/12/2026 podem ter `pm_da_carteira` ou `pm`). O "último recebido" do rodízio é lido desses eventos.
 - **Princípios.** Tudo roda dentro da conta (RLS e `conta_id`). A configuração é por conta (princípio 5). A tela só usa a API.
 
 > Atenção: o "último recebido" e os chamados abertos são calculados por subconsulta a cada distribuição. Em filas com muitos membros e muitos eventos, isso pode pesar. Não medi.

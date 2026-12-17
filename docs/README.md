@@ -13,6 +13,7 @@ O que ainda não foi construído aparece como **Planejado**. Onde o código dife
 - Falta a etapa 8 (homologação, piloto e produção) e as fases 2 e 3. Pendências abertas em [CHANGELOG.md](CHANGELOG.md) e [funcionalidades.md](funcionalidades.md).
 - Desde 12/12/2026: a API é um servidor Node + Express em JavaScript (decisão 0014) e o sistema tem login próprio, com landing page (decisão 0015). Em 13/12/2026 o cadastro virou interno (decisão 0018): sem cadastro público, o gestor do produto cadastra as empresas, e equipe e clientes entram por convite; o papel Administrador saiu (Operador > Colaborador). A migration do cadastro interno passou no Supabase local (pgTAP 111/111, API 88/88, unitários 78/78) e foi aplicada na homologação em 13/12/2026.
 - Em 17/12/2026, a Parte B do chamado em trâmites ficou pronta no back-end, sem telas e sem commit (decisão 0020): data esperada pelo cliente, prorrogação do prazo com justificativa e resposta do cliente por e-mail (desligada por padrão). A migration `20261218000100_tramites_prazos_email.sql` não foi aplicada em nenhum banco compartilhado. As telas (Parte C) esperam a aprovação da prévia.
+- Em 17/12/2026 (decisão 0021): o cargo passou a dizer em qual canal a pessoa responde. Só quem tem cargo de chamados (Auditoria ou Responsável) responde, assume e resolve chamados, e o chamado novo chega em quem tem esse cargo na carteira do cliente (a regra da PM da decisão 0019 saiu). Contatos (conversa leve com o cliente) ganhou telas novas, **só no front**, com dados de exemplo; não há back-end de contatos. As migrations `20261217000100`, `20261218000100` e `20261219000100` não foram aplicadas na homologação.
 - Níveis nas telas: **Básico** (N1), **Intermediário** (N2) e **Avançado** (N3). No código, banco e API continuam N1/N2/N3.
 
 ## Por onde começar
@@ -37,5 +38,5 @@ O que ainda não foi construído aparece como **Planejado**. Onde o código dife
 | [como-rodar.md](como-rodar.md) | Ambiente local, variáveis, testes, demonstração e deploy em homologação |
 | [escopo-integracao-silva-connect.html](escopo-integracao-silva-connect.html) ([PDF](escopo-integracao-silva-connect.pdf)) | Escopo, para validação, da integração com o Silva Connect: cliente na aba "Chamados" e no botão flutuante; time de suporte na Central de Suporte |
 | [CHANGELOG.md](CHANGELOG.md) | Histórico de mudanças e pendências |
-| [decisoes/](decisoes/) | Registros de decisões (0001 a 0020) |
+| [decisoes/](decisoes/) | Registros de decisões (0001 a 0021) |
 | [memos/](memos/) | Memos de discovery aprovados (hoje: [login autônomo](memos/login-autonomo.md)) |

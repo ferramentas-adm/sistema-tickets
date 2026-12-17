@@ -14,7 +14,7 @@ Nome do nível e código: Básico (N1), Intermediário (N2) e Avançado (N3). Ve
 
 - O relógio corre só dentro dos turnos cadastrados e para em feriados.
 - Começa na abertura do chamado.
-- Chamado aberto sem categoria (desde 17/12/2026) nasce no nível Básico, na primeira fila ativa do nível: vale o prazo do Básico (24 horas úteis no padrão). A PM do cliente escala quando o caso é de outro nível, e o prazo do novo nível conta da escalação. Chamado com categoria segue o nível dela, como antes.
+- Chamado aberto sem categoria (desde 17/12/2026) nasce no nível Básico, na primeira fila ativa do nível: vale o prazo do Básico (24 horas úteis no padrão). Quem cuida do cliente (cargo de chamados) escala quando o caso é de outro nível, e o prazo do novo nível conta da escalação. Chamado com categoria segue o nível dela, como antes.
 - Pausa em "Aguardando cliente" e volta quando o cliente responde.
 - Ao escalar, vale o prazo do novo nível, contado da escalação.
 - Reabertura recomeça o relógio do nível atual.
@@ -100,18 +100,19 @@ Desde 17/12/2026 (decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-em
 2. Conta os minutos úteis já gastos (`sla_minutos_consumidos` mais o trecho atual, se o relógio não está pausado) e os minutos úteis de `p_agora` até `p_vence`.
 3. Guarda o prazo atual em `sla_vence_original_em` **só na primeira prorrogação**. As seguintes não o trocam.
 4. Grava `sla_vence_em = p_vence`, `sla_prazo_min` (gastos mais restantes) e `sla_alerta_min` (gastos mais o percentual da política sobre os restantes), e soma 1 em `prorrogacoes_qtd`.
-5. Refaz o alerta: `sla_alerta_em` fica no percentual da política sobre a janela entre agora e o prazo novo (nunca depois do prazo), e `sla_alerta_enviado` e `sla_vencido` voltam a `false`. O chamado volta a ficar "no prazo" e o job pode alertar e vencer de novo.
+5. Refaz o alerta: `sla_alerta_em` fica no percentual da política sobre a janela entre agora e o prazo novo (nunca depois do prazo), e `sla_alerta_enviado` volta a `false`: o job pode alertar de novo na janela nova.
+   - `sla_vencido` **não volta a `false`**. Fica `true` se já estava, ou se o prazo antigo já tinha passado e o relógio estava andando (o job ainda não tinha marcado). Se o relógio está pausado (Aguardando cliente) e nada tinha vencido, fica `false`. Prorrogar depois do vencimento não apaga o atraso: o chamado continua vencido em `GET /tickets?sla=vencido` e nos relatórios. Como o job só marca vencimento em chamado ainda não vencido, o aviso `sla_vencido` não sai de novo para quem já estava vencido.
 6. Grava a linha em `prazo_prorrogacoes` (prazo antes, prazo depois, justificativa e autor) e o evento `prazo_prorrogado`.
 
 Com o relógio pausado (Aguardando cliente), a prorrogação vale do mesmo jeito: os minutos consumidos ficam como estavam, e a retomada usa os minutos da prorrogação.
 
 Escalar ou reabrir chama `sla_iniciar`, que começa um prazo novo e **limpa** o prazo original e os minutos da prorrogação. A contagem `prorrogacoes_qtd` fica.
 
-Relatórios: o relatório `sla-atendentes` separa o chamado resolvido em "No prazo original", "Após prorrogação" e "Vencidos" (`situacaoPrazo` em `compartilhado/metricas.js`) e conta as prorrogações feitas por cada pessoa no período. Quem prorroga e resolve antes do novo prazo, mas depois do original, entra em "Após prorrogação". O percentual "SLA cumprido" continua sendo o dos chamados que não venceram: a prorrogação zera a marca `sla_vencido`, então um chamado prorrogado e resolvido no novo prazo conta como cumprido.
+Relatórios: o relatório `sla-atendentes` separa o chamado resolvido em "No prazo original", "Após prorrogação" e "Vencidos" (`situacaoPrazo` em `compartilhado/metricas.js`) e conta as prorrogações feitas por cada pessoa no período. Quem prorroga **antes** do vencimento e resolve antes do novo prazo, mas depois do original, entra em "Após prorrogação". O percentual "SLA cumprido" é o dos chamados que não venceram (`sla_vencido` falso): um chamado prorrogado antes do vencimento e resolvido no novo prazo conta como cumprido. Quem já tinha vencido antes de ser prorrogado continua em "Vencidos" e não conta como cumprido.
 
-> Atenção: como a prorrogação zera `sla_vencido`, o chamado que já tinha vencido e depois foi prorrogado deixa de aparecer como vencido em `GET /tickets?sla=vencido` e nos relatórios de vencidos. O histórico do vencimento fica só no evento `sla_vencido`.
+> Divergência do planejado: a primeira versão da migration zerava `sla_vencido` ao prorrogar, e o chamado vencido deixava de aparecer como vencido. Em 17/12/2026 a regra mudou: prorrogar depois do vencimento mantém `sla_vencido` verdadeiro.
 
-> A confirmar: se o relatório "SLA cumprido" deve tratar o chamado prorrogado como cumprido (hoje sim, pelo novo prazo) ou só o resolvido no prazo original.
+> A confirmar: se o relatório "SLA cumprido" deve tratar o chamado prorrogado como cumprido (hoje sim, pelo novo prazo, se a prorrogação veio antes do vencimento) ou só o resolvido no prazo original.
 
 ## Job `processar_sla`
 
