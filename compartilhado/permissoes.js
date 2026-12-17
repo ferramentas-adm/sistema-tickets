@@ -23,6 +23,9 @@ export const PERMISSOES = [
 
 export const TODAS_PERMISSOES = PERMISSOES.map((p) => p.chave);
 
+/** Quem tem alguma destas permissões acessa a Administração (menu do time e seções sem permissão própria). */
+export const PERMS_ADMINISTRACAO = ["admin.equipe", "admin.estrutura", "admin.conta", "admin.logs", "chatbot.editar", "chat.supervisionar"];
+
 /** Permissões quando o usuário não tem papel definido (compatível com o perfil de antes). */
 export function permissoesPorPerfil(perfil) {
     if (perfil === "gestor")

@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = extensions, public;
 
-select plan(35);
+select plan(36);
 
 insert into tickets.contas (id, nome, slug, fuso_padrao) values
   ('db000000-0000-4000-8000-000000000001', 'Conta Prazo 1', 'conta-prazo-1', 'America/Sao_Paulo'),
@@ -23,6 +23,10 @@ insert into tickets.empresas_clientes (id, conta_id, id_externo, nome) values
 insert into tickets.usuarios (id, conta_id, id_externo, nome, email, perfil, empresa_cliente_id) values
   ('db000000-0000-4000-8000-0000000000a1', 'db000000-0000-4000-8000-000000000001', 'a1', 'Ana', 'ana@exemplo.com', 'atendente', null),
   ('db000000-0000-4000-8000-0000000000b1', 'db000000-0000-4000-8000-000000000001', 'b1', 'Cliente', 'cli@exemplo.com', 'cliente', 'db000000-0000-4000-8000-0000000000e1');
+
+insert into tickets.usuario_cargos (conta_id, usuario_id, cargo_id)
+select conta_id, 'db000000-0000-4000-8000-0000000000a1', id from tickets.cargos
+where conta_id = 'db000000-0000-4000-8000-000000000001' and nome = 'Responsável';
 
 -- ---------------------------------------------------------------- data esperada pelo cliente
 create function pg_temp.abrir(p_id uuid, p_data date) returns void language sql as $$
@@ -50,7 +54,7 @@ select lives_ok($$ select tickets.sla_prorrogar('db000000-0000-4000-8000-0000000
   'db000000-0000-4000-8000-0000000000a1', '2026-12-09 09:00-03') $$, 'prorroga');
 select is((pg_temp.t('101')).sla_vence_em, '2026-12-11 18:00-03'::timestamptz, 'o prazo passa a ser a data nova');
 select is((pg_temp.t('101')).sla_vence_original_em, '2026-12-08 18:00-03'::timestamptz, 'guarda o prazo original');
-select ok(not (pg_temp.t('101')).sla_vencido and not (pg_temp.t('101')).sla_alerta_enviado, 'volta a ficar no prazo');
+select ok((pg_temp.t('101')).sla_vencido and not (pg_temp.t('101')).sla_alerta_enviado, 'prorrogar não apaga o atraso, e o alerta do prazo novo volta a valer');
 -- 80% de 1620 minutos = 1296 minutos depois de quarta, 9h = sexta, 12h36.
 select is((pg_temp.t('101')).sla_alerta_em, '2026-12-11 12:36-03'::timestamptz, 'alerta recalculado na janela nova');
 select tickets.processar_sla('2026-12-10 10:00-03');
@@ -88,6 +92,7 @@ select tickets.sla_pausar('db000000-0000-4000-8000-000000000102', '2026-12-07 12
 select tickets.sla_prorrogar('db000000-0000-4000-8000-000000000102', '2026-12-10 18:00-03', 'Cliente vai enviar os dados depois.', null, '2026-12-09 09:00-03');
 select tickets.sla_retomar('db000000-0000-4000-8000-000000000102', '2026-12-10 09:00-03');
 select is((pg_temp.t('102')).sla_vence_em, '2026-12-11 18:00-03'::timestamptz, 'prorrogado na pausa, o relógio anda a partir da volta');
+select ok(not (pg_temp.t('102')).sla_vencido, 'pausado antes do prazo, não venceu');
 select is((pg_temp.t('102')).sla_vence_original_em, '2026-12-11 15:00-03'::timestamptz, 'o prazo original também desconta a pausa');
 
 -- Prazo prometido fora do expediente: a volta não pode vencer antes do prometido.

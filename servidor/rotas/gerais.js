@@ -1,7 +1,7 @@
 // /me, /categorias, /notificacoes, /configuracoes e sincronização (/empresas-clientes, /usuarios).
 import { ErroApi, invalido, naoEncontrado } from "../../compartilhado/http.js";
 import { comConta } from "../db.js";
-import { ehCliente, ehTime, exigir, exigirPerm, tem } from "../permissoes.js";
+import { ehCliente, ehTime, exigir, exigirPerm, respondeChamados, tem } from "../permissoes.js";
 import { email, paginacao, PERFIS, texto } from "../util.js";
 import { TODAS_PERMISSOES } from "../../compartilhado/permissoes.js";
 import { MODULOS } from "./fase1.js";
@@ -23,6 +23,9 @@ export async function me(c) {
             perfil,
             papel: c.sistema ? "Sistema" : c.usuario.papel,
             permissoes_sistema: c.sistema ? TODAS_PERMISSOES : c.usuario.permissoes,
+            cargos: c.usuario?.cargos ?? [],
+            // O que a pessoa responde, pelo cargo: contatos, chamados, os dois ou nenhum.
+            responde: { contatos: c.sistema || !!c.usuario.atendeContatos, chamados: respondeChamados(c) },
             status: st?.status_atendimento ?? "offline",
             modulos: MODULOS,
             usuario: c.usuario

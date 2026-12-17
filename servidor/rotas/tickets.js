@@ -4,10 +4,10 @@ import { AVISO_SEGREDO, mascararSegredos } from "../../compartilhado/mascarar.js
 import { ErroApi, invalido, semPermissao, transicaoInvalida } from "../../compartilhado/http.js";
 import { hojeNoFuso, motivoDataEsperada } from "../../compartilhado/prazos.js";
 import { comConta } from "../db.js";
-import { distribuirTicket, ehPmDoCliente, naCarteira } from "../distribuicao.js";
+import { distribuirTicket, naCarteira } from "../distribuicao.js";
 import { evento, notificar, notificarCliente, notificarFila, notificarResponsavelOuFila } from "../eventos.js";
-import { autorId, carregarTicket, ehAtendente, ehCliente, ehMembroDaFila, ehTime, exigir, filtroVisibilidade, tem, } from "../permissoes.js";
-import { atendentesDaEmpresa, exigirOperador } from "./cargos.js";
+import { autorId, carregarTicket, ehAtendente, ehCliente, ehMembroDaFila, ehTime, exigir, exigirRespondeChamados, filtroVisibilidade, respondeChamados, tem, } from "../permissoes.js";
+import { exigirOperador, quemRespondeChamados } from "./cargos.js";
 import { politicas } from "./fase1.js";
 import { NIVEIS, paginacao, PRIORIDADES, STATUS, texto, umDe, UUID, uuid } from "../util.js";
 
@@ -93,8 +93,8 @@ async function mudarStatus(tx, c, t, para, extra = {}, dados = {}) {
 
 /**
  * Abre um chamado a partir de uma conversa do chat (pelo chatbot ou pelo atendente), dentro da
- * transação de quem chama. O cliente da conversa fica como quem abriu; com `responsavelId`, o
- * chamado já nasce assumido. Categoria padrão: a primeira ativa da conta.
+ * transação de quem chama. O cliente da conversa fica como quem abriu; com `responsavelId`, o chamado
+ * já nasce assumido, se a pessoa responde chamados (senão, segue a distribuição). Categoria padrão: a primeira ativa da conta.
  */
 export async function abrirTicketDoChat(tx, c, d) {
     const [cli] = await tx `select id, empresa_cliente_id from tickets.usuarios where id = ${d.clienteId}`;
@@ -116,7 +116,7 @@ export async function abrirTicketDoChat(tx, c, d) {
     await tx `select tickets.sla_iniciar(${novo.id})`;
     await evento(tx, c, novo, "criado", null, "novo", { origem: "chat" });
     await notificarCliente(tx, novo, "chamado_aberto");
-    if (d.responsavelId) {
+    if (d.responsavelId && (await tx `select tickets.responde_chamados(${d.responsavelId}) as ok`)[0].ok) {
         await tx `update tickets.tickets set responsavel_id = ${d.responsavelId} where id = ${novo.id}`;
         await evento(tx, c, novo, "responsavel", null, d.responsavelId);
         await mudarStatus(tx, c, novo, "em_atendimento", {}, { gatilho: "chat" });
@@ -142,7 +142,7 @@ async function destinoDoChamado(tx, categoriaId) {
 }
 
 export async function criarTicket(c, corpo) {
-    // Sem categoria, quem abre só escreve o assunto: o chamado nasce no nível Básico e a PM do cliente faz a triagem.
+    // Sem categoria, quem abre só escreve o assunto: o chamado nasce no nível Básico e quem cuida do cliente faz a triagem.
     const categoriaId = uuid(corpo, "categoria_id") ?? null;
     const avisos = { mascarado: false };
     const assunto = mascarar(texto(corpo, "assunto", { obrigatorio: true, min: 5, max: 150 }), avisos);
@@ -395,10 +395,10 @@ export async function detalharTicket(c, id) {
                 const [r] = await tx `select ${nomesDosCargos(tx, tx `${t.responsavel_id}::uuid`)} as cargos`;
                 resposta.responsavel.cargos = r.cargos;
             }
-            // Quem designa (a PM do cliente e quem administra) escolhe entre os colaboradores da carteira.
-            resposta.pode_designar = ABERTOS.includes(t.status) &&
-                (!ehAtendente(c) || await ehPmDoCliente(tx, c.usuario.id, t.empresa_cliente_id));
-            resposta.carteira = resposta.pode_designar ? await atendentesDaEmpresa(tx, t.empresa_cliente_id) : [];
+            resposta.pode_responder = respondeChamados(c);
+            // Quem administra e quem responde chamados passam o chamado para alguém que também responde.
+            resposta.pode_designar = ABERTOS.includes(t.status) && (!ehAtendente(c) || respondeChamados(c));
+            resposta.designaveis = resposta.pode_designar ? await quemRespondeChamados(tx, t.empresa_cliente_id) : [];
         }
         return resposta;
     });
@@ -457,26 +457,22 @@ export async function clienteDoTicket(c, id) {
 
 // ---------------------------------------------------------------- ações do time
 
+/** Atendente só mexe no chamado de outra pessoa se for da fila do chamado ou da carteira do cliente. */
+async function exigirMeuOuDaFila(tx, c, t) {
+    if (!ehAtendente(c) || !t.responsavel_id || t.responsavel_id === c.usuario.id)
+        return;
+    exigir(await ehMembroDaFila(tx, c.usuario.id, t.fila_id) || await naCarteira(tx, c.usuario.id, t.empresa_cliente_id), "Este chamado não é da sua fila nem da sua carteira de clientes.");
+}
+
 async function atribuir(tx, c, t, novo) {
     if (!ABERTOS.includes(t.status))
         throw transicaoInvalida("Só é possível atribuir chamados abertos.");
     if (novo) {
-        const [u] = await tx `select perfil from tickets.usuarios where id = ${novo} and ativo`;
-        if (!u || u.perfil === "cliente")
-            throw invalido("responsavel_id", "Responsável precisa ser um atendente ou gestor ativo.");
+        const [u] = await tx `select tickets.responde_chamados(id) as ok from tickets.usuarios where id = ${novo}`;
+        if (!u?.ok)
+            throw invalido("responsavel_id", "Escolha alguém ativo da equipe com o cargo Auditoria ou Responsável.");
     }
-    if (ehAtendente(c) && await ehPmDoCliente(tx, c.usuario.id, t.empresa_cliente_id)) {
-        // PM do cliente: fica com o chamado ou designa alguém da carteira dele.
-        if (!novo || (novo !== c.usuario.id && !(await naCarteira(tx, novo, t.empresa_cliente_id))))
-            throw invalido("responsavel_id", "Escolha um colaborador da carteira deste cliente.");
-    }
-    else if (ehAtendente(c)) {
-        // Atendente: assume para si ou atribui dentro da própria fila.
-        exigir(await ehMembroDaFila(tx, c.usuario.id, t.fila_id), "Você não é membro da fila deste chamado.");
-        if (novo && novo !== c.usuario.id) {
-            exigir(await ehMembroDaFila(tx, novo, t.fila_id), "O responsável precisa ser membro da fila do chamado.");
-        }
-    }
+    await exigirMeuOuDaFila(tx, c, t);
     await tx `update tickets.tickets set responsavel_id = ${novo} where id = ${t.id}`;
     await evento(tx, c, t, "responsavel", t.responsavel_id, novo);
     await notificar(tx, t, novo, "atribuido", autorId(c));
@@ -522,6 +518,9 @@ export async function alterarTicket(c, id, corpo) {
         throw semPermissao();
     }
     exigir(ehTime(c));
+    // Quem administra organiza a fila (nível, prioridade, responsável); o atendente precisa do cargo.
+    if (ehAtendente(c))
+        exigirRespondeChamados(c);
     const status = umDe(corpo, "status", STATUS);
     const nivel = umDe(corpo, "nivel", NIVEIS);
     const prioridade = umDe(corpo, "prioridade", PRIORIDADES);
@@ -532,6 +531,8 @@ export async function alterarTicket(c, id, corpo) {
         const t = await carregarTicket(tx, c, id, true);
 
         if (status && status !== t.status) {
+            if (status !== "fechado")
+                exigirRespondeChamados(c);
             if (t.status === "novo" && status === "em_atendimento") {
                 await mudarStatus(tx, c, t, status);
             }
@@ -570,15 +571,12 @@ export async function alterarTicket(c, id, corpo) {
 
 export async function assumirTicket(c, id) {
     exigir(!!c.usuario && ehTime(c), "Só atendentes e gestores assumem chamados.");
+    exigirRespondeChamados(c, "Só quem tem o cargo Auditoria ou Responsável assume chamados.");
     return await comConta(c.contaId, async (tx) => {
         const t = await carregarTicket(tx, c, id, true);
         if (!ABERTOS.includes(t.status))
             throw transicaoInvalida("Só é possível assumir chamados abertos.");
-        // Quem foi designado começa o atendimento por aqui, mesmo sem ser membro da fila.
-        if (ehAtendente(c) && t.responsavel_id !== c.usuario.id) {
-            exigir(await ehMembroDaFila(tx, c.usuario.id, t.fila_id) || await ehPmDoCliente(tx, c.usuario.id, t.empresa_cliente_id)
-                || (!t.responsavel_id && await naCarteira(tx, c.usuario.id, t.empresa_cliente_id)), "Este chamado não é da sua fila nem da sua carteira de clientes.");
-        }
+        await exigirMeuOuDaFila(tx, c, t);
         if (t.responsavel_id !== c.usuario.id) {
             await tx `update tickets.tickets set responsavel_id = ${c.usuario.id} where id = ${t.id}`;
             await evento(tx, c, t, "responsavel", t.responsavel_id, c.usuario.id);
@@ -591,6 +589,8 @@ export async function assumirTicket(c, id) {
 
 export async function escalarTicket(c, id, corpo) {
     exigir(ehTime(c));
+    if (ehAtendente(c))
+        exigirRespondeChamados(c);
     const nivel = umDe(corpo, "nivel", NIVEIS, true);
     const motivo = texto(corpo, "motivo", { obrigatorio: true, max: 2000 });
     return await comConta(c.contaId, async (tx) => {
@@ -674,6 +674,8 @@ export async function criarMensagem(c, id, corpo) {
     }
     if (ehCliente(c) && tipo === "nota_interna")
         throw semPermissao();
+    if (!ehCliente(c) && tipo === "publica")
+        exigirRespondeChamados(c);
     if (aguardar && (ehCliente(c) || tipo !== "publica")) {
         throw invalido("aguardar_cliente", "aguardar_cliente só vale para resposta pública do time.");
     }
@@ -730,6 +732,7 @@ export async function criarMensagem(c, id, corpo) {
 
 export async function resolverTicket(c, id, corpo) {
     exigir(ehTime(c));
+    exigirRespondeChamados(c);
     const avisos = { mascarado: false };
     const mensagem = mascarar(texto(corpo, "mensagem", { obrigatorio: true, min: 1, max: 20000 }), avisos);
     return await comConta(c.contaId, async (tx) => {

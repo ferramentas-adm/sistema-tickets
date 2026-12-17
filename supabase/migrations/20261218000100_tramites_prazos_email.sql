@@ -65,6 +65,7 @@ create index prazo_prorrogacoes_ticket_idx on tickets.prazo_prorrogacoes (conta_
 
 -- Prorroga o prazo. Quem pode, e em que situação do chamado, é conferido pela API.
 -- A janela nova (de p_agora até p_vence) refaz o alerta com o mesmo percentual da política.
+-- Prorrogar depois do vencimento não apaga o atraso: o chamado continua vencido nas listas e nos relatórios.
 create or replace function tickets.sla_prorrogar(
   p_ticket uuid, p_vence timestamptz, p_justificativa text, p_autor uuid default null, p_agora timestamptz default now())
 returns uuid
@@ -96,7 +97,7 @@ begin
     sla_alerta_min = v_consumidos + v_alerta,
     sla_alerta_em = least(tickets.calcular_vencimento(p_agora, v_alerta, v_pol.calendario_id), p_vence),
     sla_alerta_enviado = false,
-    sla_vencido = false,
+    sla_vencido = v_t.sla_vencido or (v_t.sla_pausado_em is null and v_t.sla_vence_em <= p_agora),
     prorrogacoes_qtd = prorrogacoes_qtd + 1
   where id = p_ticket;
 

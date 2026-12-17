@@ -1,5 +1,5 @@
-// Cargos, carteira de clientes e chamado que chega na PM (docs/memos/cargos-e-carteira.md):
-// rotas/cargos.js, cargos no convite de equipe e a regra da PM em distribuicao.js.
+// Cargos, carteira de clientes e quem responde chamados (decisões 0019 e 0021): rotas/cargos.js, cargos no
+// convite de equipe, quem recebe o chamado novo (distribuicao.js) e quem pode responder (permissoes.js).
 //   node --test tests/api/cargos.test.mjs
 // O token da conta vale como Operador; as outras pessoas entram por SSO. O último teste passa
 // pelo painel da plataforma (ver tests/api/_plataforma.mjs) e é pulado sem as variáveis TESTE_*.
@@ -32,11 +32,11 @@ before(async () => {
   });
   assert.equal(emp.status, 200, JSON.stringify(emp.corpo));
   const pessoas = {
-    pm1: ["atendente"], pm2: ["atendente"], crm: ["atendente"], fora: ["atendente"], gestor: ["gestor"],
+    resp: ["atendente"], aud: ["atendente"], pm: ["atendente"], fora: ["atendente"], gestor: ["gestor"],
     cliA: ["cliente", EMPRESA_A], cliB: ["cliente", EMPRESA_B],
   };
   for (const [nome, [perfil, empresa]] of Object.entries(pessoas)) {
-    const s = await login(`cg-${nome}-${sufixo}`, perfil, empresa);
+    const s = await login(`cg-${nome}-${sufixo}`, perfil, empresa, { semCargo: true });
     g[nome] = { token: s.token_sessao, id: (await api("GET", "/me", s.token_sessao)).corpo.usuario.id };
   }
   const empresas = (await api("GET", "/empresas-clientes", TOKEN_CONTA)).corpo.dados;
@@ -47,10 +47,12 @@ before(async () => {
 
 // ---------------------------------------------------------------- cargos
 
-test("a conta tem os 4 cargos fixos, na ordem, e o cliente não os vê", async () => {
-  const r = await api("GET", "/cargos", g.pm1.token);
+test("a conta tem os 5 cargos fixos, o que cada um responde, e o cliente não os vê", async () => {
+  const r = await api("GET", "/cargos", g.resp.token);
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
-  assert.deepEqual(r.corpo.dados.map((c) => c.nome), ["Project Manager", "Auditoria", "TI", "Analista de CRM"]);
+  assert.deepEqual(r.corpo.dados.map((c) => [c.nome, c.atende_contatos, c.atende_chamados]), [
+    ["Project Manager", true, false], ["Auditoria", true, true], ["TI", true, false], ["Analista de CRM", true, false], ["Responsável", false, true],
+  ]);
   assert.equal((await api("GET", "/cargos", g.cliA.token)).status, 403);
 });
 
@@ -61,41 +63,41 @@ test("não existe rota para criar, renomear ou apagar cargo", async () => {
 });
 
 test("só o Operador muda os cargos de uma pessoa", async () => {
-  for (const quem of [g.pm1, g.gestor, g.cliA]) {
-    const r = await api("PUT", `/equipe/${g.pm1.id}/cargos`, quem.token, { cargo_ids: [cargo("TI")] });
+  for (const quem of [g.resp, g.gestor, g.cliA]) {
+    const r = await api("PUT", `/equipe/${g.resp.id}/cargos`, quem.token, { cargo_ids: [cargo("TI")] });
     assert.equal(r.status, 403, JSON.stringify(r.corpo));
   }
-  const r = await cargosDe(g.pm1.id, ["TI", "Project Manager", "TI"]);
+  const r = await cargosDe(g.resp.id, ["TI", "Project Manager", "TI"]);
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
   assert.deepEqual(r.corpo.cargos.map((c) => c.nome), ["Project Manager", "TI"]);
   const equipe = (await api("GET", "/admin/equipe", TOKEN_CONTA)).corpo.dados;
-  assert.deepEqual(equipe.find((u) => u.id === g.pm1.id).cargos.map((c) => c.nome), ["Project Manager", "TI"]);
+  assert.deepEqual(equipe.find((u) => u.id === g.resp.id).cargos.map((c) => c.nome), ["Project Manager", "TI"]);
 });
 
 test("cargos da pessoa: pelo menos um, só da própria conta e só para a equipe", async () => {
-  const vazio = await api("PUT", `/equipe/${g.pm1.id}/cargos`, TOKEN_CONTA, { cargo_ids: [] });
+  const vazio = await api("PUT", `/equipe/${g.resp.id}/cargos`, TOKEN_CONTA, { cargo_ids: [] });
   assert.equal(vazio.status, 400);
   assert.equal(vazio.corpo.erro.campo, "cargo_ids");
   const deOutra = (await api("GET", "/cargos", TOKEN_OUTRA_CONTA)).corpo.dados[0].id;
-  const alheio = await api("PUT", `/equipe/${g.pm1.id}/cargos`, TOKEN_CONTA, { cargo_ids: [deOutra] });
-  const inexistente = await api("PUT", `/equipe/${g.pm1.id}/cargos`, TOKEN_CONTA, { cargo_ids: [crypto.randomUUID()] });
+  const alheio = await api("PUT", `/equipe/${g.resp.id}/cargos`, TOKEN_CONTA, { cargo_ids: [deOutra] });
+  const inexistente = await api("PUT", `/equipe/${g.resp.id}/cargos`, TOKEN_CONTA, { cargo_ids: [crypto.randomUUID()] });
   assert.equal(alheio.status, 400);
   assert.deepEqual(alheio.corpo, inexistente.corpo, "a resposta não pode revelar que o cargo existe em outra conta");
   assert.equal((await cargosDe(g.cliA.id, ["TI"])).status, 404);
-  assert.equal((await api("PUT", `/equipe/${g.pm1.id}/cargos`, TOKEN_OUTRA_CONTA, { cargo_ids: [deOutra] })).status, 404);
+  assert.equal((await api("PUT", `/equipe/${g.resp.id}/cargos`, TOKEN_OUTRA_CONTA, { cargo_ids: [deOutra] })).status, 404);
 });
 
 // ---------------------------------------------------------------- carteira
 
 test("carteira: só o Operador troca, e só com equipe ativa da conta", async () => {
-  for (const quem of [g.pm1, g.gestor, g.cliA]) {
-    const r = await api("PUT", `/empresas-clientes/${g.empresaA}/atendentes`, quem.token, { usuario_ids: [g.pm1.id] });
+  for (const quem of [g.resp, g.gestor, g.cliA]) {
+    const r = await api("PUT", `/empresas-clientes/${g.empresaA}/atendentes`, quem.token, { usuario_ids: [g.resp.id] });
     assert.equal(r.status, 403, JSON.stringify(r.corpo));
   }
-  const r = await carteira(g.empresaA, [g.pm1.id, g.crm.id]);
+  const r = await carteira(g.empresaA, [g.resp.id, g.pm.id]);
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
-  const lista = await api("GET", `/empresas-clientes/${g.empresaA}/atendentes`, g.pm2.token);
-  assert.deepEqual(lista.corpo.dados.map((u) => u.id).sort(), [g.pm1.id, g.crm.id].sort());
+  const lista = await api("GET", `/empresas-clientes/${g.empresaA}/atendentes`, g.aud.token);
+  assert.deepEqual(lista.corpo.dados.map((u) => u.id).sort(), [g.resp.id, g.pm.id].sort());
   assert.equal((await api("GET", `/empresas-clientes/${g.empresaA}/atendentes`, g.cliA.token)).status, 403);
 
   for (const id of [g.cliA.id, crypto.randomUUID()]) {
@@ -107,128 +109,148 @@ test("carteira: só o Operador troca, e só com equipe ativa da conta", async ()
   assert.deepEqual((await carteira(g.empresaA, [])).corpo.dados, [], "lista vazia limpa a carteira");
 });
 
-// ---------------------------------------------------------------- quem recebe o chamado
+// ---------------------------------------------------------------- quem responde chamados
 
-test("conta sem nenhuma PM: o chamado segue a distribuição da fila, como antes", async () => {
-  await cargosDe(g.pm1.id, ["TI"]);
-  const t = await abrir(g.cliA.token, "Sem PM na conta");
-  assert.ok(!regras(t).some((r) => r?.startsWith("pm")), JSON.stringify(t.eventos));
-  g.semPm = t;
+test("GET /me diz o que a pessoa responde, pelo cargo", async () => {
+  const eu = async () => { const { cargos, responde } = (await api("GET", "/me", g.resp.token)).corpo; return { cargos, responde }; };
+  for (const [cargos, contatos, chamados] of [[["TI"], true, false], [["Responsável"], false, true], [["Auditoria"], true, true], [["Project Manager", "Responsável"], true, true]]) {
+    await cargosDe(g.resp.id, cargos);
+    assert.deepEqual(await eu(), { cargos, responde: { contatos, chamados } });
+  }
+  assert.deepEqual((await api("GET", "/me", g.gestor.token)).corpo.responde, { contatos: false, chamados: false });
+  assert.deepEqual((await api("GET", "/me", g.cliA.token)).corpo.responde, { contatos: false, chamados: false });
 });
 
-test("distribuir agora entrega à PM o que estava sem responsável, mesmo com a distribuição desligada", async () => {
+test("sem ninguém na carteira, o chamado segue a fila, e todos que respondem veem", async () => {
+  await cargosDe(g.resp.id, ["Responsável"]);
+  await cargosDe(g.aud.id, ["Auditoria"]);
+  await cargosDe(g.pm.id, ["Project Manager"]);
+  await cargosDe(g.fora.id, ["TI"]);
+  const t = await abrir(g.cliA.token, "Sem carteira");
+  assert.equal(t.responsavel, null);
+  for (const quem of [g.resp, g.aud])
+    assert.equal((await ver(t.id, quem.token)).pode_responder, true);
+  for (const quem of [g.pm, g.fora])
+    assert.equal((await api("GET", `/tickets/${t.id}`, quem.token)).status, 404);
+  const avisos = (await api("GET", "/notificacoes", g.resp.token)).corpo.dados;
+  assert.ok(avisos.some((n) => n.tipo === "chamado_aberto"), "quem responde é avisado: " + JSON.stringify(avisos));
+  g.semDono = t;
+});
+
+test("PM, TI, CRM e Gestor sem o cargo não respondem, não assumem e não resolvem", async () => {
+  const { id } = g.semDono;
+  // A carteira deixa a PM ver o chamado; responder continua sendo do cargo.
+  await carteira(g.empresaA, [g.pm.id]);
+  const daPm = await ver(id, g.pm.token);
+  assert.equal(daPm.pode_responder, false);
+  assert.equal(daPm.pode_designar, false);
+  assert.deepEqual(daPm.designaveis, []);
+  for (const quem of [g.pm, g.gestor]) {
+    for (const [metodo, caminho, corpo] of [
+      ["POST", "mensagens", { corpo: "Oi, tudo bem?" }], ["POST", "assumir", {}], ["POST", "resolver", { mensagem: "Pronto." }],
+    ]) {
+      const r = await api(metodo, `/tickets/${id}/${caminho}`, quem.token, corpo);
+      assert.equal(r.status, 403, `${caminho}: ${JSON.stringify(r.corpo)}`);
+      assert.match(r.corpo.erro.mensagem, /Auditoria ou Responsável/);
+    }
+    assert.equal((await api("PATCH", `/tickets/${id}`, quem.token, { status: "em_atendimento" })).status, 403);
+    assert.equal((await api("POST", `/tickets/${id}/mensagens`, quem.token, { tipo: "nota_interna", corpo: "Combinado com o cliente." })).status, 201, "nota interna pode");
+  }
+  assert.equal((await atribuir(id, g.pm.token, g.resp.id)).status, 403);
+  assert.equal((await api("POST", `/tickets/${id}/escalar`, g.pm.token, { nivel: "N2", motivo: "Integração" })).status, 403);
+});
+
+test("quem administra passa o chamado, mas só para quem responde", async () => {
+  const { id } = g.semDono;
+  const doGestor = await ver(id, g.gestor.token);
+  assert.equal(doGestor.pode_responder, false);
+  assert.equal(doGestor.pode_designar, true);
+  assert.deepEqual(doGestor.designaveis.filter((u) => [g.resp.id, g.aud.id, g.pm.id, g.fora.id].includes(u.id)).map((u) => u.id).sort(), [g.resp.id, g.aud.id].sort());
+  for (const alvo of [g.pm.id, g.fora.id, g.gestor.id, g.cliA.id, crypto.randomUUID()]) {
+    const r = await atribuir(id, g.gestor.token, alvo);
+    assert.equal(r.status, 400, JSON.stringify(r.corpo));
+    assert.equal(r.corpo.erro.campo, "responsavel_id");
+  }
+  assert.equal((await atribuir(id, g.gestor.token, g.resp.id)).corpo.responsavel.id, g.resp.id);
+  assert.equal((await api("POST", `/tickets/${id}/assumir`, g.resp.token)).corpo.status, "em_atendimento");
+  assert.equal((await api("POST", `/tickets/${id}/mensagens`, g.resp.token, { corpo: "Já estou vendo." })).status, 201);
+  // Sem carteira e sem fila em comum, outro Responsável não vê o chamado que já tem dono.
+  assert.equal((await api("GET", `/tickets/${id}`, g.aud.token)).status, 404);
+  assert.equal((await atribuir(id, g.resp.token, g.aud.id)).corpo.responsavel.id, g.aud.id, "quem responde repassa a quem também responde");
+});
+
+test("o chamado novo chega em quem cuida do cliente, mesmo com a distribuição desligada", async () => {
   const antes = (await api("GET", "/admin/distribuicao", TOKEN_CONTA)).corpo.config;
   assert.equal((await api("PUT", "/admin/distribuicao", TOKEN_CONTA, { ...antes, modo: "desativada" })).status, 200);
   try {
-    await api("PATCH", `/tickets/${g.semPm.id}`, TOKEN_CONTA, { responsavel_id: null });
-    assert.equal((await api("POST", "/admin/distribuicao/executar", TOKEN_CONTA, {})).status, 409, "sem PM e desligada não há quem receba");
-    await cargosDe(g.pm1.id, ["Project Manager"]);
-    const r = await api("POST", "/admin/distribuicao/executar", TOKEN_CONTA, {});
-    assert.equal(r.status, 200, JSON.stringify(r.corpo));
-    assert.equal((await ver(g.semPm.id)).responsavel.id, g.pm1.id);
+    await carteira(g.empresaA, [g.pm.id]);
+    assert.equal((await api("POST", "/admin/distribuicao/executar", TOKEN_CONTA, {})).status, 409, "na carteira só há quem não responde chamados");
+    const parado = await abrir(g.cliA.token, "Parado");
+    assert.equal(parado.responsavel, null);
+    await carteira(g.empresaA, [g.pm.id, g.aud.id]);
+    assert.equal((await api("POST", "/admin/distribuicao/executar", TOKEN_CONTA, {})).status, 200);
+    assert.equal((await ver(parado.id)).responsavel.id, g.aud.id);
+    for (const assunto of ["Cancelamento", "Contrato"]) {
+      const t = await abrir(g.cliA.token, assunto);
+      assert.equal(t.categoria, null);
+      assert.equal(t.nivel, "N1");
+      assert.equal(t.responsavel.id, g.aud.id);
+      assert.deepEqual(regras(t), ["carteira"]);
+      g.daCarteira = t;
+    }
   } finally {
     await api("PUT", "/admin/distribuicao", TOKEN_CONTA, antes);
   }
+  const avisos = (await api("GET", "/notificacoes", g.aud.token)).corpo.dados;
+  assert.ok(avisos.some((n) => n.tipo === "atribuido"), JSON.stringify(avisos));
 });
 
-test("o chamado sem categoria chega na PM da carteira do cliente", async () => {
-  await cargosDe(g.pm1.id, ["Project Manager"]);
-  await cargosDe(g.pm2.id, ["Project Manager"]);
-  await cargosDe(g.crm.id, ["Analista de CRM"]);
-  await cargosDe(g.fora.id, ["TI"]);
-  await carteira(g.empresaA, [g.pm2.id, g.crm.id]);
-  // Duas vezes seguidas: o rodízio não tira o chamado da PM do cliente.
-  for (const assunto of ["Erro na operação", "Ajuste no CRM"]) {
-    const t = await abrir(g.cliA.token, assunto);
-    assert.equal(t.categoria, null);
-    assert.equal(t.nivel, "N1");
-    assert.equal(t.status, "novo");
-    assert.equal(t.responsavel.id, g.pm2.id);
-    assert.deepEqual(regras(t), ["pm_da_carteira"]);
-  }
-  const avisos = (await api("GET", "/notificacoes", g.pm2.token)).corpo.dados;
-  assert.ok(avisos.some((n) => n.tipo === "atribuido"), JSON.stringify(avisos));
+test("quem cuida do cliente passa adiante, acompanha e traz de volta", async () => {
+  const { id } = g.daCarteira;
+  assert.deepEqual((await ver(id, g.aud.token)).designaveis[0].na_carteira, true, "a carteira vem primeiro");
+  assert.equal((await atribuir(id, g.aud.token, g.resp.id)).corpo.responsavel.id, g.resp.id);
+  assert.equal((await ver(id, g.aud.token)).responsavel.id, g.resp.id);
+  assert.equal((await atribuir(id, g.aud.token, g.aud.id)).corpo.responsavel.id, g.aud.id);
+});
+
+test("duas pessoas na carteira: rodízio, sem repetir a vez em chamados simultâneos", async () => {
+  await carteira(g.empresaB, [g.resp.id, g.aud.id]);
+  const quem = [];
+  for (let i = 0; i < 4; i++)
+    quem.push((await abrir(g.cliB.token, `Rodízio ${i}`)).responsavel.id);
+  assert.notEqual(quem[0], quem[1]);
+  assert.deepEqual(quem.slice(2), quem.slice(0, 2));
+  const ts = await Promise.all([1, 2, 3, 4].map((i) => abrir(g.cliB.token, `Simultâneo ${i}`)));
+  assert.equal(ts.filter((t) => t.responsavel.id === g.resp.id).length, 2, JSON.stringify(ts.map((t) => t.responsavel)));
+  assert.equal(new Set(ts.map((t) => t.numero)).size, 4, "número repetido");
 });
 
 test("o chamado sem categoria aparece nas listas e nos indicadores", async () => {
   const t = await abrir(g.cliA.token, "Na lista");
-  for (const token of [g.cliA.token, g.pm2.token, TOKEN_CONTA]) {
+  for (const token of [g.cliA.token, g.aud.token, TOKEN_CONTA]) {
     const lista = await api("GET", `/tickets?busca=${encodeURIComponent(`Na lista ${sufixo}`)}`, token);
     assert.equal(lista.status, 200, JSON.stringify(lista.corpo));
     assert.equal(lista.corpo.dados.find((x) => x.id === t.id)?.categoria, null);
   }
-  assert.equal((await api("GET", `/tickets/${t.id}/cliente`, g.pm2.token)).status, 200);
+  assert.equal((await api("GET", `/tickets/${t.id}/cliente`, g.aud.token)).status, 200);
 });
 
-test("a PM designa só entre os colaboradores da carteira e acompanha quem designou", async () => {
-  const { id } = await abrir(g.cliA.token, "Designar");
-  const daPm = await ver(id, g.pm2.token);
-  assert.equal(daPm.pode_designar, true);
-  assert.deepEqual(daPm.carteira.map((u) => u.id).sort(), [g.pm2.id, g.crm.id].sort());
-  assert.deepEqual(daPm.carteira.find((u) => u.id === g.crm.id).cargos.map((x) => x.nome), ["Analista de CRM"]);
-
-  // PM de outro cliente e colaborador sem relação com o chamado nem sabem que ele existe.
-  for (const quem of [g.pm1, g.fora]) {
-    assert.equal((await api("GET", `/tickets/${id}`, quem.token)).status, 404);
-    assert.equal((await atribuir(id, quem.token, g.crm.id)).status, 404);
-  }
-  // Fora da carteira, cliente ou inexistente: recusado.
-  for (const fora of [g.fora.id, g.cliA.id, crypto.randomUUID(), null]) {
-    const r = await atribuir(id, g.pm2.token, fora);
-    assert.equal(r.status, 400, JSON.stringify(r.corpo));
-    assert.equal(r.corpo.erro.campo, "responsavel_id");
-  }
-
-  const ok = await atribuir(id, g.pm2.token, g.crm.id);
-  assert.equal(ok.status, 200, JSON.stringify(ok.corpo));
-  assert.equal(ok.corpo.responsavel.id, g.crm.id);
-  const doCrm = await ver(id, g.crm.token);
-  assert.equal(doCrm.pode_designar, false);
-  assert.deepEqual(doCrm.carteira, []);
-  assert.equal((await atribuir(id, g.crm.token, g.pm2.id)).status, 403, "quem foi designado não repassa");
-  // Quem foi designado começa o atendimento mesmo sem ser membro da fila, e a PM continua vendo.
-  const assumido = await api("POST", `/tickets/${id}/assumir`, g.crm.token);
-  assert.equal(assumido.status, 200, JSON.stringify(assumido.corpo));
-  assert.equal(assumido.corpo.status, "em_atendimento");
-  assert.equal((await ver(id, g.pm2.token)).responsavel.id, g.crm.id);
-  assert.equal((await atribuir(id, g.pm2.token, g.pm2.id)).corpo.responsavel.id, g.pm2.id, "a PM traz de volta");
-});
-
-test("o cliente não vê cargos, carteira nem a regra de distribuição", async () => {
+test("o cliente não vê cargos, quem pode atender nem a regra de distribuição", async () => {
   const { id } = await abrir(g.cliA.token, "Sigilo");
   const texto = JSON.stringify(await ver(id, g.cliA.token));
-  for (const proibido of ["pode_designar", "carteira", "cargo", "regra", "eventos"])
+  for (const proibido of ["pode_designar", "pode_responder", "designaveis", "carteira", "cargo", "regra", "eventos"])
     assert.ok(!texto.includes(proibido), `cliente recebeu "${proibido}": ${texto}`);
 });
 
-test("cliente sem PM na carteira: recebe outra PM, em rodízio, e ela designa", async () => {
-  await carteira(g.empresaB, [g.crm.id]);
-  const quem = [];
-  let t;
-  for (let i = 0; i < 4; i++) {
-    t = await abrir(g.cliB.token, `Rodízio ${i}`);
-    assert.deepEqual(regras(t), ["pm"]);
-    quem.push(t.responsavel.id);
-  }
-  assert.notEqual(quem[0], quem[1]);
-  assert.deepEqual(quem.slice(2), quem.slice(0, 2));
-  const pm = t.responsavel.id === g.pm1.id ? g.pm1 : g.pm2;
-  assert.equal((await atribuir(t.id, pm.token, g.crm.id)).status, 200);
-});
-
-test("chamados abertos ao mesmo tempo não caem na mesma vez do rodízio", async () => {
-  const ts = await Promise.all([1, 2, 3, 4].map((i) => abrir(g.cliB.token, `Simultâneo ${i}`)));
-  assert.equal(ts.filter((t) => t.responsavel.id === g.pm1.id).length, 2, JSON.stringify(ts.map((t) => t.responsavel)));
-  assert.equal(new Set(ts.map((t) => t.numero)).size, 4, "número repetido");
-});
-
-test("desativado, sai dos cargos e das carteiras e para de receber", async () => {
-  const r = await api("PATCH", `/admin/equipe/${g.pm2.id}`, TOKEN_CONTA, { ativo: false });
-  assert.equal(r.status, 200, JSON.stringify(r.corpo));
-  const lista = await api("GET", `/empresas-clientes/${g.empresaA}/atendentes`, TOKEN_CONTA);
-  assert.deepEqual(lista.corpo.dados.map((u) => u.id), [g.crm.id]);
-  const t = await abrir(g.cliA.token, "PM saiu");
-  assert.equal(t.responsavel.id, g.pm1.id, "sem PM na carteira, outra PM recebe");
+test("quem perde o cargo para de responder na hora; desativado, sai dos cargos e das carteiras", async () => {
+  const { id } = g.daCarteira;
+  await cargosDe(g.aud.id, ["TI"]);
+  assert.equal((await api("POST", `/tickets/${id}/mensagens`, g.aud.token, { corpo: "Ainda dá?" })).status, 403);
+  assert.equal((await abrir(g.cliB.token, "Só um")).responsavel.id, g.resp.id);
+  assert.equal((await api("PATCH", `/admin/equipe/${g.resp.id}`, TOKEN_CONTA, { ativo: false })).status, 200);
+  const lista = await api("GET", `/empresas-clientes/${g.empresaB}/atendentes`, TOKEN_CONTA);
+  assert.deepEqual(lista.corpo.dados.map((u) => u.id), [g.aud.id]);
+  assert.equal((await abrir(g.cliB.token, "Ninguém")).responsavel, null);
 });
 
 test("convite de equipe exige cargo, e aceitar dá os cargos à pessoa", { skip: !comPlataforma && "sem Supabase ou sem TESTE_DB_URL" }, async () => {

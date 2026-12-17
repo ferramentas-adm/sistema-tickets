@@ -1,6 +1,6 @@
 // Cargos fixos da conta, cargos de cada pessoa da equipe e carteira de clientes (quem atende cada empresa).
-// O papel diz o que a pessoa pode ver e fazer; o cargo diz o que ela atende. Só o Operador grava.
-// Decisão: docs/memos/cargos-e-carteira.md.
+// O papel diz o que a pessoa pode ver e fazer; o cargo diz o que ela responde (contatos, chamados ou os dois).
+// Só o Operador grava. Decisões: 0019 e 0021 (docs/decisoes).
 import { podeGerirClientes } from "../../compartilhado/acesso.js";
 import { invalido, naoEncontrado, semPermissao } from "../../compartilhado/http.js";
 import { comConta } from "../db.js";
@@ -36,7 +36,7 @@ export async function cargosDoCorpo(tx, corpo) {
 export async function listarCargos(c) {
     exigir(ehTime(c));
     return await comConta(c.contaId, async (tx) => ({
-        dados: await tx `select id, nome, descricao, ordem from tickets.cargos where ativo order by ordem, nome`,
+        dados: await tx `select id, nome, descricao, ordem, atende_contatos, atende_chamados from tickets.cargos where ativo order by ordem, nome`,
     }));
 }
 
@@ -66,6 +66,17 @@ export async function atendentesDaEmpresa(tx, empresaId) {
              from tickets.usuario_cargos uc join tickets.cargos g on g.id = uc.cargo_id where uc.usuario_id = u.id), '[]'::jsonb) as cargos
     from tickets.carteira_clientes cc join tickets.usuarios u on u.id = cc.usuario_id
     where cc.empresa_cliente_id = ${empresaId} order by u.nome`;
+}
+
+/** Quem pode ser o responsável pelo chamado: todos com cargo de chamados, os da carteira da empresa primeiro. */
+export async function quemRespondeChamados(tx, empresaId) {
+    return await tx `
+    select u.id, u.nome, cc.usuario_id is not null as na_carteira,
+           array(select g.nome from tickets.usuario_cargos uc join tickets.cargos g on g.id = uc.cargo_id
+                 where uc.usuario_id = u.id order by g.ordem) as cargos
+    from tickets.usuarios u
+    left join tickets.carteira_clientes cc on cc.usuario_id = u.id and cc.empresa_cliente_id = ${empresaId}
+    where tickets.responde_chamados(u.id) order by na_carteira desc, u.nome`;
 }
 
 async function exigirEmpresa(tx, id) {

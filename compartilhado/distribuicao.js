@@ -27,9 +27,9 @@ export function validarDistribuicao(entrada) {
     return { cfg };
 }
 
-/** Quem pode receber agora (passa nos filtros de status e de limite). */
+/** Quem pode receber agora: responde chamados (cargo) e passa nos filtros de status e de limite. */
 export function elegiveis(candidatos, cfg) {
-    return candidatos.filter((c) => (!cfg.somente_online || c.status === "online") &&
+    return candidatos.filter((c) => c.atende_chamados !== false && (!cfg.somente_online || c.status === "online") &&
         (cfg.limite_por_atendente <= 0 || c.abertos < cfg.limite_por_atendente));
 }
 
@@ -47,38 +47,20 @@ export function escolherResponsavel(candidatos, cfg) {
     return [...lista].sort(ordem)[0];
 }
 
-// ---------------------------------------------------------------- PM do cliente
-// O chamado novo chega na PM (cargo Project Manager) da carteira do cliente; se não for da alçada dela, ela
-// designa alguém da carteira. Decisão: docs/memos/cargos-e-carteira.md.
-
-/** Cargo que recebe os chamados. Os cargos são fixos (tickets.criar_cargos_padrao), então o nome identifica. */
-export const CARGO_PM = "Project Manager";
-
-const ehPm = (p) => p.cargos.includes(CARGO_PM);
+// ---------------------------------------------------------------- carteira do cliente
+// Só quem tem cargo de chamados (Auditoria ou Responsável) recebe e responde chamados. O chamado novo vai
+// primeiro para quem cuida do cliente. Decisão: docs/decisoes/0021-quem-responde-contatos-e-chamados.md.
 
 /**
- * PM que recebe: a da carteira do cliente; sem PM na carteira, outra PM da conta. Vale mesmo com a
- * distribuição da fila desativada. "Somente online" e o limite só escolhem entre PMs do mesmo grupo: a PM do
- * cliente nunca é pulada por estar offline.
- * @param pessoas [{ id, nome, cargos: [nome], na_carteira, status, abertos, ultima_atribuicao }], equipe ativa
- * @returns { escolhido, regra: "pm_da_carteira" | "pm" }, ou null se a conta não tem PM (vale a fila do nível)
+ * Quem recebe, entre os que respondem chamados na carteira do cliente. Vale mesmo com a distribuição da fila
+ * desativada: foi o Operador quem disse que a pessoa cuida deste cliente. "Somente online" e o limite só
+ * escolhem entre duas ou mais pessoas: quem cuida do cliente nunca é pulado por estar offline.
+ * @param pessoas [{ id, nome, atende_chamados, status, abertos, ultima_atribuicao }], carteira do cliente
+ * @returns a pessoa, ou null se ninguém da carteira responde chamados (vale a distribuição da fila)
  */
-export function escolherPm(pessoas, cfg) {
-    const pms = pessoas.filter(ehPm);
-    if (!pms.length)
-        return null;
-    const daCarteira = pms.filter((p) => p.na_carteira);
-    const grupo = daCarteira.length ? daCarteira : pms;
+export function escolherDaCarteira(pessoas, cfg) {
+    const grupo = pessoas.filter((p) => p.atende_chamados !== false);
     const preferidas = elegiveis(grupo, cfg);
-    const escolhido = escolherResponsavel(preferidas.length ? preferidas : grupo,
+    return escolherResponsavel(preferidas.length ? preferidas : grupo,
         { ...DISTRIBUICAO_PADRAO, modo: cfg.modo === "menos_ocupado" ? "menos_ocupado" : "rodizio" });
-    return { escolhido, regra: daCarteira.length ? "pm_da_carteira" : "pm" };
-}
-
-/**
- * É a PM deste cliente, e por isso pode designar? A PM da carteira; sem PM na carteira, qualquer PM da conta.
- * @param pessoa { cargos: [nome], na_carteira }
- */
-export function podeDesignar(pessoa, clienteTemPm) {
-    return ehPm(pessoa) && (pessoa.na_carteira || !clienteTemPm);
 }

@@ -20,7 +20,8 @@ Com a PM recebendo o chamado (decisão 0019), faltavam três coisas para o trâm
 - guarda o prazo do nível em `sla_vence_original_em` na primeira prorrogação e não o troca nas seguintes;
 - soma 1 em `prorrogacoes_qtd`;
 - grava cada mudança em `tickets.prazo_prorrogacoes` (só aceita inserção) e o evento `prazo_prorrogado`;
-- refaz o alerta, com o mesmo percentual da política, na janela entre agora e o prazo novo, e zera `sla_alerta_enviado` e `sla_vencido`, para os dois avisos poderem sair de novo;
+- refaz o alerta, com o mesmo percentual da política, na janela entre agora e o prazo novo, e zera `sla_alerta_enviado`, para o aviso de prazo próximo poder sair de novo;
+- **não apaga o atraso**: se o prazo já tinha vencido, `sla_vencido` continua verdadeiro depois da prorrogação, nas listas e nos relatórios (decisão do usuário, 17/12/2026: "Continua vencido");
 - grava `sla_prazo_min` e `sla_alerta_min` (minutos úteis do início até o prazo novo e até o alerta), para a pausa de "Aguardando cliente" continuar valendo sobre a data nova. `sla_retomar` usa esses valores no lugar dos da política e nunca devolve uma data anterior à prometida.
 
 **Escalar ou reabrir começa um prazo novo.** `tickets.sla_iniciar` (que serve à abertura, à escalação e à reabertura) limpa `sla_vence_original_em`, `sla_prazo_min` e `sla_alerta_min`: o prazo volta a ser o integral do nível. `prorrogacoes_qtd` **não** é zerado e as linhas de `prazo_prorrogacoes` ficam. Quem lê a contagem vê que o chamado já foi prorrogado alguma vez, mesmo sem prazo original guardado.
@@ -69,7 +70,7 @@ O texto aceito vira mensagem pública do chamado (`origem: "email"`), com as mes
 - **Quem responde "obrigado" a um chamado Resolvido reabre o chamado.** Foi aceito: é a mesma regra da tela, e o prazo de reabertura da conta limita.
 - **O e-mail de aviso de chamado fechado também leva `Reply-To`.** Responder a ele não gera outro aviso nas 24 horas seguintes; a resposta aparece em `GET /emails-recebidos` como `chamado_fechado`.
 - **Retenção.** `emails_recebidos` guarda o e-mail de quem escreveu: 90 dias, apagado pelo `pg_cron` (`tickets-limpar-emails-recebidos`). `prazo_prorrogacoes` não tem retenção, porque faz parte do histórico do chamado.
-- **O envio e a chegada de e-mail não têm conta na sessão.** As funções `tickets.definir_email_token` e `tickets.chamado_do_email_token` são `security definer` e são a única passagem. `emails_recebidos` e `prazo_prorrogacoes` têm `conta_id`, RLS e a política `isolamento_conta`. Nenhum princípio de arquitetura foi quebrado.
+- **O envio e a chegada de e-mail não têm conta na sessão.** As funções `tickets.definir_email_token` e `tickets.chamado_do_email_token` são `security definer` e são a única passagem. É uma exceção ao princípio 3 do `CLAUDE.md` (toda consulta filtrada por `conta_id`), **aprovada pelo usuário em 17/12/2026**: as duas só gravam ou leem o token de um chamado e devolvem a conta dele; daí em diante tudo roda com a conta na sessão. `emails_recebidos` e `prazo_prorrogacoes` têm `conta_id`, RLS e a política `isolamento_conta`.
 - **A migration `20261218000100_tramites_prazos_email.sql` não foi aplicada em nenhum banco compartilhado.** Espera a aprovação do usuário. Código e testes (`tests/api/tramites.test.mjs`, `tests/unit/prazos.test.js`, `tests/unit/email-entrada.test.js`, `supabase/tests/database/11_tramites_prazos_email.test.sql`) estão escritos.
 - A demonstração (`web/src/demo/apiDemo.js`) não implementa estas regras.
 - As telas (Parte C) ainda não mostram nada disso. O sino ainda não tem texto próprio para `prazo_prorrogado` e `email_recusado` (mostra o código do tipo).

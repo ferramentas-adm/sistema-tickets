@@ -24,6 +24,7 @@ before(async () => {
 
   const filas = await api("GET", "/filas", TOKEN_CONTA);
   s.filaN1 = filas.corpo.dados.find((f) => f.nivel === "N1").id;
+  s.filaN2 = filas.corpo.dados.find((f) => f.nivel === "N2").id;
   const membro = await api("POST", `/filas/${s.filaN1}/membros`, TOKEN_CONTA, { usuario_id: s.atendente.usuario.id });
   assert.equal(membro.status, 201, JSON.stringify(membro.corpo));
 
@@ -151,7 +152,11 @@ test("fluxo: assumir, aguardar cliente, resposta, escalar, resolver, reabrir e c
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
   assert.equal(r.corpo.nivel, "N2");
   assert.equal(r.corpo.responsavel, null);
-  // O atendente N1 não é da fila N2 nem responsável: deixa de ver o chamado.
+  // Sem ninguém que responda na fila N2, quem tem o cargo continua vendo (senão o chamado ficaria parado).
+  assert.equal((await api("GET", `/tickets/${t}`, at)).status, 200);
+  // Com alguém na fila N2, o atendente N1, que não é dela nem responsável, deixa de ver o chamado.
+  r = await api("POST", `/filas/${s.filaN2}/membros`, TOKEN_CONTA, { usuario_id: s.gestor.usuario.id });
+  assert.equal(r.status, 201, JSON.stringify(r.corpo));
   assert.equal((await api("GET", `/tickets/${t}`, at)).status, 404);
 
   assert.equal((await api("POST", `/tickets/${t}/assumir`, ges)).status, 200);

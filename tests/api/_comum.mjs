@@ -36,12 +36,24 @@ export async function api(metodo, caminho, token, corpo) {
   return { status: r.status, corpo: texto ? JSON.parse(texto) : null };
 }
 
-export async function login(idExterno, perfil, empresa) {
+let cargoResponsavel;
+/** Dá à pessoa o cargo Responsável, que responde chamados (decisão 0021). */
+async function darCargoDeChamados(token) {
+  cargoResponsavel ??= (await api("GET", "/cargos", TOKEN_CONTA)).corpo.dados.find((c) => c.nome === "Responsável").id;
+  const { usuario } = (await api("GET", "/me", token)).corpo;
+  const r = await api("PUT", `/equipe/${usuario.id}/cargos`, TOKEN_CONTA, { cargo_ids: [cargoResponsavel] });
+  assert.equal(r.status, 200, JSON.stringify(r.corpo));
+}
+
+/** Entra por SSO. Quem é da equipe recebe o cargo que responde chamados; com `semCargo`, fica sem cargo nenhum. */
+export async function login(idExterno, perfil, empresa, { semCargo = false } = {}) {
   const r = await api("POST", "/auth/sso", null, {
     token: jwtSso({ sub: idExterno, nome: `Teste ${idExterno}`, email: `${idExterno}@exemplo.com`, perfil,
       ...(empresa ? { empresa_id_externo: empresa } : {}) }),
   });
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
+  if (r.corpo.usuario.perfil !== "cliente" && !semCargo)
+    await darCargoDeChamados(r.corpo.token_sessao);
   return r.corpo;
 }
 

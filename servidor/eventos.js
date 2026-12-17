@@ -12,14 +12,21 @@ export async function notificar(tx, t, usuarioId, tipo, exceto) {
     await tx `select tickets.notificar(${t.conta_id}, ${usuarioId}, ${t.id}, ${tipo})`;
 }
 
-/** Membros ativos da fila (menos quem fez a ação). */
+/**
+ * Quem pode responder o chamado sem responsável (menos quem fez a ação): os membros da fila com cargo de
+ * chamados ou, se não houver nenhum, todos da conta com esse cargo.
+ */
 export async function notificarFila(tx, t, filaId, tipo, exceto) {
     await tx `
     insert into tickets.notificacoes (conta_id, usuario_id, ticket_id, tipo)
-    select ${t.conta_id}, fm.usuario_id, ${t.id}, ${tipo}
-    from tickets.fila_membros fm
-    where fm.fila_id = ${filaId} and fm.ativo
-      and fm.usuario_id is distinct from ${exceto ?? null}::uuid`;
+    with membros as (
+      select fm.usuario_id from tickets.fila_membros fm
+      where fm.fila_id = ${filaId} and fm.ativo and tickets.responde_chamados(fm.usuario_id))
+    select ${t.conta_id}, u.id, ${t.id}, ${tipo}
+    from tickets.usuarios u
+    where u.id is distinct from ${exceto ?? null}::uuid
+      and case when exists (select 1 from membros) then u.id in (select usuario_id from membros)
+          else tickets.responde_chamados(u.id) end`;
 }
 
 /** Responsável; se não houver, a fila. */

@@ -1,7 +1,7 @@
 # 0019 – Cargos, carteira de clientes e chamado que chega na PM
 
 - Data: 2026-12-17
-- Status: Aceita. Amplia a decisão 0013 (distribuição automática e visibilidade do atendente): a distribuição por fila continua, mas passa a vir depois da PM do cliente. O memo que registra de onde a decisão veio é `docs/memos/cargos-e-carteira.md`.
+- Status: Aceita, **substituída em parte pela decisão 0021** (17/12/2026): são cinco cargos, só Auditoria e Responsável respondem chamados, e o chamado novo vai para quem tem esse cargo na carteira, não mais para a PM. O que está abaixo sobre a PM receber, designar e ver chamados não vale mais; cargos, carteira e assunto livre valem. Amplia a decisão 0013 (distribuição automática e visibilidade do atendente): a distribuição por fila continua, mas passa a vir depois da PM do cliente. O memo que registra de onde a decisão veio é `docs/memos/cargos-e-carteira.md`.
 
 ## Contexto
 

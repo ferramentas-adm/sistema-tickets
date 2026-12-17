@@ -53,6 +53,11 @@ export async function autenticar(req) {
         const usuarioId = String(payload.sub ?? "");
         const [u] = await comConta(contaId, (tx) => tx `
       select u.id, u.perfil, u.empresa_cliente_id, u.nome, u.email, p.nome as papel, p.permissoes,
+             array(select g.nome from tickets.usuario_cargos uc join tickets.cargos g on g.id = uc.cargo_id
+                   where uc.usuario_id = u.id and g.ativo order by g.ordem) as cargos,
+             exists (select 1 from tickets.usuario_cargos uc join tickets.cargos g on g.id = uc.cargo_id
+                     where uc.usuario_id = u.id and g.ativo and g.atende_contatos) as atende_contatos,
+             tickets.responde_chamados(u.id) as atende_chamados,
              tickets.consumir_requisicao(u.conta_id) as espera
       from tickets.usuarios u join tickets.contas c on c.id = u.conta_id
       left join tickets.papeis p on p.id = u.papel_id
@@ -68,6 +73,7 @@ export async function autenticar(req) {
                 id: u.id, perfil: u.perfil, empresaClienteId: u.empresa_cliente_id, nome: u.nome, email: u.email,
                 papel: u.perfil === "cliente" ? null : (u.papel ?? null),
                 permissoes: u.perfil === "cliente" ? [] : (u.permissoes ?? permissoesPorPerfil(u.perfil)),
+                cargos: u.cargos, atendeContatos: u.atende_contatos, atendeChamados: u.atende_chamados,
             },
         };
     }

@@ -14,12 +14,12 @@ insert into tickets.contas (id, nome, slug) values
 -- ---------------------------------------------------------------- cargos fixos
 select results_eq(
   $$ select nome from tickets.cargos where conta_id = 'da000000-0000-4000-8000-000000000001' and ativo order by ordem $$,
-  $$ values ('Project Manager'::text), ('Auditoria'), ('TI'), ('Analista de CRM') $$,
-  'conta nova nasce com os 4 cargos, na ordem');
+  $$ values ('Project Manager'::text), ('Auditoria'), ('TI'), ('Analista de CRM'), ('Responsável') $$,
+  'conta nova nasce com os 5 cargos, na ordem');
 select lives_ok($$ select tickets.criar_cargos_padrao('da000000-0000-4000-8000-000000000001') $$, 'criar os cargos de novo não falha');
-select is((select count(*)::int from tickets.cargos where conta_id = 'da000000-0000-4000-8000-000000000001'), 4, 'e não duplica');
-select is((select count(*)::int from tickets.contas c where (select count(*) from tickets.cargos g where g.conta_id = c.id) <> 4), 0,
-  'toda conta que já existia tem os 4 cargos');
+select is((select count(*)::int from tickets.cargos where conta_id = 'da000000-0000-4000-8000-000000000001'), 5, 'e não duplica');
+select is((select count(*)::int from tickets.contas c where (select count(*) from tickets.cargos g where g.conta_id = c.id) <> 5), 0,
+  'toda conta que já existia tem os 5 cargos');
 
 -- Cargos com id fixo para os testes abaixo.
 update tickets.cargos set id = 'da000000-0000-4000-8000-0000000000c1'
@@ -125,7 +125,7 @@ select set_config('app.conta_id', 'da000000-0000-4000-8000-000000000001', true);
 select throws_ok($$ insert into tickets.cargos (conta_id, nome) values ('da000000-0000-4000-8000-000000000001', 'Novo') $$, '42501', null, 'a API não cria cargo');
 select throws_ok($$ update tickets.cargos set nome = 'Outro' $$, '42501', null, 'a API não renomeia cargo');
 select throws_ok($$ delete from tickets.cargos $$, '42501', null, 'a API não apaga cargo');
-select is((select count(*)::int from tickets.cargos), 4, 'cargos: só os da própria conta');
+select is((select count(*)::int from tickets.cargos), 5, 'cargos: só os da própria conta');
 select is((select count(*)::int from tickets.usuario_cargos) + (select count(*)::int from tickets.carteira_clientes), 0,
   'cargos das pessoas e carteira da outra conta são invisíveis');
 select ok((select count(*) = 1 and bool_and(conta_id = 'da000000-0000-4000-8000-000000000001') from tickets.convite_cargos),
