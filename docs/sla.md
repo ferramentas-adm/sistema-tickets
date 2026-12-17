@@ -18,6 +18,8 @@ Nome do nível e código: Básico (N1), Intermediário (N2) e Avançado (N3). Ve
 - Pausa em "Aguardando cliente" e volta quando o cliente responde.
 - Ao escalar, vale o prazo do novo nível, contado da escalação.
 - Reabertura recomeça o relógio do nível atual.
+- A **data esperada pelo cliente** (`expectativa_cliente_em`) é só informação. Não entra na conta do prazo, do alerta nem do vencimento.
+- O prazo pode ser **prorrogado** pelo responsável pelo chamado ou pelo Operador, com justificativa. A prorrogação guarda o prazo original. Veja "Prorrogação do prazo".
 - Alertas ao responsável e ao gestor ao atingir o percentual da política (80% no seed) e no vencimento.
 
 ## Como o cálculo funciona
@@ -46,6 +48,7 @@ Todas estão no schema `tickets`. As que recebem `p_agora` aceitam um instante f
 | `sla_iniciar(ticket, p_agora, motivo, autor)` | Inicia ou reinicia o SLA com o prazo integral do nível atual |
 | `sla_pausar(ticket, p_agora)` | Pausa o relógio |
 | `sla_retomar(ticket, p_agora, autor)` | Retoma o relógio com os minutos restantes |
+| `sla_prorrogar(ticket, p_vence, justificativa, autor, p_agora)` | Troca o prazo por uma data maior, guardando o original e o motivo. Veja "Prorrogação do prazo" |
 | `notificar(conta, usuario, ticket, tipo)` | Cria uma notificação na plataforma. Sem usuário, não faz nada |
 | `notificar_gestores(conta, ticket, tipo)` | Notifica todos os gestores ativos da conta |
 | `processar_sla(p_agora)` | Job de SLA (veja abaixo) |
@@ -63,6 +66,7 @@ Veja `docs/modelo-de-dados.md`. Os campos que mudam com o relógio:
 - `sla_vence_em` e `sla_alerta_em`: calculados na hora, para o job não recalcular a cada minuto.
 - `sla_pausado_em`: preenchido enquanto o relógio está pausado.
 - `sla_alerta_enviado`, `sla_vencido`, `lembrete_enviado`: marcas que evitam repetir avisos.
+- `sla_vence_original_em`, `prorrogacoes_qtd`, `sla_prazo_min` e `sla_alerta_min`: a prorrogação (veja abaixo). Nulos ou zero em chamado nunca prorrogado.
 
 > Divergência do planejado: o escopo não define o que `sla_inicio_em` e `sla_minutos_consumidos` guardam. O código usa esta interpretação: `sla_inicio_em` é o início do trecho atual (muda a cada retomada) e `sla_minutos_consumidos` são os minutos úteis de antes desse trecho. O minuto total gasto é `sla_minutos_consumidos` mais os minutos úteis desde `sla_inicio_em`.
 
@@ -74,7 +78,8 @@ Veja `docs/modelo-de-dados.md`. Os campos que mudam com o relógio:
 2. Calcula o vencimento com o prazo integral, a partir de `p_agora`.
 3. Calcula o alerta (`minutos_alerta`) a partir de `p_agora`.
 4. Zera `sla_minutos_consumidos`, `sla_pausado_em`, `sla_alerta_enviado`, `sla_vencido` e `lembrete_enviado`.
-5. Se o chamado já tinha vencimento, grava o evento `sla_recalculado`. O vencimento anterior vai em `de`, o novo em `para` e o motivo em `dados` (`abertura`, `escalacao` ou `reabertura`). Na primeira abertura, não grava evento.
+5. (desde 17/12/2026) Limpa a prorrogação do prazo anterior: `sla_vence_original_em`, `sla_prazo_min` e `sla_alerta_min` voltam a nulo. **`prorrogacoes_qtd` não zera**, e o histórico em `prazo_prorrogacoes` fica.
+6. Se o chamado já tinha vencimento, grava o evento `sla_recalculado`. O vencimento anterior vai em `de`, o novo em `para` e o motivo em `dados` (`abertura`, `escalacao` ou `reabertura`). Na primeira abertura, não grava evento.
 
 Quem chama deve passar o motivo. O padrão é `abertura`.
 
@@ -82,6 +87,31 @@ Quem chama deve passar o motivo. O padrão é `abertura`.
 
 - `sla_pausar`: soma em `sla_minutos_consumidos` os minutos úteis entre `sla_inicio_em` e `p_agora`, grava `sla_pausado_em` e zera `lembrete_enviado`. Se já está pausado, ou o SLA nunca iniciou, não faz nada. A função não muda o status do chamado.
 - `sla_retomar`: calcula o vencimento a partir de `p_agora` com `prazo - sla_minutos_consumidos` minutos (mínimo 0). Grava `sla_inicio_em = p_agora`, limpa `sla_pausado_em` e zera `lembrete_enviado`. Se o alerta ainda não foi enviado, recalcula `sla_alerta_em` com o mesmo critério. Grava o evento `sla_recalculado` com motivo `retomada` e `minutos_consumidos`. Se não está pausado, devolve o vencimento atual sem mudar nada.
+  - Com o prazo prorrogado (`sla_prazo_min` preenchido), o cálculo usa `sla_prazo_min - sla_minutos_consumidos` no lugar do prazo da política, e o alerta usa `sla_alerta_min`. O novo vencimento nunca fica antes do vencimento já prometido (`sla_vence_em`), que pode cair fora do expediente.
+  - O prazo original (`sla_vence_original_em`) também desconta a pausa, a não ser que ele já tivesse vencido antes dela.
+
+## Prorrogação do prazo
+
+Desde 17/12/2026 (decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-email.md`). Rota: `POST /tickets/{id}/prorrogar` (`docs/api.md`). Quem pode: o responsável pelo chamado e o Operador, em chamado aberto (Novo, Em atendimento ou Aguardando cliente).
+
+`sla_prorrogar(ticket, p_vence, justificativa, autor, p_agora)`:
+
+1. Recusa (`23514`) se `p_vence` não é depois do prazo atual e de `p_agora`.
+2. Conta os minutos úteis já gastos (`sla_minutos_consumidos` mais o trecho atual, se o relógio não está pausado) e os minutos úteis de `p_agora` até `p_vence`.
+3. Guarda o prazo atual em `sla_vence_original_em` **só na primeira prorrogação**. As seguintes não o trocam.
+4. Grava `sla_vence_em = p_vence`, `sla_prazo_min` (gastos mais restantes) e `sla_alerta_min` (gastos mais o percentual da política sobre os restantes), e soma 1 em `prorrogacoes_qtd`.
+5. Refaz o alerta: `sla_alerta_em` fica no percentual da política sobre a janela entre agora e o prazo novo (nunca depois do prazo), e `sla_alerta_enviado` e `sla_vencido` voltam a `false`. O chamado volta a ficar "no prazo" e o job pode alertar e vencer de novo.
+6. Grava a linha em `prazo_prorrogacoes` (prazo antes, prazo depois, justificativa e autor) e o evento `prazo_prorrogado`.
+
+Com o relógio pausado (Aguardando cliente), a prorrogação vale do mesmo jeito: os minutos consumidos ficam como estavam, e a retomada usa os minutos da prorrogação.
+
+Escalar ou reabrir chama `sla_iniciar`, que começa um prazo novo e **limpa** o prazo original e os minutos da prorrogação. A contagem `prorrogacoes_qtd` fica.
+
+Relatórios: o relatório `sla-atendentes` separa o chamado resolvido em "No prazo original", "Após prorrogação" e "Vencidos" (`situacaoPrazo` em `compartilhado/metricas.js`) e conta as prorrogações feitas por cada pessoa no período. Quem prorroga e resolve antes do novo prazo, mas depois do original, entra em "Após prorrogação". O percentual "SLA cumprido" continua sendo o dos chamados que não venceram: a prorrogação zera a marca `sla_vencido`, então um chamado prorrogado e resolvido no novo prazo conta como cumprido.
+
+> Atenção: como a prorrogação zera `sla_vencido`, o chamado que já tinha vencido e depois foi prorrogado deixa de aparecer como vencido em `GET /tickets?sla=vencido` e nos relatórios de vencidos. O histórico do vencimento fica só no evento `sla_vencido`.
+
+> A confirmar: se o relatório "SLA cumprido" deve tratar o chamado prorrogado como cumprido (hoje sim, pelo novo prazo) ou só o resolvido no prazo original.
 
 ## Job `processar_sla`
 
@@ -107,6 +137,8 @@ Passos de cada execução:
 ### Tipos de notificação
 
 `sla_alerta`, `sla_vencido`, `lembrete_resposta` e `fechado_automaticamente`. Só aparecem na plataforma. O envio por e-mail ainda não existe (etapa 5).
+
+A prorrogação grava `prazo_prorrogado` para quem abriu o chamado (feito pela API, não pelo job), quando a conta deixa o cliente ver a prorrogação. Esse tipo também vai por e-mail.
 
 ### Configurações usadas
 

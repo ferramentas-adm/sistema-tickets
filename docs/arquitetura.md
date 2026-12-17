@@ -84,13 +84,17 @@ servidor/                 API: servidor Node + Express (JavaScript, ESM)
   cnpj.js                 Consulta do CNPJ: cache global de 30 dias, BrasilAPI (limite de 3 segundos) e o provedor falso para testes
   rotas/lgpd.js           Exportar e anonimizar usuário
   rotas/saude.js          GET /saude
-  rotas/emails.js         Rota interna e fila de envio de e-mails (chamada pelo pg_cron ou pelo agendador do Node)
+  rotas/emails.js         Rota interna e fila de envio de e-mails (chamada pelo pg_cron ou pelo agendador do Node). Monta os cabeçalhos da conversa (`cabecalhosDoEmail`: Message-ID, In-Reply-To, References, Auto-Submitted) e o `Reply-To` com o token do chamado
+  rotas/email-entrada.js  Resposta do cliente por e-mail: `POST /webhooks/email` (webhook do provedor, conferido pela assinatura) e `GET /emails-recebidos` (só o Operador)
+  emailEntrada.js         Entrada de e-mail: configuração (`entradaDeEmail`), token do chamado (HMAC), assinatura Svix do webhook e leitura do e-mail e dos anexos no provedor (resend ou falso)
 compartilhado/            Funções puras, usadas pela API, pelas telas e pela demonstração
   http.js                 Respostas JSON, erro padrão, CORS e tradução de erros do banco
   mascarar.js             Mascara senhas e chaves em textos (sem dependências)
   chatbot.js              Motor do chatbot
   metricas.js             KPIs, gráficos, 30 relatórios, personalizados e CSV
   email.js                Validação e normalização de e-mail
+  emailEntrada.js         Resposta por e-mail: texto novo sem a citação e a assinatura (`textoDaResposta`), resposta automática (`motivoAutomatico`), endereço, token no destinatário e os motivos de recusa em palavras
+  prazos.js               Data esperada pelo cliente: dia de hoje no fuso da conta e a regra de 0 a 1 ano (a mesma na API, na tela e na demonstração)
   arquivos.js             Conferência do conteúdo dos anexos pela assinatura dos primeiros bytes
   conhecimento.js         Regras do FAQ por produto (visibilidade, busca e validação)
   distribuicao.js         Regra da distribuição automática (validação, quem pode receber e quem é o próximo) e a regra da PM do cliente (`escolherPm`, `podeDesignar`, `CARGO_PM`)
@@ -193,7 +197,7 @@ Ficam em `servidor/.env` (modelo `servidor/.env.example`; o `.env` nunca vai par
 | `SUPABASE_ANON_KEY` | Chave pública: login e "esqueci a senha" no Supabase Auth. No formato novo, use `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_...`) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Chave de serviço, só no servidor: Storage e criação da identidade de quem aceita convite (e do gestor do produto, em `scripts/criar-gestor.mjs`). No formato novo, use `SUPABASE_SECRET_KEY` (`sb_secret_...`). As chaves `sb_` vão só no cabeçalho `apikey`, porque não são JWT |
 | `TICKETS_URL_TELAS` | URL pública das telas, usada nos links dos e-mails (nova senha e convite `/?convite=`, de equipe, de cliente e do Operador). Padrão `http://localhost:5173`. Precisa estar em "Redirect URLs" do Supabase Auth |
-| `TICKETS_SESSAO_SEGREDO` | Obrigatória. Assina as sessões e o token de identidade (mínimo 32 caracteres). Era também a chave do HMAC dos códigos de cliente, que saíram em 13/12/2026 (decisão 0018) |
+| `TICKETS_SESSAO_SEGREDO` | Obrigatória. Assina as sessões e o token de identidade (mínimo 32 caracteres). Desde 17/12/2026 também é a chave do HMAC do token do endereço de resposta por e-mail: trocar o valor invalida os endereços já enviados. Era também a chave do HMAC dos códigos de cliente, que saíram em 13/12/2026 (decisão 0018) |
 | `TICKETS_URL_PUBLICA` | Opcional. URL pública do projeto nos links assinados de anexos (padrão `SUPABASE_URL`) |
 | `TICKETS_CRON_SEGREDO` | Segredo das rotas internas, `/interno/emails` e `/interno/cnpj/revalidar` (mínimo 32 caracteres). Igual ao `tickets_cron_segredo` do Vault |
 | `CNPJ_PROVEDOR` | Quem responde à consulta de CNPJ: `brasilapi` (padrão), `falso` (dados fictícios, sem rede, para testes) ou `desligado` (toda consulta responde `502 servico_cnpj`) |
@@ -203,6 +207,9 @@ Ficam em `servidor/.env` (modelo `servidor/.env.example`; o `.env` nunca vai par
 | `EMAIL_PROVEDOR` | `desligado` (padrão), `mailpit` ou `resend` |
 | `EMAIL_REMETENTE` | Endereço do remetente. O nome exibido é o da conta |
 | `EMAIL_API_KEY` | Chave do provedor (só `resend`) |
+| `EMAIL_ENTRADA_PROVEDOR` | Resposta do cliente por e-mail (decisão 0020): `resend` ou `falso` (só testes, com o conteúdo no próprio webhook). Vazio ou `desligado` (padrão): `POST /webhooks/email` responde `404` e os e-mails saem sem `Reply-To` |
+| `EMAIL_ENTRADA_DOMINIO` | Domínio que recebe as respostas, com o MX apontado para o provedor (`chamado+<token>@<domínio>`). Sem ele, a entrada fica desligada |
+| `EMAIL_WEBHOOK_SEGREDO` | Segredo de assinatura do webhook (`whsec_...`), mostrado pelo provedor. Sem ele toda chamada ao webhook responde `401` |
 | `EMAIL_MAILPIT_URL` | Endereço do Mailpit (só `mailpit`). Padrão `http://inbucket:8025`. Não está no `.env.example` |
 | `TICKETS_PROXY_CONFIAVEL` | Proxy reverso na frente do servidor: número de saltos (ex.: `1`) ou `loopback`. Vazio = nenhum: o IP do cliente é o da conexão. Sem isso atrás de um proxy, todos aparecem com o IP dele e o limite de tentativas do login pega todos juntos |
 
@@ -271,7 +278,7 @@ telas ──► API (servidor/rotas/cnpj.js) ──► servidor/cnpj.js ──�
 
 ### Anexos
 
-Bucket privado `ticket-anexos` (limite de 50 MB no bucket; o limite por arquivo vem da conta, padrão 20 MB). Não há política de acesso: só a API grava, com a chave de serviço, no caminho `<conta_id>/<ticket_id>/<uuid>-<nome>`. O download é por URL assinada de 5 minutos.
+Bucket privado `ticket-anexos` (limite de 50 MB no bucket; o limite por arquivo vem da conta, padrão 20 MB). Não há política de acesso: só a API grava, com a chave de serviço, no caminho `<conta_id>/<ticket_id>/<uuid>-<nome>`. O download é por URL assinada de 5 minutos. O anexo de uma resposta por e-mail segue as mesmas regras e usa o caminho `<conta_id>/<ticket_id>/email-<id em emails_recebidos>-<posição>-<nome>`: repetir o processamento do mesmo e-mail sobrescreve o objeto (`x-upsert`) em vez de duplicar. `subirObjeto` só sobrescreve quando quem chama pede.
 
 ### Meus documentos
 
@@ -289,7 +296,7 @@ Por conta, não por usuário. O `auth.js` chama `tickets.consumir_requisicao` as
 
 ### LGPD
 
-`GET /usuarios/{id}/exportacao` e `POST /usuarios/{id}/anonimizar`, só para gestor ou token da conta. A anonimização troca nome, e-mail e `id_externo`, desativa o usuário e troca o destinatário em `email_envios`. Chamados e mensagens ficam no histórico, com o texto original. O log da função registra conta, usuário e quem pediu, sem dados pessoais. A exportação lista também os documentos que a pessoa enviou (`documentos_enviados`: só os dados do arquivo, sem o conteúdo). O documento pertence à empresa cliente: anonimizar a pessoa não apaga documentos, e o pedido de exclusão de um documento é atendido pelo Operador com "apagar de vez".
+`GET /usuarios/{id}/exportacao` e `POST /usuarios/{id}/anonimizar`, só para gestor ou token da conta. A anonimização troca nome, e-mail e `id_externo`, desativa o usuário e troca o destinatário em `email_envios` e o remetente em `emails_recebidos`. A exportação inclui `emails_recebidos`. Chamados e mensagens ficam no histórico, com o texto original. O log da função registra conta, usuário e quem pediu, sem dados pessoais. A exportação lista também os documentos que a pessoa enviou (`documentos_enviados`: só os dados do arquivo, sem o conteúdo). O documento pertence à empresa cliente: anonimizar a pessoa não apaga documentos, e o pedido de exclusão de um documento é atendido pelo Operador com "apagar de vez".
 
 > A confirmar: não há registro de leitura ("quem acessou o quê"). Só as alterações ficam em `ticket_eventos`; as leituras não são registradas.
 
@@ -351,7 +358,7 @@ A fase 2 implementou o chat com consulta periódica (polling), sem Supabase Real
 ### Pendências do back-end real
 
 - tokens de API com escopos, webhooks e entregas, e-mails recebidos (papéis, avaliações, pausas e log de acessos: fase 1; chat e chatbots: fase 2; KPIs e relatórios: fase 3);
-- provedor de e-mail com webhook de entrada, para abrir e responder chamados por e-mail (a definir);
+- provedor de e-mail com webhook de entrada: **responder** chamados por e-mail já tem back-end (desde 17/12/2026, seção "Resposta por e-mail"); **abrir** chamado por e-mail continua pendente;
 - tempo real do chat (hoje é polling) e job que marque como abandonada a conversa esquecida na fila;
 - aplicar as demais políticas da administração (hoje só 4 são aplicadas; as outras são salvas);
 - cronômetros (a atribuição automática já existe: veja "Distribuição automática" abaixo);
@@ -423,6 +430,7 @@ Decisão em `docs/decisoes/0004-motor-sla-no-postgres.md`. Regras em `docs/sla.m
 - Rodar a migration de novo substitui o agendamento do mesmo nome.
 - Verificado localmente: `cron.job_run_details` mostra execuções com status `succeeded`.
 - A migration `20261214000100_cnpj.sql` agenda o job `tickets-limpar-cache-cnpj` (`17 4 * * *`, todo dia às 04h17 UTC). Comando: `select tickets.cnpj_cache_limpar()`. Apaga do cache a consulta com mais de 30 dias cujo CNPJ não está em nenhuma conta nem empresa cliente. Consulta de CNPJ que já virou cadastro fica.
+- A migration `20261218000100_tramites_prazos_email.sql` agenda o job `tickets-limpar-emails-recebidos` (`27 4 * * *`, todo dia às 04h27 UTC). Apaga de `tickets.emails_recebidos` o que tem mais de 90 dias (o registro guarda o e-mail de quem escreveu).
 
 ### Monitoramento
 
@@ -446,7 +454,9 @@ notificação gravada (tickets.notificacoes)
 ```
 
 - O gatilho `notificacoes_enfileirar_email` roda a cada notificação com chamado. `montar_email` devolve o texto por tipo. Para tipo sem e-mail ou usuário inativo, não enfileira nada.
-- Vão por e-mail: `chamado_aberto`, `mensagem_publica`, `aguardando_cliente`, `lembrete_resposta`, `sla_alerta`, `sla_vencido`, `resolvido` e `fechado_automaticamente`. Não vão (só na plataforma): `mensagem_cliente` (escopo: [A DEFINIR]), `escalado`, `atribuido`, `reaberto`, `confirmado` e `fechado` (manual).
+- Vão por e-mail: `chamado_aberto`, `mensagem_publica`, `aguardando_cliente`, `lembrete_resposta`, `sla_alerta`, `sla_vencido`, `resolvido`, `fechado_automaticamente` e, desde 17/12/2026, `prazo_prorrogado`. Não vão (só na plataforma): `mensagem_cliente` (escopo: [A DEFINIR]), `escalado`, `atribuido`, `reaberto`, `confirmado`, `fechado` (manual) e `email_recusado`.
+- Desde 17/12/2026 o **assunto é sempre** `Chamado #<número>: <assunto do chamado>`, em todos os tipos. O título do aviso (ex.: "Chamado #12 resolvido") passou para a primeira linha do corpo. Quem filtra e-mail do sistema pelo assunto antigo precisa trocar a regra.
+- Cada e-mail leva `Message-ID: <id do envio@domínio>` e `Auto-Submitted: auto-generated`. Os e-mails do mesmo chamado para a mesma pessoa formam uma conversa: o primeiro dá o `conversa_id`, e os seguintes apontam para ele em `In-Reply-To` e `References`. O domínio é o da entrada de e-mail (`EMAIL_ENTRADA_DOMINIO`) ou, sem ela, o do remetente.
 - O e-mail nunca leva o conteúdo de mensagem nem de nota interna. Leva o aviso, o assunto do chamado, a previsão do SLA no fuso da conta e o link montado a partir de `configuracoes_conta.url_chamado_modelo`. O texto é puro, sem marca nem logo. O nome do remetente é o nome da conta.
 - O job só chama a API se houver e-mail pendente. A URL da API (`tickets_api_url`) e o segredo do cron (`tickets_cron_segredo`) ficam no Vault. Sem eles, o job não faz nada.
 - A rota interna confere o cabeçalho com `TICKETS_CRON_SEGREDO` em tempo constante. Sem o segredo correto, responde `401`.
@@ -460,9 +470,33 @@ notificação gravada (tickets.notificacoes)
 
 O job dispara quando há e-mail `pendente` vencido ou preso em `enviando` há mais de 10 minutos.
 
+### Resposta por e-mail
+
+Decisão em `docs/decisoes/0020-tramites-prazos-e-resposta-por-email.md`. Rotas e motivos em `docs/api.md` ("Resposta por e-mail"). Como ligar: `docs/como-rodar.md`. Vem desligada.
+
+```
+e-mail ao cliente ─► Reply-To: chamado+<token>@<domínio de entrada>
+cliente responde ─► provedor (Resend, MX do domínio) ─► POST /api/v1/webhooks/email
+                       assinatura ─► token ─► registro único ─► remetente ─► conteúdo ─► trâmite
+```
+
+- **Token.** HMAC-SHA256 de `email-chamado:<conta>:<chamado>` com `TICKETS_SESSAO_SEGREDO`, em base32 minúsculo (26 caracteres, 130 bits). O servidor o grava em `tickets.email_token` no primeiro envio (`tickets.definir_email_token`) e, ao receber, acha o chamado por `tickets.chamado_do_email_token` e **refaz o HMAC** para conferir. Duas funções `security definer` são a única passagem, porque o envio e a chegada não têm conta na sessão.
+- **Assinatura.** Padrão Svix: HMAC-SHA256 de `<svix-id>.<svix-timestamp>.<corpo>` com `EMAIL_WEBHOOK_SEGREDO`, tolerância de 5 minutos, comparação em tempo constante.
+- **Quem pode.** Cliente ativo da mesma empresa do chamado. O e-mail do próprio sistema e dos endereços do domínio de entrada são ignorados. Se o provedor informar DMARC com falha, é recusado.
+- **O que vira trâmite.** Só o texto novo (sem citação e sem assinatura), mascarado como na tela, mais os anexos que passam nas regras de anexo. Passa pelas mesmas regras da resposta pela tela (`responderPorEmail` em `servidor/rotas/tickets.js`): tira de Aguardando cliente, retoma o SLA e reabre o Resolvido dentro do prazo. Chamado Fechado não reabre.
+- **Uma vez só.** `emails_recebidos` tem `provedor_id` único e `message_id` único por conta. O processamento é por etapas e retomável: uma falha no meio devolve erro ao provedor e o reenvio recomeça da linha em `recebido`.
+- **Token inválido.** Só vai para o log do servidor (`email_recusado`): a tabela exige `conta_id`, e esse e-mail não tem conta.
+- **Limites.** 20 e-mails por remetente em 10 minutos. O aviso automático de chamado encerrado sai uma vez a cada 24 horas por pessoa e chamado. Retenção de 90 dias (`tickets-limpar-emails-recebidos`).
+- **Provedor.** `resend`: o webhook traz só os metadados; o texto, os cabeçalhos e os anexos são lidos pela API do Resend (`EMAIL_API_KEY`). `falso`: só para testes, com tudo no próprio webhook. A assinatura continua exigida.
+
+> A confirmar: a política de reenvio do webhook do Resend (tentativas e intervalos) e se ele mantém o `Message-ID` próprio dos e-mails enviados não foram confirmados pela documentação do provedor. O formato de `authentication.dmarc` na API de e-mail recebido também não.
+
+`POST /webhooks/email` é a primeira rota de webhook de **entrada**. Os webhooks de saída (princípio 6) continuam não implementados.
+
 ## Serviços externos
 
 - Envio de e-mail das notificações: provedor [A DEFINIR] (código pronto para `resend`; `mailpit` no ambiente local).
+- Recebimento de respostas por e-mail (opcional, desligado por padrão): Resend (webhook `email.received` e API de e-mail recebido), com um domínio de entrada de MX apontado para ele. Chamado só pelo servidor.
 - Armazenamento de anexos: Supabase Storage (bucket `ticket-anexos`).
 - Dados do CNPJ: BrasilAPI (`https://brasilapi.com.br/api/cnpj/v1`), chamada só pelo servidor, com limite de 3 segundos. Serviço público e gratuito, sem contrato. A BrasilAPI responde `429` ao `User-Agent` padrão do Node, por isso o servidor manda `user-agent: ClivDesk/1.0`. Testado em 13/12/2026: `POST /cnpj/consultar` com `00000000000191`, pela API ligada à homologação na nuvem, devolveu BANCO DO BRASIL SA, ATIVA. Provedor de reserva: não há (etapa 2).
 

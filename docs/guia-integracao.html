@@ -376,7 +376,7 @@ export function Layout({ children }) {
 <p class="q"><b>Quem:</b> cliente, atendente, gestor (não o token da conta). <b>Parâmetros:</b> <code>lida</code> (<code>true</code>/<code>false</code>), <code>pagina</code>, <code>por_pagina</code>.</p>
 <pre><code>200 { "dados": [{ "id", "tipo": "mensagem_publica", "lida": false, "ticket_id", "ticket_numero": 12,
                   "ticket_assunto": "Não consigo ver o relatório", "criado_em" }], "pagina": 1, "por_pagina": 25, "total": 1 }</code></pre>
-<p><b>Tipos:</b> <code>chamado_aberto</code>, <code>mensagem_cliente</code>, <code>mensagem_publica</code>, <code>aguardando_cliente</code>, <code>atribuido</code>, <code>escalado</code>, <code>resolvido</code>, <code>confirmado</code>, <code>reaberto</code>, <code>fechado</code>, <code>sla_alerta</code>, <code>sla_vencido</code>, <code>lembrete_resposta</code>, <code>fechado_automaticamente</code>. Quem fez a ação não é notificado. Parte delas também vai por e-mail.</p></div>
+<p><b>Tipos:</b> <code>chamado_aberto</code>, <code>mensagem_cliente</code>, <code>mensagem_publica</code>, <code>aguardando_cliente</code>, <code>atribuido</code>, <code>escalado</code>, <code>resolvido</code>, <code>confirmado</code>, <code>reaberto</code>, <code>fechado</code>, <code>prazo_prorrogado</code>, <code>email_recusado</code>, <code>sla_alerta</code>, <code>sla_vencido</code>, <code>lembrete_resposta</code>, <code>fechado_automaticamente</code>. Quem fez a ação não é notificado. Parte delas também vai por e-mail.</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/notificacoes/{id}/lida</h4>
 <p class="q"><b>Quem:</b> dono da notificação. <b>Resposta:</b> <code>200 { "id", "lida": true }</code>.</p></div>
@@ -416,9 +416,12 @@ export function Layout({ children }) {
   "aberto_por_id": "…", "aberto_por": { "id", "nome": "Maria Cliente", "id_externo": "u-100" },   // id_externo: código na sua plataforma
   "responsavel": { "id", "nome": "Ana Atendente" },        // null sem responsável
   "campos_extras": {}, "origem": "tela",                    // tela | api | chat
-  "sla": { "vence_em": "2026-12-05T16:00:00Z", "pausado": false, "alerta": false, "vencido": false },
+  "sla": { "vence_em": "2026-12-05T16:00:00Z", "pausado": false, "alerta": false, "vencido": false,
+           "vence_original_em": null, "prorrogacoes": 0 },     // os dois últimos só para o time
+  "expectativa_cliente_em": "2026-12-10",                        // data que o cliente espera (AAAA-MM-DD) ou null; não muda o prazo
   "primeira_resposta_em": null, "resolvido_em": null, "fechado_em": null,
   "motivo_fechamento": null, "reaberto_qtd": 0, "criado_em": "…", "atualizado_em": "…" }</code></pre>
+<p><code>expectativa_cliente_em</code> é só informação (desde 17/12/2026): quem abre o chamado a informa, de hoje até 1 ano, e ninguém a edita depois. Para o time, <code>sla.vence_original_em</code> é o prazo do nível antes da primeira prorrogação (<code>null</code> se nunca foi prorrogado) e <code>sla.prorrogacoes</code> conta as prorrogações. O cliente vê só <code>sla.vence_em</code>.</p>
 
 <h3>Quem faz o quê no ciclo de vida</h3>
 <table>
@@ -428,6 +431,7 @@ export function Layout({ children }) {
   <tr><td>Responder / nota interna</td><td>Só pública</td><td>Sim</td><td><code>POST /tickets/{id}/mensagens</code></td></tr>
   <tr><td>Pedir retorno do cliente (pausa o prazo)</td><td>—</td><td>Sim</td><td>mensagem com <code>aguardar_cliente</code> ou <code>PATCH</code></td></tr>
   <tr><td>Escalar de nível</td><td>—</td><td>Sim</td><td><code>POST /tickets/{id}/escalar</code></td></tr>
+  <tr><td>Prorrogar o prazo (com justificativa)</td><td>—</td><td>Só o responsável pelo chamado ou o Operador</td><td><code>POST /tickets/{id}/prorrogar</code></td></tr>
   <tr><td>Resolver</td><td>—</td><td>Sim</td><td><code>POST /tickets/{id}/resolver</code></td></tr>
   <tr><td>Confirmar solução (fecha)</td><td>Sim</td><td>—</td><td><code>POST /tickets/{id}/confirmar</code></td></tr>
   <tr><td>Reabrir</td><td>Sim</td><td>—</td><td><code>POST /tickets/{id}/reabrir</code></td></tr>
@@ -445,6 +449,7 @@ export function Layout({ children }) {
   <tr><td><code>prioridade</code></td><td>Não</td><td><code>baixa</code>, <code>normal</code> (padrão), <code>alta</code>, <code>urgente</code>. Do cliente, só vale se a política permitir</td></tr>
   <tr><td><code>campos_extras</code></td><td>Não</td><td>Objeto com as chaves de <code>campos_extras_schema</code> da categoria</td></tr>
   <tr><td><code>empresa_cliente_id</code></td><td>Só time</td><td>O cliente usa a própria empresa</td></tr>
+  <tr><td><code>expectativa_cliente_em</code></td><td>Não</td><td>Data <code>AAAA-MM-DD</code> para a qual o cliente precisa da entrega: de hoje até 1 ano, no fuso da conta. Não muda o prazo. Fora disso, <code>400 validacao</code> no campo <code>expectativa_cliente_em</code> (desde 17/12/2026)</td></tr>
 </table>
 <pre><code>201 { "id": "…", "numero": 12, "status": "novo", "nivel": "N1", "prioridade": "normal",
       "fila": { "id", "nome": "Básico" }, "sla_vence_em": "2026-12-05T16:00:00Z", "criado_em": "…" }</code></pre>
@@ -453,7 +458,7 @@ export function Layout({ children }) {
 
 <div class="rota"><h4><span class="m GET">GET</span>/tickets</h4>
 <p class="q"><b>Quem:</b> cliente (só os da própria empresa), atendente (os atribuídos a ele, os sem responsável das suas filas e das empresas da sua carteira e, se for a PM do cliente, todos os do cliente), gestor e token da conta (todos).</p>
-<p><b>Filtros (opcionais):</b> <code>status</code>, <code>nivel</code>, <code>prioridade</code>, <code>sla</code> (<code>no_prazo</code>, <code>alerta</code>, <code>vencido</code>), <code>fila_id</code>, <code>responsavel_id</code>, <code>empresa_cliente_id</code>, <code>numero</code> (número exato; aceita <code>123</code> ou <code>#123</code>; inválido dá <code>400</code> no campo <code>numero</code>), <code>cliente_id_externo</code> (código, na sua plataforma, de quem abriu), <code>empresa_id_externo</code> (código da empresa na sua plataforma), <code>categoria_id</code>, <code>situacao</code> (<code>abertos</code> ou <code>fechados</code>), <code>criado_de</code>, <code>criado_ate</code>, <code>busca</code> (assunto ou número, com ou sem <code>#</code>), <code>ordenar</code> (<code>sla_vence_em</code> padrão, <code>criado_em</code>, <code>atualizado_em</code>, <code>numero</code>, <code>prioridade</code>, <code>cliente</code> (nome de quem abriu), <code>assunto</code>, <code>responsavel</code>; <code>-</code> inverte), <code>pagina</code>, <code>por_pagina</code>.</p>
+<p><b>Filtros (opcionais):</b> <code>status</code>, <code>nivel</code>, <code>prioridade</code>, <code>sla</code> (<code>no_prazo</code>, <code>alerta</code>, <code>vencido</code>), <code>fila_id</code>, <code>responsavel_id</code>, <code>empresa_cliente_id</code>, <code>numero</code> (número exato; aceita <code>123</code> ou <code>#123</code>; inválido dá <code>400</code> no campo <code>numero</code>), <code>cliente_id_externo</code> (código, na sua plataforma, de quem abriu), <code>empresa_id_externo</code> (código da empresa na sua plataforma), <code>categoria_id</code>, <code>situacao</code> (<code>abertos</code> ou <code>fechados</code>), <code>criado_de</code>, <code>criado_ate</code>, <code>expectativa_de</code> e <code>expectativa_ate</code> (datas <code>AAAA-MM-DD</code>, sobre <code>expectativa_cliente_em</code>), <code>busca</code> (assunto ou número, com ou sem <code>#</code>), <code>ordenar</code> (<code>sla_vence_em</code> padrão, <code>criado_em</code>, <code>atualizado_em</code>, <code>numero</code>, <code>prioridade</code>, <code>cliente</code> (nome de quem abriu), <code>assunto</code>, <code>responsavel</code>, <code>expectativa_cliente_em</code>; <code>-</code> inverte), <code>pagina</code>, <code>por_pagina</code>.</p>
 <pre><code>curl "$BASE/tickets?situacao=abertos&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"
 200 { "dados": [ &lt;objeto chamado&gt; ], "pagina": 1, "por_pagina": 25, "total": 1 }
 
@@ -464,7 +469,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&amp;situacao=abertos" -H "Authoriza
 
 <div class="rota"><h4><span class="m GET">GET</span>/tickets/{id}</h4>
 <p class="q"><b>Quem:</b> quem vê o chamado (senão <code>404</code>).</p>
-<p>Objeto chamado mais <code>mensagens</code> (<code>id</code>, <code>tipo</code> <code>publica</code>/<code>nota_interna</code>, <code>corpo</code>, <code>autor_nome</code>, <code>autor_perfil</code>, <code>criado_em</code>), <code>anexos</code> e, só para o time, <code>eventos</code> (histórico), <code>pode_designar</code> (quem consulta pode escolher o responsável: gestor, token da conta ou a PM do cliente) e <code>carteira</code> (colaboradores da empresa, de onde a PM escolhe). O cliente nunca recebe notas internas, nem os anexos delas, nem esses campos.</p></div>
+<p>Objeto chamado mais <code>mensagens</code> (<code>id</code>, <code>tipo</code> <code>publica</code>/<code>nota_interna</code>, <code>corpo</code>, <code>autor_nome</code>, <code>autor_perfil</code>, <code>origem</code> (<code>tela</code>, <code>api</code> ou <code>email</code>), <code>criado_em</code>; o time recebe também <code>autor_cargos</code>), <code>anexos</code>, <code>prorrogacoes</code> (<code>vence_antes_em</code>, <code>vence_depois_em</code>, <code>justificativa</code>, <code>autor_nome</code>, <code>criado_em</code>; o cliente só as recebe se a conta deixar, em <code>prorrogacao_visivel_cliente</code>) e, só para o time, <code>eventos</code> (histórico), <code>responsavel.cargos</code>, <code>pode_designar</code> (quem consulta pode escolher o responsável: gestor, token da conta ou a PM do cliente) e <code>carteira</code> (colaboradores da empresa, de onde a PM escolhe). O cliente nunca recebe notas internas, nem os anexos delas, nem esses campos.</p></div>
 
 <div class="rota"><h4><span class="m PATCH">PATCH</span>/tickets/{id}</h4>
 <p class="q"><b>Quem:</b> atendente, gestor, token da conta. <b>Corpo</b> (opcional, combinável):</p>
@@ -482,9 +487,16 @@ curl "$BASE/tickets?cliente_id_externo=u-100&amp;situacao=abertos" -H "Authoriza
 <p class="q"><b>Quem:</b> time. <b>Corpo:</b> <code>nivel</code>* (<code>N1</code>, <code>N2</code>, <code>N3</code>), <code>motivo</code>* (até 2.000).</p>
 <p>Só em Novo ou Em atendimento. Vai para a fila do novo nível, sem responsável, o prazo recomeça e o motivo vira nota interna.</p></div>
 
+<div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/prorrogar</h4>
+<p class="q"><b>Quem:</b> o responsável pelo chamado, o Operador (papel Dono) e o token da conta. Outro atendente ou o Gestor recebem <code>403</code>; o cliente também. <b>Corpo:</b> <code>vence_em</code>* (data e hora ISO 8601, depois do prazo atual e de agora, no máximo daqui a 1 ano), <code>justificativa</code>* (15 a 1.000 caracteres; senhas e chaves são mascaradas).</p>
+<pre><code>curl -X POST $BASE/tickets/{id}/prorrogar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "vence_em": "2026-12-22T21:00:00Z", "justificativa": "O fornecedor pediu mais dois dias para liberar o acesso." }'
+200 &lt;objeto chamado, com sla.vence_em novo, sla.vence_original_em e sla.prorrogacoes&gt;</code></pre>
+<p>Só em chamado aberto (Novo, Em atendimento ou Aguardando cliente). Guarda o prazo original na primeira vez, refaz o alerta e registra cada mudança. Se a conta deixa (<code>prorrogacao_visivel_cliente</code>, padrão ligado), o cliente é notificado e recebe e-mail com o motivo. Escalar ou reabrir depois começa um prazo novo. <b>Erros:</b> <code>400 validacao</code> (<code>vence_em</code> ou <code>justificativa</code>), <code>403 sem_permissao</code>, <code>404</code>, <code>409 transicao_invalida</code> (Resolvido ou Fechado).</p></div>
+
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/mensagens</h4>
 <p class="q"><b>Quem:</b> cliente (só pública) e time. <b>Corpo:</b> <code>corpo</code>* (1 a 20.000), <code>tipo</code> (<code>publica</code> padrão ou <code>nota_interna</code>), <code>aguardar_cliente</code> (booleano, resposta pública do time), <code>anexo_ids</code> (até 10).</p>
-<pre><code>201 { "mensagem": { "id", "tipo", "corpo", "corpo_mascarado", "autor_id", "criado_em" },
+<pre><code>201 { "mensagem": { "id", "tipo", "corpo", "corpo_mascarado", "autor_id", "origem", "criado_em" },
       "status_ticket": "aguardando_cliente" }</code></pre>
 <p>Resposta do cliente em "aguardando cliente" volta o chamado para Em atendimento e retoma o prazo.</p></div>
 
@@ -497,6 +509,29 @@ curl "$BASE/tickets?cliente_id_externo=u-100&amp;situacao=abertos" -H "Authoriza
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/reabrir</h4>
 <p class="q"><b>Quem:</b> cliente. <b>Corpo:</b> <code>motivo</code>* (1 a 5.000). Só de Resolvido, dentro do prazo de reabertura.</p>
 <p><b>Erros:</b> <code>409 reabertura_desativada</code>, <code>409 prazo_reabertura_expirado</code>.</p></div>
+
+<h3>Resposta do cliente por e-mail</h3>
+<p>Desde 17/12/2026, o cliente pode responder o e-mail de aviso do chamado e a resposta vira uma mensagem pública (<code>origem: "email"</code>). Vem <b>desligada</b>: o administrador do sistema liga com um domínio de entrada e um provedor de e-mail (Resend). Desligada, os e-mails saem sem endereço de resposta.</p>
+<ul>
+  <li><b>Assunto dos e-mails:</b> todo e-mail do chamado tem o assunto <code>Chamado #&lt;número&gt;: &lt;assunto do chamado&gt;</code>. Antes, o assunto trazia o tipo do aviso (por exemplo "aberto"); esse título agora é a primeira linha do corpo. Quem filtra e-mails do sistema pelo assunto precisa ajustar a regra.</li>
+  <li><b>Quem pode responder:</b> um cliente ativo da <b>mesma empresa</b> do chamado, não só quem o abriu. Outros remetentes são recusados.</li>
+  <li><b>O que acontece:</b> só o texto novo vira mensagem (sem a conversa citada e sem a assinatura), com senhas e chaves mascaradas. Em "Aguardando cliente", o chamado volta a Em atendimento e o prazo retoma. Um chamado Resolvido, dentro do prazo de reabertura e com a reabertura permitida, é reaberto. <b>Chamado Fechado não reabre</b>: nada é gravado e a pessoa recebe um e-mail com o link para abrir outro. Os anexos seguem as regras e os limites dos anexos da tela.</li>
+</ul>
+
+<div class="rota"><h4><span class="m POST">POST</span>/webhooks/email</h4>
+<p class="q"><b>Quem:</b> só o provedor de e-mail (rota pública, sem token). A assinatura do aviso (<code>svix-id</code>, <code>svix-timestamp</code>, <code>svix-signature</code>) é a prova. Você não chama esta rota.</p>
+<pre><code>200 { "status": "processado" }
+200 { "status": "ignorado", "motivo": "resposta_automatica" }
+200 { "status": "recusado", "motivo": "remetente_desconhecido" }</code></pre>
+<p><b>Erros:</b> <code>401 nao_autenticado</code> (assinatura inválida), <code>404</code> (entrada de e-mail desligada), <code>500 erro_interno</code> (falha ao processar: o provedor tenta de novo). Um token de endereço que não confere responde <code>recusado</code> com <code>token_invalido</code> e vai só para o log do servidor.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/emails-recebidos</h4>
+<p class="q"><b>Quem:</b> o Operador (papel Dono) e o token da conta. <b>Parâmetros:</b> <code>pagina</code>, <code>por_pagina</code>.</p>
+<pre><code>200 { "dados": [{ "id", "de": "estranho@exemplo.com", "assunto", "status": "recusado",
+                  "motivo": "remetente_desconhecido", "motivo_texto": "Quem escreveu não é cliente ativo da empresa deste chamado.",
+                  "recebido_em", "ticket": { "id", "numero": 12, "assunto" } }],
+      "pagina": 1, "por_pagina": 25, "total": 1 }</code></pre>
+<p>Os e-mails recusados ou ignorados dos últimos 30 dias, com o motivo. Os registros saem do banco em 90 dias. Um e-mail recusado por remetente desconhecido ou não confirmado também notifica o responsável (ou a fila) com <code>email_recusado</code>.</p></div>
 
 <!-- ============================================================ 11 -->
 <h2>11. Anexos</h2>
@@ -759,8 +794,9 @@ POST   /documentos/modelo/pastas/{id}/arquivar                   tira a pasta (e
 <div class="rota"><h4><span class="m GET">GET</span> <span class="m PUT">PUT</span>/configuracoes</h4>
 <pre><code>{ "dias_encerramento_auto": 5, "dias_reabertura": 7, "tamanho_max_anexo_mb": 20,
   "limite_requisicoes_min": 600, "mensagem_deflexao": null,
-  "url_chamado_modelo": "https://app.suaempresa.com/suporte/chamados/{id}" }</code></pre>
-<p><code>url_chamado_modelo</code>: link do chamado nos e-mails, com <code>{id}</code> no lugar do id.</p></div>
+  "url_chamado_modelo": "https://app.suaempresa.com/suporte/chamados/{id}",
+  "prorrogacao_visivel_cliente": true }</code></pre>
+<p><code>url_chamado_modelo</code>: link do chamado nos e-mails, com <code>{id}</code> no lugar do id. <code>prorrogacao_visivel_cliente</code> (booleano, padrão <code>true</code>): ligado, o cliente vê as prorrogações do prazo com o motivo e recebe e-mail; desligado, vê só a previsão nova.</p></div>
 
 <!-- ============================================================ 18 -->
 <h2>18. Administração (papéis, políticas e logs)</h2>
@@ -889,7 +925,7 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
 
 <div class="rota"><h4><span class="m GET">GET</span>/usuarios/{id}/exportacao</h4>
 <p class="q"><b>Quem:</b> gestor e token da conta.</p>
-<p>Dados do usuário: cadastro, chamados abertos, mensagens escritas, anexos enviados, documentos enviados em Meus documentos (só os dados do arquivo), notificações e e-mails.</p></div>
+<p>Dados do usuário: cadastro, chamados abertos, mensagens escritas, anexos enviados, documentos enviados em Meus documentos (só os dados do arquivo), notificações, e-mails enviados e e-mails recebidos (remetente, assunto, situação e data).</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/usuarios/{id}/anonimizar</h4>
 <p class="q"><b>Quem:</b> gestor e token da conta.</p>
@@ -975,7 +1011,7 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><th style="width:32%">Item</th><th>Hoje</th><th style="width:24%">Previsto</th></tr>
   <tr><td>Webhooks (avisar a sua plataforma quando algo muda)</td><td>Não existem. Consulte a API (ex.: <code>GET /tickets?ordenar=-atualizado_em</code>).</td><td>Fase 5</td></tr>
   <tr><td>Tokens de API com escopos</td><td>Um único token por conta, com acesso total.</td><td>Fase 5</td></tr>
-  <tr><td>Receber chamados por e-mail</td><td>O sistema só envia e-mails.</td><td>Fase 5</td></tr>
+  <tr><td>Receber chamados por e-mail</td><td>Abrir chamado por e-mail não existe. Responder um chamado existente por e-mail já funciona (desde 17/12/2026, opcional e desligado por padrão; veja a seção 10).</td><td>Fase 5 (abrir chamado)</td></tr>
   <tr><td>Tempo real</td><td>Consulta periódica (chat a cada 2 s).</td><td>Avaliar Supabase Realtime</td></tr>
   <tr><td>Widget de chat para qualquer site (script)</td><td>O chat flutuante vem dentro do componente React, ou é feito pela API.</td><td>Em avaliação</td></tr>
   <tr><td>WhatsApp</td><td>Não há integração.</td><td>Em avaliação</td></tr>

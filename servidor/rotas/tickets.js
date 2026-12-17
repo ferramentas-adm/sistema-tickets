@@ -2,11 +2,12 @@
 // mensagens, resolver, confirmar e reabrir.
 import { AVISO_SEGREDO, mascararSegredos } from "../../compartilhado/mascarar.js";
 import { ErroApi, invalido, semPermissao, transicaoInvalida } from "../../compartilhado/http.js";
+import { hojeNoFuso, motivoDataEsperada } from "../../compartilhado/prazos.js";
 import { comConta } from "../db.js";
 import { distribuirTicket, ehPmDoCliente, naCarteira } from "../distribuicao.js";
 import { evento, notificar, notificarCliente, notificarFila, notificarResponsavelOuFila } from "../eventos.js";
 import { autorId, carregarTicket, ehAtendente, ehCliente, ehMembroDaFila, ehTime, exigir, filtroVisibilidade, tem, } from "../permissoes.js";
-import { atendentesDaEmpresa } from "./cargos.js";
+import { atendentesDaEmpresa, exigirOperador } from "./cargos.js";
 import { politicas } from "./fase1.js";
 import { NIVEIS, paginacao, PRIORIDADES, STATUS, texto, umDe, UUID, uuid } from "../util.js";
 
@@ -40,6 +41,8 @@ function ticketSaida(t) {
             alerta: t.sla_alerta_enviado,
             vencido: t.sla_vencido,
         },
+        // Para quando o cliente disse que precisa (AAAA-MM-DD). Não é prazo.
+        expectativa_cliente_em: t.expectativa_cliente_em ? t.expectativa_cliente_em.toISOString().slice(0, 10) : null,
         primeira_resposta_em: t.primeira_resposta_em,
         resolvido_em: t.resolvido_em,
         fechado_em: t.fechado_em,
@@ -49,6 +52,13 @@ function ticketSaida(t) {
         atualizado_em: t.atualizado_em,
     };
 }
+
+/** Chamado como o time vê: inclui o prazo original e quantas vezes ele foi prorrogado. */
+function ticketDoTime(t) {
+    const r = ticketSaida(t);
+    return { ...r, sla: { ...r.sla, vence_original_em: t.sla_vence_original_em, prorrogacoes: t.prorrogacoes_qtd } };
+}
+const saidaPara = (c) => (ehCliente(c) ? ticketSaida : ticketDoTime);
 
 async function recarregar(tx, id) {
     const [t] = await tx `
@@ -139,6 +149,7 @@ export async function criarTicket(c, corpo) {
     const descricao = mascarar(texto(corpo, "descricao", { obrigatorio: true, min: 10, max: 20000 }), avisos);
     // Cliente não escolhe prioridade (só o time muda prioridade).
     const prioridadePedida = umDe(corpo, "prioridade", PRIORIDADES) ?? "normal";
+    const expectativa = corpo.expectativa_cliente_em || corpo.expectativa_cliente_em === 0 ? corpo.expectativa_cliente_em : null;
 
     const extrasBrutos = corpo.campos_extras ?? {};
     if (typeof extrasBrutos !== "object" || extrasBrutos === null || Array.isArray(extrasBrutos)) {
@@ -157,6 +168,12 @@ export async function criarTicket(c, corpo) {
     return await comConta(c.contaId, async (tx) => {
         // Cliente só escolhe a prioridade se a política da conta permitir.
         const prioridade = ehCliente(c) && !(await politicas(tx, c.contaId))["cliente.pode_definir_prioridade"] ? "normal" : prioridadePedida;
+        if (expectativa !== null) {
+            const [conta] = await tx `select fuso_padrao from tickets.contas where id = ${c.contaId}`;
+            const motivo = motivoDataEsperada(expectativa, hojeNoFuso(conta.fuso_padrao));
+            if (motivo)
+                throw invalido("expectativa_cliente_em", motivo);
+        }
         const cat = await destinoDoChamado(tx, categoriaId);
         const schema = cat.campos_extras_schema;
         const extras = {};
@@ -195,6 +212,7 @@ export async function criarTicket(c, corpo) {
             fila_id: cat.fila_padrao_id,
             prioridade,
             campos_extras: tx.json(extras),
+            expectativa_cliente_em: expectativa,
             origem: c.sistema ? "api" : "tela",
         })}
       returning *`;
@@ -254,6 +272,11 @@ export async function listarTickets(c, url) {
             throw invalido(campo, `${campo} precisa ser uma data ISO 8601.`);
     }
 
+    for (const campo of ["expectativa_de", "expectativa_ate"]) {
+        if (p[campo] && (!/^\d{4}-\d{2}-\d{2}$/.test(p[campo]) || Number.isNaN(Date.parse(p[campo]))))
+            throw invalido(campo, `${campo} precisa ser uma data AAAA-MM-DD.`);
+    }
+
     const ordemPedida = p.ordenar ?? "sla_vence_em";
     const desc = ordemPedida.startsWith("-");
     const campoOrdem = desc ? ordemPedida.slice(1) : ordemPedida;
@@ -268,6 +291,7 @@ export async function listarTickets(c, url) {
             cliente: tx `lower(ab.nome)`,
             assunto: tx `lower(t.assunto)`,
             responsavel: tx `lower(r.nome)`,
+            expectativa_cliente_em: tx `t.expectativa_cliente_em`,
         };
         const coluna = colunas[campoOrdem];
         if (!coluna)
@@ -303,6 +327,8 @@ export async function listarTickets(c, url) {
         ${p.empresa_id_externo ? tx `and e.id_externo = ${p.empresa_id_externo.trim()}` : tx ``}
         ${p.criado_de ? tx `and t.criado_em >= ${p.criado_de}` : tx ``}
         ${p.criado_ate ? tx `and t.criado_em <= ${p.criado_ate}` : tx ``}
+        ${p.expectativa_de ? tx `and t.expectativa_cliente_em >= ${p.expectativa_de}` : tx ``}
+        ${p.expectativa_ate ? tx `and t.expectativa_cliente_em <= ${p.expectativa_ate}` : tx ``}
         ${sla === "vencido" ? tx `and t.sla_vencido` : tx ``}
         ${sla === "alerta" ? tx `and t.sla_alerta_enviado and not t.sla_vencido` : tx ``}
         ${sla === "no_prazo" ? tx `and not t.sla_alerta_enviado and not t.sla_vencido` : tx ``}
@@ -311,7 +337,7 @@ export async function listarTickets(c, url) {
       limit ${porPagina} offset ${offset}`;
 
         return {
-            dados: linhas.map(ticketSaida),
+            dados: linhas.map(saidaPara(c)),
             pagina,
             por_pagina: porPagina,
             total: linhas.length ? Number(linhas[0].total) : 0,
@@ -321,6 +347,16 @@ export async function listarTickets(c, url) {
 
 // ---------------------------------------------------------------- detalhar
 
+/** Nomes dos cargos da pessoa, na ordem da conta. */
+const nomesDosCargos = (tx, usuario) => tx `array(select g.nome from tickets.usuario_cargos uc
+  join tickets.cargos g on g.id = uc.cargo_id where uc.usuario_id = ${usuario} order by g.ordem)`;
+
+/** A conta deixa o cliente ver as prorrogações e o motivo (padrão: sim)? */
+async function prorrogacaoVisivel(tx) {
+    const [cfg] = await tx `select prorrogacao_visivel_cliente from tickets.configuracoes_conta`;
+    return cfg?.prorrogacao_visivel_cliente ?? true;
+}
+
 export async function detalharTicket(c, id) {
     return await comConta(c.contaId, async (tx) => {
         await carregarTicket(tx, c, id);
@@ -329,7 +365,8 @@ export async function detalharTicket(c, id) {
 
         // Nota interna nunca aparece para o cliente.
         const mensagens = await tx `
-      select m.id, m.tipo, m.corpo, m.corpo_mascarado, m.autor_id, u.nome as autor_nome, u.perfil as autor_perfil, m.criado_em
+      select m.id, m.tipo, m.corpo, m.corpo_mascarado, m.autor_id, u.nome as autor_nome, u.perfil as autor_perfil, m.origem, m.criado_em
+        ${cliente ? tx `` : tx `, ${nomesDosCargos(tx, tx `m.autor_id`)} as autor_cargos`}
       from tickets.ticket_mensagens m left join tickets.usuarios u on u.id = m.autor_id
       where m.ticket_id = ${id} ${cliente ? tx `and m.tipo <> 'nota_interna'` : tx ``}
       order by m.criado_em, m.id`;
@@ -342,12 +379,22 @@ export async function detalharTicket(c, id) {
                        and (a.mensagem_id is not null or a.enviado_por_id = ${c.usuario.id})` : tx ``}
       order by a.criado_em`;
 
-        const resposta = { ...ticketSaida(t), mensagens, anexos };
+        const resposta = { ...saidaPara(c)(t), mensagens, anexos };
+        if (!cliente || await prorrogacaoVisivel(tx)) {
+            resposta.prorrogacoes = await tx `
+        select p.id, p.vence_antes_em, p.vence_depois_em, p.justificativa, u.nome as autor_nome, p.criado_em
+        from tickets.prazo_prorrogacoes p left join tickets.usuarios u on u.id = p.autor_id
+        where p.ticket_id = ${id} order by p.criado_em, p.vence_depois_em`;
+        }
         if (!cliente) {
             resposta.eventos = await tx `
         select ev.id, ev.tipo, ev.de, ev.para, ev.dados, ev.autor_id, u.nome as autor_nome, ev.criado_em
         from tickets.ticket_eventos ev left join tickets.usuarios u on u.id = ev.autor_id
         where ev.ticket_id = ${id} order by ev.criado_em, ev.id`;
+            if (resposta.responsavel) {
+                const [r] = await tx `select ${nomesDosCargos(tx, tx `${t.responsavel_id}::uuid`)} as cargos`;
+                resposta.responsavel.cargos = r.cargos;
+            }
             // Quem designa (a PM do cliente e quem administra) escolhe entre os colaboradores da carteira.
             resposta.pode_designar = ABERTOS.includes(t.status) &&
                 (!ehAtendente(c) || await ehPmDoCliente(tx, c.usuario.id, t.empresa_cliente_id));
@@ -517,7 +564,7 @@ export async function alterarTicket(c, id, corpo) {
         if (responsavel !== undefined && responsavel !== t.responsavel_id)
             await atribuir(tx, c, t, responsavel);
 
-        return ticketSaida(await recarregar(tx, id));
+        return saidaPara(c)(await recarregar(tx, id));
     });
 }
 
@@ -538,7 +585,7 @@ export async function assumirTicket(c, id) {
         }
         if (t.status === "novo")
             await mudarStatus(tx, c, t, "em_atendimento", {}, { gatilho: "assumir" });
-        return ticketSaida(await recarregar(tx, id));
+        return saidaPara(c)(await recarregar(tx, id));
     });
 }
 
@@ -549,11 +596,73 @@ export async function escalarTicket(c, id, corpo) {
     return await comConta(c.contaId, async (tx) => {
         const t = await carregarTicket(tx, c, id, true);
         await escalar(tx, c, t, nivel, motivo);
-        return ticketSaida(await recarregar(tx, id));
+        return saidaPara(c)(await recarregar(tx, id));
+    });
+}
+
+// ---------------------------------------------------------------- prorrogar o prazo
+
+const UM_ANO_MS = 366 * 86_400_000;
+
+/** POST /tickets/:id/prorrogar { vence_em, justificativa } — muda o prazo, guardando o original. */
+export async function prorrogarTicket(c, id, corpo) {
+    exigir(ehTime(c), "Só o time prorroga o prazo.");
+    return await comConta(c.contaId, async (tx) => {
+        const t = await carregarTicket(tx, c, id, true);
+        if (!c.usuario || t.responsavel_id !== c.usuario.id)
+            exigirOperador(c, "Só o responsável pelo chamado ou o Operador prorroga o prazo.");
+        if (!ABERTOS.includes(t.status))
+            throw transicaoInvalida("Só é possível prorrogar chamados abertos.");
+
+        const vence = new Date(typeof corpo.vence_em === "string" ? corpo.vence_em : NaN);
+        if (Number.isNaN(vence.getTime()))
+            throw invalido("vence_em", "Informe a nova data e hora (ISO 8601).");
+        if (vence <= new Date() || vence <= t.sla_vence_em)
+            throw invalido("vence_em", "O novo prazo precisa ser depois do prazo atual e de agora.");
+        if (vence - Date.now() > UM_ANO_MS)
+            throw invalido("vence_em", "O novo prazo pode ser no máximo daqui a 1 ano.");
+        const avisos = { mascarado: false };
+        const justificativa = mascarar(texto(corpo, "justificativa", { obrigatorio: true, min: 15, max: 1000 }), avisos);
+
+        await tx `select tickets.sla_prorrogar(${t.id}, ${vence}, ${justificativa}, ${autorId(c)})`;
+        if (await prorrogacaoVisivel(tx))
+            await notificarCliente(tx, t, "prazo_prorrogado");
+        return comAviso(ticketDoTime(await recarregar(tx, id)), avisos);
     });
 }
 
 // ---------------------------------------------------------------- mensagens
+
+const origemDe = (c) => (c.sistema ? "api" : "tela");
+
+async function inserirMensagem(tx, c, t, { tipo = "publica", corpo, mascarado, origem = origemDe(c) }) {
+    const [m] = await tx `
+      insert into tickets.ticket_mensagens (conta_id, ticket_id, autor_id, tipo, corpo, corpo_mascarado, origem)
+      values (${t.conta_id}, ${t.id}, ${autorId(c)}, ${tipo}, ${corpo}, ${mascarado}, ${origem})
+      returning id, tipo, corpo, corpo_mascarado, autor_id, origem, criado_em`;
+    return m;
+}
+
+/** Resposta do cliente, pela tela ou por e-mail: tira da espera, retoma o SLA e avisa quem atende. */
+async function aposMensagemDoCliente(tx, c, t) {
+    if (t.status === "aguardando_cliente") {
+        await mudarStatus(tx, c, t, "em_atendimento", {}, { gatilho: "mensagem_cliente" });
+        await tx `select tickets.sla_retomar(${t.id}, now(), ${autorId(c)})`;
+    }
+    await notificarResponsavelOuFila(tx, t, "mensagem_cliente", autorId(c));
+}
+
+/** Resposta do cliente por e-mail num chamado já travado: reabre o resolvido ou só acrescenta a mensagem. */
+export async function responderPorEmail(tx, c, t, { corpo, mascarado }) {
+    if (t.status === "fechado")
+        throw transicaoInvalida("Chamado fechado. Abra um novo chamado.");
+    if (t.status === "resolvido")
+        return reabrir(tx, c, t, { corpo, mascarado, origem: "email", motivo: "Resposta por e-mail" });
+    const m = await inserirMensagem(tx, c, t, { corpo, mascarado, origem: "email" });
+    await evento(tx, c, t, "mensagem", null, null, { mensagem_id: m.id, tipo: "publica", origem: "email" });
+    await aposMensagemDoCliente(tx, c, t);
+    return m;
+}
 
 export async function criarMensagem(c, id, corpo) {
     const tipo = umDe(corpo, "tipo", ["publica", "nota_interna"]) ?? "publica";
@@ -580,10 +689,7 @@ export async function criarMensagem(c, id, corpo) {
             throw transicaoInvalida("Chamado resolvido. Use reabrir ou confirmar a solução.");
         }
 
-        const [m] = await tx `
-      insert into tickets.ticket_mensagens (conta_id, ticket_id, autor_id, tipo, corpo, corpo_mascarado)
-      values (${t.conta_id}, ${t.id}, ${autorId(c)}, ${tipo}, ${textoFinal}, ${avisos.mascarado})
-      returning id, tipo, corpo, corpo_mascarado, autor_id, criado_em`;
+        const m = await inserirMensagem(tx, c, t, { tipo, corpo: textoFinal, mascarado: avisos.mascarado });
 
         for (const anexoId of anexoIds) {
             const [a] = await tx `
@@ -598,12 +704,7 @@ export async function criarMensagem(c, id, corpo) {
         await evento(tx, c, t, "mensagem", null, null, { mensagem_id: m.id, tipo });
 
         if (ehCliente(c)) {
-            if (t.status === "aguardando_cliente") {
-                // Cliente respondeu: volta para Em atendimento e o SLA retoma.
-                await mudarStatus(tx, c, t, "em_atendimento", {}, { gatilho: "mensagem_cliente" });
-                await tx `select tickets.sla_retomar(${t.id}, now(), ${autorId(c)})`;
-            }
-            await notificarResponsavelOuFila(tx, t, "mensagem_cliente", autorId(c));
+            await aposMensagemDoCliente(tx, c, t);
         }
         else if (tipo === "publica") {
             if (!t.primeira_resposta_em && c.usuario) {
@@ -635,15 +736,13 @@ export async function resolverTicket(c, id, corpo) {
         const t = await carregarTicket(tx, c, id, true);
         if (t.status !== "em_atendimento")
             throw transicaoInvalida("Só chamados Em atendimento podem ser resolvidos.");
-        await tx `
-      insert into tickets.ticket_mensagens (conta_id, ticket_id, autor_id, tipo, corpo, corpo_mascarado)
-      values (${t.conta_id}, ${t.id}, ${autorId(c)}, 'publica', ${mensagem}, ${avisos.mascarado})`;
+        await inserirMensagem(tx, c, t, { corpo: mensagem, mascarado: avisos.mascarado });
         if (!t.primeira_resposta_em && c.usuario) {
             await tx `update tickets.tickets set primeira_resposta_em = now() where id = ${t.id}`;
         }
         await mudarStatus(tx, c, t, "resolvido", { resolvido_em: new Date() });
         await notificarCliente(tx, t, "resolvido");
-        return comAviso(ticketSaida(await recarregar(tx, id)), avisos);
+        return comAviso(saidaPara(c)(await recarregar(tx, id)), avisos);
     });
 }
 
@@ -655,8 +754,30 @@ export async function confirmarTicket(c, id) {
             throw transicaoInvalida("Só chamados Resolvidos podem ser confirmados.");
         await mudarStatus(tx, c, t, "fechado", { fechado_em: new Date(), motivo_fechamento: "confirmado_pelo_cliente" });
         await notificarResponsavelOuFila(tx, t, "confirmado", autorId(c));
-        return ticketSaida(await recarregar(tx, id));
+        return saidaPara(c)(await recarregar(tx, id));
     });
+}
+
+/** Reabre o chamado Resolvido, se a conta deixa e o prazo não passou. Confere tudo antes de gravar. */
+async function reabrir(tx, c, t, { corpo, mascarado, origem, motivo = corpo }) {
+    if (t.status !== "resolvido")
+        throw transicaoInvalida("Só chamados Resolvidos podem ser reabertos.");
+    const pol = await politicas(tx, c.contaId);
+    if (!pol["reabertura.permitida"])
+        throw new ErroApi(409, "reabertura_desativada", "Esta conta não permite reabrir chamados. Abra um novo chamado.");
+    const [prazo] = await tx `
+      select ${t.resolvido_em}::timestamptz + make_interval(days => coalesce(cfg.dias_reabertura, 7)) >= now() as dentro
+      from (select 1) x left join tickets.configuracoes_conta cfg on cfg.conta_id = ${t.conta_id}`;
+    if (!prazo.dentro)
+        throw new ErroApi(409, "prazo_reabertura_expirado", "O prazo para reabrir acabou. Abra um novo chamado.");
+    const m = await inserirMensagem(tx, c, t, { corpo, mascarado, origem });
+    await mudarStatus(tx, c, t, "em_atendimento", { resolvido_em: null, reaberto_qtd: t.reaberto_qtd + 1 }, { gatilho: "reabertura" });
+    await evento(tx, c, t, "reaberto", "resolvido", "em_atendimento", { motivo });
+    await tx `select tickets.sla_iniciar(${t.id}, now(), 'reabertura', ${autorId(c)})`;
+    if (pol["geral.remover_avaliacao_ao_reabrir"])
+        await tx `delete from tickets.avaliacoes where origem = 'chamado' and ticket_id = ${t.id}`;
+    await notificarResponsavelOuFila(tx, t, "reaberto", autorId(c));
+    return m;
 }
 
 export async function reabrirTicket(c, id, corpo) {
@@ -665,27 +786,8 @@ export async function reabrirTicket(c, id, corpo) {
     const motivo = mascarar(texto(corpo, "motivo", { obrigatorio: true, min: 1, max: 5000 }), avisos);
     return await comConta(c.contaId, async (tx) => {
         const t = await carregarTicket(tx, c, id, true);
-        if (t.status !== "resolvido")
-            throw transicaoInvalida("Só chamados Resolvidos podem ser reabertos.");
-        const pol = await politicas(tx, c.contaId);
-        if (!pol["reabertura.permitida"])
-            throw new ErroApi(409, "reabertura_desativada", "Esta conta não permite reabrir chamados. Abra um novo chamado.");
-        const [prazo] = await tx `
-      select ${t.resolvido_em}::timestamptz + make_interval(days => coalesce(cfg.dias_reabertura, 7)) >= now() as dentro
-      from (select 1) x left join tickets.configuracoes_conta cfg on cfg.conta_id = ${t.conta_id}`;
-        if (!prazo.dentro) {
-            throw new ErroApi(409, "prazo_reabertura_expirado", "O prazo para reabrir acabou. Abra um novo chamado.");
-        }
-        await tx `
-      insert into tickets.ticket_mensagens (conta_id, ticket_id, autor_id, tipo, corpo, corpo_mascarado)
-      values (${t.conta_id}, ${t.id}, ${autorId(c)}, 'publica', ${motivo}, ${avisos.mascarado})`;
-        await mudarStatus(tx, c, t, "em_atendimento", { resolvido_em: null, reaberto_qtd: t.reaberto_qtd + 1 }, { gatilho: "reabertura" });
-        await evento(tx, c, t, "reaberto", "resolvido", "em_atendimento", { motivo });
-        await tx `select tickets.sla_iniciar(${t.id}, now(), 'reabertura', ${autorId(c)})`;
-        if (pol["geral.remover_avaliacao_ao_reabrir"])
-            await tx `delete from tickets.avaliacoes where origem = 'chamado' and ticket_id = ${t.id}`;
-        await notificarResponsavelOuFila(tx, t, "reaberto", autorId(c));
-        return comAviso(ticketSaida(await recarregar(tx, id)), avisos);
+        await reabrir(tx, c, t, { corpo: motivo, mascarado: avisos.mascarado });
+        return comAviso(saidaPara(c)(await recarregar(tx, id)), avisos);
     });
 }
 

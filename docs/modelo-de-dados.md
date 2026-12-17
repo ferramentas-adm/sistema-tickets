@@ -1,6 +1,8 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261217000100`).
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261218000100`).
+
+> A migration `20261218000100_tramites_prazos_email.sql` (decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-email.md`) acrescenta a data esperada pelo cliente, a prorrogação do prazo e a resposta por e-mail: colunas novas em `tickets`, `ticket_mensagens`, `email_envios` e `configuracoes_conta`; tabelas `prazo_prorrogacoes` e `emails_recebidos`; o valor `prazo_prorrogado` em `tipo_evento`; e o job `tickets-limpar-emails-recebidos`. **Não foi aplicada em nenhum banco compartilhado**: espera a aprovação do usuário. O teste pgTAP `11_tramites_prazos_email.test.sql` planeja 35 testes. > A confirmar: o resultado da execução; este documento não registra nenhuma rodada.
 
 > A migration `20261217000100_cargos_e_carteira.sql` (cargos, carteira de clientes e chamado sem categoria; decisão `docs/decisoes/0019-cargos-carteira-e-pm.md`) cria `cargos`, `convite_cargos`, `usuario_cargos` e `carteira_clientes` e tira o `not null` de `tickets.categoria_id`. **Não foi aplicada na homologação**: espera a aprovação do usuário. Foi aplicada só em um banco local de teste (Postgres 17 nativo, sem Docker), onde o teste pgTAP `10_cargos_e_carteira.test.sql` (25 testes) passou. No total, pgTAP 163 ok em 10 arquivos.
 
@@ -17,7 +19,7 @@ Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migratio
 - Toda tabela tem `conta_id`, exceto `contas`, que é a própria conta, `cnpj_consultas` (cache global de CNPJ, exceção aprovada em 13/12/2026; veja a seção "CNPJ" e a decisão `docs/decisoes/0017-cache-global-de-cnpj-sem-conta-id.md`) e `gestores_produto` (quem usa o painel da plataforma, segunda exceção aprovada em 13/12/2026; veja "Login autônomo" e a decisão `docs/decisoes/0018-cadastro-interno-sem-administrador.md`). Em `configuracoes_conta` e `ticket_contadores`, `conta_id` é a chave primária.
 - Chave primária `id` do tipo `uuid` (`gen_random_uuid()`), salvo onde indicado.
 - Datas em `timestamptz` (UTC). Fuso padrão `America/Sao_Paulo`.
-- Todas as tabelas têm `criado_em` e `atualizado_em` (gatilho `definir_atualizado_em`), exceto `ticket_eventos`, `pausas`, `avaliacoes`, `log_acessos` e `relatorios_personalizados`, que são registros e não têm `atualizado_em`. As tabelas de Meus documentos (`pastas_modelo`, `pastas_documentos`, `documentos` e `documentos_eventos`) também não têm `atualizado_em`, e `documentos_eventos` tem `id` `bigint` e não tem `unique (conta_id, id)` (`pausas` nem tem `criado_em`: usa `inicio` e `fim`). As tabelas de ligação `empresa_produtos` e `artigo_produtos` também não têm `atualizado_em`, nem `id` próprio: a chave primária é o par de ids (`artigo_produtos` não tem `criado_em`). O mesmo vale para `convite_cargos`, `usuario_cargos` e `carteira_clientes` (com `criado_em`).
+- Todas as tabelas têm `criado_em` e `atualizado_em` (gatilho `definir_atualizado_em`), exceto `ticket_eventos`, `pausas`, `avaliacoes`, `log_acessos`, `relatorios_personalizados` e `prazo_prorrogacoes`, que são registros e não têm `atualizado_em`. `emails_recebidos` também não tem `atualizado_em` e usa `recebido_em` no lugar de `criado_em`. As tabelas de Meus documentos (`pastas_modelo`, `pastas_documentos`, `documentos` e `documentos_eventos`) também não têm `atualizado_em`, e `documentos_eventos` tem `id` `bigint` e não tem `unique (conta_id, id)` (`pausas` nem tem `criado_em`: usa `inicio` e `fim`). As tabelas de ligação `empresa_produtos` e `artigo_produtos` também não têm `atualizado_em`, nem `id` próprio: a chave primária é o par de ids (`artigo_produtos` não tem `criado_em`). O mesmo vale para `convite_cargos`, `usuario_cargos` e `carteira_clientes` (com `criado_em`).
 - Cada tabela com `conta_id` tem `unique (conta_id, id)`. Ele serve de alvo para chaves estrangeiras compostas `(conta_id, x_id)`. Assim o banco recusa referência a registro de outra conta (erro `23503`).
 - Índices únicos sempre incluem `conta_id`.
 - Row Level Security (RLS) ativa em todas as tabelas, com a política `isolamento_conta`. Veja `docs/arquitetura.md`.
@@ -33,7 +35,7 @@ Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migratio
 | perfil_usuario | cliente, atendente, gestor |
 | tipo_mensagem | publica, nota_interna, sistema |
 | origem_ticket | tela, api, email, chat |
-| tipo_evento | criado, status, nivel, responsavel, prioridade, sla_recalculado, sla_alerta, sla_vencido, reaberto, mensagem |
+| tipo_evento | criado, status, nivel, responsavel, prioridade, sla_recalculado, sla_alerta, sla_vencido, reaberto, mensagem, prazo_prorrogado |
 
 ## Contas, empresas e usuários
 
@@ -138,6 +140,7 @@ Uma linha por conta (PK `conta_id`, FK `contas`).
 | seguranca | jsonb | `{}` | Objeto. Sessão, 2FA e bloqueio (guardados; ainda não aplicados) |
 | url_chamado_modelo | text | Nulo | Modelo do link do chamado nos e-mails. Precisa conter `{id}`, trocado pelo id do chamado (ex.: `https://app.exemplo.com/suporte/chamados/{id}`). Sem ele, o e-mail sai sem link |
 | bloquear_cnpj_irregular | boolean | `false` | Ligado, a API recusa criar ou editar empresa cliente com CNPJ irregular na Receita e gerar código para ela (`409 cnpj_irregular`). Nunca bloqueia o cliente final. Not null |
+| prorrogacao_visivel_cliente | boolean | `true` | O cliente vê a prorrogação do prazo com o motivo e recebe e-mail. Desligado, vê só a previsão nova. Not null. Desde a migration `20261218000100` |
 
 ### calendarios
 
@@ -297,6 +300,12 @@ Tabela central.
 | reaberto_qtd | integer | Padrão 0 |
 | origem | origem_ticket | Padrão `tela` |
 | ticket_principal_id | uuid | FK composta para `tickets`. Reservado para mesclar chamados (fase 3) |
+| expectativa_cliente_em | date | Para quando o cliente disse que precisa. Opcional, só na abertura. É o desejo dele, não um prazo: não muda o SLA. O gatilho `tickets_validar_expectativa` (só no `insert`) recusa data anterior a hoje no fuso da conta ou além de 1 ano (`23514`). Migration `20261218000100` |
+| sla_vence_original_em | timestamptz | Prazo do nível antes da primeira prorrogação. Nulo = nunca prorrogado neste prazo. Limpo por `sla_iniciar` (escalação e reabertura). Anda com a pausa, a não ser que já tivesse vencido antes dela |
+| prorrogacoes_qtd | integer | Padrão 0 (`>= 0`). Quantas vezes o prazo foi prorrogado. **Não** volta a zero ao escalar ou reabrir |
+| sla_prazo_min | integer | Depois de prorrogar: minutos úteis do início até o prazo novo (`>= 0`). Substitui o prazo da política em `sla_retomar`, para a pausa continuar valendo sobre a data nova. Nulo = vale a política. Limpo por `sla_iniciar` |
+| sla_alerta_min | integer | O mesmo, até o alerta (`>= 0`). Nulo = vale `minutos_alerta(política)`. Limpo por `sla_iniciar` |
+| email_token | text | Token do endereço de resposta (`chamado+<token>@<domínio>`): HMAC feito pelo servidor, 26 caracteres em base32 minúsculo, gravado no primeiro e-mail enviado ao cliente. Único quando não nulo (`tickets_email_token_unico`). Só o servidor lê e grava, pelas funções `definir_email_token` e `chamado_do_email_token`. **A API não devolve este campo** |
 
 Únicos: `(conta_id, numero)`, `(conta_id, id)`.
 Índices: `tickets_fila_sla_idx (conta_id, status, sla_vence_em)`, `tickets_fila_status_idx (conta_id, fila_id, status)`, `tickets_empresa_idx (conta_id, empresa_cliente_id)`, `tickets_responsavel_idx (conta_id, responsavel_id, status)`.
@@ -315,6 +324,7 @@ Tabela central.
 | tipo | tipo_mensagem | publica, nota_interna ou sistema |
 | corpo | text | Mínimo de 1 caractere |
 | corpo_mascarado | boolean | Padrão `false`. `true` se algum segredo foi mascarado antes de gravar |
+| origem | origem_ticket | Padrão `tela`. De onde veio a mensagem: `tela`, `api` ou `email` (resposta do cliente por e-mail). Migration `20261218000100`. As mensagens antigas ficam `tela` |
 
 Único: `(conta_id, id)`. Índice: `ticket_mensagens_ticket_idx (conta_id, ticket_id, criado_em)`.
 
@@ -390,13 +400,56 @@ Fila de e-mails das notificações. Migration `20261130000900_emails.sql`. Fluxo
 | proxima_tentativa_em | timestamptz | Padrão agora. Só envia quando já passou |
 | ultimo_erro | text | Até 500 caracteres. Só a mensagem do erro |
 | enviado_em | timestamptz | Preenchido ao enviar |
+| conversa_id | uuid | Primeiro e-mail desta conversa (mesmo chamado e mesma pessoa). O primeiro aponta para si mesmo. Vira o `In-Reply-To` e o `References` dos seguintes. Migration `20261218000100` |
+| para_cliente | boolean | Padrão `false`. `true` quando o destinatário é cliente: só esses e-mails levam `Reply-To` com o token do chamado |
 | criado_em, atualizado_em | timestamptz | |
 
-Índice: `email_envios_fila_idx (status, proxima_tentativa_em)`. RLS com a política `isolamento_conta`.
+Índices: `email_envios_fila_idx (status, proxima_tentativa_em)` e `email_envios_conversa_idx (ticket_id, usuario_id, criado_em)`. RLS com a política `isolamento_conta`.
 
 > Atenção: o índice `email_envios_fila_idx` não começa por `conta_id`. É de propósito: o job de envio lê a fila de todas as contas.
 
 > Divergência do planejado: tabela não prevista na versão anterior deste documento. Também não há chave composta `(conta_id, id)` única nem FK composta para `notificacoes` (a FK é só por `notificacao_id`).
+
+### prazo_prorrogacoes
+
+Cada prorrogação do prazo de um chamado. Migration `20261218000100_tramites_prazos_email.sql`; decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-email.md`. Só aceita inserção: o papel da API tem `SELECT` e `INSERT`, sem `UPDATE` nem `DELETE`.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id, ticket_id | uuid | FK composta para `tickets` |
+| autor_id | uuid | FK composta para `usuarios`. Nulo = token da conta |
+| vence_antes_em | timestamptz | Prazo antes desta prorrogação |
+| vence_depois_em | timestamptz | Prazo depois. Precisa ser maior que `vence_antes_em` |
+| justificativa | text | De 1 a 2000 caracteres (a API exige de 15 a 1000) |
+| criado_em | timestamptz | Não há `atualizado_em` |
+
+Índice: `prazo_prorrogacoes_ticket_idx (conta_id, ticket_id, criado_em)`. RLS com a política `isolamento_conta`. Não tem `unique (conta_id, id)`. A prorrogação não apaga quando o chamado é escalado ou reaberto: a lista é o histórico de todas.
+
+### emails_recebidos
+
+Um registro por e-mail que chegou com um token válido de chamado. **Não guarda o conteúdo**: o texto aceito vira mensagem do chamado, e o recusado se perde de propósito. Token desconhecido não tem conta e vai só para o log do servidor (a tabela exige `conta_id`). O papel da API tem `SELECT`, `INSERT` e `UPDATE`.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK `contas` |
+| ticket_id | uuid | FK composta para `tickets`. Opcional |
+| provedor_id | text | Id do e-mail no provedor. **Único (em toda a tabela, não por conta)**: o mesmo aviso entregue duas vezes vira uma linha só |
+| message_id | text | `Message-ID` do e-mail. Único com `conta_id` |
+| de | text | Remetente, em minúsculas |
+| assunto | text | Opcional (até 300 caracteres, cortado pela API) |
+| status | text | `recebido` (padrão; ainda em processamento), `processado`, `ignorado` ou `recusado` |
+| motivo | text | Por que foi ignorado ou recusado (`remetente_desconhecido`, `chamado_fechado` etc.; lista em `docs/api.md`, "Resposta por e-mail") |
+| mensagem_id | uuid | FK composta para `ticket_mensagens`. A mensagem criada, quando `processado` |
+| recebido_em | timestamptz | Padrão agora |
+| processado_em | timestamptz | Preenchido ao terminar |
+
+Índices: `emails_recebidos_lista_idx (conta_id, recebido_em desc)` e `emails_recebidos_remetente_idx (conta_id, de, recebido_em)`. RLS com a política `isolamento_conta`. Não tem `criado_em`, `atualizado_em` nem `unique (conta_id, id)`.
+
+Retenção: o job `tickets-limpar-emails-recebidos` (pg_cron, todo dia às 04:27) apaga os registros com mais de 90 dias, porque têm o e-mail de quem escreveu. A API mostra só os últimos 30 dias.
+
+> Atenção: `provedor_id` é único na tabela inteira, sem `conta_id`. É o id do e-mail no provedor, não repete entre contas na prática, mas o índice não é isolado por conta como o das outras tabelas.
 
 ### limite_requisicoes
 
@@ -1012,9 +1065,27 @@ Funções do cadastro interno (migration `20261214000200_cadastro_interno.sql`).
 
 > Atenção: `vinculos_da_identidade`, `equipe_em_outra_conta` e `convite_por_hash` leem linhas de várias contas. Quem chama precisa passar uma identidade ou um hash já em mãos.
 
+Funções de trâmites, prazos e resposta por e-mail (migration `20261218000100_tramites_prazos_email.sql`):
+
+| Função | Quem executa | O que faz |
+| --- | --- | --- |
+| `tickets.validar_expectativa_cliente()` | Gatilho `tickets_validar_expectativa` (antes do `insert`, só com a data preenchida) | Recusa data esperada anterior a hoje (no fuso da conta) ou além de 1 ano (`23514`) |
+| `tickets.sla_prorrogar(p_ticket, p_vence, p_justificativa, p_autor, p_agora)` | `tickets_api` | Troca o prazo por uma data maior (`23514` se não for maior que o atual e que `p_agora`). Guarda o original na primeira vez, soma a contagem, grava `sla_prazo_min` e `sla_alerta_min`, refaz o alerta, zera `sla_alerta_enviado` e `sla_vencido`, e grava em `prazo_prorrogacoes` e o evento `prazo_prorrogado`. Devolve o id da prorrogação. Quem pode e em que situação é conferido pela API |
+| `tickets.sla_iniciar(...)` | `tickets_api` | Recriada: além do que já fazia, limpa `sla_vence_original_em`, `sla_prazo_min` e `sla_alerta_min` (prazo novo na escalação e na reabertura). Não zera `prorrogacoes_qtd` |
+| `tickets.sla_retomar(...)` | `tickets_api` | Recriada: com `sla_prazo_min` preenchido, o novo prazo usa os minutos da prorrogação, e nunca fica antes da data prometida. Desconta a pausa também do prazo original, a não ser que ele já tivesse vencido antes da pausa. O alerta usa `sla_alerta_min` |
+| `tickets.conversa_do_email(p_ticket, p_usuario)` | `tickets_api` | Devolve o id da conversa (o primeiro e-mail do chamado para essa pessoa), ou nulo se não houve |
+| `tickets.montar_email(...)` | `tickets_api` | Recriada: tipo novo `prazo_prorrogado` ("Prazo de entrega alterado para <data>. Motivo: <justificativa>") e assunto fixo `Chamado #<número>: <assunto>` em todos os tipos; o título do aviso foi para a primeira linha do corpo |
+| `tickets.enfileirar_email()` | Gatilho `notificacoes_enfileirar_email` | Recriada: grava `para_cliente` e `conversa_id` |
+| `tickets.definir_email_token(p_ticket, p_token)` | `tickets_api` (`security definer`; `revoke` de `public`) | Grava `tickets.email_token`. Roda como dono porque o envio não tem conta na sessão |
+| `tickets.chamado_do_email_token(p_token)` | `tickets_api` (`security definer`; `revoke` de `public`) | Devolve `conta_id` e `ticket_id` do chamado com esse token, ou nada. Alimenta `POST /webhooks/email` |
+
+> Atenção: `definir_email_token` e `chamado_do_email_token` rodam como dono e não filtram por `conta_id`: o token é a prova. A API confere o token de novo com o HMAC do servidor antes de aceitar (`servidor/rotas/email-entrada.js`), então um valor gravado no banco por outro caminho não abre nada.
+
+> Atenção: `definir_email_token` grava o token que a API calcula, e a função não valida o formato nem que o token é o do chamado. Quem chama é só o servidor.
+
 ## Storage
 
-Bucket `ticket-anexos`, criado pela mesma migration. É privado (`public = false`), com limite de 50 MB por arquivo e sem políticas de acesso. Só a API grava, com a chave de serviço, no caminho `<conta_id>/<ticket_id>/<uuid>-<nome>` (guardado em `ticket_anexos.chave_storage`). O download é por URL assinada de 5 minutos.
+Bucket `ticket-anexos`, criado pela mesma migration. É privado (`public = false`), com limite de 50 MB por arquivo e sem políticas de acesso. Só a API grava, com a chave de serviço, no caminho `<conta_id>/<ticket_id>/<uuid>-<nome>` (guardado em `ticket_anexos.chave_storage`). Anexo que chega por e-mail usa o caminho `<conta_id>/<ticket_id>/email-<id em emails_recebidos>-<posição>-<nome>`, e repetir o processamento do mesmo e-mail sobrescreve o objeto em vez de duplicar. O download é por URL assinada de 5 minutos.
 
 Bucket `documentos-clientes` (migration `20261215000100_documentos.sql`, Meus documentos). Também privado, com limite de 50 MB por arquivo e sem políticas de acesso. Só a API grava, com a chave de serviço, no caminho `<conta_id>/<empresa_cliente_id>/<documento_id>` (guardado em `documentos.chave_storage`). O limite por arquivo da conta (`tamanho_max_anexo_mb`) vale também aqui. O download é por URL assinada de 5 minutos.
 

@@ -202,7 +202,7 @@ export const CATALOGO = [
     ["cli-empresas", "Chamados", "Clientes e empresas", "Estatísticas por empresa", "Chamados, tempo de resolução e satisfação por empresa."],
     ["cli-clientes", "Chamados", "Clientes e empresas", "Estatísticas por cliente", "Quem mais abre chamados e como foi atendido."],
     ["cli-sem-chamados", "Chamados", "Clientes e empresas", "Empresas sem chamados", "Empresas que não abriram chamados no período."],
-    ["sla-atendentes", "Chamados", "SLA", "SLA cumprido × vencido por atendente", "Prazos cumpridos e estourados por atendente."],
+    ["sla-atendentes", "Chamados", "SLA", "SLA cumprido × vencido por atendente", "Prazos cumpridos no original, cumpridos após prorrogação e estourados, por atendente."],
     ["sla-niveis", "Chamados", "SLA", "SLA por nível", "Cumprimento do prazo em cada nível."],
     ["sla-categorias", "Chamados", "SLA", "SLA por categoria", "Categorias que mais estouram o prazo."],
     ["sla-vencidos", "Chamados", "SLA", "Abertos com prazo vencido", "Chamados em aberto que já passaram do prazo."],
@@ -236,6 +236,15 @@ function agrupar(itens, chave, cols) {
 
 function graficoDe(linhas, cat, series, tipo = "barra", unidade) {
     return { tipo, unidade, categorias: linhas.map((l) => String(l[cat])), series: series.map(([k, n]) => ({ nome: n, valores: linhas.map((l) => (typeof l[k] === "number" ? l[k] : null)) })) };
+}
+
+/** Como o chamado resolvido cumpriu o prazo: "original", "prorrogado" ou "vencido". Null se não foi resolvido. */
+export function situacaoPrazo(t) {
+    if (!t.resolvido_em)
+        return null;
+    if (t.sla_vencido)
+        return "vencido";
+    return t.sla_vence_original_em && ms(t.resolvido_em) > ms(t.sla_vence_original_em) ? "prorrogado" : "original";
 }
 
 /** Relatório do catálogo. Devolve null se o id não existir. */
@@ -281,14 +290,16 @@ export function relatorio(b, id, f) {
                 const tmpr = media(meus.filter((t) => dentro(t.criado_em, j) && t.primeira_resposta_em).map((t) => (ms(t.primeira_resposta_em) - ms(t.criado_em)) / 60_000));
                 return { grupo: u.nome, assumidos: meus.filter((t) => dentro(t.criado_em, j)).length, resolvidos: res.length,
                     abertos: meus.filter((t) => ABERTOS.includes(t.status)).length,
-                    no_prazo: res.filter((t) => !t.sla_vencido).length, vencidos: res.filter((t) => t.sla_vencido).length, sla: r1(sla(res)),
+                    prazo_original: res.filter((t) => situacaoPrazo(t) === "original").length, prazo_prorrogado: res.filter((t) => situacaoPrazo(t) === "prorrogado").length,
+                    vencidos: res.filter((t) => t.sla_vencido).length, sla: r1(sla(res)),
+                    prorrogacoes: (b.d.prorrogacoes ?? []).filter((p) => p.autor_id === u.id && dentro(p.criado_em, j)).length,
                     tmpr: r1(tmpr), tmr: r1(tmr(res)), fcr: r1(pct(res.filter(fcrOk).length, res.length)),
                     avaliacoes: avs.length, csat: r1(pct(avs.filter((a) => a.nota >= 4).length, avs.length)), nota: r1(media(avs.map((a) => a.nota))) };
-            }).filter((l) => l.assumidos || l.resolvidos || l.avaliacoes);
+            }).filter((l) => l.assumidos || l.resolvidos || l.avaliacoes || (id === "sla-atendentes" && l.prorrogacoes));
             const cfg = {
                 "op-atendentes": [[{ chave: "assumidos", rotulo: "Assumidos", formato: N }, { chave: "resolvidos", rotulo: "Resolvidos", formato: N }, { chave: "abertos", rotulo: "Em aberto", formato: N }], [["resolvidos", "Resolvidos"], ["abertos", "Em aberto"]]],
                 "prod-tempos": [[{ chave: "tmpr", rotulo: "TMPR (min)", formato: M }, { chave: "tmr", rotulo: "TMR (h)", formato: H }, { chave: "fcr", rotulo: "1º contato (%)", formato: P }, { chave: "resolvidos", rotulo: "Resolvidos", formato: N }], [["tmr", "TMR (h)"]], "h"],
-                "sla-atendentes": [[{ chave: "no_prazo", rotulo: "No prazo", formato: N }, { chave: "vencidos", rotulo: "Vencidos", formato: N }, { chave: "sla", rotulo: "SLA cumprido (%)", formato: P }], [["no_prazo", "No prazo"], ["vencidos", "Vencidos"]]],
+                "sla-atendentes": [[{ chave: "prazo_original", rotulo: "No prazo original", formato: N }, { chave: "prazo_prorrogado", rotulo: "Após prorrogação", formato: N }, { chave: "vencidos", rotulo: "Vencidos", formato: N }, { chave: "prorrogacoes", rotulo: "Prorrogações feitas", formato: N }, { chave: "sla", rotulo: "SLA cumprido (%)", formato: P }], [["prazo_original", "No prazo original"], ["prazo_prorrogado", "Após prorrogação"], ["vencidos", "Vencidos"]]],
                 "sat-atendentes": [[{ chave: "avaliacoes", rotulo: "Avaliações", formato: N }, { chave: "csat", rotulo: "CSAT (%)", formato: P }, { chave: "nota", rotulo: "Nota média", formato: "nota" }], [["csat", "CSAT (%)"]], "%"],
             };
             const [cols, series, unidade] = cfg[id];

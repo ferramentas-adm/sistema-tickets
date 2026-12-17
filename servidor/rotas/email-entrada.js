@@ -1,0 +1,231 @@
+// Resposta do cliente por e-mail (decisão 0020).
+// POST /webhooks/email     aviso do provedor (email.received): vira trâmite do chamado.
+// GET  /emails-recebidos   recusados e ignorados dos últimos 30 dias (só o Operador).
+//
+// Ordem: assinatura → token do endereço (conta e chamado) → remetente → resposta automática → texto novo →
+// anexos → trâmite. Cada e-mail é gravado uma vez em emails_recebidos e processado uma vez: se algo falhar no
+// meio, a resposta é erro, o provedor manda de novo e o processamento recomeça da linha "recebido".
+import { enderecoDe, motivoAutomatico, MOTIVOS_EMAIL, textoDaResposta, tokenDosEnderecos } from "../../compartilhado/emailEntrada.js";
+import { ErroApi, naoEncontrado } from "../../compartilhado/http.js";
+import { mascararSegredos } from "../../compartilhado/mascarar.js";
+import { comConta, semConta } from "../db.js";
+import { assinaturaConfere, entradaDeEmail, lerEmail, listarAnexos, tokenDoServidor } from "../emailEntrada.js";
+import { notificarResponsavelOuFila } from "../eventos.js";
+import { carregarTicket } from "../permissoes.js";
+import { urlTelas } from "../supabaseAuth.js";
+import { paginacao } from "../util.js";
+import { apagarObjetos, BUCKET, limiteDaConta, MAX_POR_ENVIO, subirObjeto, validarArquivos } from "./anexos.js";
+import { exigirOperador } from "./cargos.js";
+import { responderPorEmail } from "./tickets.js";
+
+const LIMITE_REMETENTE = 20;
+const JANELA_MIN = 10;
+/** Imagem embutida menor que isto é logotipo de assinatura, não um print que o cliente colou. */
+const LOGO_BYTES = 20 * 1024;
+
+const recusado = (motivo) => ({ status: "recusado", motivo });
+const ignorado = (motivo) => ({ status: "ignorado", motivo });
+
+/** Grava o resultado final do e-mail. */
+async function encerrar(tx, linha, r, mensagemId = null) {
+    await tx `
+    update tickets.emails_recebidos set status = ${r.status}, motivo = ${r.motivo ?? null}, mensagem_id = ${mensagemId}, processado_em = now()
+    where id = ${linha.id}`;
+    return r;
+}
+
+/** Linha do e-mail, ou null se ele já foi processado (aviso repetido ou mesmo Message-ID). */
+async function registrar(tx, alvo, dados, de) {
+    const [nova] = await tx `
+    insert into tickets.emails_recebidos (conta_id, ticket_id, provedor_id, message_id, de, assunto)
+    values (${alvo.conta_id}, ${alvo.ticket_id}, ${dados.email_id}, ${dados.message_id?.slice(0, 500) || null}, ${de}, ${dados.subject?.slice(0, 300) || null})
+    on conflict do nothing returning id`;
+    if (nova)
+        return nova;
+    const [pendente] = await tx `
+    select id from tickets.emails_recebidos where provedor_id = ${dados.email_id} and status = 'recebido'`;
+    return pendente ?? null;
+}
+
+/** Cliente ativo da empresa do chamado com este e-mail; quem abriu vem primeiro. */
+async function clienteDoEmail(tx, t, de) {
+    const [u] = await tx `
+    select id from tickets.usuarios
+    where lower(email) = ${de} and perfil = 'cliente' and ativo and empresa_cliente_id = ${t.empresa_cliente_id}
+    order by (id = ${t.aberto_por_id}) desc nulls last limit 1`;
+    return u ?? null;
+}
+
+async function recusarEAvisar(tx, linha, t, motivo) {
+    await notificarResponsavelOuFila(tx, t, "email_recusado");
+    return encerrar(tx, linha, recusado(motivo));
+}
+
+/**
+ * E-mail automático para quem respondeu a um chamado encerrado, com o link para abrir outro. Sai uma vez por dia
+ * para cada pessoa: uma resposta automática sem os cabeçalhos do padrão responderia a ele, e os dois lados não
+ * parariam. É o único e-mail de chamado sem notificação. O chamado já está travado, então dois avisos não passam juntos.
+ */
+async function avisarFechado(tx, t, usuarioId, para) {
+    const [recente] = await tx `
+    select 1 from tickets.email_envios
+    where ticket_id = ${t.id} and usuario_id = ${usuarioId} and notificacao_id is null and criado_em > now() - interval '24 hours' limit 1`;
+    if (recente)
+        return;
+    const [conta] = await tx `select nome from tickets.contas where id = ${t.conta_id}`;
+    const id = crypto.randomUUID();
+    await tx `
+    insert into tickets.email_envios (id, conta_id, usuario_id, ticket_id, para, remetente_nome, assunto, corpo, para_cliente, conversa_id)
+    values (${id}, ${t.conta_id}, ${usuarioId}, ${t.id}, ${para}, ${conta.nome}, ${`Chamado #${t.numero}: ${t.assunto}`},
+            ${`Chamado #${t.numero} encerrado\n\nRecebemos o seu e-mail, mas este chamado já está encerrado e a resposta não foi registrada. Para continuar, abra um novo chamado em ${urlTelas()}\n\n${conta.nome} · Suporte`},
+            true, coalesce(tickets.conversa_do_email(${t.id}, ${usuarioId}), ${id}::uuid))`;
+}
+
+/**
+ * Guarda os anexos aceitos no Storage. O nome do objeto vem do e-mail, então repetir o processamento sobrescreve
+ * em vez de duplicar. Anexo que não passa nas regras da conta não barra a resposta: o nome dele entra no trâmite.
+ */
+async function guardarAnexos(lista, limite, pasta) {
+    const aceitos = [];
+    const naoAceitos = [];
+    for (const [i, a] of lista.entries()) {
+        if (i >= MAX_POR_ENVIO || a.tamanho > limite) {
+            naoAceitos.push(a.nome);
+            continue;
+        }
+        const arquivo = new File([await a.baixar()], a.nome, { type: a.tipo });
+        try {
+            await validarArquivos([arquivo], limite);
+        }
+        catch (e) {
+            if (!(e instanceof ErroApi))
+                throw e;
+            naoAceitos.push(a.nome);
+            continue;
+        }
+        const chave = `${pasta}-${i}-${a.nome.normalize("NFD").replace(/[^A-Za-z0-9._-]/g, "_").slice(-100)}`;
+        await subirObjeto(BUCKET, chave, arquivo, true);
+        aceitos.push({ chave, nome: a.nome.slice(0, 255), tamanho: arquivo.size, tipo: arquivo.type });
+    }
+    return { aceitos, naoAceitos };
+}
+
+async function processar(entrada, alvo, dados, de) {
+    // 1. Registro, limite por remetente e quem escreveu. Não precisa ler o e-mail no provedor.
+    const inicio = await comConta(alvo.conta_id, async (tx) => {
+        const linha = await registrar(tx, alvo, dados, de);
+        if (!linha)
+            return { fim: ignorado("repetido") };
+        const [{ n }] = await tx `
+      select count(*)::int as n from tickets.emails_recebidos
+      where de = ${de} and recebido_em > now() - make_interval(mins => ${JANELA_MIN})`;
+        if (n > LIMITE_REMETENTE)
+            return { fim: await encerrar(tx, linha, ignorado("limite_remetente")) };
+        const proprio = enderecoDe(process.env.EMAIL_REMETENTE);
+        if (de === proprio || de.endsWith(`@${entrada.dominio}`))
+            return { fim: await encerrar(tx, linha, ignorado("remetente_do_sistema")) };
+        const [t] = await tx `select * from tickets.tickets where id = ${alvo.ticket_id}`;
+        const cliente = await clienteDoEmail(tx, t, de);
+        if (!cliente)
+            return { fim: await recusarEAvisar(tx, linha, t, "remetente_desconhecido") };
+        return { linha, t, cliente, limite: await limiteDaConta(tx, alvo.conta_id) };
+    });
+    if (inicio.fim)
+        return inicio.fim;
+    const { linha, t: antes, cliente, limite } = inicio;
+    const terminar = (r) => comConta(alvo.conta_id, (tx) => encerrar(tx, linha, r));
+
+    // 2. Conteúdo.
+    const conteudo = await lerEmail(entrada, dados);
+    // O servidor de quem envia disse que o remetente é falso. O token no endereço não basta: ele pode ter vazado.
+    if (conteudo.dmarc === "fail")
+        return comConta(alvo.conta_id, (tx) => recusarEAvisar(tx, linha, antes, "remetente_nao_confirmado"));
+    if (motivoAutomatico(conteudo.headers))
+        return terminar(ignorado("resposta_automatica"));
+    const texto = textoDaResposta(conteudo);
+    const anexos = (await listarAnexos(entrada, dados)).filter((a) => !(a.embutido && a.tamanho < LOGO_BYTES));
+    if (!texto && !anexos.length)
+        return terminar(ignorado("sem_texto"));
+    const { aceitos, naoAceitos } = await guardarAnexos(antes.status === "fechado" ? [] : anexos, limite, `${alvo.conta_id}/${alvo.ticket_id}/email-${linha.id}`);
+    const { texto: limpo, mascarado } = mascararSegredos(texto.slice(0, 20_000));
+    const corpo = [limpo || "Enviou anexos por e-mail.", naoAceitos.length && `Anexos não aceitos: ${naoAceitos.join(", ")}.`].filter(Boolean).join("\n\n");
+
+    // 3. Trâmite, com as mesmas regras da resposta pela tela.
+    const r = await comConta(alvo.conta_id, async (tx) => {
+        const [atual] = await tx `select status from tickets.emails_recebidos where id = ${linha.id} for update`;
+        if (atual?.status !== "recebido")
+            return ignorado("repetido");
+        const c = { contaId: alvo.conta_id, sistema: false, usuario: { id: cliente.id, perfil: "cliente", empresaClienteId: antes.empresa_cliente_id, permissoes: [] } };
+        const t = await carregarTicket(tx, c, alvo.ticket_id, true);
+        let m;
+        try {
+            m = await responderPorEmail(tx, c, t, { corpo, mascarado });
+        }
+        catch (e) {
+            // Fechado, ou resolvido fora do prazo de reabertura. Nada foi gravado até aqui.
+            if (!(e instanceof ErroApi) || e.status !== 409)
+                throw e;
+            await avisarFechado(tx, t, cliente.id, de);
+            return encerrar(tx, linha, ignorado("chamado_fechado"));
+        }
+        for (const a of aceitos) {
+            await tx `
+        insert into tickets.ticket_anexos (conta_id, ticket_id, mensagem_id, nome_arquivo, chave_storage, tamanho_bytes, tipo_mime, enviado_por_id)
+        values (${t.conta_id}, ${t.id}, ${m.id}, ${a.nome}, ${a.chave}, ${a.tamanho}, ${a.tipo}, ${cliente.id})`;
+        }
+        return encerrar(tx, linha, { status: "processado" }, m.id);
+    });
+    // Aviso repetido usa os mesmos objetos do que foi aceito: só apaga o que não virou anexo de ninguém.
+    if (r.motivo === "chamado_fechado")
+        await apagarObjetos(BUCKET, aceitos.map((a) => a.chave));
+    return r;
+}
+
+/** POST /webhooks/email — responde 200 quando o e-mail teve um destino e erro quando vale tentar de novo. */
+export async function receberEmail(req) {
+    const entrada = entradaDeEmail();
+    if (!entrada)
+        throw naoEncontrado("Rota não encontrada.");
+    const bruto = await req.text();
+    const confere = assinaturaConfere({
+        segredo: process.env.EMAIL_WEBHOOK_SEGREDO, corpo: bruto, id: req.headers.get("svix-id"),
+        carimbo: req.headers.get("svix-timestamp"), assinaturas: req.headers.get("svix-signature"),
+    });
+    if (!confere)
+        throw new ErroApi(401, "nao_autenticado", "Assinatura do webhook inválida.");
+    const aviso = JSON.parse(bruto);
+    const dados = aviso.data;
+    if (aviso.type !== "email.received" || typeof dados?.email_id !== "string")
+        return ignorado("outro_aviso");
+
+    const de = enderecoDe(dados.from);
+    const destinos = [dados.to, dados.cc, dados.received_for].flat().filter(Boolean);
+    const token = tokenDosEnderecos(destinos, entrada.dominio);
+    const [alvo] = token ? await semConta((tx) => tx `select conta_id, ticket_id from tickets.chamado_do_email_token(${token})`) : [];
+    // O token é refeito com o segredo do servidor: um valor gravado no banco por outro caminho não abre nada.
+    if (!de || !alvo || tokenDoServidor(alvo.conta_id, alvo.ticket_id) !== token) {
+        console.warn("email_recusado", "token_invalido", dados.email_id);
+        return recusado("token_invalido");
+    }
+    return processar(entrada, alvo, dados, de);
+}
+
+/** GET /emails-recebidos — o que chegou e não virou trâmite nos últimos 30 dias, com o motivo. */
+export async function listarRecebidos(c, url) {
+    exigirOperador(c, "Só o Operador vê os e-mails recusados.");
+    const { pagina, porPagina, offset } = paginacao(url);
+    return await comConta(c.contaId, async (tx) => {
+        const linhas = await tx `
+      select e.id, e.de, e.assunto, e.status, e.motivo, e.recebido_em, t.id as ticket_id, t.numero, t.assunto as ticket_assunto, count(*) over ()::int as total
+      from tickets.emails_recebidos e left join tickets.tickets t on t.id = e.ticket_id
+      where e.status in ('recusado', 'ignorado') and e.recebido_em > now() - interval '30 days'
+      order by e.recebido_em desc, e.id limit ${porPagina} offset ${offset}`;
+        return {
+            dados: linhas.map((l) => ({
+                id: l.id, de: l.de, assunto: l.assunto, status: l.status, motivo: l.motivo, motivo_texto: MOTIVOS_EMAIL[l.motivo] ?? l.motivo,
+                recebido_em: l.recebido_em, ticket: l.ticket_id ? { id: l.ticket_id, numero: l.numero, assunto: l.ticket_assunto } : null,
+            })),
+            pagina, por_pagina: porPagina, total: linhas[0]?.total ?? 0,
+        };
+    });
+}

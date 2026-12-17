@@ -8,6 +8,7 @@
 //   "desligado" → padrão: não envia; os e-mails ficam na fila até um provedor ser configurado.
 import { ErroApi } from "../../compartilhado/http.js";
 import { semConta } from "../db.js";
+import { entradaDeEmail, tokenDoServidor } from "../emailEntrada.js";
 
 function igualSeguro(a, b) {
     const x = new TextEncoder().encode(a);
@@ -20,8 +21,29 @@ function igualSeguro(a, b) {
     return diferenca === 0;
 }
 
+/**
+ * Cabeçalhos da conversa e endereço de resposta. Todos os e-mails do mesmo chamado para a mesma pessoa apontam
+ * para o primeiro (References), e só o cliente tem endereço de resposta, quando a entrada de e-mail está ligada.
+ */
+export function cabecalhosDoEmail(e, remetente) {
+    const entrada = entradaDeEmail();
+    const dominio = entrada?.dominio ?? remetente.split("@").pop();
+    // Avisa o programa de quem recebe que é um e-mail automático: ninguém responde "estou de férias" a ele.
+    const headers = { "Auto-Submitted": "auto-generated" };
+    if (e.id)
+        headers["Message-ID"] = `<${e.id}@${dominio}>`;
+    if (e.conversa_id && e.conversa_id !== e.id)
+        headers["In-Reply-To"] = headers.References = `<${e.conversa_id}@${dominio}>`;
+    const token = entrada && e.para_cliente && e.ticket_id ? tokenDoServidor(e.conta_id, e.ticket_id) : null;
+    return { headers, token, responderPara: token ? `chamado+${token}@${dominio}` : null };
+}
+
 async function enviar(provedor, e) {
     const remetente = process.env.EMAIL_REMETENTE || "suporte@exemplo.com";
+    const { headers, token, responderPara } = cabecalhosDoEmail(e, remetente);
+    if (token)
+        await semConta((tx) => tx `select tickets.definir_email_token(${e.ticket_id}, ${token})`);
+    const corpo = responderPara ? `${e.corpo}\n\nPara responder, basta responder a este e-mail.` : e.corpo;
     let resp;
     if (provedor === "resend") {
         const chave = process.env.EMAIL_API_KEY;
@@ -30,7 +52,7 @@ async function enviar(provedor, e) {
         resp = await fetch("https://api.resend.com/emails", {
             method: "POST",
             headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ from: `${e.remetente_nome} <${remetente}>`, to: [e.para], subject: e.assunto, text: e.corpo }),
+            body: JSON.stringify({ from: `${e.remetente_nome} <${remetente}>`, to: [e.para], subject: e.assunto, text: corpo, headers, ...(responderPara ? { reply_to: responderPara } : {}) }),
         });
     }
     else if (provedor === "mailpit") {
@@ -39,7 +61,8 @@ async function enviar(provedor, e) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-                From: { Email: remetente, Name: e.remetente_nome }, To: [{ Email: e.para }], Subject: e.assunto, Text: e.corpo,
+                From: { Email: remetente, Name: e.remetente_nome }, To: [{ Email: e.para }], Subject: e.assunto, Text: corpo,
+                Headers: headers, ...(responderPara ? { ReplyTo: [{ Email: responderPara }] } : {}),
             }),
         });
     }
@@ -84,7 +107,7 @@ export async function processarFilaEmails() {
         return { enviados: 0, falhas: 0, provedor };
 
     const emails = await semConta((tx) => tx `
-    select id, para, remetente_nome, assunto, corpo from tickets.reservar_emails(50)`);
+    select id, conta_id, ticket_id, conversa_id, para_cliente, para, remetente_nome, assunto, corpo from tickets.reservar_emails(50)`);
 
     let enviados = 0;
     let falhas = 0;

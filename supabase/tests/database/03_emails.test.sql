@@ -44,7 +44,7 @@ select tickets.notificar('e0000000-0000-4000-8000-000000000000', 'e0000000-0000-
 select is((select count(*)::int from tickets.email_envios where conta_id = 'e0000000-0000-4000-8000-000000000000'),
           2, 'só chamado_aberto e sla_alerta para usuários ativos viram e-mail');
 
-select ok((select assunto like 'Chamado #1 aberto: WhatsApp desconectou' from tickets.email_envios
+select ok((select assunto = 'Chamado #1: WhatsApp desconectou' and corpo like 'Chamado #1 aberto%' from tickets.email_envios
            where usuario_id = 'e0000000-0000-4000-8000-0000000000a1'), 'assunto com número e assunto do chamado');
 select ok((select corpo like '%Previsão de retorno até 09/12/2026 às 15:00%' from tickets.email_envios
            where usuario_id = 'e0000000-0000-4000-8000-0000000000a1'), 'cliente recebe a previsão no fuso da conta');

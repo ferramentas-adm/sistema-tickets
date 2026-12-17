@@ -14,6 +14,7 @@ import * as equipeAcesso from "./rotas/equipe-acesso.js";
 import { enviarAnexos, urlDoAnexo } from "./rotas/anexos.js";
 import * as cargos from "./rotas/cargos.js";
 import * as chat from "./rotas/chat.js";
+import * as emailEntrada from "./rotas/email-entrada.js";
 import * as cnpj from "./rotas/cnpj.js";
 import * as conhecimento from "./rotas/conhecimento.js";
 import * as documentos from "./rotas/documentos.js";
@@ -48,6 +49,8 @@ rota("POST", "/auth/trocar-empresa", async ({ c, req }) => acesso.trocarEmpresa(
 rota("POST", "/auth/renovar", ({ c }) => acesso.renovar(c));
 // Interna: chamada pelo pg_cron com o segredo do cron (ver rotas/emails.ts).
 rota("POST", "/interno/emails", ({ req }) => processarEmails(req), true);
+// Resposta por e-mail (rotas/email-entrada.js): webhook do provedor, conferido pela assinatura.
+rota("POST", "/webhooks/email", ({ req }) => emailEntrada.receberEmail(req), true);
 // CNPJ (rotas/cnpj.js, docs/designs/cadastro-cnpj.md): resumo da Receita para os formulários (sessão do
 // painel ou da equipe, conferida dentro da rota) e a rotina de preenchimento.
 rota("POST", "/cnpj/consultar", async ({ req }) => cnpj.consultarFicha(await lerJson(req), req), true);
@@ -74,6 +77,7 @@ rota("POST", "/tickets/:id/assumir", ({ c, p }) => tickets.assumirTicket(c, p.id
 rota("POST", "/tickets/:id/escalar", async ({ c, p, req }) => tickets.escalarTicket(c, p.id, await lerJson(req)));
 rota("POST", "/tickets/:id/mensagens", async ({ c, p, req }) => tickets.criarMensagem(c, p.id, await lerJson(req)));
 rota("POST", "/tickets/:id/anexos", ({ c, p, req }) => enviarAnexos(c, p.id, req));
+rota("POST", "/tickets/:id/prorrogar", async ({ c, p, req }) => tickets.prorrogarTicket(c, p.id, await lerJson(req)));
 rota("POST", "/tickets/:id/resolver", async ({ c, p, req }) => tickets.resolverTicket(c, p.id, await lerJson(req)));
 rota("POST", "/tickets/:id/confirmar", ({ c, p }) => tickets.confirmarTicket(c, p.id));
 rota("POST", "/tickets/:id/reabrir", async ({ c, p, req }) => tickets.reabrirTicket(c, p.id, await lerJson(req)));
@@ -221,6 +225,8 @@ rota("GET", "/cargos", ({ c }) => cargos.listarCargos(c));
 rota("PUT", "/equipe/:id/cargos", async ({ c, p, req }) => cargos.trocarCargos(c, p.id, await lerJson(req)));
 rota("GET", "/empresas-clientes/:id/atendentes", ({ c, p }) => cargos.listarAtendentes(c, p.id));
 rota("PUT", "/empresas-clientes/:id/atendentes", async ({ c, p, req }) => cargos.trocarAtendentes(c, p.id, await lerJson(req)));
+
+rota("GET", "/emails-recebidos", ({ c, url }) => emailEntrada.listarRecebidos(c, url));
 
 // LGPD
 rota("GET", "/usuarios/:id/exportacao", ({ c, p }) => lgpd.exportarUsuario(c, p.id));

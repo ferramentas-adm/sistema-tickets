@@ -20,9 +20,11 @@ As transições manuais estão na API (etapa 4) e as automáticas no job de SLA 
 | Novo | Em atendimento | Time | Primeira resposta pública do time (gatilho `primeira_resposta`) |
 | Em atendimento | Aguardando cliente | Time | `PATCH` com `status`, ou mensagem pública com `aguardar_cliente: true`. O SLA pausa |
 | Aguardando cliente | Em atendimento | Cliente | Cliente responde em `POST .../mensagens` (gatilho `mensagem_cliente`). O SLA retoma |
+| Aguardando cliente | Em atendimento | Cliente | Cliente responde **por e-mail** (`POST /webhooks/email`, mesmo gatilho `mensagem_cliente`). O SLA retoma |
 | Em atendimento | Resolvido | Time | `POST .../resolver` com a mensagem de solução |
 | Resolvido | Fechado | Cliente | `POST .../confirmar` (motivo `confirmado_pelo_cliente`) |
 | Resolvido | Em atendimento | Cliente | `POST .../reabrir`, dentro de `dias_reabertura`. O SLA reinicia (motivo `reabertura`) |
+| Resolvido | Em atendimento | Cliente | Cliente responde **por e-mail**, dentro de `dias_reabertura` e com a reabertura permitida na conta. Mesmas regras do `reabrir`; o motivo gravado no evento é "Resposta por e-mail" |
 | Novo, Em atendimento, Aguardando cliente ou Resolvido | Fechado | Gestor ou sistema | `PATCH` com `status: "fechado"` e `motivo` obrigatório |
 
 Regras:
@@ -32,6 +34,8 @@ Regras:
 - Resolver só vale a partir de Em atendimento.
 - Chamado Fechado não recebe mensagem nem anexo (`409`). Cliente não responde em chamado Resolvido: precisa reabrir ou confirmar.
 - Escalar (`POST .../escalar` ou `PATCH` com `nivel`) só vale em Novo e Em atendimento e exige motivo.
+- Prorrogar o prazo (`POST .../prorrogar`) vale em Novo, Em atendimento e Aguardando cliente, e **não muda o status**. Em Resolvido ou Fechado responde `409 transicao_invalida`. Só o responsável pelo chamado e o Operador prorrogam.
+- Resposta do cliente por e-mail num chamado Novo ou Em atendimento só acrescenta a mensagem (o status não muda). Em chamado Fechado, ou Resolvido fora do prazo de reabertura ou com a reabertura desligada, **nada é gravado no chamado**: a pessoa recebe um e-mail com o link para abrir outro. Chamado fechado não reabre por e-mail. Veja "Resposta por e-mail" em `docs/api.md`.
 - A distribuição automática (a PM do cliente ou, sem PM, a fila) só define o responsável (evento `responsavel`, sem autor). A designação feita pela PM também só troca o responsável. Não muda o status: o chamado distribuído continua Novo até o atendente começar a atender (ou responder).
 - Cada mudança grava o evento `status` com o gatilho nos dados, quando houver.
 

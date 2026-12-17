@@ -19,6 +19,13 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 | Mudar status Novo para Em atendimento e Em atendimento para Aguardando cliente | Não | Sim | Sim | Sim |
 | Resolver | Não | Sim | Sim | Sim |
 | Escalar nível e mudar prioridade | Não | Sim | Sim | Sim |
+| Prorrogar o prazo (`POST /tickets/{id}/prorrogar`), só em chamado aberto | Não (`403`) | Só se for o responsável pelo chamado. Outro atendente que vê o chamado recebe `403`; quem não o vê, `404` | Só o Operador (papel `Dono`) ou o próprio responsável pelo chamado. O Gestor que não é o responsável recebe `403` | Sim |
+| Informar a data esperada ao abrir o chamado (`expectativa_cliente_em`) | Sim | Sim | Sim | Sim. Ninguém edita depois |
+| Ver o prazo original e a contagem de prorrogações (`sla.vence_original_em`, `sla.prorrogacoes`) | Não | Sim | Sim | Sim |
+| Ver a lista de prorrogações com o motivo (`prorrogacoes` no detalhe) | Só se a conta deixar (`prorrogacao_visivel_cliente`, padrão ligado) | Sim | Sim | Sim |
+| Ver os cargos do autor de cada mensagem e do responsável (`autor_cargos`, `responsavel.cargos`) | Não | Sim | Sim | Sim |
+| Ver os e-mails de resposta recusados ou ignorados (`GET /emails-recebidos`) | Não | Não | Só o Dono (Operador). O Gestor recebe `403` | Sim |
+| Responder o chamado por e-mail (`POST /webhooks/email`, chamado pelo provedor) | Sim, o cliente ativo da mesma empresa do chamado, não só quem o abriu | Não | Não | Não |
 | Fechar manualmente (exige motivo) | Não | Só com `chamados.encerrar` no papel | Só com `chamados.encerrar` no papel (Dono e Gestor têm) | Sim |
 | Confirmar solução | Sim | Não | Não | Não |
 | Reabrir | Sim, dentro do prazo e se a conta permitir (`reabertura.permitida`) | Não | Não | Não |
@@ -57,7 +64,7 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 | Editar a empresa cliente: nome, CNPJ e contato do responsável (`PATCH /empresas-clientes/{id}`) | Não | Só com `clientes.editar` | Só com `clientes.editar` | Sim |
 | "Atualizar da Receita" da empresa cliente (`POST /empresas-clientes/{id}/cnpj/atualizar`) e da conta (`POST /conta/cnpj/atualizar`) | Não | Não | Só o Dono | Sim |
 | Ver a ficha da conta (`GET /conta`) e editar nome, nicho, contato do responsável e CNPJ (`PATCH /conta`) | Não | Não | Só o Dono | Sim |
-| Ligar o bloqueio de CNPJ irregular (`PUT /configuracoes`, `bloquear_cnpj_irregular`) | Não | Só com `admin.estrutura` | Só com `admin.estrutura` | Sim |
+| Ligar o bloqueio de CNPJ irregular e mostrar a prorrogação ao cliente (`PUT /configuracoes`, `bloquear_cnpj_irregular` e `prorrogacao_visivel_cliente`) | Não | Só com `admin.estrutura` | Só com `admin.estrutura` | Sim |
 | Receber os avisos de CNPJ do sininho (`cnpj_irregular_cliente`; `cnpj_informado_cliente` só em notificações antigas) | Não | Não | Só o Dono | Não tem |
 | Trocar de empresa (`/auth/vinculos`, `/auth/trocar-empresa`) e renovar a sessão | Sim, só com login próprio | Sim, só com login próprio | Sim, só com login próprio | Não |
 | Notificações | Próprias | Próprias | Próprias | Não tem |
@@ -185,6 +192,7 @@ Desde 17/12/2026 (decisão `docs/decisoes/0019-cargos-carteira-e-pm.md`; desenho
 - **PM do cliente:** quem tem o cargo Project Manager e está na carteira da empresa. Se a carteira não tem nenhuma PM, qualquer pessoa com o cargo Project Manager na conta faz esse papel para aquela empresa.
 - A PM do cliente designa: atribui o chamado a ela mesma ou a alguém da carteira do cliente. Não deixa o chamado sem responsável e não escolhe quem está fora da carteira (`400`, campo `responsavel_id`). Gestor, Operador e o token da conta atribuem a qualquer pessoa da equipe, como antes.
 - Quem foi designado assume por `POST /tickets/{id}/assumir`, mesmo sem ser membro da fila. Só repassa o chamado se for membro da fila dele (regra de antes); senão recebe `403`.
+- Quem foi designado, sendo o responsável, também prorroga o prazo do chamado (desde 17/12/2026, decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-email.md`). A PM do cliente que **não** é a responsável não prorroga: só o responsável e o Operador. Conferido pelo nome do papel (`Dono`) e por `responsavel_id`, e não por chave de permissão.
 - Chamado de outro cliente, sem relação com a pessoa: `404`, como sempre.
 
 > Atenção: `POST` e `PATCH /admin/equipe` (equipe do SSO) não pedem nem definem cargo. Quem entra por esse caminho fica sem cargo até o Operador definir por `PUT /equipe/{id}/cargos`.
@@ -225,6 +233,7 @@ A API aplica a tabela acima. O banco garante o isolamento entre contas e os limi
 - `relatorios_personalizados`: a API lê, grava e apaga (não altera). Com RLS por conta.
 - `convites_equipe`: a API lê, grava e altera (não apaga). Com RLS por conta. `codigos_clientes` (histórico): a API não tem acesso desde 13/12/2026.
 - `cargos`: a API só lê (criar, renomear e apagar dão `42501`). `convite_cargos`, `usuario_cargos` e `carteira_clientes`: a API lê, grava e apaga (não altera). Todas com RLS por conta.
+- `prazo_prorrogacoes`: a API só lê e grava (alterar ou apagar dá `42501`). `emails_recebidos`: a API lê, grava e altera (não apaga; quem apaga é o job de retenção de 90 dias). Ambas com RLS por conta. `definir_email_token` e `chamado_do_email_token` são `security definer` e não filtram por conta: o token é a prova, e a API o confere de novo com o HMAC do servidor.
 - `papeis` e `avaliacoes`: a API lê, grava e apaga. `pausas`: lê, grava e altera. `log_acessos`: só lê (quem grava é `registrar_acesso`). Todas com RLS por conta.
 
 Limite de requisições: vale por conta, igual para todos os perfis (`docs/api.md`).

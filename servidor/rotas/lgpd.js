@@ -41,6 +41,9 @@ export async function exportarUsuario(c, id) {
         const emails = await tx `
       select para, assunto, status, criado_em, enviado_em from tickets.email_envios
       where usuario_id = ${id} order by criado_em`;
+        const emailsRecebidos = await tx `
+      select de, assunto, status, recebido_em from tickets.emails_recebidos
+      where de = lower(${usuario.email}) order by recebido_em`;
 
         return {
             gerado_em: new Date().toISOString(),
@@ -51,6 +54,7 @@ export async function exportarUsuario(c, id) {
             documentos_enviados: documentos.map((d) => ({ ...d, tamanho_bytes: Number(d.tamanho_bytes) })),
             notificacoes,
             emails,
+            emails_recebidos: emailsRecebidos,
             observacao: "Os arquivos anexados podem ser baixados pelo time em GET /anexos/{id}. Os documentos enviados pertencem à empresa cliente: o arquivo sai por GET /documentos/{id}/link e o pedido de exclusão é atendido pelo Operador com \"apagar de vez\".",
         };
     });
@@ -60,7 +64,7 @@ export async function exportarUsuario(c, id) {
 export async function anonimizarUsuario(c, id) {
     exigirPerm(c, "admin.equipe");
     return await comConta(c.contaId, async (tx) => {
-        const [u] = await tx `select id, id_externo from tickets.usuarios where id = ${id} for update`;
+        const [u] = await tx `select id, id_externo, email from tickets.usuarios where id = ${id} for update`;
         if (!u)
             throw naoEncontrado("Usuário não encontrado.");
         if (u.id_externo.startsWith("anonimizado-"))
@@ -75,6 +79,7 @@ export async function anonimizarUsuario(c, id) {
       where id = ${id}
       returning id, nome, email, ativo`;
         await tx `update tickets.email_envios set para = ${email} where usuario_id = ${id}`;
+        await tx `update tickets.emails_recebidos set de = ${email} where de = lower(${u.email})`;
         // Registro de quem pediu (sem dados pessoais).
         console.log("lgpd_anonimizacao", JSON.stringify({ conta: c.contaId, usuario: id, por: c.usuario?.id ?? "sistema" }));
         return {

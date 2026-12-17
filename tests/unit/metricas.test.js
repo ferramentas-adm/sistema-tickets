@@ -125,3 +125,20 @@ test("fuso e CSV", () => {
     assert.equal(M.csv([]), "");
 });
 
+test("prazo: separa o cumprido no original, o cumprido após prorrogação e o vencido", () => {
+    const res = (p) => ticket({ status: "resolvido", criado_em: h(40), resolvido_em: h(5), ...p });
+    const ts = [
+        res({}),
+        res({ sla_vence_original_em: h(2) }), // prorrogado, mas resolvido antes do prazo original
+        res({ sla_vence_original_em: h(10) }),
+        res({ sla_vence_original_em: h(10), sla_vencido: true }),
+        res({ sla_vencido: true }),
+    ];
+    assert.deepEqual(ts.map(M.situacaoPrazo), ["original", "original", "prorrogado", "vencido", "vencido"]);
+    assert.equal(M.situacaoPrazo(ticket({})), null);
+    const b = base({ tickets: ts, prorrogacoes: [{ autor_id: "ate", criado_em: h(20) }, { autor_id: "ate", criado_em: h(21) }, { autor_id: null, criado_em: h(20) }] });
+    const r = M.relatorio(b, "sla-atendentes", M.validarFiltros?.({ dias: 7 }) ?? { dias: 7 });
+    assert.deepEqual(r.colunas.map((c) => c.chave), ["grupo", "prazo_original", "prazo_prorrogado", "vencidos", "prorrogacoes", "sla"]);
+    const { prazo_original, prazo_prorrogado, vencidos, prorrogacoes, sla } = r.linhas[0];
+    assert.deepEqual({ prazo_original, prazo_prorrogado, vencidos, prorrogacoes, sla }, { prazo_original: 2, prazo_prorrogado: 1, vencidos: 2, prorrogacoes: 2, sla: 60 });
+});

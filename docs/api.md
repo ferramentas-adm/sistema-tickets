@@ -1,6 +1,6 @@
 # API
 
-A API é um servidor Node + Express, em `servidor/` (`servidor/index.js` tem a lista de rotas). Desde 12/12/2026 não é mais uma Supabase Edge Function (decisão `docs/decisoes/0014-js-node-express-no-lugar-de-ts-edge-functions.md`). Webhooks ainda não existem (fase 2).
+A API é um servidor Node + Express, em `servidor/` (`servidor/index.js` tem a lista de rotas). Desde 12/12/2026 não é mais uma Supabase Edge Function (decisão `docs/decisoes/0014-js-node-express-no-lugar-de-ts-edge-functions.md`). Webhooks de saída (a API avisando a sua plataforma) ainda não existem (fase 2). A única rota de webhook que existe é de entrada: `POST /webhooks/email`, chamada pelo provedor de e-mail (veja "Resposta por e-mail").
 
 Base: `https://<seu-servidor>/api/v1`. Local: `http://127.0.0.1:3000/api/v1`. Todos os exemplos abaixo usam dados fictícios e `$BASE` para a base.
 
@@ -57,7 +57,7 @@ Os valores da API continuam `N1`, `N2` e `N3` (filtro `nivel`, campo `nivel`, `n
 
 ### Ordenação
 
-Só `GET /tickets`: parâmetro `ordenar`. Valores: `sla_vence_em` (padrão), `criado_em`, `atualizado_em`, `numero`, `prioridade`, `cliente` (nome de quem abriu o chamado), `assunto` e `responsavel` (nome do responsável). Os três últimos ordenam sem diferenciar maiúsculas de minúsculas. Prefixo `-` inverte (ex.: `-criado_em`). Nulos vão por último. Empate: prioridade maior primeiro, depois número. Outro valor responde `400 validacao`.
+Só `GET /tickets`: parâmetro `ordenar`. Valores: `sla_vence_em` (padrão), `criado_em`, `atualizado_em`, `numero`, `prioridade`, `cliente` (nome de quem abriu o chamado), `assunto`, `responsavel` (nome do responsável) e `expectativa_cliente_em` (data que o cliente espera; chamado sem data vai por último). Os três textuais (`cliente`, `assunto` e `responsavel`) ordenam sem diferenciar maiúsculas de minúsculas. Prefixo `-` inverte (ex.: `-criado_em`). Nulos vão por último. Empate: prioridade maior primeiro, depois número. Outro valor responde `400 validacao`.
 
 ### Formato de erro
 
@@ -156,6 +156,7 @@ Usado nas respostas de chamado (`GET /tickets`, `GET /tickets/{id}` e ações):
   "campos_extras": {},
   "origem": "tela",
   "sla": { "vence_em": "2026-12-03T16:00:00Z", "pausado": false, "alerta": false, "vencido": false },
+  "expectativa_cliente_em": "2026-12-10",
   "primeira_resposta_em": null,
   "resolvido_em": null,
   "fechado_em": null,
@@ -167,6 +168,10 @@ Usado nas respostas de chamado (`GET /tickets`, `GET /tickets/{id}` e ações):
 ```
 
 `responsavel` é `null` sem responsável. `categoria` é `null` quando quem abriu só escreveu o assunto (desde 17/12/2026; é o normal nas telas). Quem lê o objeto precisa tratar o nulo. `origem` é `tela` (usuário), `api` (token da conta) ou `chat` (aberto a partir de uma conversa do chat). Status: `novo`, `em_atendimento`, `aguardando_cliente`, `resolvido`, `fechado`.
+
+`expectativa_cliente_em` (desde 17/12/2026) é a data que o cliente disse que precisa (`AAAA-MM-DD`), ou `null`. É informação: não é o prazo e não muda o SLA. Quem abre informa na criação e ninguém edita depois.
+
+Para o **time** (atendente, gestor e token da conta), `sla` traz dois campos a mais: `vence_original_em` (o prazo do nível antes da primeira prorrogação, ou `null` se o prazo atual nunca foi prorrogado) e `prorrogacoes` (quantas vezes o prazo foi prorrogado; não volta a zero ao escalar ou reabrir). O cliente não recebe esses dois campos: ele vê só `sla.vence_em`, com a previsão atual. Exemplo do time: `"sla": { "vence_em": "2026-12-08T18:00:00Z", "pausado": false, "alerta": false, "vencido": false, "vence_original_em": "2026-12-03T16:00:00Z", "prorrogacoes": 1 }`.
 
 Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: ...`, sequências longas), grava o texto mascarado e acrescenta `"aviso": "Não envie senhas ou chaves por aqui."` à resposta. Vale para abertura, mensagens, resolver, reabrir e escalar.
 
@@ -1029,6 +1034,7 @@ Desde 17/12/2026 (migration `20261217000100_cargos_e_carteira.sql`, código em `
 | `prioridade` | Não | `baixa`, `normal`, `alta`, `urgente`. Padrão `normal`. Para cliente, só vale se a política `cliente.pode_definir_prioridade` da conta estiver ligada (padrão: desligada); senão é ignorada |
 | `campos_extras` | Não | Objeto. Só chaves do `campos_extras_schema` da categoria; as obrigatórias precisam vir. Sem categoria, não há chaves permitidas: qualquer chave dá `400 validacao` ("Campo extra desconhecido") |
 | `empresa_cliente_id` | Só time | Cliente usa a própria empresa. Time precisa informar |
+| `expectativa_cliente_em` | Não | Data (`AAAA-MM-DD`) para a qual o cliente precisa da entrega. De hoje até 1 ano à frente, no fuso da conta. Não muda o SLA. Desde 17/12/2026 |
 
 - Requisição (sem categoria, como as telas devem fazer):
   ```
@@ -1042,17 +1048,17 @@ Desde 17/12/2026 (migration `20261217000100_cargos_e_carteira.sql`, código em `
   ```
 - `responsavel` é `{ "id", "nome" }` quando a distribuição automática da conta já escolheu alguém, ou `null`.
 - Efeitos: inicia o SLA, grava o evento `criado` e notifica o cliente que abriu (`chamado_aberto`). Com a distribuição automática ligada e alguém apto na fila, o chamado já nasce com responsável: a API grava o evento `responsavel` e notifica só essa pessoa (`atribuido`). Sem distribuição, ou se ninguém pode receber, notifica todos os membros da fila (`chamado_aberto`). O status continua `novo`. Veja "GET, PUT /admin/distribuicao e POST /admin/distribuicao/executar".
-- Erros: `400 validacao` (campos, categoria, empresa), `409 configuracao_incompleta` (sem política de SLA do nível).
+- Erros: `400 validacao` (campos, categoria, empresa; `expectativa_cliente_em` fora do formato, inexistente, anterior a hoje ou além de 1 ano, com `campo: "expectativa_cliente_em"`), `409 configuracao_incompleta` (sem política de SLA do nível).
 
 > Divergência do planejado: por padrão o cliente não escolhe prioridade e todo chamado dele nasce `normal`. A conta pode liberar com a política `cliente.pode_definir_prioridade`.
 
 ### GET /tickets
 
 - Perfis: cliente (só da própria empresa), atendente sem `chamados.ver_todos` (os atribuídos a ele; os sem responsável das filas de que é membro e das empresas da carteira dele; e, se for a PM do cliente, todos os do cliente; não vê chamado de outro atendente fora disso, mesmo da mesma fila), gestor e sistema (todos). Veja `docs/permissoes.md`.
-- Parâmetros (todos opcionais): `status`, `nivel` (N1, N2, N3), `prioridade`, `sla` (`no_prazo`, `alerta`, `vencido`), `fila_id`, `responsavel_id`, `atribuicao` (`sem_responsavel` ou `com_responsavel`), `empresa_cliente_id`, `numero` (número exato do chamado; aceita `123` ou `#123`), `cliente_id_externo` (`id_externo` de quem abriu o chamado), `empresa_id_externo` (`id_externo` da empresa cliente), `categoria_id`, `situacao` (`abertos`: tudo que não está Fechado, inclusive Resolvido; `fechados`: só Fechado), `criado_de` e `criado_ate` (data ISO 8601), `busca` (trecho do assunto ou número, com ou sem `#`), `ordenar`, `pagina`, `por_pagina`.
+- Parâmetros (todos opcionais): `status`, `nivel` (N1, N2, N3), `prioridade`, `sla` (`no_prazo`, `alerta`, `vencido`), `fila_id`, `responsavel_id`, `atribuicao` (`sem_responsavel` ou `com_responsavel`), `empresa_cliente_id`, `numero` (número exato do chamado; aceita `123` ou `#123`), `cliente_id_externo` (`id_externo` de quem abriu o chamado), `empresa_id_externo` (`id_externo` da empresa cliente), `categoria_id`, `situacao` (`abertos`: tudo que não está Fechado, inclusive Resolvido; `fechados`: só Fechado), `criado_de` e `criado_ate` (data ISO 8601), `expectativa_de` e `expectativa_ate` (data `AAAA-MM-DD`; filtram por `expectativa_cliente_em`, com os dois extremos incluídos), `busca` (trecho do assunto ou número, com ou sem `#`), `ordenar` (aceita também `expectativa_cliente_em`), `pagina`, `por_pagina`.
 - Requisição: `curl "$BASE/tickets?status=novo&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "dados": [<objeto chamado>], "pagina": 1, "por_pagina": 25, "total": 1 }`
-- Erros: `400 validacao` (filtro, data ou `ordenar` inválidos; `atribuicao` fora dos dois valores; `numero` que não seja de 1 a 9 dígitos, com `#` opcional, com `campo` `numero`; `cliente_id_externo` ou `empresa_id_externo` vazios ou com mais de 200 caracteres).
+- Erros: `400 validacao` (filtro, data ou `ordenar` inválidos; `atribuicao` fora dos dois valores; `expectativa_de` ou `expectativa_ate` fora do formato `AAAA-MM-DD` (com `campo` igual ao nome do parâmetro); `numero` que não seja de 1 a 9 dígitos, com `#` opcional, com `campo` `numero`; `cliente_id_externo` ou `empresa_id_externo` vazios ou com mais de 200 caracteres).
 
 Para a plataforma de origem localizar um chamado: `GET /tickets?numero=123`, `GET /tickets?cliente_id_externo=u-100` ou `GET /tickets?empresa_id_externo=emp-100`. Os filtros somam com os outros e respeitam a visibilidade: o cliente só acha os chamados da própria empresa, mesmo com o número de outra. Chame com o token da conta, a partir do servidor (nunca do navegador).
 
@@ -1068,12 +1074,14 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
 - Parâmetros: `id` na rota.
 - Requisição: `curl $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001 -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: o objeto chamado mais:
-  - `mensagens`: `[{ "id", "tipo" ("publica" ou "nota_interna"), "corpo", "corpo_mascarado", "autor_id", "autor_nome", "autor_perfil", "criado_em" }]`
+  - `mensagens`: `[{ "id", "tipo" ("publica" ou "nota_interna"), "corpo", "corpo_mascarado", "autor_id", "autor_nome", "autor_perfil", "origem", "criado_em" }]`. `origem` diz de onde veio a mensagem: `tela`, `api` ou `email` (resposta do cliente por e-mail). O time recebe também `autor_cargos`: os nomes dos cargos do autor (ex.: `["Project Manager"]`; lista vazia para quem não tem cargo, como o cliente). O cliente não recebe `autor_cargos`
+  - `prorrogacoes`: `[{ "id", "vence_antes_em", "vence_depois_em", "justificativa", "autor_nome", "criado_em" }]`, da mais antiga para a mais nova. `autor_nome` é `null` quando o token da conta prorrogou. O cliente só recebe a lista se a conta deixa (`prorrogacao_visivel_cliente`, padrão ligado); senão o campo não vem
   - `anexos`: `[{ "id", "mensagem_id", "nome_arquivo", "tamanho_bytes", "tipo_mime", "criado_em" }]`
   - `eventos` (só para o time): `[{ "id", "tipo", "de", "para", "dados", "autor_id", "autor_nome", "criado_em" }]`. Na atribuição automática, `dados.regra` diz quem escolheu: `pm_da_carteira`, `pm` ou `fila`
+  - `responsavel.cargos` (só para o time): os nomes dos cargos do responsável, quando há responsável
   - `pode_designar` (só para o time): `true` quando o chamado está aberto (Novo, Em atendimento ou Aguardando cliente) e quem consulta pode escolher o responsável: Gestor, Operador, token da conta ou a PM do cliente. Quem foi designado (e não é a PM) recebe `false`
   - `carteira` (só para o time): com `pode_designar` verdadeiro, os colaboradores da carteira da empresa (`[{ "id", "nome", "email", "cargos": [{ "id", "nome" }] }]`); senão, lista vazia. É de onde a PM escolhe
-- O cliente nunca recebe notas internas, nem os anexos delas, nem `eventos`, nem `pode_designar` e `carteira`. Do cliente, só vê anexos ligados a mensagens e os que ele mesmo enviou e ainda não ligou.
+- O cliente nunca recebe notas internas, nem os anexos delas, nem `eventos`, nem `pode_designar` e `carteira`, nem `autor_cargos` e `responsavel.cargos`. Do cliente, só vê anexos ligados a mensagens e os que ele mesmo enviou e ainda não ligou.
 - Erros: `404`.
 
 > Divergência do planejado: o escopo mostra eventos no detalhe. A API só os devolve ao time. O cliente vê mensagens públicas e os anexos delas.
@@ -1107,9 +1115,11 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
 | --- | --- |
 | `status` | Só `em_atendimento` (de Novo), `aguardando_cliente` (de Em atendimento) ou `fechado` (de aberto ou Resolvido; exige `motivo` e a permissão `chamados.encerrar`, que o token da conta tem) |
 | `nivel` | Escala o chamado. Exige `motivo`. Mesmas regras de `POST /tickets/{id}/escalar` |
-| `prioridade` | Só ordena a fila; não muda o prazo |
+| `prioridade` | Só ordena a fila; não muda o prazo. Quem quer mais prazo usa `POST /tickets/{id}/prorrogar` |
 | `responsavel_id` | Atendente ou gestor ativo, ou `null` para tirar. A PM do cliente (a da carteira; sem PM na carteira, qualquer PM da conta) só atribui a si ou a um colaborador da carteira do cliente, e não pode mandar `null` (`400`, campo `responsavel_id`). Os demais atendentes só atribuem a si ou a membro da fila do chamado. Gestor, Operador e token da conta atribuem a qualquer pessoa da equipe |
 | `motivo` | Até 2000 caracteres |
+
+Campos que não estão na tabela são ignorados. Em especial, `expectativa_cliente_em` e as datas do SLA não mudam por aqui.
 
 - Requisição: `curl -X PATCH $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "status": "aguardando_cliente" }'`
 - Resposta `200`: objeto chamado. Passar para `aguardando_cliente` pausa o SLA e notifica o cliente. Fechar notifica o cliente (`fechado`).
@@ -1134,12 +1144,44 @@ Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `doc
 - Efeitos: só em Novo ou Em atendimento. Vai para a primeira fila ativa do nível (ordem de nome), limpa o responsável, reinicia o SLA com o prazo do novo nível, grava uma nota interna com o motivo e o evento `nivel`. Se a conta ligou a distribuição automática (e `ao_escalar`), já entrega o chamado a alguém da nova fila (evento `responsavel`, regra `fila`, notificação `atribuido`). Se ninguém da nova fila pode receber (distribuição desligada, `ao_escalar` desligado ou ninguém apto) e a conta tem PM, o chamado volta para a PM do cliente (regra `pm_da_carteira` ou `pm`). Só quando também não há PM, notifica a fila toda (`escalado`). O status não muda.
 - Erros: `400 validacao` (sem motivo, mesmo nível), `404`, `409 transicao_invalida`, `409 configuracao_incompleta` (sem fila ativa do nível).
 
+### POST /tickets/{id}/prorrogar
+
+Desde 17/12/2026. Muda o prazo do chamado para uma data maior, guardando o prazo original e o motivo. Não confunda com `expectativa_cliente_em`, que é o desejo do cliente e não muda.
+
+- Perfis: o **responsável** pelo chamado, o Operador (papel `Dono`) e o token da conta. Outro atendente, o Gestor e o cliente recebem `403 sem_permissao`. Quem não vê o chamado recebe `404`.
+- Corpo:
+
+| Campo | Obrigatório | Regra |
+| --- | --- | --- |
+| `vence_em` | Sim | Data e hora ISO 8601. Precisa ser depois do prazo atual e de agora, e no máximo daqui a 1 ano |
+| `justificativa` | Sim | 15 a 1000 caracteres. Senhas e chaves são mascaradas (a resposta traz `aviso`) |
+
+- Requisição:
+  ```
+  curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/prorrogar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{ "vence_em": "2026-12-22T21:00:00Z", "justificativa": "O fornecedor pediu mais dois dias para liberar o acesso." }'
+  ```
+- Resposta `200`: objeto chamado, como o time vê (`sla.vence_em` é a data nova, `sla.vence_original_em` o prazo de antes e `sla.prorrogacoes` a contagem):
+  ```json
+  { "id": "6f1c0a52-0000-4000-8000-000000000001", "numero": 12, "status": "em_atendimento",
+    "sla": { "vence_em": "2026-12-22T21:00:00Z", "pausado": false, "alerta": false, "vencido": false,
+             "vence_original_em": "2026-12-03T16:00:00Z", "prorrogacoes": 1 } }
+  ```
+  (o objeto completo tem todos os campos de "Objeto chamado").
+- Efeitos:
+  - Grava `sla_vence_original_em` na primeira prorrogação (as seguintes não o trocam), soma 1 na contagem, guarda a mudança (prazo antes, prazo depois, justificativa e autor) e grava o evento `prazo_prorrogado`.
+  - Refaz o alerta na janela entre agora e o prazo novo e zera as marcas de alerta enviado e de vencido: o chamado volta a ficar "no prazo" e os avisos podem sair de novo.
+  - Funciona com o chamado em Aguardando cliente (o relógio está pausado). A pausa continua valendo sobre a data nova.
+  - Se a conta deixa o cliente ver a prorrogação (`prorrogacao_visivel_cliente`, padrão ligado), notifica quem abriu o chamado (`prazo_prorrogado`), que também recebe e-mail: "Prazo de entrega alterado para <data>. Motivo: <justificativa>". Desligado, ninguém é avisado.
+  - Escalar ou reabrir depois começa um prazo novo: limpa `vence_original_em`, mas a contagem `prorrogacoes` fica.
+- Erros: `400 validacao` (`vence_em` ausente, inválido, anterior ao prazo atual ou a agora, ou além de 1 ano; `justificativa` ausente, com menos de 15 ou mais de 1000 caracteres), `403 sem_permissao`, `404`, `409 transicao_invalida` (chamado Resolvido ou Fechado: só se prorroga chamado aberto).
+
 ### POST /tickets/{id}/mensagens
 
 - Perfis: cliente (só pública), atendente, gestor, sistema.
 - Corpo: `corpo` (obrigatório, 1 a 20000), `tipo` (`publica` padrão, ou `nota_interna`; só time), `aguardar_cliente` (booleano; só resposta pública do time), `anexo_ids` (lista de até 10 ids de anexos já enviados).
 - Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/mensagens -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "corpo": "Pode me enviar uma captura de tela?", "aguardar_cliente": true }'`
-- Resposta `201`: `{ "mensagem": { "id", "tipo", "corpo", "corpo_mascarado", "autor_id", "criado_em" }, "status_ticket": "aguardando_cliente" }`
+- Resposta `201`: `{ "mensagem": { "id", "tipo", "corpo", "corpo_mascarado", "autor_id", "origem", "criado_em" }, "status_ticket": "aguardando_cliente" }`. `origem` é `tela` (usuário) ou `api` (token da conta)
 - Efeitos:
   - Cliente respondendo em Aguardando cliente: volta a Em atendimento e o SLA retoma. Notifica responsável (ou fila): `mensagem_cliente`.
   - Time, resposta pública: grava `primeira_resposta_em` (só com usuário), passa Novo para Em atendimento e notifica o cliente (`mensagem_publica`). Com `aguardar_cliente` o chamado vai para Aguardando cliente, o SLA pausa e o cliente recebe `aguardando_cliente`.
@@ -1208,7 +1250,7 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
                 "empresa_cliente_id": null, "empresa_nome": null, "criado_em": "…" }],
     "pagina": 1, "por_pagina": 25, "total": 1 }
   ```
-- Tipos gravados pela API: `chamado_aberto`, `mensagem_cliente`, `mensagem_publica`, `aguardando_cliente`, `atribuido`, `escalado`, `resolvido`, `confirmado`, `reaberto`, `fechado`. O job de SLA grava `sla_alerta`, `sla_vencido`, `lembrete_resposta` e `fechado_automaticamente`. Quem fez a ação não é notificado.
+- Tipos gravados pela API: `chamado_aberto`, `mensagem_cliente`, `mensagem_publica`, `aguardando_cliente`, `atribuido`, `escalado`, `resolvido`, `confirmado`, `reaberto`, `fechado`, `prazo_prorrogado` (para quem abriu o chamado, quando a conta deixa o cliente ver a prorrogação; vai também por e-mail) e `email_recusado` (para o responsável ou a fila: um e-mail de resposta foi recusado por remetente desconhecido ou não confirmado; não vai por e-mail). O job de SLA grava `sla_alerta`, `sla_vencido`, `lembrete_resposta` e `fechado_automaticamente`. Quem fez a ação não é notificado.
 - Tipos do CNPJ, só para o Operador (Dono) ativo da conta: `cnpj_irregular_cliente` ("Cliente com CNPJ irregular na Receita": a rotina de preenchimento achou situação irregular num CNPJ que o cliente informou, em dados antigos) e `cnpj_informado_cliente` ("CNPJ informado pelo cliente, confira"). Este último **deixou de ser gerado** com o fim do código de cliente (decisão 0018); notificações antigas continuam sendo listadas. Vêm **sem chamado** (`ticket_id`, `ticket_numero` e `ticket_assunto` são `null`) e com `empresa_cliente_id` e `empresa_nome`. Não geram e-mail: a fila de e-mails só enfileira notificação com chamado.
 - Erros: `403 sem_permissao`.
 
@@ -1218,6 +1260,80 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
 - Requisição: `curl -X POST $BASE/notificacoes/3d4e5f60-0000-4000-8000-000000000003/lida -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "id": "…", "lida": true }`
 - Erros: `403 sem_permissao`, `404`.
+
+## Resposta por e-mail
+
+Desde 17/12/2026 (decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-email.md`). O cliente responde o e-mail de aviso do chamado e a resposta vira mensagem pública. Vem **desligada**: sem `EMAIL_ENTRADA_PROVEDOR` e `EMAIL_ENTRADA_DOMINIO` a rota responde `404` e os e-mails saem sem endereço de resposta. Como ligar: `docs/como-rodar.md`, seção "Resposta por e-mail".
+
+Como funciona:
+
+1. O e-mail enviado ao cliente leva `Reply-To: chamado+<token>@<domínio de entrada>`. O token identifica a conta e o chamado. Só o cliente tem esse endereço; e-mail para o time sai sem ele.
+2. O cliente responde. O provedor (Resend) recebe e chama `POST /webhooks/email`.
+3. A API processa uma vez cada e-mail e grava o resultado em `emails_recebidos`.
+
+O assunto dos e-mails do chamado é sempre `Chamado #<número>: <assunto do chamado>`, e todos saem com `Auto-Submitted: auto-generated`. Os e-mails do mesmo chamado para a mesma pessoa apontam para o primeiro (`In-Reply-To` e `References`).
+
+### POST /webhooks/email
+
+- Perfis: nenhum. Rota pública, chamada só pelo provedor de e-mail. Não usa token: a assinatura do aviso é a prova.
+- Cabeçalhos: `svix-id`, `svix-timestamp` (segundos; tolerância de 5 minutos) e `svix-signature` (`v1,<base64>`), no padrão Svix. A assinatura é o HMAC-SHA256 de `<svix-id>.<svix-timestamp>.<corpo>` com `EMAIL_WEBHOOK_SEGREDO`.
+- Corpo: o aviso `email.received` do provedor. Só estes campos importam: `data.email_id` (id do e-mail no provedor), `data.message_id`, `data.from`, `data.to`, `data.cc`, `data.subject` e `data.attachments`. O texto, os cabeçalhos e os anexos são lidos depois, pela API do provedor.
+- Requisição (fictícia):
+  ```
+  curl -X POST $BASE/webhooks/email -H "Content-Type: application/json" \
+    -H "svix-id: msg_exemplo" -H "svix-timestamp: 1797500000" -H "svix-signature: v1,<assinatura>" \
+    -d '{ "type": "email.received", "data": { "email_id": "e1d0c5c2-0000-4000-8000-000000000001", "message_id": "<abc@mail.exemplo.com>",
+          "from": "Maria Cliente <maria@exemplo.com.br>", "to": ["chamado+<token>@entrada.exemplo.com"], "subject": "Re: Chamado #12: Não consigo ver o relatório", "attachments": [] } }'
+  ```
+- Resposta `200`: `{ "status": "processado" }`, `{ "status": "ignorado", "motivo": "..." }` ou `{ "status": "recusado", "motivo": "..." }`. Os motivos estão na tabela abaixo.
+- Erros: `401 nao_autenticado` (assinatura ausente, errada ou fora do prazo), `404 nao_encontrado` (entrada de e-mail desligada), `500 erro_interno` (falha ao processar: o provedor deve mandar de novo, e o reenvio continua de onde parou).
+
+Ordem das conferências (a primeira que falhar decide):
+
+1. Assinatura do webhook.
+2. Token do endereço. A API refaz o token do chamado com o segredo do servidor e compara. Token ausente, desconhecido ou que não confere responde `{ "status": "recusado", "motivo": "token_invalido" }`, **só escreve no log do servidor** (`email_recusado token_invalido`) e não grava nada no banco: `emails_recebidos` exige `conta_id`, e esse e-mail não tem conta.
+3. Cada e-mail é registrado uma vez (pelo id do provedor e pelo `Message-ID`). A cópia de um e-mail já tratado responde `ignorado` com `repetido`.
+4. Remetente. Precisa ser cliente ativo da mesma empresa do chamado (não só quem abriu). O e-mail do remetente da conta e o de qualquer endereço do domínio de entrada são ignorados. Mais de 20 e-mails da mesma pessoa em 10 minutos também.
+5. Conteúdo: se o provedor informar que o DMARC do remetente falhou, o e-mail é recusado. Resposta automática (`Auto-Submitted` diferente de `no`, `X-Autoreply`, `X-Autorespond` ou `Precedence` `bulk`, `junk`, `list` ou `auto_reply`) é ignorada. Fica só o que a pessoa escreveu agora, sem a conversa citada e sem assinatura; se não sobrar texto nem anexo, é ignorado.
+6. Trâmite, com as mesmas regras da resposta pela tela.
+
+| `status` | `motivo` | Significado |
+| --- | --- | --- |
+| `processado` | | Virou mensagem pública do chamado, com `origem: "email"` |
+| `recusado` | `token_invalido` | Token que não aponta chamado. Só no log |
+| `recusado` | `remetente_desconhecido` | Quem escreveu não é cliente ativo da empresa do chamado. Notifica o responsável (ou a fila) com `email_recusado` |
+| `recusado` | `remetente_nao_confirmado` | O servidor de e-mail do remetente reportou DMARC com falha. Notifica como acima |
+| `ignorado` | `repetido` | Cópia de um e-mail já tratado |
+| `ignorado` | `remetente_do_sistema` | O e-mail saiu do próprio sistema |
+| `ignorado` | `resposta_automatica` | Aviso de férias, robô ou lista |
+| `ignorado` | `sem_texto` | Só havia conversa anterior ou assinatura |
+| `ignorado` | `limite_remetente` | Mais de 20 e-mails da mesma pessoa em 10 minutos |
+| `ignorado` | `chamado_fechado` | Chamado Fechado, ou Resolvido fora do prazo de reabertura, ou com reabertura desligada na conta. Nada é gravado no chamado e a pessoa recebe um e-mail automático com o link das telas para abrir outro, no máximo um a cada 24 horas por chamado. Vale também para quem só manda anexo |
+| `ignorado` | `outro_aviso` | O aviso não é `email.received` |
+
+O que vira trâmite:
+
+- O texto vira mensagem pública do autor (o cliente que escreveu), com `origem: "email"`, até 20000 caracteres. Senhas e chaves são mascaradas. Se só vieram anexos, o texto é "Enviou anexos por e-mail.".
+- Chamado em Aguardando cliente volta a Em atendimento e o SLA retoma. Quem atende é notificado (`mensagem_cliente`).
+- Chamado Resolvido, dentro do prazo de reabertura e com a reabertura permitida na conta, é **reaberto** (motivo "Resposta por e-mail"; o SLA recomeça). Quem responde "obrigado" também reabre.
+- Anexos: valem as regras e os limites dos anexos da tela (tipo, conteúdo e `tamanho_max_anexo_mb`), até 10 por e-mail. Imagem embutida com menos de 20 KB (logotipo de assinatura) é descartada. O anexo que não passa **não barra** a resposta: o nome dele entra no fim do texto ("Anexos não aceitos: ...").
+
+### GET /emails-recebidos
+
+- Perfis: Operador (papel `Dono`) e token da conta. Os demais recebem `403 sem_permissao`.
+- Parâmetros: `pagina`, `por_pagina`.
+- Requisição: `curl $BASE/emails-recebidos -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: os e-mails `recusado` e `ignorado` dos últimos 30 dias, do mais novo ao mais antigo. Os processados não entram (viraram mensagem do chamado), nem o `token_invalido` (só no log).
+  ```json
+  { "dados": [{ "id": "…", "de": "estranho@exemplo.com", "assunto": "Re: Chamado #12: Não consigo ver o relatório",
+                "status": "recusado", "motivo": "remetente_desconhecido",
+                "motivo_texto": "Quem escreveu não é cliente ativo da empresa deste chamado.",
+                "recebido_em": "2026-12-17T14:00:00.000Z",
+                "ticket": { "id": "6f1c0a52-0000-4000-8000-000000000001", "numero": 12, "assunto": "Não consigo ver o relatório" } }],
+    "pagina": 1, "por_pagina": 25, "total": 1 }
+  ```
+- Erros: `403 sem_permissao`.
+- Retenção: o banco apaga os registros com mais de 90 dias.
 
 ## Sincronização com a plataforma de origem
 
@@ -1270,6 +1386,7 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
     "documentos_enviados": [{ "id": "…", "nome": "contrato.pdf", "pasta": "Contratos", "empresa_cliente": "Empresa Exemplo", "tamanho_bytes": 20480, "tipo_mime": "application/pdf", "origem": "sistema", "criado_em": "…", "lixeira_em": null }],
     "notificacoes": [{ "tipo": "mensagem_publica", "lida": false, "criado_em": "…" }],
     "emails": [{ "para": "maria@exemplo.com", "assunto": "…", "status": "enviado", "criado_em": "…", "enviado_em": "…" }],
+    "emails_recebidos": [{ "de": "maria@exemplo.com", "assunto": "Re: Chamado #12: …", "status": "processado", "recebido_em": "…" }],
     "observacao": "Os arquivos anexados podem ser baixados pelo time em GET /anexos/{id}. Os documentos enviados pertencem à empresa cliente: o arquivo sai por GET /documentos/{id}/link e o pedido de exclusão é atendido pelo Operador com \"apagar de vez\"." }
   ```
 - Erros: `403 sem_permissao`, `404`.
@@ -1280,7 +1397,7 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
 - Corpo: nenhum.
 - Requisição: `curl -X POST $BASE/usuarios/2b7e1c3a-0000-4000-8000-000000000002/anonimizar -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "id": "…", "nome": "Usuário anonimizado 2b7e1c3a", "email": "anonimizado+2b7e1c3a@anonimizado.invalid", "ativo": false, "observacao": "…" }`
-- O que faz: troca nome, e-mail e `id_externo` e desativa o usuário. Troca também o destinatário (`para`) em `email_envios`. O texto das mensagens e dos chamados **não** muda, e os chamados continuam no histórico. O log registra só conta, usuário e quem pediu, sem dados pessoais.
+- O que faz: troca nome, e-mail e `id_externo` e desativa o usuário. Troca também o destinatário (`para`) em `email_envios` e o remetente (`de`) em `emails_recebidos`. O texto das mensagens e dos chamados **não** muda, e os chamados continuam no histórico. O log registra só conta, usuário e quem pediu, sem dados pessoais.
 - Erros: `403 sem_permissao`, `404`, `409 transicao_invalida` (usuário já anonimizado).
 
 > A confirmar: o texto das mensagens e dos chamados do usuário pode conter dados pessoais, e a anonimização não os remove. Falta decidir se isso basta para a LGPD.
@@ -1338,13 +1455,13 @@ Cada recurso tem: `GET /recurso` (lista, `{ "dados": [...] }`), `POST /recurso` 
 
 - Perfis: permissão `admin.estrutura` (e token da conta).
 - Requisição: `curl $BASE/configuracoes -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: `{ "dias_encerramento_auto": 5, "dias_reabertura": 7, "tamanho_max_anexo_mb": 20, "limite_requisicoes_min": 600, "mensagem_deflexao": null, "url_chamado_modelo": null, "bloquear_cnpj_irregular": false, "atualizado_em": "…" }`
+- Resposta `200`: `{ "dias_encerramento_auto": 5, "dias_reabertura": 7, "tamanho_max_anexo_mb": 20, "limite_requisicoes_min": 600, "mensagem_deflexao": null, "url_chamado_modelo": null, "bloquear_cnpj_irregular": false, "prorrogacao_visivel_cliente": true, "atualizado_em": "…" }`
 - Erros: `403 sem_permissao`.
 
 ### PUT /configuracoes
 
 - Perfis: permissão `admin.estrutura` (e token da conta).
-- Corpo (envie só o que muda, ao menos um): `dias_encerramento_auto`, `dias_reabertura`, `tamanho_max_anexo_mb`, `limite_requisicoes_min` (inteiros positivos; o último é o limite de requisições por minuto da conta, padrão 600), `mensagem_deflexao` (1 a 1000 caracteres), `url_chamado_modelo` (URL http(s) com `{id}` no lugar do id do chamado, ou `null` para remover) e `bloquear_cnpj_irregular` (`true` ou `false`; padrão `false`). Ligado, a API recusa com `409 cnpj_irregular` criar ou editar empresa cliente com CNPJ irregular na Receita e convidar clientes para ela. Nunca bloqueia o cliente final aceitando o convite, o cadastro da empresa assinante no painel, "Atualizar da Receita" nem a rotina de preenchimento.
+- Corpo (envie só o que muda, ao menos um): `dias_encerramento_auto`, `dias_reabertura`, `tamanho_max_anexo_mb`, `limite_requisicoes_min` (inteiros positivos; o último é o limite de requisições por minuto da conta, padrão 600), `mensagem_deflexao` (1 a 1000 caracteres), `url_chamado_modelo` (URL http(s) com `{id}` no lugar do id do chamado, ou `null` para remover) e `bloquear_cnpj_irregular` (`true` ou `false`; padrão `false`). Ligado, a API recusa com `409 cnpj_irregular` criar ou editar empresa cliente com CNPJ irregular na Receita e convidar clientes para ela. Nunca bloqueia o cliente final aceitando o convite, o cadastro da empresa assinante no painel, "Atualizar da Receita" nem a rotina de preenchimento. `prorrogacao_visivel_cliente` (`true` ou `false`; padrão `true`, desde 17/12/2026): ligado, o cliente vê as prorrogações do prazo com o motivo e recebe e-mail; desligado, vê só a previsão nova em `sla.vence_em`. Valor que não seja booleano responde `400 validacao`.
 - Requisição: `curl -X PUT $BASE/configuracoes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "dias_reabertura": 10 }'`
 - Resposta `200`: as configurações atualizadas, como no GET.
 - Erros: `400 validacao`, `403 sem_permissao`.
@@ -1950,6 +2067,7 @@ Combinações aceitas (`OPCOES_PERSONALIZADO`):
 - Chaves: `clientes`, `chamados`, `chats`, `avaliacoes` (CSV) e `backup` (JSON). Outra chave: `404`.
 - Requisição: `curl $BASE/exportar/chamados -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "nome_arquivo": "chamados-2026-12-01.csv", "tipo": "text/csv", "conteudo": "numero;assunto;…" }`. Quem chama grava o `conteudo` em arquivo. No backup, `tipo` é `application/json`.
+- CSV de chamados: colunas `numero`, `assunto`, `empresa`, `categoria`, `fila`, `nivel`, `status`, `prioridade`, `origem`, `responsavel`, `criado_em`, `primeira_resposta_em`, `resolvido_em`, `fechado_em`, `sla_vencido`, `sla_vence_em`, `prazo_original_em`, `prorrogacoes_qtd`, `expectativa_cliente_em` (`AAAA-MM-DD`) e `reaberto_qtd`. As quatro do meio (de `sla_vence_em` a `expectativa_cliente_em`) são de 17/12/2026. `prazo_original_em` fica vazio se o prazo atual nunca foi prorrogado.
 - CSV: separador `;`. Valor que começa com `=`, `+`, `-` ou `@` (ou tabulação) ganha `'` na frente, para o Excel não rodar como fórmula. Nos chamados, o nível sai como Básico, Intermediário ou Avançado.
 - Limite: 50 mil linhas por arquivo. No backup, se os chamados chegam ao limite, a resposta é `413 muito_grande`.
 - O backup tem conta, chamados, mensagens (inclui notas internas), empresas, usuários, chats, mensagens do chat e avaliações. Não tem tokens, segredos nem o conteúdo dos anexos.
@@ -2021,7 +2139,7 @@ Já implementadas na fase 1: `GET /equipe/status`, `PUT /me/status`, `GET /pausa
 | Administração | `GET`, `POST /admin/papeis`, `PUT`, `DELETE /admin/papeis/{id}` | Papéis e permissões | `admin.equipe` |
 | Administração | `GET`, `PUT /admin/conta`, `/admin/politicas`, `/admin/email`, `/admin/seguranca` | Dados da conta, políticas (8 abas), e-mail e segurança | `admin.conta` |
 | Administração | `GET`, `PUT /admin/chat-config`, `/admin/inativos` | Chat e chamados inativos | `admin.estrutura` |
-| Administração | `GET /admin/email/recebidos`, `/enviados`, `/modelos`; `PUT /admin/email/modelos`; `POST /admin/email/simular-recebimento` | Caixa de entrada, logs e modelos de e-mail | `admin.conta` |
+| Administração | `GET /admin/email/recebidos`, `/enviados`, `/modelos`; `PUT /admin/email/modelos`; `POST /admin/email/simular-recebimento` | Caixa de entrada, logs e modelos de e-mail (protótipo; a rota real de e-mails recusados é `GET /emails-recebidos`, seção "Resposta por e-mail") | `admin.conta` |
 | Administração | `GET`, `POST /admin/api/tokens`, `DELETE /admin/api/tokens/{id}` | Tokens de API (o valor aparece uma única vez) | `admin.conta` |
 | Administração | `GET`, `POST /admin/webhooks`, `PATCH`, `DELETE /admin/webhooks/{id}`, `GET /admin/webhooks/entregas` | Webhooks, teste e entregas | `admin.conta` |
 | Administração | `GET`, `POST`, `DELETE /admin/blacklist` e `/admin/ips` | Lista de bloqueio e IPs permitidos | `admin.conta` |

@@ -46,11 +46,11 @@ const iso = (v) => (v instanceof Date ? v.toISOString() : v ?? null);
 async function carregar(tx, dias) {
     const [conta] = await tx `select fuso_padrao from tickets.contas`;
     const desde = new Date(Date.now() - 2 * dias * 86_400_000);
-    const [tickets, escalacoes, usuarios, empresas, categorias, filas, chats, avaliacoes, pausas, logAcessos] = await Promise.all([
+    const [tickets, escalacoes, usuarios, empresas, categorias, filas, chats, avaliacoes, pausas, logAcessos, prorrogacoes] = await Promise.all([
         tx `
       select t.id, t.numero, t.assunto, t.status::text as status, t.prioridade::text as prioridade, t.nivel::text as nivel,
              t.fila_id, t.categoria_id, t.empresa_cliente_id, t.aberto_por_id, t.responsavel_id,
-             t.criado_em, t.primeira_resposta_em, t.resolvido_em, t.sla_vencido, t.sla_vence_em, t.reaberto_qtd,
+             t.criado_em, t.primeira_resposta_em, t.resolvido_em, t.sla_vencido, t.sla_vence_em, t.sla_vence_original_em, t.reaberto_qtd,
              (select count(*)::int from tickets.ticket_mensagens m join tickets.usuarios u on u.id = m.autor_id
                where m.ticket_id = t.id and m.tipo = 'publica' and u.perfil <> 'cliente') as respostas_time,
              exists (select 1 from tickets.ticket_eventos ev where ev.ticket_id = t.id and ev.tipo = 'nivel') as escalado
@@ -85,9 +85,11 @@ async function carregar(tx, dias) {
       select coalesce(usuario_nome, '—') as usuario_nome, coalesce(perfil, '—') as perfil, acao, coalesce(ip, '—') as ip,
              coalesce(dispositivo, '—') as dispositivo, criado_em, sucesso
       from tickets.log_acessos where criado_em >= ${desde} order by criado_em desc limit 5000`,
+        tx `select autor_id, criado_em from tickets.prazo_prorrogacoes where criado_em >= ${desde}`,
     ]);
     const d = {
-        tickets: tickets.map((t) => ({ ...t, criado_em: iso(t.criado_em), primeira_resposta_em: iso(t.primeira_resposta_em), resolvido_em: iso(t.resolvido_em), sla_vence_em: iso(t.sla_vence_em) })),
+        tickets: tickets.map((t) => ({ ...t, criado_em: iso(t.criado_em), primeira_resposta_em: iso(t.primeira_resposta_em), resolvido_em: iso(t.resolvido_em), sla_vence_em: iso(t.sla_vence_em), sla_vence_original_em: iso(t.sla_vence_original_em) })),
+        prorrogacoes: prorrogacoes.map((p) => ({ ...p, criado_em: iso(p.criado_em) })),
         escalacoes: escalacoes.map((e) => ({ de: e.de, para: e.para, criado_em: iso(e.criado_em) })),
         usuarios: usuarios,
         empresas: empresas.map((e) => ({ id: e.id, nome: e.nome, ultimo_chamado_em: iso(e.ultimo_chamado_em) })),
@@ -251,14 +253,14 @@ export async function exportar(c, tipo) {
                case t.nivel when 'N1' then 'Básico' when 'N2' then 'Intermediário' else 'Avançado' end as nivel,
                t.status::text as status, t.prioridade::text as prioridade, t.origem::text as origem, r.nome as responsavel,
                t.criado_em, t.primeira_resposta_em, t.resolvido_em, t.fechado_em, case when t.sla_vencido then 'sim' else 'não' end as sla_vencido,
-               t.reaberto_qtd
+               t.sla_vence_em, t.sla_vence_original_em as prazo_original_em, t.prorrogacoes_qtd, t.expectativa_cliente_em, t.reaberto_qtd
         from tickets.tickets t
         join tickets.empresas_clientes e on e.id = t.empresa_cliente_id
         left join tickets.categorias cat on cat.id = t.categoria_id
         join tickets.filas f on f.id = t.fila_id
         left join tickets.usuarios r on r.id = t.responsavel_id
         order by t.numero desc limit ${LIMITE_EXPORTACAO}`;
-            return arquivo(M.csv(linhas.map((l) => ({ ...l, criado_em: iso(l.criado_em), primeira_resposta_em: iso(l.primeira_resposta_em), resolvido_em: iso(l.resolvido_em), fechado_em: iso(l.fechado_em) })), ["numero", "assunto", "empresa", "categoria", "fila", "nivel", "status", "prioridade", "origem", "responsavel", "criado_em", "primeira_resposta_em", "resolvido_em", "fechado_em", "sla_vencido", "reaberto_qtd"]));
+            return arquivo(M.csv(linhas.map((l) => ({ ...l, criado_em: iso(l.criado_em), primeira_resposta_em: iso(l.primeira_resposta_em), resolvido_em: iso(l.resolvido_em), fechado_em: iso(l.fechado_em), sla_vence_em: iso(l.sla_vence_em), prazo_original_em: iso(l.prazo_original_em), expectativa_cliente_em: iso(l.expectativa_cliente_em)?.slice(0, 10) ?? null })), ["numero", "assunto", "empresa", "categoria", "fila", "nivel", "status", "prioridade", "origem", "responsavel", "criado_em", "primeira_resposta_em", "resolvido_em", "fechado_em", "sla_vencido", "sla_vence_em", "prazo_original_em", "prorrogacoes_qtd", "expectativa_cliente_em", "reaberto_qtd"]));
         }
         if (tipo === "chats") {
             const linhas = await tx `

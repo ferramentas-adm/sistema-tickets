@@ -46,6 +46,7 @@ Há dois modelos. Copie cada um e preencha. Os arquivos `.env` nunca vão para o
    - `TICKETS_CRON_SEGREDO`: segredo das rotas internas (`/interno/emails` e `/interno/cnpj/revalidar`), igual ao `tickets_cron_segredo` do Vault.
    - `EMAIL_PROVEDOR` (`desligado`, `mailpit` ou `resend`), `EMAIL_REMETENTE` e, só para `resend`, `EMAIL_API_KEY`.
    - `EMAIL_ENVIO_NODE_SEGUNDOS`: use `60` quando o servidor roda no seu computador e o `pg_cron` do Supabase não o alcança.
+   - `EMAIL_ENTRADA_PROVEDOR`, `EMAIL_ENTRADA_DOMINIO` e `EMAIL_WEBHOOK_SEGREDO` (opcionais): ligam a resposta do cliente por e-mail (desde 17/12/2026). Vazios, a rota `POST /webhooks/email` responde `404` e os e-mails saem sem endereço de resposta. Passo a passo em "Resposta por e-mail (opcional)", mais abaixo.
    - `CNPJ_PROVEDOR`: quem responde à consulta de CNPJ. `brasilapi` (padrão, internet; sem chave), `falso` (dados fictícios, sem rede; para testes e desenvolvimento) ou `desligado` (toda consulta responde `502 servico_cnpj`, bom para testar a Receita fora do ar). Com `falso`, um CNPJ cuja raiz (8 primeiros caracteres) começa com `99` volta BAIXADA (irregular) e com `98` volta MEI. Atenção: o cache global (`tickets.cnpj_consultas`) vale com qualquer provedor, mas `consultar()` só usa o dado do cache se a `fonte` gravada for igual ao provedor atual: dado do provedor falso não sai como se fosse da BrasilAPI. Mesmo assim, evite rodar `falso` num banco que vai receber dados reais.
    - `CNPJ_BRASILAPI_URL`: opcional. Endereço da BrasilAPI (padrão `https://brasilapi.com.br/api/cnpj/v1`). Útil para apontar para um servidor de teste.
    - `CNPJ_REVALIDAR_NODE_HORAS`: o próprio Node completa, a cada N horas, os dados da Receita que ficaram faltando (CNPJ sem `dados_receita_em`). A primeira rodada sai 1 minuto depois de o servidor subir. 0 (padrão) desliga. Use `24` enquanto a API não tem endereço público para o `pg_cron` chamar `POST /interno/cnpj/revalidar`.
@@ -238,6 +239,8 @@ O script roda `supabase test db`. Sem Docker, use `npm run test:db:nuvem`: ele l
 
 `09_documentos.test.sql` (27 testes) cobre Meus documentos (14/12/2026): os papéis padrão têm as chaves `documentos.*` (Dono e Gestor as duas, Supervisor só `documentos.ver`, Atendente nenhuma), a materialização do modelo (empresa existente e empresa nova pelo gatilho), a adoção de pasta extra com o mesmo nome, as chaves estrangeiras compostas (pasta e documento só da própria empresa), nomes únicos entre irmãs, arquivar no modelo, o colaborador responsável que sai quando a pessoa é desativada e o isolamento por conta (RLS) das quatro tabelas novas. Passou na homologação (138/138 no total, rodando a migration dentro de uma transação desfeita, antes da aplicação definitiva). Não foi rodado no Supabase local.
 
+`11_tramites_prazos_email.test.sql` (35 testes planejados) cobre a migration `20261218000100` (17/12/2026): a data esperada (passada e além de 1 ano recusadas, hoje aceito, opcional), a prorrogação (prazo original guardado e mantido na segunda prorrogação, alerta refeito e sem repetir, histórico e evento, recusa de prazo menor), a pausa depois de prorrogar e prorrogando durante a pausa, o prazo nunca antes da data prometida, escalar ou reabrir limpando o original e mantendo a contagem, o e-mail do prazo alterado, a conversa única por pessoa, `emails_recebidos` sem duplicar (mesmo aviso e mesmo `Message-ID`), o token do chamado, o isolamento por conta e que a prorrogação não se altera nem se apaga. > A confirmar: o resultado da execução; este documento não registra nenhuma rodada.
+
 Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depender do relógio.
 
 ### Testes unitários
@@ -256,6 +259,15 @@ Cadastro com CNPJ, Etapa 1 (13/12/2026).
   - O teste "CNPJ vindo da sincronização" (a rotina completa os dados da Receita) exige também `TESTE_CRON_SEGREDO`, igual ao `TICKETS_CRON_SEGREDO` do servidor. Sem ele, é pulado.
   - `npm run test:api` (que roda `tests/api/*.test.mjs`) inclui este arquivo. Com o servidor sem `CNPJ_PROVEDOR=falso`, as consultas vão à BrasilAPI de verdade e os testes, que esperam dados fictícios, falham.
   - Não use essas variáveis nem `CNPJ_PROVEDOR=falso` contra um banco com dados reais (veja a nota sobre o cache em "Variáveis de ambiente").
+
+### Testes de trâmites, prazos e resposta por e-mail
+
+Desde 17/12/2026 (decisão 0020). Nenhuma rodada está registrada aqui. > A confirmar: o resultado de cada item abaixo.
+
+- **Unitários:** `tests/unit/prazos.test.js` (data esperada: de hoje a 1 ano, ano bissexto, hoje no fuso da conta), `tests/unit/email-entrada.test.js` (texto novo sem citação e assinatura, resposta automática, endereço e token no destinatário, token do chamado e assinatura do webhook) e o teste de prazo em `tests/unit/metricas.test.js` (`situacaoPrazo` e o relatório `sla-atendentes`). Sem banco: `node --test tests/unit/prazos.test.js tests/unit/email-entrada.test.js tests/unit/metricas.test.js`.
+- **Banco:** `11_tramites_prazos_email.test.sql`, veja acima. O `03_emails.test.sql` foi ajustado ao assunto novo.
+- **Integração:** `tests/api/tramites.test.mjs`. Rodar com `node --test tests/api/tramites.test.mjs`, com o servidor no ar (`TICKETS_PROXY_CONFIAVEL=1`, como nos outros). Os testes de data esperada e de prorrogação rodam com o ambiente normal de teste. Os de **resposta por e-mail** só rodam, senão são pulados, se o servidor foi iniciado com `EMAIL_ENTRADA_PROVEDOR=falso`, um `EMAIL_ENTRADA_DOMINIO` (o teste usa o mesmo valor, ou `entrada.exemplo.com`) e um `EMAIL_WEBHOOK_SEGREDO`, e se o teste recebe o **mesmo** `EMAIL_WEBHOOK_SEGREDO` e `TESTE_DB_URL` (para ler o token do chamado). Ele esvazia a fila de e-mails por `POST /interno/emails` (é no envio que o chamado ganha o token), então o servidor precisa estar com `TICKETS_CRON_SEGREDO` igual a `TESTE_CRON_SEGREDO` (padrão do `seed.sql`). O teste dos cabeçalhos da conversa só confere o que o `MAILPIT_URL` devolver.
+  - Use `EMAIL_ENTRADA_PROVEDOR=falso` só em banco de teste: o conteúdo do e-mail vem no próprio webhook.
 
 ### Testes de Meus documentos
 
@@ -416,6 +428,39 @@ Depois:
 Gere o segredo com valores aleatórios e guarde-o em um cofre de senhas. Nunca coloque segredo ou chave de API em documentos ou no Git.
 
 > A confirmar: o serviço de e-mail de homologação e produção ainda é [A DEFINIR].
+
+### Resposta por e-mail (opcional)
+
+Desde 17/12/2026 (decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-email.md`). O cliente responde o e-mail de aviso e a resposta vira mensagem do chamado. Vem **desligada**: nada disto é necessário para o resto do sistema funcionar. Só o Resend está previsto como provedor de entrada. A migration `20261218000100_tramites_prazos_email.sql` precisa estar aplicada no banco.
+
+1. **Escolha um domínio só para receber respostas** (por exemplo `entrada.<seu-domínio>`, não o domínio do e-mail das pessoas) e acrescente-o no painel do Resend, na parte de e-mail recebido (receiving).
+2. **Aponte o MX** desse domínio para o endereço que o Resend mostrar. O painel mostra o valor exato e a prioridade: copie de lá. Sem o MX, nenhum e-mail chega ao Resend.
+3. **Cadastre o webhook** no Resend, para o evento `email.received`, com a URL `https://<seu-servidor>/api/v1/webhooks/email`. O servidor precisa estar acessível pela internet: no computador local, a URL pública precisa de um túnel, e o `pg_cron` não participa.
+4. **Copie o segredo de assinatura** do webhook (começa com `whsec_`) que o Resend mostra.
+5. **Preencha o `servidor/.env`** (nada disto vai para o Git):
+   ```
+   EMAIL_PROVEDOR=resend
+   EMAIL_REMETENTE=<endereço que envia os avisos>
+   EMAIL_API_KEY=<chave do Resend, com permissão de enviar e de ler e-mail recebido>
+   EMAIL_ENTRADA_PROVEDOR=resend
+   EMAIL_ENTRADA_DOMINIO=<o domínio do passo 1, sem http e sem @>
+   EMAIL_WEBHOOK_SEGREDO=<whsec_... do passo 4>
+   ```
+   `TICKETS_SESSAO_SEGREDO` também precisa estar definida (mínimo 32 caracteres): é com ela que o servidor faz o token do endereço de resposta. **Trocar esse segredo invalida os endereços dos e-mails já enviados**: as respostas a eles caem em `token_invalido` (só no log do servidor).
+6. **Reinicie o servidor.** Com `EMAIL_ENTRADA_PROVEDOR` e `EMAIL_ENTRADA_DOMINIO` preenchidos, o e-mail ao cliente passa a sair com `Reply-To: chamado+<token>@<domínio>`, e a rota do webhook passa a responder.
+7. **Teste:** abra um chamado como cliente, espere o e-mail de confirmação, responda a ele, e confira a mensagem no chamado (marcada como vinda de e-mail). Um e-mail recusado ou ignorado aparece para o Operador em `GET /emails-recebidos`. Sem `EMAIL_WEBHOOK_SEGREDO` correto o webhook responde `401`.
+
+Notas:
+
+- O assunto de todos os e-mails do chamado mudou para `Chamado #<número>: <assunto>` (mesmo sem a entrada ligada).
+- Só o cliente recebe o endereço de resposta. E-mail para o time sai sem ele.
+- A URL do webhook tem de ser a do servidor Node, a mesma da API. Atrás de proxy, passe o corpo sem alterações: a assinatura é calculada sobre o corpo exato.
+- Em desenvolvimento, `EMAIL_ENTRADA_PROVEDOR=falso` aceita o conteúdo no próprio webhook (a assinatura continua exigida). É o modo dos testes: não use em ambiente com dados reais.
+- Registros de e-mail recebido saem do banco em 90 dias.
+
+> A confirmar: a política de reenvio do webhook do Resend e se ele mantém o `Message-ID` próprio dos e-mails enviados não foram confirmados pela documentação. Veja a decisão 0020.
+
+> A confirmar: as permissões exatas da chave de API do Resend para ler e-mail recebido e o nome exato dos itens no painel (receiving, domínio de entrada) não foram conferidos. Siga o que o painel do Resend mostrar.
 
 ## Deploy em produção
 

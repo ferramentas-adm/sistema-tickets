@@ -5,7 +5,7 @@ import { autorId, carregarTicket, ehCliente } from "../permissoes.js";
 import { conteudoConfere } from "../../compartilhado/arquivos.js";
 import { cabecalhosSupabase } from "../supabaseAuth.js";
 
-const BUCKET = "ticket-anexos";
+export const BUCKET = "ticket-anexos";
 export const MAX_POR_ENVIO = 10;
 export const VALIDADE_URL_SEG = 300;
 
@@ -84,12 +84,12 @@ export async function validarArquivos(arquivos, limite) {
     }
 }
 
-/** Grava o arquivo no bucket privado (sem sobrescrever). */
-export async function subirObjeto(bucket, chaveStorage, arquivo) {
+/** Grava o arquivo no bucket privado. Só sobrescreve quando quem chama repete o mesmo envio (anexo de e-mail). */
+export async function subirObjeto(bucket, chaveStorage, arquivo, sobrescrever = false) {
     const { base, chave } = storage();
     const resp = await fetch(`${base}/storage/v1/object/${bucket}/${chaveStorage}`, {
         method: "POST",
-        headers: cabecalhos(chave, { "Content-Type": arquivo.type, "x-upsert": "false" }),
+        headers: cabecalhos(chave, { "Content-Type": arquivo.type, "x-upsert": String(sobrescrever) }),
         body: arquivo,
     });
     if (!resp.ok) {

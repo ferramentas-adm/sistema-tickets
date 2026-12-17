@@ -96,7 +96,7 @@ export async function lerConfiguracoes(c) {
     exigirPerm(c, "admin.estrutura");
     return await comConta(c.contaId, async (tx) => {
         const [cfg] = await tx `
-      select dias_encerramento_auto, dias_reabertura, tamanho_max_anexo_mb, limite_requisicoes_min, mensagem_deflexao, url_chamado_modelo, bloquear_cnpj_irregular, atualizado_em
+      select dias_encerramento_auto, dias_reabertura, tamanho_max_anexo_mb, limite_requisicoes_min, mensagem_deflexao, url_chamado_modelo, bloquear_cnpj_irregular, prorrogacao_visivel_cliente, atualizado_em
       from tickets.configuracoes_conta`;
         return cfg ?? null;
     });
@@ -127,11 +127,13 @@ export async function salvarConfiguracoes(c, corpo) {
             dados.url_chamado_modelo = url;
         }
     }
-    // Bloqueio de CNPJ irregular (empresa cliente e código). Nunca bloqueia o cliente final.
-    if (corpo.bloquear_cnpj_irregular !== undefined) {
-        if (typeof corpo.bloquear_cnpj_irregular !== "boolean")
-            throw invalido("bloquear_cnpj_irregular", "bloquear_cnpj_irregular precisa ser true ou false.");
-        dados.bloquear_cnpj_irregular = corpo.bloquear_cnpj_irregular;
+    // Bloqueio de CNPJ irregular (empresa cliente; nunca bloqueia o cliente final) e motivo da prorrogação para o cliente.
+    for (const campo of ["bloquear_cnpj_irregular", "prorrogacao_visivel_cliente"]) {
+        if (corpo[campo] === undefined)
+            continue;
+        if (typeof corpo[campo] !== "boolean")
+            throw invalido(campo, `${campo} precisa ser true ou false.`);
+        dados[campo] = corpo[campo];
     }
     if (Object.keys(dados).length === 0)
         throw invalido("corpo", "Nenhum campo de configuração enviado.");
@@ -140,7 +142,7 @@ export async function salvarConfiguracoes(c, corpo) {
         await tx `insert into tickets.configuracoes_conta (conta_id) values (${c.contaId}) on conflict (conta_id) do nothing`;
         const [cfg] = await tx `
       update tickets.configuracoes_conta set ${tx(dados)} where conta_id = ${c.contaId}
-      returning dias_encerramento_auto, dias_reabertura, tamanho_max_anexo_mb, limite_requisicoes_min, mensagem_deflexao, url_chamado_modelo, bloquear_cnpj_irregular, atualizado_em`;
+      returning dias_encerramento_auto, dias_reabertura, tamanho_max_anexo_mb, limite_requisicoes_min, mensagem_deflexao, url_chamado_modelo, bloquear_cnpj_irregular, prorrogacao_visivel_cliente, atualizado_em`;
         return cfg;
     });
 }

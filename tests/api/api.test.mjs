@@ -236,7 +236,7 @@ test("e-mails: o job entrega no Mailpit", async (tt) => {
   const mensagens = (await busca.json()).messages;
   const doCliente = mensagens.find((m) => m.To.some((x) => x.Address === `clia-${sufixo}@exemplo.com`));
   assert.ok(doCliente, "e-mail de confirmação de abertura não chegou ao cliente");
-  assert.match(doCliente.Subject, new RegExp(`Chamado #${t.corpo.numero} aberto`));
+  assert.match(doCliente.Subject, new RegExp(`Chamado #${t.corpo.numero}: `));
 });
 
 test("LGPD: exportar e anonimizar usuário", async () => {
