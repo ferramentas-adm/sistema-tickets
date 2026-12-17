@@ -1,5 +1,5 @@
 
-export const VERSAO = 7; // 5: CNPJ nas empresas clientes e na conta (docs/designs/cadastro-cnpj.md); 6: convites de clientes e sem Administrador (decisão 0018); 7: Meus documentos (docs/designs/meus-documentos.md)
+export const VERSAO = 9; // 5: CNPJ nas empresas clientes e na conta (docs/designs/cadastro-cnpj.md); 6: convites de clientes e sem Administrador (decisão 0018); 7: Meus documentos (docs/designs/meus-documentos.md); 8: cargos e Contatos (decisão 0021); 9: assuntos de contato com ordem e briefing
 export const CAL = "cal-1";
 export const FILA = { N1: "fila-basico", N2: "fila-intermediario", N3: "fila-avancado" };
 export const U = { carla: "u-carla", bruno: "u-bruno", andre: "u-andre", gabriela: "u-gabriela" };

@@ -80,6 +80,7 @@ function Demo() {
           <ol>
             <li><strong>Chat:</strong> como <strong>Carla</strong>, clique no botão redondo no canto inferior direito, passe pelo chatbot e escolha "Falar com um consultor". Troque para <strong>André</strong> › Chat ao vivo, aceite a conversa e responda. Volte para a Carla, encerre e dê a nota.</li>
             <li><strong>Chamados:</strong> como Carla, abra um chamado (escreva "senha: 123" para ver o mascaramento). Como André, assuma, grave nota interna e responda pedindo retorno.</li>
+            <li><strong>Contatos:</strong> como Carla, Contatos › Novo contato: escolha um assunto (alguns pedem briefing) e veja a espera. Como André, abra o contato em Todos e responda. Como Gabriela, use Designar para ver o aviso de transferência e, em Administração › Assuntos de contato, mude a ordem e o "Pede briefing".</li>
             <li><strong>Quadro:</strong> em Chamados, troque a visualização para Quadro (no alto da tela) e arraste cartões entre as colunas. Os filtros ficam na própria tela.</li>
             <li><strong>Indicadores e relatórios:</strong> como <strong>Patrícia</strong> ou <strong>Gabriela</strong>, abra Relatórios, clique num indicador para abrir o relatório dele, alterne Gráfico ⇄ Tabela e use Exportar dados para escolher as colunas.</li>
             <li><strong>Satisfação:</strong> Relatórios › Satisfação (indicadores e avaliações). Chatbots ficam em Administração › Atendimento online (edite o fluxo e teste no simulador).</li>

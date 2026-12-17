@@ -7,6 +7,25 @@ export function dataHora(iso, fuso) {
     }).format(new Date(iso));
 }
 
+const diaNoFuso = (x, fuso) => new Intl.DateTimeFormat("en-CA", { timeZone: fuso }).format(new Date(x));
+
+/** Hora da mensagem: "14:20". */
+export const horaCurta = (iso, fuso) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: fuso });
+
+/** Dia curto: "16/12". */
+export const diaCurto = (iso, fuso) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: fuso });
+
+/** Separador de dia da conversa: "Hoje", "Ontem", "16 de dezembro" (com o ano, se for outro). */
+export function rotuloDia(iso, fuso, agora = Date.now()) {
+    const dia = diaNoFuso(iso, fuso), hoje = diaNoFuso(agora, fuso);
+    const dias = Math.round((Date.parse(hoje) - Date.parse(dia)) / 86_400_000);
+    if (dias === 0)
+        return "Hoje";
+    if (dias === 1)
+        return "Ontem";
+    return new Date(iso).toLocaleDateString("pt-BR", { day: "numeric", month: "long", timeZone: fuso, ...(dia.slice(0, 4) === hoje.slice(0, 4) ? {} : { year: "numeric" }) });
+}
+
 /** Previsão em linguagem simples: "quarta, 13h", "hoje, 16h30", "segunda, 14/12, 9h". */
 export function previsao(iso, fuso, agora = new Date()) {
     if (!iso)

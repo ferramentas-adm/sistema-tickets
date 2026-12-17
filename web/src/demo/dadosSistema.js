@@ -1,5 +1,6 @@
 import { colunasDaReceita, dadosFalsos, digitosCnpj } from "../../../compartilhado/cnpj.js";
 import { PERMISSOES } from "../api/tiposSistema";
+import { contatosIniciais } from "./rotasContatos.js";
 import FAQ from "../../../dados/faq-grupo-silva.json";
 
 /** PRNG com semente (mulberry32). */
@@ -60,6 +61,14 @@ const PAPEIS = [
     { id: "papel-atendente", nome: "Atendente", descricao: "Atende chamados e chats das próprias filas.", sistema: true,
         permissoes: ["chamados.atender", "chat.atender", "clientes.ver"] },
 ];
+
+// Cargos fixos da conta: o que cada pessoa responde (contatos, chamados ou os dois). Decisão 0021.
+const CARGOS = [["Project Manager", true, false], ["Auditoria", true, true], ["TI", true, false], ["Analista de CRM", true, false], ["Responsável", false, true]]
+    .map(([nome, atende_contatos, atende_chamados], i) => ({ id: `cargo-${i + 1}`, nome, descricao: null, ordem: i + 1, atende_contatos, atende_chamados }));
+const CARGOS_DO_USUARIO = {
+    [EQUIPE.gabriela]: ["cargo-1", "cargo-5"], [EQUIPE.patricia]: ["cargo-2"], [EQUIPE.andre]: ["cargo-4", "cargo-5"],
+    [EQUIPE.juliana]: ["cargo-1"], [EQUIPE.marcos]: ["cargo-3"], [EQUIPE.rafael]: ["cargo-5"],
+};
 
 export function gerarSistema(estado, slaVence) {
     const r = semente(20261201);
@@ -314,6 +323,12 @@ export function gerarSistema(estado, slaVence) {
     return {
         papeis: PAPEIS.map((p) => ({ ...p, permissoes: [...p.permissoes] })),
         papelDoUsuario,
+        cargos: CARGOS.map((c) => ({ ...c })),
+        cargosDoUsuario: structuredClone(CARGOS_DO_USUARIO),
+        contatos: contatosIniciais({
+            clientes: estado.usuarios.filter((u) => u.perfil === "cliente"),
+            equipe: [EQUIPE.andre, EQUIPE.gabriela, EQUIPE.marcos].map((id) => estado.usuarios.find((u) => u.id === id)),
+        }),
         status: { [EQUIPE.andre]: "online", [EQUIPE.juliana]: "online", [EQUIPE.marcos]: "pausa", [EQUIPE.patricia]: "online", [EQUIPE.gabriela]: "offline", [EQUIPE.rafael]: "offline" },
         pausaMotivo: { [EQUIPE.marcos]: "Almoço" },
         pausas: [{ id: "pausa-1", usuario_id: EQUIPE.marcos, motivo: "Almoço", inicio: iso(agora - 25 * 60_000), fim: null }],

@@ -20,6 +20,7 @@ import { DetalheCliente } from "./telas/cliente/DetalheCliente";
 import { InicioCliente } from "./telas/cliente/InicioCliente";
 import { MeusChamados } from "./telas/cliente/MeusChamados";
 import { ShellCliente } from "./telas/cliente/ShellCliente";
+import { ContatosCliente } from "./telas/cliente/ContatosCliente";
 import { MeusDocumentos } from "./telas/cliente/MeusDocumentos";
 import { SolicitarServico } from "./telas/cliente/TelasGenericas";
 import { Configuracoes } from "./telas/gestor/Configuracoes";
@@ -83,7 +84,7 @@ export function SuporteTickets({ apiUrl, obterTokenSso, api: apiPronta, chamadoI
 }
 
 export function TelasCliente() {
-    const { tela } = useSuporte();
+    const { tela, me } = useSuporte();
     switch (tela.nome) {
         case "abrir": return <AbrirChamado key={tela.categoriaId ?? "nova"} categoriaInicial={tela.categoriaId}/>;
         case "meus": return <MeusChamados />;
@@ -91,6 +92,7 @@ export function TelasCliente() {
         case "inicio": return <InicioCliente />;
         case "servico": return <SolicitarServico />;
         case "documentos": return <MeusDocumentos />;
+        case "contatos": return me.demonstracao ? <ContatosCliente /> : <CentralAjuda />;
         default: return <CentralAjuda />;
     }
 }

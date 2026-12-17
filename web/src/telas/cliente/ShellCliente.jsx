@@ -1,4 +1,4 @@
-// Estrutura da área do cliente final: menu lateral (Início, Solicitar serviço, Solicitar chamado,
+// Estrutura da área do cliente final: menu lateral (Início, Solicitar serviço, Solicitar chamado, Contatos,
 // Meus documentos e FAQ, com a pessoa logada no pé) e barra superior com a troca de empresa e o sino.
 // Usa as mesmas classes do <Shell> do time (sistema.css e clivdesk.css).
 import { useState } from "react";
@@ -14,6 +14,8 @@ export const MENU_CLIENTE = [
     { id: "inicio", rotulo: "Início", icone: "inicio", tela: { nome: "inicio" }, telas: ["inicio"] },
     { id: "servico", rotulo: "Solicitar serviço", icone: "servico", tela: { nome: "servico" }, telas: ["servico"] },
     { id: "chamado", rotulo: "Solicitar chamado", icone: "chamados", tela: { nome: "meus" }, telas: ["meus", "abrir", "detalhe"] },
+    // Só na demonstração até existir o back-end (ContatosCliente.jsx).
+    { id: "contatos", rotulo: "Contatos", icone: "contatos", tela: { nome: "contatos" }, telas: ["contatos"], soDemo: true },
     { id: "documentos", rotulo: "Meus documentos", icone: "documentos", tela: { nome: "documentos" }, telas: ["documentos"] },
     { id: "faq", rotulo: "FAQ", icone: "ajuda", tela: { nome: "central" }, telas: ["central"] },
 ];
@@ -22,7 +24,7 @@ const ITEM = Object.fromEntries(MENU_CLIENTE.map((m) => [m.id, m]));
 // Distribuição do menu: Início sozinho, os pedidos juntos, os arquivos à parte; o FAQ fica no pé, junto da pessoa.
 const GRUPOS_MENU = [
     { id: "inicio", itens: ["inicio"] },
-    { id: "pedidos", rotulo: "Pedidos", itens: ["servico", "chamado"] },
+    { id: "pedidos", rotulo: "Pedidos", itens: ["servico", "chamado", "contatos"] },
     { id: "arquivos", rotulo: "Arquivos", itens: ["documentos"] },
 ];
 
@@ -61,7 +63,7 @@ export function ShellCliente({ children }) {
           {GRUPOS_MENU.map((grupo) => (<div key={grupo.id} className="menu-areas-grupo">
               {grupo.rotulo && <span className="menu-areas-rotulo" id={`menu-${grupo.id}`}>{grupo.rotulo}</span>}
               <ul className="menu-raiz" aria-labelledby={grupo.rotulo ? `menu-${grupo.id}` : undefined}>
-                {grupo.itens.map((id) => <ItemMenu key={id} item={ITEM[id]} tela={tela} abrir={abrir}/>)}
+                {grupo.itens.filter((id) => !ITEM[id].soDemo || me.demonstracao).map((id) => <ItemMenu key={id} item={ITEM[id]} tela={tela} abrir={abrir}/>)}
               </ul>
             </div>))}
         </nav>

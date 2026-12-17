@@ -1,6 +1,7 @@
 // Estrutura do sistema para o time: menu lateral, barra superior, busca global, status e alertas.
 import { useEffect, useMemo, useState } from "react";
 import { rotuloPapel } from "../../../compartilhado/acesso.js";
+import { PERMS_ADMINISTRACAO } from "../../../compartilhado/permissoes.js";
 import { NomeEmpresa } from "../componentes/cnpj";
 import { Logo } from "../componentes/marca";
 import { Sino } from "../componentes/notificacoes";
@@ -16,7 +17,7 @@ import { ChatsFlutuantes } from "./ChatsFlutuantes";
 export const MENU = [
     { id: "inicio", rotulo: "Início", icone: "inicio", tela: { nome: "inicio" }, modulo: "inicio" },
     { id: "chamados", rotulo: "Chamados", icone: "chamados", tela: { nome: "chamados" } },
-    // Só front por enquanto, com dados de exemplo (Contatos.jsx). Todo o time vê.
+    // Sem back-end por enquanto: no sistema real, dados de exemplo (Contatos.jsx). Todo o time vê; responde quem tem cargo de contatos.
     { id: "contatos", rotulo: "Contatos", icone: "contatos", tela: { nome: "contatos" } },
     { id: "chat", rotulo: "Chat ao vivo", icone: "chat", modulo: "chat", perm: "chat.atender", secoes: [{ itens: [
                     { rotulo: "Atendimento", tela: { nome: "chat" }, contador: "chats" },
@@ -31,7 +32,7 @@ export const MENU = [
     { id: "artigos", rotulo: "Base de conhecimento", icone: "artigos", tela: { nome: "artigos" }, modulo: "artigos" },
     // Administração é um item só: as seções ficam no menu interno da própria tela.
     { id: "admin", rotulo: "Administração", icone: "admin", tela: { nome: "admin" },
-        algumaPerm: ["admin.equipe", "admin.estrutura", "admin.conta", "admin.logs", "chatbot.editar", "chat.supervisionar"] },
+        algumaPerm: PERMS_ADMINISTRACAO },
 ];
 
 // Distribuição do menu (mesmo desenho do menu do cliente): Início sozinho, o dia a dia do suporte, a gestão e,

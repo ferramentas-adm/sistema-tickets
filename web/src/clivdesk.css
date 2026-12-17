@@ -216,6 +216,8 @@
 .suporte .busca-global { background: var(--cd-surface-alt); border: 1px solid var(--cd-border); border-radius: 4px; color: var(--cd-olive); }
 .suporte .busca-global:focus-within { border-color: var(--cd-olive); box-shadow: 0 0 0 1px var(--cd-olive); background: var(--cd-surface); }
 .suporte .busca-global input { box-shadow: none !important; }
+/* sem isto a busca não encolhe e a página fica mais larga que o celular (a gaveta sairia da tela) */
+.suporte .busca-global, .suporte .busca-global input { min-width: 0; }
 .suporte .busca-resultados, .suporte .menu-flutuante, .suporte .sino-lista { border: 1px solid var(--cd-border); border-radius: 16px; box-shadow: var(--cd-sombra); padding: 8px; }
 .suporte .busca-resultados button, .suporte .menu-flutuante button, .suporte .sino-item { border-radius: 4px; }
 .suporte .busca-resultados button:hover, .suporte .menu-flutuante button:hover, .suporte .sino-item:hover, .suporte .sino-item:focus-visible { background: var(--cd-surface-alt); }
@@ -308,45 +310,25 @@
 @media (max-width: 1500px) { .suporte .tabela-lista .col-mensagem { display: none; } }
 @media (max-width: 900px) { .suporte .resumo-lista { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .suporte .tabela-lista .col-atualizado { display: none; } }
 
-/* Contatos (sistema/Contatos.jsx): mesma lista dos Chamados, com a mensagem sempre à vista, e o painel lateral */
+/* ================================================================ Contatos
+   sistema/Contatos.jsx (tabela), sistema/ContatoConversa.jsx (gaveta em chat, time e cliente),
+   telas/cliente/ContatosCliente.jsx e sistema/AssuntosContato.jsx (Administração) */
+.suporte .contatos h1 [tabindex] { outline: none; }
 .suporte .contatos-intro { margin: 0 0 12px; max-width: 75ch; }
-.suporte .contatos-exemplo { margin: 0 0 16px; max-width: 960px; }
+.suporte .contatos-exemplo { margin: 0 0 16px; font-size: 13px; line-height: 20px; color: var(--cd-ink-muted); }
 .suporte .tabela-contatos .col-mensagem { display: table-cell; }
 .suporte .etiqueta-prio-normal, .suporte .etiqueta-prio-baixa, .suporte .contato-aguardando_cliente { background: var(--cd-surface-alt); color: var(--cd-ink-muted); border-color: var(--cd-border); }
 .suporte .contato-novo { background: var(--cd-black); color: var(--cd-lime); }
 .suporte .contato-aguardando_time { background: var(--cd-warning-fundo); color: var(--cd-warning); }
 .suporte .contato-resolvido { background: var(--cd-highlight); color: var(--cd-ink); }
 .suporte .tabela-contatos .etiqueta, .suporte .gaveta-contato .etiqueta { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.suporte .gaveta-contato { width: min(620px, 100vw); outline: none; }
-.suporte .gaveta-contato h2 { margin: 0; }
-.suporte .gaveta-contato h3 { margin: 0 0 12px; font-size: 16px; line-height: 24px; }
-.suporte .gaveta-contato small { display: block; }
-.suporte .gaveta-contato .campo select, .suporte .gaveta-contato .campo input, .suporte .gaveta-contato .campo textarea { width: 100%; }
-.suporte .gaveta-contato textarea { resize: vertical; }
-.suporte .form-contato { display: flex; flex-direction: column; gap: 16px; }
-.suporte .form-contato fieldset { margin: 0; }
-.suporte .contato-rodape { justify-content: flex-end; align-items: center; }
-.suporte .contato-rodape .botao-link { margin-right: auto; }
-.suporte .contato-pessoa { display: flex; align-items: center; gap: 12px; }
-.suporte .contato-pessoa .botao-link { margin-left: auto; }
-.suporte .contato-escolha { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--cd-border); border-radius: 8px; max-height: 240px; overflow-y: auto; }
-.suporte .contato-escolha li + li { border-top: 1px solid var(--cd-border); }
-.suporte .contato-escolha li.discreto { padding: 10px 12px; }
-.suporte .contato-escolha button { width: 100%; padding: 8px 12px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.suporte .contato-escolha button:hover { background: var(--cd-surface-alt); }
-.suporte .contato-titulo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.suporte .contato-titulo h3 { margin: 0 4px 0 0; font-size: 18px; }
-.suporte .contato-fatos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; }
-.suporte .contato-fatos dt { font-size: 13px; line-height: 20px; color: var(--cd-ink-muted); }
-.suporte .contato-fatos dd { margin: 0; overflow-wrap: anywhere; }
-.suporte .contato-tramites { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.suporte .contato-tramites li { border: 1px solid var(--cd-border); border-radius: 12px; padding: 12px 16px; }
-.suporte .contato-tramites .tramite-cliente { background: var(--cd-surface-alt); }
-.suporte .contato-tramites header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-.suporte .contato-tramites time { margin-left: auto; }
-.suporte .contato-tramites p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.suporte .contato-resolvido-em { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.suporte .contato-resolvido-em p { margin: 0; }
+.suporte .tabela-contatos tbody tr[tabindex] { cursor: pointer; }
+.suporte .tabela-contatos tbody tr:focus-visible { outline: 2px solid var(--cd-olive); outline-offset: -2px; }
+.suporte .linha-esqueleto span, .suporte .contato-esqueleto span, .suporte .esqueleto-linhas span { display: block; border-radius: 4px; background: #ECEEE9; animation: contato-pulso 1.2s ease-in-out infinite alternate; }
+.suporte .linha-esqueleto span { height: 24px; margin: 8px 0; }
+.suporte .esqueleto-linhas { display: grid; gap: 12px; }
+.suporte .esqueleto-linhas span { height: 48px; border-radius: 8px; }
+@keyframes contato-pulso { to { opacity: .5; } }
 /* notebook: datas e títulos quebram em duas linhas para a Situação caber sem rolar a tabela */
 @media (max-width: 1500px) {
   .suporte .tabela-contatos th, .suporte .tabela-contatos td { padding-left: 8px; padding-right: 8px; }
@@ -356,7 +338,171 @@
   .suporte .tabela-contatos .col-mensagem { min-width: 150px; }
   .suporte .tabela-contatos .col-data { min-width: 84px; }
 }
-@media (max-width: 640px) { .suporte .contato-fatos { grid-template-columns: minmax(0, 1fr); } }
+
+/* tabela do cliente: assunto com o começo da conversa; no celular, cada linha vira um bloco */
+.suporte .tabela-contatos-cliente .col-assunto { width: 50%; }
+.suporte .tabela-contatos-cliente .trecho-linha { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; color: var(--cd-ink-muted); }
+@media (max-width: 640px) {
+  .suporte .tabela-contatos-cliente, .suporte .tabela-contatos-cliente tbody { display: block; min-width: 0; }
+  .suporte .tabela-contatos-cliente thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .suporte .tabela-contatos-cliente tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 12px 16px; border-bottom: 1px solid var(--cd-border); }
+  .suporte .tabela-contatos-cliente tbody tr:last-child { border-bottom: 0; }
+  .suporte .tabela-contatos-cliente tbody tr > td { width: auto; min-width: 0; padding: 0 !important; border: 0; }
+  .suporte .tabela-contatos-cliente .col-assunto { grid-column: 1 / -1; width: auto; }
+  .suporte .tabela-contatos-cliente .col-data { font-size: 13px; color: var(--cd-ink-muted); }
+  .suporte .tabela-contatos-cliente .col-ultimo { text-align: right; }
+  .suporte .tabela-contatos-cliente .col-situacao { grid-column: 1 / -1; }
+}
+
+/* Assuntos de contato (Administração) */
+.suporte .lista-assuntos { list-style: none; margin: 16px 0 0; padding: 0; border: 1px solid var(--cd-border); border-radius: 12px; background: var(--cd-surface); }
+.suporte .lista-assuntos > li { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; }
+.suporte .lista-assuntos > li + li { border-top: 1px solid var(--cd-border); }
+.suporte .lista-assuntos > li.arrastando { background: #F3F4F1; }
+.suporte .lista-assuntos .docs-acao { flex: 1; margin: 0; border: 0; padding: 8px 0; box-shadow: none; }
+.suporte .assunto-alca { display: inline-grid; place-items: center; width: 24px; height: 40px; color: var(--cd-ink-muted); cursor: grab; touch-action: none; }
+.suporte .arrastando .assunto-alca { cursor: grabbing; }
+.suporte .assunto-posicao { width: 20px; color: var(--cd-ink-muted); font-variant-numeric: tabular-nums; text-align: right; }
+.suporte .assunto-nome { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.suporte .lista-assuntos .etiqueta { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.suporte .assunto-acoes { display: inline-flex; gap: 4px; }
+.suporte .assunto-acoes .botao-icone { width: 40px; height: 40px; display: inline-grid; place-items: center; border-color: transparent; color: var(--cd-ink-muted); }
+.suporte .assunto-acoes .botao-icone:hover:not(:disabled) { background: #F3F4F1; color: var(--cd-ink); }
+.suporte .assunto-acoes .botao-icone:disabled { opacity: .4; cursor: not-allowed; }
+.suporte .assuntos-contato .docs-acao-linha { align-items: flex-end; }
+.suporte .assuntos-contato .docs-acao-linha .campo { margin: 0; }
+.suporte .assuntos-contato .docs-acao-linha .chave { min-height: 40px; }
+.suporte .assuntos-contato .docs-acao-linha button { min-height: 40px; padding: 8px 16px; }
+.suporte .assuntos-contato .chave { white-space: nowrap; }
+.suporte .assuntos-inativos { margin-top: 32px; }
+.suporte .assuntos-inativos h3 { margin: 0; font-size: 16px; line-height: 24px; }
+.suporte .assuntos-inativos .assunto-nome { font-weight: 400; color: var(--cd-ink-muted); }
+@media (max-width: 760px) {
+  .suporte .lista-assuntos > li { flex-wrap: wrap; padding: 12px; }
+  .suporte .lista-assuntos .assunto-nome { flex: 1 1 120px; }
+  .suporte .assunto-acoes { margin-left: auto; }
+}
+
+/* botão neutro e avatar em cinza: a conversa é calma, a cor fica para o que pede ação */
+.suporte .sem-responsavel { color: var(--cd-warning); }
+.suporte .botao-neutro { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border: 1px solid var(--cd-border); border-radius: 4px; background: var(--cd-surface); color: var(--cd-ink); font-family: var(--cd-texto); font-weight: 600; font-size: 14px; line-height: 20px; cursor: pointer; }
+.suporte .botao-neutro:hover:not(:disabled) { border-color: var(--cd-ink-muted); background: var(--cd-surface-alt); }
+.suporte .botao-neutro:disabled { color: var(--cd-ink-muted); cursor: not-allowed; }
+.suporte .contatos .avatar, .suporte .gaveta-contato .avatar, .suporte .menu-popover .avatar { background: #ECEEE9; color: var(--cd-ink); font-weight: 700; }
+
+/* menu suspenso (componentes/MenuPopover.jsx), na camada do topo do navegador */
+.suporte .menu-popover-ancora { display: inline-flex; flex: none; }
+.suporte .menu-popover { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 216px; max-width: min(320px, calc(100vw - 16px)); max-height: 320px; overflow-y: auto; border: 1px solid var(--cd-border); border-radius: 8px; background: var(--cd-surface); color: var(--cd-ink); box-shadow: var(--cd-sombra); }
+.suporte .menu-popover button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 12px; border: 0; border-radius: 4px; background: none; font: inherit; font-size: 14px; line-height: 20px; color: inherit; text-align: left; cursor: pointer; }
+.suporte .menu-popover button:hover:not(:disabled), .suporte .menu-popover button:focus-visible { background: #F3F4F1; }
+.suporte .menu-popover button:focus-visible { outline-offset: -2px; }
+.suporte .menu-popover button:disabled { color: var(--cd-ink-muted); cursor: not-allowed; }
+.suporte .menu-popover [aria-checked=true] { font-weight: 600; background: #F3F4F1; }
+.suporte .menu-popover-fim { margin-top: 4px; border-top: 1px solid var(--cd-border) !important; border-radius: 0 0 4px 4px !important; }
+
+/* gaveta da conversa: topo e rodapé fixos, mensagens rolando no meio */
+.suporte .gaveta.gaveta-contato { width: min(640px, 100vw); outline: none; }
+.suporte .gaveta-contato h2 { margin: 0; }
+.suporte .contato-topo { display: flex; align-items: center; gap: 12px; padding: 12px 16px 12px 24px; border-bottom: 1px solid var(--cd-border); }
+.suporte .contato-topo-texto { flex: 1; min-width: 0; }
+.suporte .contato-topo h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suporte .contato-topo p { text-wrap: balance; margin: 0; font-size: 13px; line-height: 20px; color: var(--cd-ink-muted); font-variant-numeric: tabular-nums; }
+.suporte .contato-topo-acoes { display: flex; align-items: center; gap: 8px; }
+.suporte .contato-topo-acoes .botao-principal { min-height: 40px; padding: 8px 16px; font-size: 14px; }
+.suporte .contato-fechar { flex: none; width: 40px; height: 40px; display: inline-grid; place-items: center; border-color: transparent; color: var(--cd-ink-muted); }
+.suporte .contato-meio { position: relative; flex: 1; min-height: 0; display: flex; }
+.suporte .contato-meio .bolhas { padding: 16px 24px; gap: 12px; min-height: 0; }
+.suporte .contato-meio .bolhas:focus-visible { outline-offset: -2px; }
+.suporte .contato-dia { display: flex; justify-content: center; margin: 4px 0; }
+.suporte .contato-dia span { padding: 2px 12px; border: 1px solid var(--cd-border); border-radius: 999px; background: var(--cd-surface); font-size: 12px; line-height: 16px; color: var(--cd-ink-muted); }
+.suporte .fala { display: flex; align-items: flex-end; gap: 8px; max-width: 100%; }
+.suporte .fala-minha { justify-content: flex-end; }
+.suporte .fala-junta { margin-top: -8px; }
+.suporte .avatar-vazio { flex: none; width: 26px; }
+.suporte .gaveta-contato .bolha { max-width: min(72%, 65ch); padding: 8px 12px; background: var(--cd-surface); align-self: auto; }
+.suporte .gaveta-contato .bolha.minha { background: var(--cd-green-claro); }
+.suporte .gaveta-contato .bolha.outra.bolha-ultima { border-bottom-left-radius: 0; }
+.suporte .gaveta-contato .bolha.minha.bolha-ultima { border-bottom-right-radius: 0; }
+.suporte .gaveta-contato .bolha p { margin: 0; font-size: 15px; line-height: 22px; }
+.suporte .gaveta-contato .bolha-autor { display: block; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--cd-ink-muted); }
+.suporte .bolha-pe { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; font-size: 12px; line-height: 16px; color: var(--cd-ink-muted); font-variant-numeric: tabular-nums; }
+.suporte .bolha-pe time { font-size: inherit; }
+.suporte .bolha-pe .botao-link { font-size: 12px; }
+.suporte .bolha-pe[role=alert] { color: var(--cd-danger); }
+.suporte .gaveta-contato .bolha-sistema { display: flex; align-items: center; gap: 6px; max-width: 100%; margin: 0; padding: 2px 8px; border-radius: 4px; background: none; font-size: 12px; line-height: 16px; }
+.suporte .gaveta-contato .bolha-sistema svg { flex: none; }
+.suporte .gaveta-contato .bolha-sistema time { white-space: nowrap; }
+.suporte .bolha-anexo { display: flex; align-items: center; gap: 6px; max-width: 100%; margin-top: 4px; text-align: left; overflow-wrap: anywhere; }
+.suporte .bolha-anexo svg { flex: none; }
+.suporte .contato-espera { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 44ch; margin: 24px auto; text-align: center; color: var(--cd-ink-muted); }
+.suporte .contato-espera p { margin: 0; font-size: 15px; line-height: 24px; color: var(--cd-ink); text-wrap: pretty; }
+.suporte .contato-vazio { margin: 24px auto; color: var(--cd-ink-muted); text-align: center; }
+.suporte .contato-novas { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 16px; border: 0; border-radius: 999px; background: var(--cd-black); color: var(--cd-ink-on-black); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.suporte .contato-esqueleto { display: flex; flex-direction: column; gap: 12px; }
+.suporte .contato-esqueleto span { width: 56%; height: 56px; border-radius: 16px; }
+.suporte .contato-esqueleto span:nth-child(2) { align-self: flex-end; width: 44%; }
+
+.suporte .contato-rodape { padding: 12px 24px 16px; border-top: 1px solid var(--cd-border); background: var(--cd-surface); }
+.suporte .contato-prazo, .suporte .contato-segredo { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; line-height: 20px; color: var(--cd-ink-muted); }
+.suporte .contato-segredo { color: var(--cd-warning); }
+.suporte .contato-caixa .contato-segredo, .suporte .contato-caixa .dica { margin: 8px 0 0; }
+.suporte .contato-escrever { display: flex; align-items: flex-end; gap: 8px; }
+.suporte .gaveta-contato ::placeholder { color: var(--cd-ink-muted); }
+.suporte .contato-escrever textarea { flex: 1; min-width: 0; resize: none; padding: 8px 12px; border-radius: 8px; }
+.suporte .contato-mais { width: 40px; height: 40px; display: inline-grid; place-items: center; border-color: transparent; color: var(--cd-ink-muted); }
+.suporte .contato-enviar { flex: none; width: 40px; height: 40px; padding: 0; border-radius: 999px; }
+.suporte .contato-resolvido-em { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.suporte .contato-resolvido-em p { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; line-height: 20px; }
+.suporte .contato-resolvido-em svg { color: var(--cd-green-deep); flex: none; }
+.suporte .contato-so-leitura { margin: 0; font-size: 14px; line-height: 20px; color: var(--cd-ink-muted); }
+
+/* gaveta do novo contato */
+.suporte .form-contato { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.suporte .form-contato-campos { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.suporte .form-contato-campos > * { margin: 0; }
+.suporte .form-contato .campo { margin: 0; }
+.suporte .form-contato .campo input, .suporte .form-contato .campo select, .suporte .form-contato .campo textarea { width: 100%; }
+.suporte .form-contato textarea { resize: vertical; }
+.suporte .form-contato-acoes { display: flex; justify-content: flex-end; gap: 8px; }
+.suporte .form-contato-acoes .botao-principal { min-height: 40px; padding: 8px 16px; font-size: 14px; }
+.suporte .contato-pessoa { display: flex; align-items: center; gap: 12px; }
+.suporte .contato-pessoa small { display: block; }
+.suporte .contato-pessoa .botao-link { margin-left: auto; }
+.suporte .contato-escolha { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--cd-border); border-radius: 8px; max-height: 240px; overflow-y: auto; }
+.suporte .contato-escolha li + li { border-top: 1px solid var(--cd-border); }
+.suporte .contato-escolha li.discreto { padding: 12px; }
+.suporte .contato-escolha button { width: 100%; min-height: 40px; padding: 8px 12px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.suporte .contato-escolha button:hover { background: var(--cd-surface-alt); }
+
+.suporte .form-contato fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.suporte .form-contato legend { margin: 0 0 8px; padding: 0; font-family: var(--cd-titulo); font-weight: 700; font-size: 16px; line-height: 24px; }
+.suporte .contato-assuntos label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--cd-border); cursor: pointer; }
+.suporte .contato-assuntos label + label { border-top: 0; }
+.suporte .contato-assuntos legend + label { border-radius: 8px 8px 0 0; }
+.suporte .contato-assuntos label:last-child { border-radius: 0 0 8px 8px; }
+.suporte .contato-assuntos label:hover { background: var(--cd-surface-alt); }
+.suporte .contato-assuntos label:has(:checked) { background: #F3F4F1; font-weight: 600; }
+.suporte .contato-assuntos input { margin: 0; }
+.suporte .contato-briefing .dica { margin: 4px 0 12px; }
+.suporte .contato-arquivo { display: flex; align-items: center; gap: 8px; margin: 0; }
+.suporte .contato-arquivo span { min-width: 0; overflow-wrap: anywhere; }
+
+/* celular: a gaveta ocupa a tela */
+@media (max-width: 640px) {
+  .suporte .contato-topo { flex-wrap: wrap; padding: 12px 16px; }
+  .suporte .contato-topo-texto { order: 1; flex-basis: calc(100% - 100px); }
+  .suporte .contato-topo .avatar { order: 0; }
+  .suporte .contato-fechar { order: 2; }
+  .suporte .contato-topo-acoes { order: 3; width: 100%; }
+  .suporte .contato-topo-acoes > * { flex: 1; }
+  .suporte .contato-topo-acoes .menu-popover-ancora > button { flex: 1; }
+  .suporte .contato-meio .bolhas { padding: 16px; }
+  .suporte .gaveta-contato .bolha { max-width: 80%; }
+  .suporte .contato-rodape { padding: 12px 16px; }
+  .suporte .contato-caixa .dica { display: none; }
+  .suporte .form-contato-campos { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .suporte .linha-esqueleto span, .suporte .contato-esqueleto span, .suporte .esqueleto-linhas span { animation: none; } }
 
 /* kanban */
 .suporte .kanban-coluna { background: var(--cd-surface-alt); border: 1px solid var(--cd-border); border-radius: 16px; }

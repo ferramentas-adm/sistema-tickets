@@ -9,7 +9,7 @@ import { Icone } from "./icones";
 
 const POLL_MS = 2000;
 
-function usePolling(fn, ms, deps) {
+export function usePolling(fn, ms, deps) {
     useEffect(() => {
         fn();
         const t = setInterval(fn, ms);

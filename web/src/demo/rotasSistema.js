@@ -3,7 +3,9 @@
 import { executarBot, proximoBloco } from "../../../compartilhado/chatbot.js";
 import { buscarArtigos, validarArtigo, visivelParaCliente } from "../../../compartilhado/conhecimento.js";
 import { validarEmail } from "../../../compartilhado/email.js";
+import { PERMS_ADMINISTRACAO } from "../../../compartilhado/permissoes.js";
 import * as M from "./metricas";
+import { designaContatos, rotearContatos } from "./rotasContatos.js";
 const agoraIso = () => new Date().toISOString();
 const DIA = 86_400_000;
 
@@ -25,6 +27,13 @@ export function permissoesDe(s, u) {
     const papel = s.papeis.find((p) => p.id === s.papelDoUsuario[u.id]);
     return { papel: papel?.nome ?? null, permissoes: papel?.permissoes ?? [] };
 }
+
+/** Cargos da pessoa, na ordem da conta, e o que ela responde (mesma regra da API, decisão 0021). */
+export const cargosDe = (s, id) => s.cargos.filter((g) => s.cargosDoUsuario[id]?.includes(g.id));
+export const respondeDe = (s, u) => {
+    const cargos = u.ativo && u.perfil !== "cliente" ? cargosDe(s, u.id) : [];
+    return { contatos: cargos.some((g) => g.atende_contatos), chamados: cargos.some((g) => g.atende_chamados) };
+};
 
 const filtros = (q) => ({
     dias: Math.min(90, Math.max(1, Number(q.get("dias")) || 30)),
@@ -148,6 +157,39 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
     const [a, b, d, f] = partes;
     const base = { e, s, agora: Date.now() };
     const time = u.perfil !== "cliente";
+
+    // ---------- cargos e contatos
+    if (a === "cargos" && metodo === "GET") {
+        if (!time)
+            throw ctx.erro(403, "sem_permissao", "Só para o time.");
+        return { dados: s.cargos };
+    }
+    if (a === "equipe" && d === "cargos" && metodo === "PUT") {
+        if (permissoesDe(s, u).papel !== "Dono")
+            throw ctx.erro(403, "sem_permissao", "Só o Operador define os cargos da equipe.");
+        const ids = [...new Set(c.cargo_ids ?? [])];
+        if (!ids.length)
+            throw ctx.erro(400, "validacao", "Escolha pelo menos um cargo.", "cargo_ids");
+        if (ids.some((x) => !s.cargos.some((g) => g.id === x)))
+            throw ctx.erro(400, "validacao", "Cargo não encontrado.", "cargo_ids");
+        if (!e.usuarios.some((x) => x.id === b && x.perfil !== "cliente" && x.ativo))
+            throw ctx.erro(404, "nao_encontrado", "Pessoa da equipe não encontrada.");
+        s.cargosDoUsuario[b] = ids;
+        return { id: b, cargos: cargosDe(s, b).map(({ id, nome }) => ({ id, nome })) };
+    }
+    if (a === "contatos") {
+        const { papel, permissoes } = permissoesDe(s, u);
+        const equipe = e.usuarios.filter((x) => x.perfil !== "cliente");
+        return rotearContatos({
+            st: s.contatos, id: ctx.id, erro: ctx.erro,
+            u: { id: u.id, nome: u.nome, cliente: !time, responde: respondeDe(s, u).contatos, designa: designaContatos(papel, cargosDe(s, u.id).map((g) => g.nome)),
+                administra: time && PERMS_ADMINISTRACAO.some((p) => permissoes.includes(p)) },
+            arquivos: ctx.arquivos, limiteMb: e.config.tamanho_max_anexo_mb,
+            clientes: e.usuarios.filter((x) => x.perfil === "cliente" && x.ativo).map((x) => ({ id: x.id, nome: x.nome, email: x.email, empresa: e.empresas.find((y) => y.id === x.empresa_cliente_id)?.nome ?? null })),
+            equipe: equipe.filter((x) => respondeDe(s, x).contatos).map((x) => ({ id: x.id, nome: x.nome })).sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR")),
+            nomes: Object.fromEntries(equipe.map((x) => [x.id, x.nome])),
+        }, metodo, partes, q, ctx.corpo);
+    }
 
     // ---------- painel e relatórios
     if (a === "painel" && metodo === "GET") {
@@ -374,7 +416,9 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
             const texto = s.mensagensChat.filter((m) => m.chat_id === c2.id && m.autor !== "sistema").map((m) => `${m.autor_nome ?? m.autor}: ${m.texto}`).join("\n");
             const t = ctx.novoTicket({ categoria_id: String(c.categoria_id ?? "cat-8"), empresa: cli.empresa_cliente_id ?? "emp-demo", autor: cli.id,
                 assunto: String(c.assunto || `Atendimento do chat #${c2.numero}`).slice(0, 150), descricao: `Conversa do chat #${c2.numero}:\n${texto}`.padEnd(12, "."), prioridade: "normal", extras: {}, origem: "tela", quando: Date.now() });
-            t.responsavel_id = u.id;
+            // Só nasce assumido se quem abriu responde chamados (igual à API).
+            if (respondeDe(s, u).chamados)
+                t.responsavel_id = u.id;
             c2.ticket_id = t.id;
             msgChat(ctx, c2, "sistema", `Chamado #${t.numero} aberto a partir desta conversa.`);
             return { ticket_id: t.id, numero: t.numero };
@@ -722,7 +766,7 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
         if (b === "equipe") {
             exigir(ctx, "admin.equipe");
             const saida = (x) => ({
-                id: x.id, nome: x.nome, email: x.email, perfil: x.perfil, papel_id: s.papelDoUsuario[x.id] ?? "papel-atendente",
+                id: x.id, nome: x.nome, email: x.email, perfil: x.perfil, cargos: cargosDe(s, x.id).map(({ id, nome }) => ({ id, nome })), papel_id: s.papelDoUsuario[x.id] ?? "papel-atendente",
                 papel_nome: s.papeis.find((p) => p.id === (s.papelDoUsuario[x.id] ?? "papel-atendente"))?.nome ?? "Atendente", ativo: x.ativo, status: s.status[x.id] ?? "offline",
                 filas: e.membros.filter((m) => m.usuario_id === x.id && m.ativo).map((m) => m.fila_id), ultimo_acesso_em: s.logAcessos.find((l) => l.usuario_nome === x.nome && l.sucesso)?.criado_em ?? null,
                 chamados_abertos: e.tickets.filter((t) => t.responsavel_id === x.id && ["novo", "em_atendimento", "aguardando_cliente"].includes(t.status)).length,

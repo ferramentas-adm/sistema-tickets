@@ -3,11 +3,13 @@
 import { ChevronDown } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { rotuloPapel } from "../../../compartilhado/acesso.js";
+import { PERMS_ADMINISTRACAO } from "../../../compartilhado/permissoes.js";
 import { PERMISSOES } from "../api/tiposSistema";
 import { Aviso, Cabecalho, Carregando, MensagemErro } from "../componentes/comuns";
 import { useCarregar, useSuporte } from "../contexto";
 import { Configuracoes } from "../telas/gestor/Configuracoes";
 import { dataHora, relativo } from "../util/formato";
+import { AssuntosContato } from "./AssuntosContato";
 import { EquipeChat } from "./Chat";
 import { Distribuicao } from "./Distribuicao";
 import { Icone } from "./icones";
@@ -49,10 +51,23 @@ function Chave({ rotulo, valor, onChange, ajuda }) {
 
 // ---------------------------------------------------------------- convites (login autônomo)
 
+/** O que o cargo responde, em palavras (decisão 0021). */
+const respondeTexto = (g) => [g.atende_contatos && "contatos", g.atende_chamados && "chamados"].filter(Boolean).join(" e ") || "nada";
+
+/** Caixas de cargos, com o que cada cargo responde. */
+function EscolhaCargos({ cargos, valor, onChange }) {
+    return (<fieldset><legend>Cargos (o que a pessoa responde)</legend>
+      {cargos.map((g) => (<label key={g.id} className="campo-check">
+          <input type="checkbox" checked={valor.includes(g.id)} onChange={(e) => onChange(e.target.checked ? [...valor, g.id] : valor.filter((x) => x !== g.id))}/>
+          <span>{g.nome} <small className="discreto">responde {respondeTexto(g)}</small></span>
+        </label>))}
+    </fieldset>);
+}
+
 const SITUACAO_CONVITE = { pendente: "Pendente", aceito: "Aceito", revogado: "Revogado", vencido: "Vencido" };
 
 /** Convites de equipe por e-mail (link de 7 dias). Só o Operador da conta (papel Dono) convida, para qualquer papel abaixo dele. */
-function Convites({ aoMudar }) {
+function Convites({ cargos, aoMudar }) {
     const { api } = useSuporte();
     const lista = useCarregar(() => api.get("/equipe/convites"), []);
     const [novo, setNovo] = useState(null);
@@ -76,7 +91,7 @@ function Convites({ aoMudar }) {
     return (<section className="cartao">
       <header className="cartao-topo">
         <div><h2>Convites</h2><p className="discreto">A pessoa recebe um link por e-mail, válido por 7 dias. Quem já tem login só entra; quem não tem cria a senha.</p></div>
-        {papeis.length > 0 && !novo && <button type="button" className="botao-principal" onClick={() => setNovo({ email: "", nome: "", papel_id: papeis.find((p) => p.nome === "Atendente")?.id ?? papeis[0].id })}><Icone nome="mais"/> Convidar por e-mail</button>}
+        {papeis.length > 0 && !novo && <button type="button" className="botao-principal" onClick={() => setNovo({ email: "", nome: "", cargo_ids: [], papel_id: papeis.find((p) => p.nome === "Atendente")?.id ?? papeis[0].id })}><Icone nome="mais"/> Convidar por e-mail</button>}
       </header>
       {feedback}
       {criado && (<div className="aviso aviso-info" role="status">
@@ -84,16 +99,19 @@ function Convites({ aoMudar }) {
           <input readOnly value={criado.link} aria-label="Link do convite" onFocus={(e) => e.target.select()} style={{ flex: 1 }}/>
           <button type="button" className="botao-secundario pequeno" onClick={() => navigator.clipboard?.writeText(criado.link).then(() => setCopiado(true))}>{copiado ? "Copiado" : "Copiar link"}</button>
         </div>)}
-      {novo && (<form className="linha-campos" onSubmit={convidar}>
+      {novo && (<form onSubmit={convidar}>
+          <div className="linha-campos">
           <label className="campo"><span>E-mail</span><input type="email" required value={novo.email} onChange={(e) => setNovo({ ...novo, email: e.target.value })}/></label>
           <label className="campo"><span>Nome (opcional)</span><input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })}/></label>
           <label className="campo"><span>Papel</span><select value={novo.papel_id} onChange={(e) => setNovo({ ...novo, papel_id: e.target.value })}>{papeis.map((p) => <option key={p.id} value={p.id}>{p.rotulo}</option>)}</select></label>
-          <div className="acoes"><button type="button" className="botao-secundario" onClick={() => setNovo(null)}>Cancelar</button><button type="submit" className="botao-principal">Enviar convite</button></div>
+          </div>
+          <EscolhaCargos cargos={cargos} valor={novo.cargo_ids} onChange={(cargo_ids) => setNovo({ ...novo, cargo_ids })}/>
+          <div className="acoes"><button type="button" className="botao-secundario" onClick={() => setNovo(null)}>Cancelar</button><button type="submit" className="botao-principal" disabled={!novo.cargo_ids.length}>Enviar convite</button></div>
         </form>)}
       {papeis.length === 0 && <p className="discreto">Só o Operador da conta convida pessoas para a equipe.</p>}
       {pendentes.length > 0 && (<div className="tabela-rolagem"><table className="tabela">
-          <thead><tr><th>E-mail</th><th>Papel</th><th>Convidado por</th><th>Vence</th><th>Situação</th><th /></tr></thead>
-          <tbody>{pendentes.map((c) => (<tr key={c.id}><td>{c.nome ? <><strong>{c.nome}</strong><br /></> : null}<small className="discreto">{c.email}</small></td><td>{c.papel_rotulo}</td>
+          <thead><tr><th>E-mail</th><th>Papel</th><th>Cargos</th><th>Convidado por</th><th>Vence</th><th>Situação</th><th /></tr></thead>
+          <tbody>{pendentes.map((c) => (<tr key={c.id}><td>{c.nome ? <><strong>{c.nome}</strong><br /></> : null}<small className="discreto">{c.email}</small></td><td>{c.papel_rotulo}</td><td className="discreto">{c.cargos?.map((g) => g.nome).join(", ") || "—"}</td>
               <td className="discreto">{c.convidado_por ?? "—"}</td><td className="discreto">{dataHora(c.expira_em, FUSO)}</td><td>{SITUACAO_CONVITE[c.situacao]}</td>
               <td><button type="button" className="botao-link" onClick={() => rodar(() => api.apagar(`/equipe/convites/${c.id}`), "Convite revogado.")}>Revogar</button></td></tr>))}</tbody>
         </table></div>)}
@@ -122,6 +140,11 @@ export function Equipe() {
     const lista = useCarregar(() => api.get("/admin/equipe"), []);
     const papeis = useCarregar(() => api.get("/admin/papeis"), []);
     const filas = useCarregar(() => api.get("/filas"), []);
+    // Cargos: o que cada pessoa responde. Só o Operador muda (decisão 0021).
+    const cargos = useCarregar(() => api.get("/cargos").catch(() => ({ dados: [] })), []).dados?.dados ?? [];
+    const [editando, setEditando] = useState(null);
+    const responde = (u, o_que) => u.ativo && u.cargos?.some((g) => cargos.find((x) => x.id === g.id)?.[o_que]);
+    const semQuem = (o_que) => cargos.length > 0 && lista.dados && !lista.dados.dados.some((u) => responde(u, o_que));
     const [menu, setMenu] = useState(null);
     const [novo, setNovo] = useState(null);
     const [log, setLog] = useState(null);
@@ -136,7 +159,13 @@ export function Equipe() {
         <button type="button" className={acesso ? "botao-secundario" : "botao-principal"} onClick={() => setNovo({ nome: "", email: "", papel_id: "papel-atendente", filas: [] })}><Icone nome="mais"/> {acesso ? "Novo usuário (SSO)" : "Novo usuário"}</button>
       </div>
       {feedback}
-      {acesso && souDono && <Convites aoMudar={lista.recarregar}/>}
+      {semQuem("atende_chamados") && <p className="aviso aviso-atencao" role="status">Ninguém da equipe responde chamados. {souDono ? "Dê o cargo Auditoria ou Responsável a alguém, em Mais, Mudar cargos." : "Peça ao Operador para dar o cargo Auditoria ou Responsável a alguém."}</p>}
+      {acesso && souDono && <Convites cargos={cargos} aoMudar={lista.recarregar}/>}
+      {editando && (<form className="cartao" onSubmit={(e) => { e.preventDefault(); rodar(async () => { await api.put(`/equipe/${editando.id}/cargos`, { cargo_ids: editando.cargo_ids }); setEditando(null); }, "Cargos atualizados."); }}>
+          <h2>Cargos de {editando.nome}</h2>
+          <EscolhaCargos cargos={cargos} valor={editando.cargo_ids} onChange={(cargo_ids) => setEditando({ ...editando, cargo_ids })}/>
+          <div className="acoes"><button type="button" className="botao-secundario" onClick={() => setEditando(null)}>Cancelar</button><button type="submit" className="botao-principal" disabled={!editando.cargo_ids.length}>Salvar cargos</button></div>
+        </form>)}
       {novo && (<form className="cartao" onSubmit={(e) => { e.preventDefault(); rodar(() => api.post("/admin/equipe", novo), "Usuário criado. Ele entra pelo Silva Connect."); setNovo(null); }}>
           <div className="linha-campos">
             <label className="campo"><span>Nome</span><input value={novo.nome} required onChange={(e) => setNovo({ ...novo, nome: e.target.value })}/></label>
@@ -149,10 +178,11 @@ export function Equipe() {
       {lista.carregando && !lista.dados && <Carregando />}
       <div className="tabela-rolagem cartao">
         <table className="tabela">
-          <thead><tr><th>Nome</th><th>Papel</th><th>Filas</th><th>Status</th><th className="num">Chamados</th><th className="num">Chats</th><th>Último acesso</th><th /></tr></thead>
+          <thead><tr><th>Nome</th><th>Papel</th><th>Cargos</th><th>Filas</th><th>Status</th><th className="num">Chamados</th><th className="num">Chats</th><th>Último acesso</th><th /></tr></thead>
           <tbody>{lista.dados?.dados.map((u) => (<tr key={u.id} className={u.ativo ? "" : "inativo"}>
               <td><strong><button type="button" className="botao-link" title="Ver chamados, tratativas e tempos" onClick={() => ir({ nome: "atendente", id: u.id })}>{u.nome}</button></strong>{!u.ativo && <span className="etiqueta status-fechado">Desativado</span>}<br /><small className="discreto">{u.email}</small></td>
               <td>{u.papel_nome === "Dono" ? <strong>{rotuloPapel("Dono")}</strong> : <select aria-label={`Papel de ${u.nome}`} value={u.papel_id} onChange={(e) => rodar(() => api.patch(`/admin/equipe/${u.id}`, { papel_id: e.target.value }), "Papel alterado.")}>{papeis.dados?.dados.filter((p) => p.nome !== "Dono").map((p) => <option key={p.id} value={p.id}>{rotuloPapel(p.nome)}</option>)}</select>}</td>
+              <td className="discreto">{u.cargos?.map((g) => g.nome).join(", ") || "Sem cargo"}</td>
               <td className="discreto">{u.filas.map((id) => filas.dados?.dados.find((f) => f.id === id)?.nome).join(", ") || "—"}</td>
               <td><span className={`ponto-status st-${u.status}`}/> {ST[u.status]}</td>
               <td className="num">{u.chamados_abertos}</td><td className="num">{u.chats_ativos}/{u.limite_chats}</td>
@@ -161,6 +191,7 @@ export function Equipe() {
                 <button type="button" className="botao-secundario pequeno" aria-expanded={menu === u.id} onClick={() => setMenu(menu === u.id ? null : u.id)}>Mais <ChevronDown size={14} strokeWidth={1.5} aria-hidden="true"/></button>
                 {menu === u.id && (<div className="menu-flutuante direita" role="menu">
                     <button type="button" role="menuitem" onClick={() => { setMenu(null); setLog(u.nome); }}>Log de acessos</button>
+                    {souDono && u.ativo && cargos.length > 0 && <button type="button" role="menuitem" onClick={() => { setMenu(null); setEditando({ id: u.id, nome: u.nome, cargo_ids: (u.cargos ?? []).map((g) => g.id) }); }}>Mudar cargos</button>}
                     {filas.dados?.dados.map((f) => (<button key={f.id} type="button" role="menuitem" onClick={() => { setMenu(null); rodar(() => api.patch(`/admin/equipe/${u.id}`, { filas: u.filas.includes(f.id) ? u.filas.filter((x) => x !== f.id) : [...u.filas, f.id] }), "Filas atualizadas."); }}>
                         {u.filas.includes(f.id) ? "Tirar da fila" : "Colocar na fila"} {f.nome}
                       </button>))}
@@ -573,6 +604,8 @@ export function Administracao({ secao }) {
                 { id: "chatbots", rotulo: "Chatbots", perm: "chatbot.editar", render: () => <Chatbots /> },
                 { id: "chat-equipe", rotulo: "Equipe e pausas", perm: "chat.supervisionar", render: () => <EquipeChat /> },
             ] },
+        // Sem permissão própria: vale para quem já acessa a Administração.
+        { titulo: "Contatos", secoes: [{ id: "assuntos-contato", rotulo: "Assuntos de contato", render: () => <AssuntosContato /> }] },
         { titulo: "Canais de comunicação", secoes: [{ id: "email", rotulo: "E-mail", perm: "admin.conta", render: () => <EmailTela /> }] },
         { titulo: "Integrações", secoes: [
                 { id: "api", rotulo: "API e tokens", perm: "admin.conta", render: () => <ApiTela /> },
@@ -590,7 +623,7 @@ export function Administracao({ secao }) {
         { titulo: "Auditoria e logs", secoes: [{ id: "auditoria", rotulo: "Auditoria e acessos", perm: "admin.logs", render: () => <Auditoria /> }] },
     ];
     const soDono = new Set(grupos.flatMap((g) => g.secoes).filter((s) => s.soDono).map((s) => s.id));
-    const pode = (perm, id) => podePerm(perm) && temModulo(id ? MODULO_DA_SECAO[id] : undefined) && (!soDono.has(id) || me.papel === "Dono");
+    const pode = (perm, id) => (perm ? podePerm(perm) : PERMS_ADMINISTRACAO.some(podePerm)) && temModulo(id ? MODULO_DA_SECAO[id] : undefined) && (!soDono.has(id) || me.papel === "Dono");
     const visiveis = grupos.map((g) => ({ ...g, secoes: g.secoes.filter((s) => pode(s.perm, s.id) && (!busca || `${g.titulo} ${s.rotulo}`.toLowerCase().includes(busca.toLowerCase()))) })).filter((g) => g.secoes.length);
     const atual = grupos.flatMap((g) => g.secoes).find((s) => s.id === secao && pode(s.perm, s.id)) ?? visiveis[0]?.secoes[0];
     return (<div className="pagina">

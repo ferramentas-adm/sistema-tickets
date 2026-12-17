@@ -16,7 +16,7 @@ import {
 import { ErroApi } from "../api/cliente";
 import { CAL, estadoInicial, VERSAO } from "./dados";
 import { gerarSistema } from "./dadosSistema";
-import { permissoesDe, rotearSistema } from "./rotasSistema";
+import { cargosDe, permissoesDe, respondeDe, rotearSistema } from "./rotasSistema";
 
 const CHAVE = "suporte-demo-estado";
 const OFFSET_MS = 3 * 3600_000; // America/Sao_Paulo (sem horário de verão desde 2019)
@@ -142,8 +142,14 @@ function notificar(usuario, t, tipo, exceto) {
         return;
     estado.notificacoes.push({ id: id(), usuario_id: usuario, ticket_id: t.id, tipo, lida: false, criado_em: agoraIso() });
 }
+/** Quem responde o chamado da fila: os membros com cargo de chamados ou, sem nenhum, todos da conta com esse cargo. */
+const respondeChamados = (u) => !!u && respondeDe(estado.sistema, u).chamados;
+const respondemNaFila = (filaId) => estado.usuarios.filter((x) => respondeChamados(x) && membro(x.id, filaId));
 function notificarFila(t, filaId, tipo, exceto) {
-    estado.membros.filter((m) => m.fila_id === filaId && m.ativo).forEach((m) => notificar(m.usuario_id, t, tipo, exceto));
+    if (!estado.sistema)
+        return; // ainda montando os chamados de exemplo
+    const daFila = respondemNaFila(filaId);
+    (daFila.length ? daFila : estado.usuarios.filter(respondeChamados)).forEach((x) => notificar(x.id, t, tipo, exceto));
 }
 // ---------------------------------------------------------------- distribuição automática (mesma regra da API)
 
@@ -158,7 +164,7 @@ function candidatosDist(filaId) {
     return estado.membros.filter((m) => m.fila_id === filaId && m.ativo).map((m) => estado.usuarios.find((x) => x.id === m.usuario_id && x.ativo && x.perfil !== "cliente"))
         .filter((x) => !!x)
         .map((x) => ({
-        id: x.id, nome: x.nome, status: (estado.sistema?.status[x.id] ?? "offline"),
+        id: x.id, nome: x.nome, status: (estado.sistema?.status[x.id] ?? "offline"), atende_chamados: !!estado.sistema && respondeChamados(x),
         abertos: estado.tickets.filter((t) => t.responsavel_id === x.id && ABERTOS_DIST.includes(t.status)).length,
         ultima_atribuicao: estado.eventos.filter((e) => e.tipo === "responsavel" && e.para === x.id).map((e) => e.criado_em).sort().pop() ?? null,
     }));
@@ -348,10 +354,11 @@ function visivel(u, t) {
         return true;
     if (u.perfil === "cliente")
         return t.empresa_cliente_id === u.empresa_cliente_id;
-    // Atendente sem "ver todos": os dele e os sem responsável das filas dele (igual à API).
+    // Atendente sem "ver todos": os dele, os sem responsável das filas dele e, se ele responde chamados, os sem
+    // responsável das filas em que ninguém responde (igual à API; a demonstração não tem carteira de clientes).
     if (permissoesDe(estado.sistema, u).permissoes.includes("chamados.ver_todos"))
         return true;
-    return t.responsavel_id === u.id || (!t.responsavel_id && membro(u.id, t.fila_id));
+    return t.responsavel_id === u.id || (!t.responsavel_id && (membro(u.id, t.fila_id) || (respondeChamados(u) && !respondemNaFila(t.fila_id).length)));
 }
 function ticket(u, tid) {
     const t = estado.tickets.find((x) => x.id === tid);
@@ -395,7 +402,11 @@ function detalhe(u, t) {
         return base;
     const eventos = estado.eventos.filter((e) => e.ticket_id === t.id).sort((a, b) => a.criado_em.localeCompare(b.criado_em))
         .map((e) => ({ ...e, autor_nome: nome(e.autor_id) }));
-    return { ...base, eventos };
+    const pode_responder = respondeChamados(u);
+    const pode_designar = ABERTOS.includes(t.status) && (u.perfil !== "atendente" || pode_responder);
+    const designaveis = !pode_designar ? [] : estado.usuarios.filter(respondeChamados)
+        .map((x) => ({ id: x.id, nome: x.nome, na_carteira: false, cargos: cargosDe(estado.sistema, x.id).map((g) => g.nome) })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    return { ...base, eventos, pode_responder, pode_designar, designaveis };
 }
 
 function listar(u, q) {
@@ -526,20 +537,24 @@ function escalar(u, t, nivel, motivoBruto) {
         notificarFila(t, fila.id, "escalado", u.id);
 }
 
+function exigirRespondeChamados(u, m = "Só quem tem o cargo Auditoria ou Responsável responde chamados.") {
+    if (!respondeChamados(u))
+        throw semPermissao(m);
+}
+/** Atendente só mexe no chamado de outra pessoa se for da fila do chamado. */
+function exigirMeuOuDaFila(u, t) {
+    if (u.perfil === "atendente" && t.responsavel_id && t.responsavel_id !== u.id && !membro(u.id, t.fila_id))
+        throw semPermissao("Este chamado não é da sua fila nem da sua carteira de clientes.");
+}
+
 function atribuir(u, t, novo) {
     if (!ABERTOS.includes(t.status))
         throw transicao("Só é possível atribuir chamados abertos.");
     if (novo) {
-        const alvo = estado.usuarios.find((x) => x.id === novo && x.ativo);
-        if (!alvo || alvo.perfil === "cliente")
-            throw invalido("responsavel_id", "Responsável precisa ser um atendente ou gestor ativo.");
+        if (!respondeChamados(estado.usuarios.find((x) => x.id === novo)))
+            throw invalido("responsavel_id", "Escolha alguém ativo da equipe com o cargo Auditoria ou Responsável.");
     }
-    if (u.perfil === "atendente") {
-        if (!membro(u.id, t.fila_id))
-            throw semPermissao("Você não é membro da fila deste chamado.");
-        if (novo && novo !== u.id && !membro(novo, t.fila_id))
-            throw semPermissao("O responsável precisa ser membro da fila do chamado.");
-    }
+    exigirMeuOuDaFila(u, t);
     evento(t, u.id, "responsavel", t.responsavel_id, novo);
     t.responsavel_id = novo;
     notificar(novo, t, "atribuido", u.id);
@@ -551,10 +566,10 @@ function acaoTicket(u, t, acao, c) {
         case "assumir": {
             if (!ehTime(u))
                 throw semPermissao("Só atendentes e gestores assumem chamados.");
+            exigirRespondeChamados(u, "Só quem tem o cargo Auditoria ou Responsável assume chamados.");
             if (!ABERTOS.includes(t.status))
                 throw transicao("Só é possível assumir chamados abertos.");
-            if (u.perfil === "atendente" && !membro(u.id, t.fila_id))
-                throw semPermissao("Você não é membro da fila deste chamado.");
+            exigirMeuOuDaFila(u, t);
             if (t.responsavel_id !== u.id) {
                 evento(t, u.id, "responsavel", t.responsavel_id, u.id);
                 t.responsavel_id = u.id;
@@ -566,6 +581,8 @@ function acaoTicket(u, t, acao, c) {
         case "escalar": {
             if (!ehTime(u))
                 throw semPermissao();
+            if (u.perfil === "atendente")
+                exigirRespondeChamados(u);
             escalar(u, t, c.nivel, txt(c, "motivo", 1, 2000, false));
             return saida(t);
         }
@@ -573,6 +590,8 @@ function acaoTicket(u, t, acao, c) {
             const tipo = c.tipo ?? "publica";
             if (u.perfil === "cliente" && tipo === "nota_interna")
                 throw semPermissao();
+            if (u.perfil !== "cliente" && tipo === "publica")
+                exigirRespondeChamados(u);
             if (t.status === "fechado")
                 throw transicao("Chamado fechado. Abra um novo chamado.");
             if (u.perfil === "cliente" && t.status === "resolvido")
@@ -612,6 +631,7 @@ function acaoTicket(u, t, acao, c) {
         case "resolver": {
             if (!ehTime(u))
                 throw semPermissao();
+            exigirRespondeChamados(u);
             if (t.status !== "em_atendimento")
                 throw transicao("Só chamados Em atendimento podem ser resolvidos.");
             const avisos = { m: false };
@@ -663,6 +683,9 @@ function alterarTicket(u, t, c) {
         throw semPermissao();
     }
     const status = c.status;
+    // Quem administra organiza a fila (nível, prioridade, responsável); o atendente precisa do cargo.
+    if (u.perfil === "atendente" || (status && status !== t.status && status !== "fechado"))
+        exigirRespondeChamados(u);
     const motivo = txt(c, "motivo", 1, 2000, false);
     if (status && status !== t.status) {
         if (t.status === "novo" && status === "em_atendimento")
@@ -1614,7 +1637,7 @@ async function rotear(uid, metodo, caminho, corpo) {
 
     // Módulos do sistema completo (chat, chatbot, satisfação, administração...).
     const sist = rotearSistema({
-        estado, s: estado.sistema, u, id, erro,
+        estado, s: estado.sistema, u, id, erro, arquivos, corpo, // corpo: o original, que pode ser FormData
         novoTicket: (x) => novoTicket(x),
         mensagemTicket: (t, autor, tipo, corpo) => { mensagem(t, autor, tipo, corpo); t.atualizado_em = agoraIso(); },
         ticketVisivel: (tid) => ticket(u, tid),
@@ -1634,7 +1657,7 @@ async function rotear(uid, metodo, caminho, corpo) {
             perfil: u.perfil,
             usuario: { id: u.id, nome: u.nome, email: u.email, empresa_cliente_id: u.empresa_cliente_id },
             permissoes: { abrir_chamado: true, ver_notas_internas: ehTime(u), assumir: ehTime(u), escalar: ehTime(u), mudar_prioridade: ehTime(u), configurar: ehGestor(u), reabrir_e_confirmar: u.perfil === "cliente" },
-            papel: ps.papel, permissoes_sistema: ps.permissoes, status: estado.sistema.status[u.id] ?? "offline", demonstracao: true,
+            papel: ps.papel, permissoes_sistema: ps.permissoes, cargos: cargosDe(estado.sistema, u.id).map((g) => g.nome), responde: respondeDe(estado.sistema, u), status: estado.sistema.status[u.id] ?? "offline", demonstracao: true,
         };
     }
     if (a === "categorias" && metodo === "GET") {
