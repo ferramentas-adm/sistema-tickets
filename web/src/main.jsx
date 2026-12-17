@@ -85,7 +85,7 @@ function App() {
     const [sessao, setSessao] = useState(lerSessao);
     // Remonta <SuporteTickets> (ou o painel) ao entrar ou trocar de empresa (renovar a sessão não remonta).
     const [chave, setChave] = useState(0);
-    // Tela pública pedida pela URL (?convite=, nova senha, /entrar, /entrar/empresa, /termos).
+    // Tela pública pedida pela URL (?convite=, nova senha, /entrar, /entrar/colaborador, /entrar/empresa, /termos).
     const [publico, setPublico] = useState(TELA_DA_URL ? { inicial: TELA_DA_URL } : null);
 
     if (sso) {

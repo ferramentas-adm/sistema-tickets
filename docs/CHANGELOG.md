@@ -2,6 +2,17 @@
 
 ## [Não publicado]
 
+- Menu lateral do time redesenhado no mesmo padrão do menu do cliente (16/12/2026, a pedido do usuário): grupos com rótulo, pé preso, verde-limão só no item atual, ícones neutros e "Novo chamado" em contorno. Só tela (`sistema/Shell.jsx`, `telas/cliente/ShellCliente.jsx`, `clivdesk.css`). As classes `.menu-cliente*` viraram `.menu-areas*`.
+- Aba "Contatos" do time (16/12/2026, a pedido do usuário). Só front, com dados de exemplo no navegador: sem API, banco, migration ou e-mail. Arquivos: `web/src/sistema/Contatos.jsx`, `web/src/sistema/contatosExemplo.js`, item no menu (`Shell.jsx`), estilos em `web/src/clivdesk.css`. Documentado em `docs/telas.md`.
+- Entrada própria para o colaborador: "Entrar como colaborador" (`/entrar/colaborador`, `web/src/publico/EntrarColaborador.jsx`) na landing, no topo das telas de entrada, em "Convite indisponível" e na tela de nova senha (16/12/2026, a pedido do usuário). "Entrar como empresa" passa a se apresentar como a entrada do Operador. Só tela: a API recebe o mesmo `tipo: "empresa"`.
+- Tela Chamados do time: a Lista ganhou outro visual (16/12/2026, a pedido do usuário, a partir da tela "Contatos"). Tela, API e demonstração; sem banco. Documentado em `docs/telas.md`, `docs/api.md` e `docs/guia-integracao.html`.
+  - Tela (`web/src/telas/time/Fila.jsx`): quatro cartões de resumo (Em aberto, Sem responsável, Aguardando cliente, Prazo vencido) só na Lista, que filtram e trocam a aba ao clique; totais de `GET /tickets` com `por_pagina=1`, sem seguir os filtros. Terceira aba "Todos" (sem `atribuicao`); o filtro Responsável aparece em Com responsável e em Todos. Colunas: Nº, Cliente, Assunto, Mensagem, Aberto em, Atualizado, Responsável, Prazo e Situação, com ordenação pelo cabeçalho (menos Mensagem e Situação) e o seletor "Ordenar".
+  - Componente novo `ThOrdenar` em `web/src/componentes/comuns.jsx`; CSS `.tabela-lista`, `.resumo-lista` e `.th-ordenar` em `web/src/clivdesk.css`.
+  - API (`servidor/rotas/tickets.js`): `GET /tickets` aceita `ordenar` = `cliente`, `assunto` e `responsavel`, com ou sem `-`. Compatível com os valores que já existiam.
+  - Demonstração (`web/src/demo/apiDemo.js`): mesmos valores de `ordenar`, prioridade ordenada por peso (antes alfabética) e `400` para valor inválido.
+  - Teste acrescentado em `tests/api/api.test.mjs`. > A confirmar: ainda não rodou contra a API.
+- `docs/funcionalidades.md`: a linha "Meus documentos, fase 2" deixou de ser "Planejado"; foi retirada do desenho em 14/12/2026 por decisão do usuário (já registrado neste changelog). Só documentação.
+
 - Escopo da integração com o Silva Connect, para validação (14/12/2026). Só documentação. Nenhum código, API, banco ou migration mudou.
   - Arquivos novos: `docs/escopo-integracao-silva-connect.html` e `docs/escopo-integracao-silva-connect.pdf` (gerado do HTML). Listados em `docs/README.md`.
   - O documento descreve que o cliente usa só a aba "Chamados" (`<SuporteTickets>`) e o botão flutuante (`<MenuSuporte>`: abrir chamado, meus chamados e chat ao vivo), tudo via API. O time de suporte usa a Central de Suporte fora do Silva Connect.

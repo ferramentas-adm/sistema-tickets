@@ -12,7 +12,7 @@
 //   fundos CSS: bg-dusk em #prazos, bg-band em #nota; momento letters-assemble em #nota.
 //   Cores e fontes: design system do cliente (start.mjs brand; Manrope e Open Sans).
 //
-// Só duas entradas: "Entrar como cliente" e "Entrar como empresa". Não há cadastro público
+// Três entradas: "Entrar como cliente", "Entrar como colaborador" e "Entrar como empresa". Não há cadastro público
 // (decisão 0018): o Grupo Silva cadastra a empresa e cada pessoa entra pelo convite do e-mail.
 import { memo, useEffect, useState } from "react";
 import { CheckCircle2, Clock, FileText, Lock, Mail, MailCheck, PauseCircle } from "lucide-react";
@@ -533,8 +533,9 @@ export function Landing({ ir, aviso, aoVoltar, rodape }) {
                 </div>
               </div>
             </div>
-            {/* As duas entradas ficam à vista no meio da barra (pedido do usuário); no celular, na folha do menu. */}
+            {/* As três entradas ficam à vista no meio da barra (pedido do usuário); no celular, na folha do menu. */}
             <div className="nav__item"><LinkTela ir={ir} tela={{ nome: "entrar-cliente" }} href="/entrar" className="nav__link">Entrar como cliente</LinkTela></div>
+            <div className="nav__item"><LinkTela ir={ir} tela={{ nome: "entrar-colaborador" }} href="/entrar/colaborador" className="nav__link">Entrar como colaborador</LinkTela></div>
             <div className="nav__item"><LinkTela ir={ir} tela={{ nome: "entrar-empresa" }} href="/entrar/empresa" className="nav__link">Entrar como empresa</LinkTela></div>
           </nav>
           {/* Sem cadastro público (decisão 0018): a área de ações fica vazia; as entradas estão no meio da barra. */}
@@ -555,6 +556,7 @@ export function Landing({ ir, aviso, aoVoltar, rodape }) {
                 <p className="hero__lead">Seus clientes abrem chamados pelo convite que você manda por e-mail. Cada chamado ganha um prazo de 24, 48 ou 72 horas úteis, conforme o nível.</p>
                 <div className="btn-row">
                   <LinkTela ir={ir} tela={{ nome: "entrar-empresa" }} href="/entrar/empresa" className="btn btn--primary">Entrar como empresa<Seta/></LinkTela>
+                  <LinkTela ir={ir} tela={{ nome: "entrar-colaborador" }} href="/entrar/colaborador" className="btn btn--secondary">Entrar como colaborador</LinkTela>
                   <LinkTela ir={ir} tela={{ nome: "entrar-cliente" }} href="/entrar" className="btn btn--secondary">Entrar como cliente</LinkTela>
                 </div>
                 <p className="hero__proof">Acesso por convite. O prazo pausa em Aguardando cliente e pula os feriados.</p>
@@ -599,6 +601,7 @@ export function Landing({ ir, aviso, aoVoltar, rodape }) {
               </ul></div>
               <div className="span-2 start-11 footer__col"><h3>Acesso</h3><ul>
                 <li><LinkTela ir={ir} tela={{ nome: "entrar-cliente" }} href="/entrar">Entrar como cliente</LinkTela></li>
+                <li><LinkTela ir={ir} tela={{ nome: "entrar-colaborador" }} href="/entrar/colaborador">Entrar como colaborador</LinkTela></li>
                 <li><LinkTela ir={ir} tela={{ nome: "entrar-empresa" }} href="/entrar/empresa">Entrar como empresa</LinkTela></li>
               </ul></div>
             </div>

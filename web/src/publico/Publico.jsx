@@ -1,11 +1,12 @@
-// Parte pública do sistema (login autônomo): landing, entrar como cliente ou empresa, escolha de
+// Parte pública do sistema (login autônomo): landing, entrar como cliente, colaborador ou empresa, escolha de
 // empresa, convite e senha. Não há cadastro público nem código de acesso (decisão 0018): a empresa
 // é cadastrada no painel da plataforma e cada pessoa entra pelo convite que recebe por e-mail.
 // Navegação por estado, como o resto das telas; da URL só são lidos ?convite= e o link de nova
-// senha (telaDaUrl), além dos caminhos /entrar, /entrar/empresa e /termos.
+// senha (telaDaUrl), além dos caminhos /entrar, /entrar/colaborador, /entrar/empresa e /termos.
 import { useState } from "react";
 import { AceitarConvite } from "./AceitarConvite";
 import { EntrarCliente } from "./EntrarCliente";
+import { EntrarColaborador } from "./EntrarColaborador";
 import { EntrarEmpresa } from "./EntrarEmpresa";
 import { EscolherEmpresa } from "./EscolherEmpresa";
 import { EsqueciSenha, RedefinirSenha } from "./EsqueciSenha";
@@ -29,6 +30,8 @@ export function telaDaUrl(loc = window.location) {
     // caminhos dos links da landing (o clique troca a tela sem recarregar; o caminho vale para abrir em outra aba)
     else if (/^\/entrar\/?$/.test(loc.pathname))
         tela = { nome: "entrar-cliente" };
+    else if (/^\/entrar\/colaborador\/?$/.test(loc.pathname))
+        tela = { nome: "entrar-colaborador" };
     else if (/^\/entrar\/empresa\/?$/.test(loc.pathname))
         tela = { nome: "entrar-empresa" };
     else if (/^\/termos\/?$/.test(loc.pathname))
@@ -84,6 +87,7 @@ export function Publico({ apiUrl, inicial, aoEntrar, aoVoltar, rodape }) {
     else {
         switch (tela.nome) {
             case "entrar-empresa": conteudo = <EntrarEmpresa {...props} aviso={tela.aviso} avisoTipo={tela.avisoTipo}/>; break;
+            case "entrar-colaborador": conteudo = <EntrarColaborador {...props} aviso={tela.aviso} avisoTipo={tela.avisoTipo}/>; break;
             case "entrar-cliente": conteudo = <EntrarCliente {...props} aviso={tela.aviso} avisoTipo={tela.avisoTipo}/>; break;
             case "escolher": conteudo = <EscolherEmpresa {...props} token={tela.token} vinculos={tela.vinculos} aviso={tela.aviso}/>; break;
             case "convite": conteudo = <AceitarConvite {...props} token={tela.token}/>; break;
@@ -105,6 +109,7 @@ export function Publico({ apiUrl, inicial, aoEntrar, aoVoltar, rodape }) {
         {aoVoltar && <button type="button" className="botao-terciario" onClick={aoVoltar}>Voltar ao sistema</button>}
         <nav className="publico-topo-acoes" aria-label="Entrar">
           <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-cliente" })}>Entrar como cliente</button>
+          <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-colaborador" })}>Entrar como colaborador</button>
           <button type="button" className="botao-principal" onClick={() => ir({ nome: "entrar-empresa" })}>Entrar como empresa</button>
         </nav>
       </header>

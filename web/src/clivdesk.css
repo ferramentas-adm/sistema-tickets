@@ -173,26 +173,42 @@
 
 /* ================================================================ estrutura do time: menu lateral preto */
 .suporte .sistema { background: var(--cd-surface); grid-template-columns: 256px minmax(0, 1fr); }
-.suporte .lateral-menu { background: var(--cd-black); color: var(--cd-neutral); padding: 20px 12px 24px; gap: 16px; }
+/* Lateral do time (Shell.jsx) e do cliente (ShellCliente.jsx): marca no alto, áreas em grupos e, no pé, o que se abre de vez em quando.
+   O verde-limão cheio marca um lugar só: onde a pessoa está. Ícone parado fica neutro; "Novo chamado" é contorno.
+   Ritmo: 2px entre itens do mesmo grupo, 24px entre grupos. */
+.suporte .lateral-menu { background: var(--cd-black); color: var(--cd-neutral); padding: 22px 12px 12px; gap: 0; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .2) transparent; }
 .suporte .lateral-menu :focus-visible { outline-color: var(--cd-lime); }
-.suporte .marca-sistema { flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 8px; }
+.suporte .marca-sistema { flex-direction: column; align-items: flex-start; gap: 8px; padding: 0 12px 20px; margin-bottom: 20px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
 .suporte .marca-conta { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 20px; color: var(--cd-neutral); min-width: 0; }
 .suporte .marca-conta > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suporte .marca-conta img { border-radius: 4px; }
-.suporte .botao-novo { background: var(--cd-lime); color: var(--cd-ink); border-radius: 4px; padding: 10px; font-weight: 600; gap: 8px; }
-.suporte .botao-novo:hover { background: var(--cd-lime-hover); filter: none; }
-.suporte .menu-grupo { color: var(--cd-ink-on-black); border-radius: 4px; padding: 8px 12px; font-size: 15px; gap: 12px; }
-.suporte .menu-grupo svg { color: var(--cd-lime); flex: none; }
+.suporte .botao-novo { flex: none; justify-content: flex-start; min-height: 44px; margin-bottom: 20px; padding: 9px 13px; gap: 12px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 8px; background: transparent; color: var(--cd-ink-on-black); font-size: 15px; font-weight: 600; transition: background-color .15s ease-out, border-color .15s ease-out, color .15s ease-out; }
+.suporte .botao-novo svg { color: var(--cd-lime); flex: none; }
+.suporte .botao-novo:hover { background: var(--cd-lime); border-color: var(--cd-lime); color: var(--cd-ink); filter: none; }
+.suporte .botao-novo:hover svg { color: var(--cd-ink); }
+.suporte .botao-novo:active { background: var(--cd-lime-hover); border-color: var(--cd-lime-hover); }
+.suporte .menu-areas { display: flex; flex-direction: column; gap: 24px; }
+.suporte .menu-areas-grupo { display: flex; flex-direction: column; gap: 6px; }
+.suporte .menu-areas-rotulo { padding: 0 14px; font-family: var(--cd-titulo); font-size: 12px; line-height: 16px; font-weight: 600; color: var(--cd-neutral); }
+.suporte .menu-grupo { min-height: 44px; color: var(--cd-ink-on-black); border-radius: 8px; padding: 10px 14px; font-size: 15px; gap: 12px; transition: background-color .15s ease-out, color .15s ease-out; }
+.suporte .menu-grupo svg { color: var(--cd-neutral); flex: none; transition: color .15s ease-out; }
+.suporte .menu-grupo:hover svg, .suporte .grupo-ativo > .menu-grupo svg { color: var(--cd-lime); }
+.suporte .menu-grupo .menu-seta svg { color: var(--cd-neutral); }
 .suporte .menu-grupo:hover, .suporte .menu-item:hover { background: rgba(255, 255, 255, .08); color: var(--cd-ink-on-black); }
 .suporte .menu-grupo.ativo, .suporte .menu-grupo.ativo:hover { background: var(--cd-lime); color: var(--cd-ink); font-weight: 600; }
-.suporte .menu-grupo.ativo svg { color: var(--cd-ink); }
+.suporte .grupo-ativo > .menu-grupo.ativo svg { color: var(--cd-ink); }
+.suporte .menu-grupo:active, .suporte .menu-item:active { background: rgba(255, 255, 255, .14); }
 .suporte .grupo-ativo > .menu-grupo:not(.ativo) { color: var(--cd-ink-on-black); font-weight: 600; }
 .suporte .menu-seta { opacity: 1; }
-.suporte .menu-secao { padding-left: 40px; }
+/* o fio desce do centro do ícone do grupo e amarra os itens de dentro */
+.suporte .lateral-menu .menu-secao { margin: 2px 0 6px 22px; padding: 0 0 0 9px; border-left: 1px solid rgba(255, 255, 255, .14); }
 .suporte .menu-secao-titulo { color: var(--cd-neutral); }
 .suporte .menu-item { color: var(--cd-neutral); border-radius: 4px; padding: 6px 10px; font-size: 14px; }
+.suporte .lateral-menu .menu-item { min-height: 36px; border-radius: 8px; padding: 6px 12px; transition: background-color .15s ease-out, color .15s ease-out; }
 .suporte .menu-item.ativo, .suporte .menu-item.ativo:hover { background: var(--cd-lime); color: var(--cd-ink); font-weight: 600; box-shadow: none; }
-.suporte .menu-contador { background: var(--cd-danger); color: #fff; }
+.suporte .menu-contador { background: var(--cd-danger); color: #fff; min-width: 20px; padding: 0 6px; font-size: 12px; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.suporte .menu-grupo .menu-contador { margin-left: auto; }
+.suporte .menu-grupo .menu-contador + .menu-seta { margin-left: 0; }
 .suporte .menu-item.ativo .menu-contador { background: var(--cd-black); color: var(--cd-lime); }
 
 /* topo */
@@ -256,6 +272,91 @@
 .suporte .tabela tbody tr[tabindex]:hover, .suporte .tabela tbody tr:focus-visible, .suporte .linha-clicavel:hover td { background: var(--cd-surface-alt); }
 .suporte .tabela tr.selecionada { background: var(--cd-highlight); }
 .suporte .tabela tfoot td { border-top-color: var(--cd-border); }
+
+/* lista com resumo em cima e colunas que ordenam (telas/time/Fila.jsx): célula com duas linhas, trecho da
+   mensagem e marca na primeira coluna do que pede atenção (novo ou vencido) */
+.suporte .resumo-lista { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 960px; margin: 4px 0 20px; }
+.suporte .resumo-lista .kpi { font: inherit; color: inherit; padding: 14px 18px; gap: 2px; box-shadow: none; }
+.suporte .resumo-lista .kpi-ativo { box-shadow: 0 0 0 1px var(--cd-black); }
+.suporte .resumo-lista .kpi-rotulo { font-family: var(--cd-texto); font-size: 13px; line-height: 20px; letter-spacing: 0; text-transform: none; color: var(--cd-ink-muted); }
+.suporte .resumo-lista .kpi-valor { font-size: 28px; line-height: 34px; font-variant-numeric: tabular-nums; }
+.suporte .resumo-lista .kpi-delta { font-size: 12px; line-height: 16px; }
+.suporte .th-ordenar { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; white-space: nowrap; cursor: pointer; }
+.suporte .th-ordenar svg { flex: none; opacity: .6; }
+.suporte .th-ordenar:hover, .suporte .th-ordenar.ativo { color: var(--cd-ink); }
+.suporte .th-ordenar.ativo svg { opacity: 1; color: var(--cd-green-deep); }
+.suporte .tabela-lista th { white-space: nowrap; padding: 12px; }
+.suporte .tabela-lista td { padding: 14px 12px; font-size: 14px; line-height: 20px; }
+.suporte .tabela-lista th:first-child, .suporte .tabela-lista td:first-child { padding-left: 18px; }
+.suporte .tabela-lista tbody tr:last-child td { border-bottom: 0; }
+.suporte .tabela-lista .numero { font-weight: 600; color: var(--cd-ink-muted); font-variant-numeric: tabular-nums; }
+.suporte .tabela-lista .linha-pendente td:first-child { box-shadow: inset 3px 0 0 var(--cd-olive); color: var(--cd-ink); }
+.suporte .tabela-lista small { font-size: 13px; line-height: 18px; color: var(--cd-ink-muted); }
+.suporte .tabela-lista .col-cliente { min-width: 130px; }
+.suporte .tabela-lista .col-cliente strong, .suporte .tabela-lista .col-cliente small { display: block; }
+.suporte .tabela-lista .col-assunto { min-width: 190px; }
+.suporte .tabela-lista .celula-titulo { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.suporte .tabela-lista .celula-meta { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; margin-top: 4px; }
+.suporte .tabela-lista .col-mensagem { min-width: 200px; max-width: 300px; }
+.suporte .tabela-lista .trecho-mensagem { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--cd-ink-muted); }
+.suporte .tabela-lista .col-data { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.suporte .tabela-lista .etiqueta { font-size: 12px; line-height: 18px; padding: 1px 8px; }
+.suporte .etiqueta-prio-alta { background: var(--cd-warning-fundo); color: var(--cd-warning); }
+.suporte .etiqueta-prio-urgente { background: var(--cd-danger-fundo); color: var(--cd-danger); }
+.suporte .tabela-lista .vazio-tabela { padding: 40px 16px; text-align: center; }
+.suporte .total-lista { margin: 10px 0 0; }
+@media (max-width: 1500px) { .suporte .tabela-lista .col-mensagem { display: none; } }
+@media (max-width: 900px) { .suporte .resumo-lista { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .suporte .tabela-lista .col-atualizado { display: none; } }
+
+/* Contatos (sistema/Contatos.jsx): mesma lista dos Chamados, com a mensagem sempre à vista, e o painel lateral */
+.suporte .contatos-intro { margin: 0 0 12px; max-width: 75ch; }
+.suporte .contatos-exemplo { margin: 0 0 16px; max-width: 960px; }
+.suporte .tabela-contatos .col-mensagem { display: table-cell; }
+.suporte .etiqueta-prio-normal, .suporte .etiqueta-prio-baixa, .suporte .contato-aguardando_cliente { background: var(--cd-surface-alt); color: var(--cd-ink-muted); border-color: var(--cd-border); }
+.suporte .contato-novo { background: var(--cd-black); color: var(--cd-lime); }
+.suporte .contato-aguardando_time { background: var(--cd-warning-fundo); color: var(--cd-warning); }
+.suporte .contato-resolvido { background: var(--cd-highlight); color: var(--cd-ink); }
+.suporte .tabela-contatos .etiqueta, .suporte .gaveta-contato .etiqueta { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.suporte .gaveta-contato { width: min(620px, 100vw); outline: none; }
+.suporte .gaveta-contato h2 { margin: 0; }
+.suporte .gaveta-contato h3 { margin: 0 0 12px; font-size: 16px; line-height: 24px; }
+.suporte .gaveta-contato small { display: block; }
+.suporte .gaveta-contato .campo select, .suporte .gaveta-contato .campo input, .suporte .gaveta-contato .campo textarea { width: 100%; }
+.suporte .gaveta-contato textarea { resize: vertical; }
+.suporte .form-contato { display: flex; flex-direction: column; gap: 16px; }
+.suporte .form-contato fieldset { margin: 0; }
+.suporte .contato-rodape { justify-content: flex-end; align-items: center; }
+.suporte .contato-rodape .botao-link { margin-right: auto; }
+.suporte .contato-pessoa { display: flex; align-items: center; gap: 12px; }
+.suporte .contato-pessoa .botao-link { margin-left: auto; }
+.suporte .contato-escolha { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--cd-border); border-radius: 8px; max-height: 240px; overflow-y: auto; }
+.suporte .contato-escolha li + li { border-top: 1px solid var(--cd-border); }
+.suporte .contato-escolha li.discreto { padding: 10px 12px; }
+.suporte .contato-escolha button { width: 100%; padding: 8px 12px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.suporte .contato-escolha button:hover { background: var(--cd-surface-alt); }
+.suporte .contato-titulo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.suporte .contato-titulo h3 { margin: 0 4px 0 0; font-size: 18px; }
+.suporte .contato-fatos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.suporte .contato-fatos dt { font-size: 13px; line-height: 20px; color: var(--cd-ink-muted); }
+.suporte .contato-fatos dd { margin: 0; overflow-wrap: anywhere; }
+.suporte .contato-tramites { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.suporte .contato-tramites li { border: 1px solid var(--cd-border); border-radius: 12px; padding: 12px 16px; }
+.suporte .contato-tramites .tramite-cliente { background: var(--cd-surface-alt); }
+.suporte .contato-tramites header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.suporte .contato-tramites time { margin-left: auto; }
+.suporte .contato-tramites p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.suporte .contato-resolvido-em { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.suporte .contato-resolvido-em p { margin: 0; }
+/* notebook: datas e títulos quebram em duas linhas para a Situação caber sem rolar a tabela */
+@media (max-width: 1500px) {
+  .suporte .tabela-contatos th, .suporte .tabela-contatos td { padding-left: 8px; padding-right: 8px; }
+  .suporte .tabela-contatos th, .suporte .tabela-contatos .th-ordenar, .suporte .tabela-contatos .col-data { white-space: normal; text-align: left; }
+  .suporte .tabela-contatos .col-cliente { min-width: 110px; }
+  .suporte .tabela-contatos .col-assunto { min-width: 160px; }
+  .suporte .tabela-contatos .col-mensagem { min-width: 150px; }
+  .suporte .tabela-contatos .col-data { min-width: 84px; }
+}
+@media (max-width: 640px) { .suporte .contato-fatos { grid-template-columns: minmax(0, 1fr); } }
 
 /* kanban */
 .suporte .kanban-coluna { background: var(--cd-surface-alt); border: 1px solid var(--cd-border); border-radius: 16px; }
@@ -340,6 +441,7 @@
   .suporte .pagina { padding: 16px; }
   .suporte h1 { font-size: 26px; line-height: 32px; }
   .suporte .lateral-menu { width: 280px; }
+  .suporte .menu-aberto .chats-flutuantes { display: none; }
   .suporte .sombra-menu { background: rgba(10, 16, 8, .45); }
 }
 @media (max-width: 640px) {
@@ -659,18 +761,12 @@
   .suporte .cartao-resumo:hover, .suporte .cartao-servico:hover { transform: none; }
 }
 
-/* Menu lateral do cliente final (ShellCliente.jsx).
-   Três faixas: marca no alto, áreas agrupadas pelo sentido (Início; Pedidos; Arquivos) e, no pé, o FAQ e a pessoa logada.
-   Ritmo: 2px entre itens do mesmo grupo, 24px entre grupos; a linha fina separa o pé do resto. */
-.suporte .sistema-cliente .lateral-menu { gap: 0; padding: 22px 12px 12px; }
-.suporte .sistema-cliente .marca-sistema { padding: 0 12px 20px; margin-bottom: 20px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
-.suporte .menu-cliente { display: flex; flex-direction: column; gap: 24px; }
-.suporte .menu-cliente-grupo { display: flex; flex-direction: column; gap: 6px; }
-.suporte .menu-cliente-rotulo { padding: 0 14px; font-family: var(--cd-titulo); font-size: 12px; line-height: 16px; font-weight: 600; color: var(--cd-neutral); }
-.suporte .sistema-cliente .menu-raiz { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.suporte .sistema-cliente .menu-grupo { width: 100%; min-height: 44px; padding: 10px 14px; border-radius: 8px; font-size: 15px; transition: background-color .15s ease-out, color .15s ease-out; }
-
+/* Pé da lateral: FAQ e pessoa logada (cliente); Base de conhecimento e Administração (time). O resto da lateral está na
+   seção "estrutura do time". */
 .suporte .pe-lateral { margin-top: auto; padding-top: 24px; display: flex; flex-direction: column; gap: 12px; }
+/* time: sem pessoa no pé (ela está no topo), a linha vem antes dos itens; fica preso embaixo quando os grupos abertos passam da altura */
+.suporte .pe-lateral-linha { position: sticky; bottom: -12px; margin-bottom: -12px; padding-bottom: 12px; background: var(--cd-black); }
+.suporte .pe-lateral-linha > .menu-raiz { padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .08); }
 .suporte .perfil-lateral { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 6px 4px 8px; border-top: 1px solid rgba(255, 255, 255, .08); }
 .suporte .perfil-lateral-avatar { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 999px; background: var(--cd-lime); color: var(--cd-ink); font-family: var(--cd-titulo); font-weight: 800; font-size: 14px; letter-spacing: .02em; }
 .suporte .perfil-lateral-texto { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -682,6 +778,6 @@
 .suporte .perfil-lateral-sair:hover { background: rgba(255, 255, 255, .08); color: var(--cd-lime); }
 .suporte .perfil-lateral-sair:active { background: rgba(255, 255, 255, .14); }
 @media (max-height: 560px) {
-  .suporte .menu-cliente { gap: 14px; }
-  .suporte .sistema-cliente .marca-sistema { padding-bottom: 14px; margin-bottom: 14px; }
+  .suporte .menu-areas { gap: 14px; }
+  .suporte .marca-sistema { padding-bottom: 14px; margin-bottom: 14px; }
 }

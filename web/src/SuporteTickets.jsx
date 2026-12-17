@@ -29,6 +29,7 @@ import { Administracao } from "./sistema/Admin";
 import { AtividadeAtendente } from "./sistema/Atendente";
 import { ConsoleChat, HistoricoChat, WidgetChat } from "./sistema/Chat";
 import { Clientes, Empresas, ImportarClientes } from "./sistema/Clientes";
+import { Contatos } from "./sistema/Contatos";
 import { FichaEmpresaCliente } from "./sistema/FichaEmpresa";
 import { Inicio } from "./sistema/Painel";
 import { Relatorios } from "./sistema/Relatorios";
@@ -109,6 +110,7 @@ function TelasTime() {
         // Chamados: abas Sem responsável e Com responsável (os atalhos "meus…" do Início abrem a segunda).
         case "chamados": return <Fila key={tela.preset ?? "todos"} preset={tela.preset}/>;
         case "fila": return <Fila />;
+        case "contatos": return <Contatos />;
         case "kanban": return <Fila key="quadro" visao="quadro"/>;
         case "configuracoes": return me.perfil === "gestor" ? <div className="pagina"><Configuracoes /></div> : <Fila />;
         case "admin": return <Administracao secao={tela.secao ?? ""}/>;

@@ -437,8 +437,17 @@ function listar(u, q) {
     const desc = ordem.startsWith("-");
     const campo = (desc ? ordem.slice(1) : ordem);
     const peso = { baixa: 0, normal: 1, alta: 2, urgente: 3 };
+    // Mesmas colunas de GET /tickets na API.
+    const ORDENAVEIS = {
+        sla_vence_em: (t) => t.sla_vence_em, criado_em: (t) => t.criado_em, atualizado_em: (t) => t.atualizado_em, numero: (t) => t.numero,
+        prioridade: (t) => peso[t.prioridade], cliente: (t) => nome(t.aberto_por_id)?.toLowerCase() ?? null,
+        assunto: (t) => t.assunto.toLowerCase(), responsavel: (t) => nome(t.responsavel_id)?.toLowerCase() ?? null,
+    };
+    const valorOrdem = ORDENAVEIS[campo];
+    if (!valorOrdem)
+        throw invalido("ordenar", `ordenar aceita: ${Object.keys(ORDENAVEIS).join(", ")} (com - para decrescente).`);
     lista.sort((a, b) => {
-        const va = a[campo], vb = b[campo];
+        const va = valorOrdem(a), vb = valorOrdem(b);
         if (va !== vb) {
             if (va === null)
                 return 1;

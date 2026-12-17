@@ -57,7 +57,7 @@ Os valores da API continuam `N1`, `N2` e `N3` (filtro `nivel`, campo `nivel`, `n
 
 ### Ordenação
 
-Só `GET /tickets`: parâmetro `ordenar`. Valores: `sla_vence_em` (padrão), `criado_em`, `atualizado_em`, `numero`, `prioridade`. Prefixo `-` inverte (ex.: `-criado_em`). Nulos vão por último. Empate: prioridade maior primeiro, depois número. Outro valor responde `400 validacao`.
+Só `GET /tickets`: parâmetro `ordenar`. Valores: `sla_vence_em` (padrão), `criado_em`, `atualizado_em`, `numero`, `prioridade`, `cliente` (nome de quem abriu o chamado), `assunto` e `responsavel` (nome do responsável). Os três últimos ordenam sem diferenciar maiúsculas de minúsculas. Prefixo `-` inverte (ex.: `-criado_em`). Nulos vão por último. Empate: prioridade maior primeiro, depois número. Outro valor responde `400 validacao`.
 
 ### Formato de erro
 

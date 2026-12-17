@@ -57,9 +57,9 @@ export function ShellCliente({ children }) {
             <span>{nomeConta}</span>
           </span>
         </div>
-        <nav className="menu-cliente" aria-label="Áreas">
-          {GRUPOS_MENU.map((grupo) => (<div key={grupo.id} className="menu-cliente-grupo">
-              {grupo.rotulo && <span className="menu-cliente-rotulo" id={`menu-${grupo.id}`}>{grupo.rotulo}</span>}
+        <nav className="menu-areas" aria-label="Áreas">
+          {GRUPOS_MENU.map((grupo) => (<div key={grupo.id} className="menu-areas-grupo">
+              {grupo.rotulo && <span className="menu-areas-rotulo" id={`menu-${grupo.id}`}>{grupo.rotulo}</span>}
               <ul className="menu-raiz" aria-labelledby={grupo.rotulo ? `menu-${grupo.id}` : undefined}>
                 {grupo.itens.map((id) => <ItemMenu key={id} item={ITEM[id]} tela={tela} abrir={abrir}/>)}
               </ul>

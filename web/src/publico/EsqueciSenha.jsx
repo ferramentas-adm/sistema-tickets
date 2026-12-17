@@ -59,6 +59,7 @@ export function RedefinirSenha({ apiUrl, ir, token }) {
           <div className="aviso aviso-sucesso" role="status">{feito}</div>
           <div className="acoes">
             <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-cliente" })}>Entrar como cliente</button>
+            <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-colaborador" })}>Entrar como colaborador</button>
             <button type="button" className="botao-principal" onClick={() => ir({ nome: "entrar-empresa" })}>Entrar como empresa</button>
           </div>
         </>) : (<form onSubmit={salvar} noValidate>

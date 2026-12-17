@@ -16,6 +16,8 @@ import { ChatsFlutuantes } from "./ChatsFlutuantes";
 export const MENU = [
     { id: "inicio", rotulo: "Início", icone: "inicio", tela: { nome: "inicio" }, modulo: "inicio" },
     { id: "chamados", rotulo: "Chamados", icone: "chamados", tela: { nome: "chamados" } },
+    // Só front por enquanto, com dados de exemplo (Contatos.jsx). Todo o time vê.
+    { id: "contatos", rotulo: "Contatos", icone: "contatos", tela: { nome: "contatos" } },
     { id: "chat", rotulo: "Chat ao vivo", icone: "chat", modulo: "chat", perm: "chat.atender", secoes: [{ itens: [
                     { rotulo: "Atendimento", tela: { nome: "chat" }, contador: "chats" },
                     { rotulo: "Histórico", tela: { nome: "chat-historico" } },
@@ -32,13 +34,22 @@ export const MENU = [
         algumaPerm: ["admin.equipe", "admin.estrutura", "admin.conta", "admin.logs", "chatbot.editar", "chat.supervisionar"] },
 ];
 
+// Distribuição do menu (mesmo desenho do menu do cliente): Início sozinho, o dia a dia do suporte, a gestão e,
+// no pé, o que se abre de vez em quando.
+const GRUPOS_MENU = [
+    { id: "inicio", itens: ["inicio"] },
+    { id: "suporte", rotulo: "Suporte", itens: ["chamados", "contatos", "chat"] },
+    { id: "gestao", rotulo: "Gestão", itens: ["clientes", "relatorios"] },
+];
+const ITENS_PE = ["artigos", "admin"];
+
 /** Tela corresponde ao item? (mesmo nome e mesmo preset/seção). */
 const igual = (a, b) => a.nome === b.nome && (a.preset ?? "") === (b.preset ?? "") && (b.secao === undefined || a.secao === b.secao);
 
 export function Shell({ children }) {
     const { me, api, tela, navegar, ir, pode, temModulo } = useSuporte();
     const demo = !!me.demonstracao;
-    const [aberto, setAberto] = useState({ chamados: true });
+    const [aberto, setAberto] = useState({}); // só o que a pessoa abriu ou fechou; sem escolha, abre o grupo da tela atual
     const [menuMovel, setMenuMovel] = useState(false);
     const [busca, setBusca] = useState("");
     const [contadores, setContadores] = useState({ chats_espera: 0, sem_responsavel: 0 });
@@ -100,6 +111,39 @@ export function Shell({ children }) {
         return v ? <span className="menu-contador">{v}</span> : null;
     };
     const ativoNoGrupo = (g) => (g.tela ? igual(tela, g.tela) : g.secoes?.some((s) => s.itens.some((i) => igual(tela, i.tela))));
+    const estaAberto = (g) => aberto[g.id] ?? !!ativoNoGrupo(g);
+    const abrir = (t) => { setMenuMovel(false); navegar(t); };
+    const itemMenu = (g) => {
+        if (g.tela) {
+            const ativo = igual(tela, g.tela);
+            return (<li key={g.id} className={ativo ? "grupo-ativo" : ""}>
+                <button type="button" className={`menu-grupo ${ativo ? "ativo" : ""}`} aria-current={ativo ? "page" : undefined} onClick={() => abrir(g.tela)}>
+                  <Icone nome={g.icone}/> <span>{g.rotulo}</span>
+                </button>
+              </li>);
+        }
+        const expandido = estaAberto(g);
+        return (<li key={g.id} className={ativoNoGrupo(g) ? "grupo-ativo" : ""}>
+            <button type="button" className="menu-grupo" aria-expanded={expandido} onClick={() => setAberto((a) => ({ ...a, [g.id]: !expandido }))}>
+              <Icone nome={g.icone}/> <span>{g.rotulo}</span>
+              {/* Aberto, o contador já aparece no item de dentro. */}
+              {g.id === "chat" && !expandido && contador("chats")}
+              <span className={`menu-seta ${expandido ? "girada" : ""}`}><Icone nome="seta" tamanho={16}/></span>
+            </button>
+            {expandido && g.secoes.map((s, k) => (<div key={k} className="menu-secao">
+                {s.titulo && <span className="menu-secao-titulo">{s.titulo}</span>}
+                <ul>
+                  {s.itens.map((i) => (<li key={i.rotulo}>
+                      <button type="button" className={`menu-item ${igual(tela, i.tela) ? "ativo" : ""}`} aria-current={igual(tela, i.tela) ? "page" : undefined} onClick={() => abrir(i.tela)}>
+                        {i.rotulo}{contador(i.contador)}
+                      </button>
+                    </li>))}
+                </ul>
+              </div>))}
+          </li>);
+    };
+    const itensDe = (ids) => ids.map((id) => menu.find((g) => g.id === id)).filter(Boolean);
+    const pe = itensDe(ITENS_PE);
     const STATUS_TEXTO = { online: "Online", pausa: "Em pausa", offline: "Offline" };
     const nomeConta = me.conta.nome.replace(" (demonstração)", "");
 
@@ -113,34 +157,18 @@ export function Shell({ children }) {
             <NomeEmpresa nome={nomeConta} razaoSocial={me.conta.razao_social}/>
           </span>
         </div>
-        <button type="button" className="botao-novo" onClick={() => { setMenuMovel(false); navegar({ nome: "abrir" }); }}>
+        <button type="button" className="botao-novo" onClick={() => abrir({ nome: "abrir" })}>
           <Icone nome="mais"/> Novo chamado
         </button>
-        <nav>
-          <ul className="menu-raiz">
-            {menu.map((g) => (<li key={g.id} className={ativoNoGrupo(g) ? "grupo-ativo" : ""}>
-                {g.tela ? (<button type="button" className={`menu-grupo ${igual(tela, g.tela) ? "ativo" : ""}`} aria-current={igual(tela, g.tela) ? "page" : undefined} onClick={() => { setMenuMovel(false); navegar(g.tela); }}>
-                    <Icone nome={g.icone}/> <span>{g.rotulo}</span>
-                  </button>) : (<>
-                    <button type="button" className="menu-grupo" aria-expanded={!!aberto[g.id]} onClick={() => setAberto((a) => ({ ...a, [g.id]: !a[g.id] }))}>
-                      <Icone nome={g.icone}/> <span>{g.rotulo}</span>
-                      {g.id === "chat" && contador("chats")}
-                      <span className={`menu-seta ${aberto[g.id] ? "girada" : ""}`}><Icone nome="seta" tamanho={14}/></span>
-                    </button>
-                    {aberto[g.id] && g.secoes.map((s, k) => (<div key={k} className="menu-secao">
-                        {s.titulo && <span className="menu-secao-titulo">{s.titulo}</span>}
-                        <ul>
-                          {s.itens.map((i) => (<li key={i.rotulo}>
-                              <button type="button" className={`menu-item ${igual(tela, i.tela) ? "ativo" : ""}`} aria-current={igual(tela, i.tela) ? "page" : undefined} onClick={() => { setMenuMovel(false); navegar(i.tela); }}>
-                                {i.rotulo}{contador(i.contador)}
-                              </button>
-                            </li>))}
-                        </ul>
-                      </div>))}
-                  </>)}
-              </li>))}
-          </ul>
+        <nav className="menu-areas" aria-label="Áreas">
+          {GRUPOS_MENU.map((grupo) => ({ ...grupo, itens: itensDe(grupo.itens) })).filter((grupo) => grupo.itens.length).map((grupo) => (<div key={grupo.id} className="menu-areas-grupo">
+              {grupo.rotulo && <span className="menu-areas-rotulo" id={`menu-${grupo.id}`}>{grupo.rotulo}</span>}
+              <ul className="menu-raiz" aria-labelledby={grupo.rotulo ? `menu-${grupo.id}` : undefined}>{grupo.itens.map(itemMenu)}</ul>
+            </div>))}
         </nav>
+        {pe.length > 0 && (<div className="pe-lateral pe-lateral-linha">
+            <ul className="menu-raiz">{pe.map(itemMenu)}</ul>
+          </div>)}
       </aside>
 
       <div className="sistema-corpo">

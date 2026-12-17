@@ -277,4 +277,8 @@ test("lista do atendente: só filas dele, ordenada pelo vencimento", async () =>
   const datas = r.corpo.dados.map((t) => Date.parse(t.sla.vence_em));
   assert.deepEqual(datas, [...datas].sort((a, b) => a - b));
   assert.equal((await api("GET", "/tickets?ordenar=assunto;drop", s.gestor.token_sessao)).status, 400);
+  for (const campo of ["cliente", "assunto", "responsavel"]) {
+    for (const ordem of [campo, `-${campo}`])
+      assert.equal((await api("GET", `/tickets?ordenar=${ordem}`, s.gestor.token_sessao)).status, 200, ordem);
+  }
 });

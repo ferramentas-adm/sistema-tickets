@@ -251,6 +251,9 @@ export async function listarTickets(c, url) {
             atualizado_em: tx `t.atualizado_em`,
             numero: tx `t.numero`,
             prioridade: tx `t.prioridade`,
+            cliente: tx `lower(ab.nome)`,
+            assunto: tx `lower(t.assunto)`,
+            responsavel: tx `lower(r.nome)`,
         };
         const coluna = colunas[campoOrdem];
         if (!coluna)

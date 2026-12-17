@@ -107,7 +107,7 @@ web/                      Telas (React, JavaScript): componente embutível Supor
   src/MenuSuporte.jsx     Menu flutuante do cliente (Abrir chamado, Meus chamados, Chat ao vivo), exportado pela biblioteca
   src/index.js            Ponto de entrada da biblioteca (SuporteTickets, MenuSuporte, ApiTickets, ErroApi)
   src/main.jsx            Página das telas: parte pública (login próprio) e, com sessão, o SuporteTickets
-  src/publico/            Parte pública do login autônomo (marca ClivDesk, estilo em publico.css): landing, entrar como cliente e como empresa, escolha de empresa, convite e senha (sem cadastro público)
+  src/publico/            Parte pública do login autônomo (marca ClivDesk, estilo em publico.css): landing, entrar como cliente, como colaborador e como empresa, escolha de empresa, convite e senha (sem cadastro público)
   src/painel/PainelPlataforma.jsx  Painel da plataforma: empresas assinantes, nova empresa e convite do Operador (sessão do gestor do produto)
   src/publico/Landing.jsx Landing page (Taste Skill 2.5.1); exporta Logo, Landing e Termos; o hook useKitTaste carrega o kit só com a landing montada
   public/taste/           Kit da Taste Skill, copiado sem mudanças (cerca de 811 KB); só o build normal o leva

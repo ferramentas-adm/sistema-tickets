@@ -82,6 +82,7 @@ export function AceitarConvite({ apiUrl, ir, token, aoResultado }) {
           <div className="aviso aviso-erro" role="alert">{erroConvite.message}</div>
           <div className="publico-linha-acoes">
             <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-cliente" })}>Entrar como cliente</button>
+            <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-colaborador" })}>Entrar como colaborador</button>
             <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-empresa" })}>Entrar como empresa</button>
           </div>
         </CartaoEntrada>);
