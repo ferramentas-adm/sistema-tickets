@@ -119,7 +119,8 @@ test("fluxo completo: gestor do produto cadastra a empresa, Dono, equipe e clien
   // 5. Convite de Colaborador.
   const papeis = (await api("GET", "/equipe/convites", dona)).corpo.papeis_convidaveis;
   const colabEmail = `colab-${sufixo}@exemplo.com`;
-  const conv = await api("POST", "/equipe/convites", dona, { email: colabEmail, papel_id: papeis.find((p) => p.nome === "Atendente").id });
+  const cargo_ids = [(await api("GET", "/cargos", dona)).corpo.dados[0].id];
+  const conv = await api("POST", "/equipe/convites", dona, { email: colabEmail, papel_id: papeis.find((p) => p.nome === "Atendente").id, cargo_ids });
   assert.equal(conv.status, 201, JSON.stringify(conv.corpo));
   const tokenColab = tokenDoLink(conv.corpo.link);
   const okColab = await apiDeOutroIp("POST", "/auth/convite/aceitar", { token: tokenColab, criar_conta: true, nome: "Colab Teste", senha: SENHA, aceite_termos: true });
@@ -130,7 +131,8 @@ test("fluxo completo: gestor do produto cadastra a empresa, Dono, equipe e clien
   // 6. Outra empresa não convida o colaborador enquanto ele está ativo na primeira.
   const outra = await empresaNova(op.token, cnpj(`4${R}40003`));
   const papeis2 = (await api("GET", "/equipe/convites", outra.dono)).corpo.papeis_convidaveis;
-  const recusado = await api("POST", "/equipe/convites", outra.dono, { email: colabEmail, papel_id: papeis2.find((p) => p.nome === "Atendente").id });
+  const cargosOutra = [(await api("GET", "/cargos", outra.dono)).corpo.dados[0].id];
+  const recusado = await api("POST", "/equipe/convites", outra.dono, { email: colabEmail, papel_id: papeis2.find((p) => p.nome === "Atendente").id, cargo_ids: cargosOutra });
   assert.equal(recusado.status, 409);
   assert.equal(recusado.corpo.erro.codigo, "equipe_em_outra_empresa");
   // Nem o gestor do produto cadastra empresa com ele de Dono.
@@ -140,7 +142,7 @@ test("fluxo completo: gestor do produto cadastra a empresa, Dono, equipe e clien
   const equipe = (await api("GET", "/admin/equipe", dona)).corpo.dados;
   const colab = equipe.find((u) => u.email === colabEmail);
   assert.equal((await api("POST", `/equipe/${colab.id}/desvincular`, dona)).status, 200);
-  const depois = await api("POST", "/equipe/convites", outra.dono, { email: colabEmail, papel_id: papeis2.find((p) => p.nome === "Atendente").id });
+  const depois = await api("POST", "/equipe/convites", outra.dono, { email: colabEmail, papel_id: papeis2.find((p) => p.nome === "Atendente").id, cargo_ids: cargosOutra });
   assert.equal(depois.status, 201, JSON.stringify(depois.corpo));
   const donaU = equipe.find((u) => u.email === donoEmail);
   assert.equal((await api("POST", `/equipe/${donaU.id}/desvincular`, dona)).corpo.erro.codigo, "dono_protegido");

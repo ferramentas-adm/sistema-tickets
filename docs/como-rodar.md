@@ -300,7 +300,7 @@ Total hoje (13/12/2026): 78 unitários passando; `npm run test:api` 88/88 contra
 
 Indicadores (fase 3), com 10 mil chamados: o painel tem cerca de 200 ms de mediana. O script também mede o painel de 90 dias e o relatório por atendente de 90 dias; confira os números na saída do comando (informado pelo desenvolvedor; não reexecutei).
 
-> A confirmar: o desempenho da fila vista por um atendente (com a subconsulta das filas de que ele é membro) não foi medido.
+> A confirmar: o desempenho da fila vista por um atendente (com as subconsultas das filas de que ele é membro, da carteira e do cargo de PM, estas desde 17/12/2026) não foi medido.
 
 ### Memória do Docker local
 

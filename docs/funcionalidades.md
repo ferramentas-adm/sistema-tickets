@@ -6,7 +6,7 @@ Status: **Planejado**, **Em desenvolvimento** ou **Pronto**. O documentador atua
 
 | Função | Status |
 | --- | --- |
-| Abertura de chamado no Silva Connect (categoria, assunto, descrição, anexos, campos por categoria) | Pronto: API e telas (falta embutir no Silva Connect). A tela exige descrição de 200 caracteres e, do cliente, uma foto ou vídeo; a API ainda não cobra essa regra |
+| Abertura de chamado no Silva Connect (categoria, assunto, descrição, anexos, campos por categoria) | Pronto: API e telas (falta embutir no Silva Connect). A tela exige descrição de 200 caracteres e, do cliente, uma foto ou vídeo; a API ainda não cobra essa regra. Desde 17/12/2026 a API aceita chamado sem categoria (o chamado nasce no Básico); a tela ainda pede a categoria |
 | Sugestão de FAQ e tutoriais antes de abrir o chamado | Em desenvolvimento (parcial: o FAQ por produto está pronto no back-end e nas telas, com busca na Central de ajuda e perguntas sugeridas ao abrir o chamado, por categoria e pelo assunto digitado. Faltam a métrica de deflexão por artigo, os links dos tutoriais WIKI-001 a WIKI-026 e a validação das 32 perguntas "a validar") |
 | Níveis Básico (N1), Intermediário (N2) e Avançado (N3) com filas próprias | Em desenvolvimento (API pronta, tela pendente) |
 | SLA em horas úteis com turnos e feriados | Pronto no back-end (motor no banco desde a etapa 3; tela pendente) |
@@ -54,7 +54,8 @@ Status: **Planejado**, **Em desenvolvimento** ou **Pronto**. O documentador atua
 | Função | Status |
 | --- | --- |
 | Avaliação do atendimento | Planejado |
-| Atribuição automática em rodízio | Pronto (10/12/2026): modos Desligada, Rodízio e Menos ocupado, com filtro de quem está online, limite de chamados abertos por pessoa e opção de distribuir ao escalar. Roda ao abrir chamado (tela, API e chat), ao escalar e no botão "Distribuir agora". Tela em Administração › Distribuição. Não há distribuição por habilidade (fase 3) |
+| Atribuição automática em rodízio | Pronto (10/12/2026): modos Desligada, Rodízio e Menos ocupado, com filtro de quem está online, limite de chamados abertos por pessoa e opção de distribuir ao escalar. Roda ao abrir chamado (tela, API e chat), ao escalar e no botão "Distribuir agora". Tela em Administração › Distribuição. Não há distribuição por habilidade (fase 3). Desde 17/12/2026 a PM do cliente vem antes da fila (veja "Cargos, carteira e chamado na PM", abaixo) |
+| Cargos, carteira de clientes e chamado que chega na PM (Parte A): quatro cargos fixos por conta, cargos de cada pessoa e carteira de cada empresa cliente definidos pelo Operador; chamado novo para a PM da carteira (sem PM na carteira, outra PM da conta; sem PM na conta, a fila); a PM designa um colaborador da carteira; chamado sem categoria obrigatória (nasce no Básico); visibilidade ampliada para a carteira e para a PM | Em desenvolvimento (17/12/2026): **só back-end** (API, banco e testes). Sem telas (Parte C) e sem trâmites do chamado (Parte B). Migration `20261217000100_cargos_e_carteira.sql` **não aplicada na homologação** (espera aprovação do usuário). Testada em banco local de teste (Postgres 17 nativo, Auth, Storage e e-mail simulados): pgTAP 163 ok em 10 arquivos, API 14 arquivos ok, unitários 99 ok. Convidar equipe pela tela atual devolve `400` até a Parte C. A demonstração não tem estas regras. Decisão: `docs/decisoes/0019-cargos-carteira-e-pm.md`; desenho: `docs/designs/cargos-e-carteira.md` |
 | Justificativa de SLA não cumprido | Planejado |
 | Dashboard do gestor | Planejado |
 | Webhooks | Planejado |
@@ -95,7 +96,7 @@ Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no f
 | Papéis e permissões (18 permissões, 4 papéis padrão: Dono [Operador nas telas], Gestor, Supervisor e Atendente [Colaborador]) | Pronto (back-end, fase 1). O papel Dono veio com o login próprio; o Administrador saiu em 13/12/2026 e o Gestor passou a ter todas as permissões (18 desde as chaves de documentos, em 14/12/2026) |
 | Usuários e acessos (equipe, papel, filas, ativar e desativar) | Pronto (back-end, fase 1) |
 | Status do atendente (online, pausa, offline) e pausas | Pronto (back-end, fase 1). `chats_ativos` e `fila_espera` são reais desde a fase 2 |
-| Contatos: pedidos de contato do cliente ou do time, com conversa em trâmites | Só front (16/12/2026), com dados de exemplo no navegador; back-end pendente |
+| Contatos: pedidos de contato do cliente ou do time, com conversa em trâmites | Só front (16/12/2026), com dados de exemplo no navegador; back-end pendente. Em 17/12/2026 o usuário decidiu trocar a aba pelo chamado em trâmites (Parte C, não feita); o back-end de Contatos que existia ficou guardado na branch `guardado/contatos-pm` |
 | Clientes e empresas (cadastro e importação CSV) | Protótipo (demonstração), back-end pendente |
 | Base de conhecimento (FAQ) por produto: produtos da conta e da empresa, artigos com seção, busca, votos "isso ajudou?", rascunho e "a validar", importação por código | Pronto (back-end e telas). Pendências: 32 perguntas "a validar" são rascunho e precisam de validação interna antes de publicar; os tutoriais WIKI-001 a WIKI-026 ainda não têm link (não foram gravados); o produto ainda não é gravado no chamado |
 | Log de acessos (login SSO e login próprio, com recusas) e auditoria de eventos dos chamados | Pronto (back-end, fase 1). O registro do login próprio entra no teste de fluxo de `tests/api/login.test.mjs` só indiretamente (não confere as linhas do log) |

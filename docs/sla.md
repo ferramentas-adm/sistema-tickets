@@ -14,6 +14,7 @@ Nome do nível e código: Básico (N1), Intermediário (N2) e Avançado (N3). Ve
 
 - O relógio corre só dentro dos turnos cadastrados e para em feriados.
 - Começa na abertura do chamado.
+- Chamado aberto sem categoria (desde 17/12/2026) nasce no nível Básico, na primeira fila ativa do nível: vale o prazo do Básico (24 horas úteis no padrão). A PM do cliente escala quando o caso é de outro nível, e o prazo do novo nível conta da escalação. Chamado com categoria segue o nível dela, como antes.
 - Pausa em "Aguardando cliente" e volta quando o cliente responde.
 - Ao escalar, vale o prazo do novo nível, contado da escalação.
 - Reabertura recomeça o relógio do nível atual.

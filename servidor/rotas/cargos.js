@@ -1,0 +1,101 @@
+// Cargos fixos da conta, cargos de cada pessoa da equipe e carteira de clientes (quem atende cada empresa).
+// O papel diz o que a pessoa pode ver e fazer; o cargo diz o que ela atende. Só o Operador grava.
+// Decisão: docs/memos/cargos-e-carteira.md.
+import { podeGerirClientes } from "../../compartilhado/acesso.js";
+import { invalido, naoEncontrado, semPermissao } from "../../compartilhado/http.js";
+import { comConta } from "../db.js";
+import { autorId, ehTime, exigir, exigirPerm } from "../permissoes.js";
+import { UUID } from "../util.js";
+
+export function exigirOperador(c, mensagem) {
+    if (!podeGerirClientes(c.usuario?.papel ?? null, c.sistema))
+        throw semPermissao(mensagem);
+}
+
+/** Lista de ids do corpo, sem repetir. */
+function listaDeIds(corpo, campo, minimo, mensagemMinimo) {
+    const v = corpo[campo];
+    if (!Array.isArray(v) || v.length > 100 || v.some((x) => typeof x !== "string" || !UUID.test(x)))
+        throw invalido(campo, `${campo} precisa ser uma lista de ids.`);
+    const ids = [...new Set(v.map((x) => x.toLowerCase()))];
+    if (ids.length < minimo)
+        throw invalido(campo, mensagemMinimo);
+    return ids;
+}
+
+/** cargo_ids do corpo (mínimo 1), todos da conta. Cargo de outra conta é tratado como inexistente. */
+export async function cargosDoCorpo(tx, corpo) {
+    const ids = listaDeIds(corpo, "cargo_ids", 1, "Escolha pelo menos um cargo.");
+    const cargos = await tx `select id, nome from tickets.cargos where id = any(${ids}::uuid[]) and ativo order by ordem`;
+    if (cargos.length !== ids.length)
+        throw invalido("cargo_ids", "Cargo não encontrado.");
+    return cargos;
+}
+
+/** GET /cargos — cargos ativos da conta (todo o time). */
+export async function listarCargos(c) {
+    exigir(ehTime(c));
+    return await comConta(c.contaId, async (tx) => ({
+        dados: await tx `select id, nome, descricao, ordem from tickets.cargos where ativo order by ordem, nome`,
+    }));
+}
+
+/** PUT /equipe/:id/cargos { cargo_ids } — troca a lista de cargos da pessoa. */
+export async function trocarCargos(c, id, corpo) {
+    exigirOperador(c, "Só o Operador define os cargos da equipe.");
+    return await comConta(c.contaId, async (tx) => {
+        const cargos = await cargosDoCorpo(tx, corpo);
+        const [u] = await tx `select id from tickets.usuarios where id = ${id} and perfil <> 'cliente' and ativo for update`;
+        if (!u)
+            throw naoEncontrado("Pessoa da equipe não encontrada.");
+        const ids = cargos.map((x) => x.id);
+        await tx `delete from tickets.usuario_cargos where usuario_id = ${id} and cargo_id <> all(${ids}::uuid[])`;
+        await tx `
+      insert into tickets.usuario_cargos (conta_id, usuario_id, cargo_id, atribuido_por_id)
+      select ${c.contaId}, ${id}, x, ${autorId(c)} from unnest(${ids}::uuid[]) x on conflict do nothing`;
+        return { id, cargos };
+    });
+}
+
+// ---------------------------------------------------------------- carteira
+
+export async function atendentesDaEmpresa(tx, empresaId) {
+    return await tx `
+    select u.id, u.nome, u.email,
+           coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'nome', g.nome) order by g.ordem)
+             from tickets.usuario_cargos uc join tickets.cargos g on g.id = uc.cargo_id where uc.usuario_id = u.id), '[]'::jsonb) as cargos
+    from tickets.carteira_clientes cc join tickets.usuarios u on u.id = cc.usuario_id
+    where cc.empresa_cliente_id = ${empresaId} order by u.nome`;
+}
+
+async function exigirEmpresa(tx, id) {
+    const [e] = await tx `select id from tickets.empresas_clientes where id = ${id} for share`;
+    if (!e)
+        throw naoEncontrado("Empresa cliente não encontrada.");
+}
+
+/** GET /empresas-clientes/:id/atendentes — colaboradores da carteira, com os cargos. */
+export async function listarAtendentes(c, empresaId) {
+    exigirPerm(c, "clientes.ver");
+    return await comConta(c.contaId, async (tx) => {
+        await exigirEmpresa(tx, empresaId);
+        return { dados: await atendentesDaEmpresa(tx, empresaId) };
+    });
+}
+
+/** PUT /empresas-clientes/:id/atendentes { usuario_ids } — troca a carteira da empresa (lista vazia limpa). */
+export async function trocarAtendentes(c, empresaId, corpo) {
+    exigirOperador(c, "Só o Operador define quem atende cada empresa.");
+    const ids = listaDeIds(corpo, "usuario_ids", 0);
+    return await comConta(c.contaId, async (tx) => {
+        await exigirEmpresa(tx, empresaId);
+        const ok = await tx `select id from tickets.usuarios where id = any(${ids}::uuid[]) and perfil <> 'cliente' and ativo for share`;
+        if (ok.length !== ids.length)
+            throw invalido("usuario_ids", "Escolha só pessoas ativas da equipe.");
+        await tx `delete from tickets.carteira_clientes where empresa_cliente_id = ${empresaId} and usuario_id <> all(${ids}::uuid[])`;
+        await tx `
+      insert into tickets.carteira_clientes (conta_id, empresa_cliente_id, usuario_id, atribuido_por_id)
+      select ${c.contaId}, ${empresaId}, x, ${autorId(c)} from unnest(${ids}::uuid[]) x on conflict do nothing`;
+        return { dados: await atendentesDaEmpresa(tx, empresaId) };
+    });
+}

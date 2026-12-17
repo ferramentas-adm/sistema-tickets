@@ -1,6 +1,8 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261215000100`).
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261217000100`).
+
+> A migration `20261217000100_cargos_e_carteira.sql` (cargos, carteira de clientes e chamado sem categoria; decisão `docs/decisoes/0019-cargos-carteira-e-pm.md`) cria `cargos`, `convite_cargos`, `usuario_cargos` e `carteira_clientes` e tira o `not null` de `tickets.categoria_id`. **Não foi aplicada na homologação**: espera a aprovação do usuário. Foi aplicada só em um banco local de teste (Postgres 17 nativo, sem Docker), onde o teste pgTAP `10_cargos_e_carteira.test.sql` (25 testes) passou. No total, pgTAP 163 ok em 10 arquivos.
 
 > A migration `20261213000100_login_autonomo.sql` (colunas novas em `contas` e `usuarios`, tabelas `convites_equipe` e `codigos_clientes`, papel Dono e cinco funções de login) foi aplicada na homologação e no Supabase local em 13/12/2026, e o teste pgTAP `07_login_autonomo.test.sql` passa nos dois. Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
 
@@ -15,7 +17,7 @@ Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migratio
 - Toda tabela tem `conta_id`, exceto `contas`, que é a própria conta, `cnpj_consultas` (cache global de CNPJ, exceção aprovada em 13/12/2026; veja a seção "CNPJ" e a decisão `docs/decisoes/0017-cache-global-de-cnpj-sem-conta-id.md`) e `gestores_produto` (quem usa o painel da plataforma, segunda exceção aprovada em 13/12/2026; veja "Login autônomo" e a decisão `docs/decisoes/0018-cadastro-interno-sem-administrador.md`). Em `configuracoes_conta` e `ticket_contadores`, `conta_id` é a chave primária.
 - Chave primária `id` do tipo `uuid` (`gen_random_uuid()`), salvo onde indicado.
 - Datas em `timestamptz` (UTC). Fuso padrão `America/Sao_Paulo`.
-- Todas as tabelas têm `criado_em` e `atualizado_em` (gatilho `definir_atualizado_em`), exceto `ticket_eventos`, `pausas`, `avaliacoes`, `log_acessos` e `relatorios_personalizados`, que são registros e não têm `atualizado_em`. As tabelas de Meus documentos (`pastas_modelo`, `pastas_documentos`, `documentos` e `documentos_eventos`) também não têm `atualizado_em`, e `documentos_eventos` tem `id` `bigint` e não tem `unique (conta_id, id)` (`pausas` nem tem `criado_em`: usa `inicio` e `fim`). As tabelas de ligação `empresa_produtos` e `artigo_produtos` também não têm `atualizado_em`, nem `id` próprio: a chave primária é o par de ids (`artigo_produtos` não tem `criado_em`).
+- Todas as tabelas têm `criado_em` e `atualizado_em` (gatilho `definir_atualizado_em`), exceto `ticket_eventos`, `pausas`, `avaliacoes`, `log_acessos` e `relatorios_personalizados`, que são registros e não têm `atualizado_em`. As tabelas de Meus documentos (`pastas_modelo`, `pastas_documentos`, `documentos` e `documentos_eventos`) também não têm `atualizado_em`, e `documentos_eventos` tem `id` `bigint` e não tem `unique (conta_id, id)` (`pausas` nem tem `criado_em`: usa `inicio` e `fim`). As tabelas de ligação `empresa_produtos` e `artigo_produtos` também não têm `atualizado_em`, nem `id` próprio: a chave primária é o par de ids (`artigo_produtos` não tem `criado_em`). O mesmo vale para `convite_cargos`, `usuario_cargos` e `carteira_clientes` (com `criado_em`).
 - Cada tabela com `conta_id` tem `unique (conta_id, id)`. Ele serve de alvo para chaves estrangeiras compostas `(conta_id, x_id)`. Assim o banco recusa referência a registro de outra conta (erro `23503`).
 - Índices únicos sempre incluem `conta_id`.
 - Row Level Security (RLS) ativa em todas as tabelas, com a política `isolamento_conta`. Veja `docs/arquitetura.md`.
@@ -274,7 +276,7 @@ Tabela central.
 | aberto_por_id | uuid | FK composta para `usuarios`. **Nulo = aberto pelo sistema** (token da conta) |
 | assunto | text | De 5 a 150 caracteres |
 | descricao | text | Mínimo de 10 caracteres |
-| categoria_id | uuid | FK composta para `categorias` |
+| categoria_id | uuid | FK composta para `categorias`. **Opcional** desde a migration `20261217000100`: nulo quando quem abriu só escreveu o assunto (o chamado nasce no nível Básico). Quem envia categoria (integração, chat) continua com ela |
 | nivel | nivel_suporte | |
 | fila_id | uuid | FK composta para `filas` |
 | status | status_ticket | Padrão `novo` |
@@ -856,6 +858,82 @@ Registro de tudo que muda em pastas e documentos. Era a fila de saída para o ro
 
 > Atenção: a coluna `empresas_clientes.colaborador_responsavel_id` tem índice parcial `empresas_clientes_colaborador_idx (conta_id, colaborador_responsavel_id)`. Papéis personalizados da conta não ganham as chaves sozinhos: recebem pela tela de papéis.
 
+## Cargos e carteira de clientes
+
+Migration `20261217000100_cargos_e_carteira.sql`. Decisão em `docs/decisoes/0019-cargos-carteira-e-pm.md`; desenho em `docs/designs/cargos-e-carteira.md`. Quatro tabelas novas, todas com `conta_id`, RLS e a política `isolamento_conta` (`for all to tickets_api`, com `using` e `with check` por `tickets.conta_atual()`).
+
+O **cargo** diz o que a pessoa atende. O **papel** (tabela `papeis`) diz o que ela pode fazer. Um não muda o outro.
+
+### cargos
+
+Os cargos da conta. São fixos: a API só lê.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK `contas` |
+| nome | text | De 1 a 60 caracteres. Os quatro padrão: Project Manager, Auditoria, TI e Analista de CRM |
+| descricao | text | Opcional |
+| ordem | integer | Padrão 0. Os quatro padrão têm 1, 2, 3 e 4 |
+| ativo | boolean | Padrão `true` |
+| criado_em, atualizado_em | timestamptz | Gatilho `definir_atualizado_em` |
+
+Únicos: `(conta_id, nome)` e `(conta_id, id)`. Permissão: `tickets_api` só tem `select` (criar, renomear e apagar cargo dão `42501`).
+
+### convite_cargos
+
+Cargos que a pessoa recebe ao aceitar um convite de equipe.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| conta_id | uuid | FK `contas` |
+| convite_id | uuid | FK composta `(conta_id, convite_id)` para `convites_equipe` |
+| cargo_id | uuid | FK composta `(conta_id, cargo_id)` para `cargos` |
+| criado_em | timestamptz | |
+
+Chave primária `(convite_id, cargo_id)`. Índice `convite_cargos_cargo_idx (conta_id, cargo_id)`. O gatilho `convite_cargos_so_equipe` recusa (`23514`) cargo em convite de cliente (`papel_id` nulo). O convite do próprio Operador, criado pelo painel da plataforma, não tem cargo. Permissão: `select, insert, delete`.
+
+### usuario_cargos
+
+Cargos de cada pessoa da equipe (um ou mais).
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| conta_id | uuid | FK `contas` |
+| usuario_id | uuid | FK composta `(conta_id, usuario_id)` para `usuarios` |
+| cargo_id | uuid | FK composta `(conta_id, cargo_id)` para `cargos` |
+| atribuido_por_id | uuid | FK composta para `usuarios`. Nulo = sistema (token da conta). No aceite do convite, é quem convidou |
+| criado_em | timestamptz | |
+
+Chave primária `(usuario_id, cargo_id)`. Índice `usuario_cargos_cargo_idx (conta_id, cargo_id)`. Permissão: `select, insert, delete`.
+
+### carteira_clientes
+
+Colaboradores que atendem cada empresa cliente (um ou mais).
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| conta_id | uuid | FK `contas` |
+| empresa_cliente_id | uuid | FK composta `(conta_id, empresa_cliente_id)` para `empresas_clientes` |
+| usuario_id | uuid | FK composta `(conta_id, usuario_id)` para `usuarios` |
+| atribuido_por_id | uuid | FK composta para `usuarios`. Nulo = sistema |
+| criado_em | timestamptz | |
+
+Chave primária `(empresa_cliente_id, usuario_id)`. Índice `carteira_clientes_usuario_idx (conta_id, usuario_id)`. Permissão: `select, insert, delete`.
+
+### Gatilhos e funções de cargos e carteira
+
+| Item | O que faz |
+| --- | --- |
+| `tickets.criar_cargos_padrao(p_conta)` | Cria os quatro cargos padrão, sem repetir (`on conflict do nothing`). `security definer`, `revoke` de `public`: a API não executa. A migration a rodou para todas as contas que já existiam |
+| `tickets.depois_criar_conta()` | Recriada: conta nova nasce com os papéis padrão **e** os cargos (gatilho `contas_papeis_padrao`). Vale também para as contas criadas pelo painel da plataforma |
+| `usuario_cargos_equipe_ativa` e `carteira_clientes_equipe_ativa` (função `tickets.exigir_equipe_ativa`) | Antes de gravar, recusam (`23514`) pessoa inativa ou cliente. A leitura usa `for share`: desativar a pessoa ao mesmo tempo espera a transação terminar |
+| `usuarios_limpar_cargos_e_carteira` (gatilho `after update of ativo, perfil` em `usuarios`, função `tickets.limpar_cargos_e_carteira`) | Pessoa desativada, desvinculada ou que virou cliente perde os cargos e sai das carteiras, na mesma transação |
+
+A migration também copiou o `colaborador_responsavel_id` de cada empresa cliente (Meus documentos) para a carteira dela, quando a pessoa está ativa e é da equipe. A coluna `empresas_clientes.colaborador_responsavel_id` continua existindo; daí em diante, carteira e colaborador responsável são independentes.
+
+> Atenção: quem já estava na equipe antes da migration começa **sem cargo**. Sem PM na conta, o chamado segue a distribuição da fila, como antes.
+
 ## Funções de apoio à API
 
 Migration `20261130000800_api_autenticacao_e_anexos.sql`. As funções do motor de SLA estão em `docs/sla.md`.
@@ -901,7 +979,7 @@ Funções e gatilhos da fase 1 (migration `20261201000100_papeis_politicas_avali
 | Função | Quem executa | O que faz |
 | --- | --- | --- |
 | `tickets.criar_papeis_padrao(p_conta)` | Só o dono (`security definer`; `revoke` de `public`). A API não executa | Cria Dono, Gestor, Supervisor e Atendente (sem repetir) e dá papel aos gestores (Gestor) e atendentes (Atendente) sem papel. Recriada na migration `20261214000200`, que também apagou o papel Administrador das contas que existiam (quem tinha o papel virou Gestor; convites pendentes dele foram revogados e os antigos passaram a apontar para o Gestor) |
-| `tickets.depois_criar_conta()` | Gatilho `contas_papeis_padrao` | Conta nova já nasce com os papéis padrão |
+| `tickets.depois_criar_conta()` | Gatilho `contas_papeis_padrao` | Conta nova já nasce com os papéis padrão e, desde a migration `20261217000100`, com os quatro cargos (veja "Cargos e carteira de clientes") |
 | `tickets.papel_padrao_usuario()` | Gatilho `usuarios_papel_padrao` | Usuário novo, que não é cliente e está sem papel, recebe Gestor (perfil gestor) ou Atendente |
 | `tickets.registrar_acesso(p_conta, p_usuario, p_nome, p_perfil, p_acao, p_ip, p_dispositivo, p_sucesso)` | `tickets_api` (`security definer`) | Grava em `log_acessos`. Roda como dono porque o SSO recusado acontece antes de a conta estar no contexto da transação |
 

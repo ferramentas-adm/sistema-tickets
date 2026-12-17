@@ -20,7 +20,8 @@ function arquivo(texto = "conteudo de teste", nome = "nota.txt") {
 async function convidarEquipe(dono, papel, prefixo) {
   const papeis = (await api("GET", "/equipe/convites", dono)).corpo.papeis_convidaveis;
   const email = `${prefixo}-${sufixo}@exemplo.com`;
-  const conv = await api("POST", "/equipe/convites", dono, { email, papel_id: papeis.find((p) => p.nome === papel).id });
+  const cargo_ids = [(await api("GET", "/cargos", dono)).corpo.dados[0].id];
+  const conv = await api("POST", "/equipe/convites", dono, { email, papel_id: papeis.find((p) => p.nome === papel).id, cargo_ids });
   assert.equal(conv.status, 201, JSON.stringify(conv.corpo));
   const a = await apiDeOutroIp("POST", "/auth/convite/aceitar", {
     token: tokenDoLink(conv.corpo.link), criar_conta: true, nome: `${papel} Docs`, senha: SENHA, aceite_termos: true,

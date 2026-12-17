@@ -3,9 +3,10 @@
 import { AVISO_SEGREDO, mascararSegredos } from "../../compartilhado/mascarar.js";
 import { ErroApi, invalido, semPermissao, transicaoInvalida } from "../../compartilhado/http.js";
 import { comConta } from "../db.js";
-import { distribuirTicket } from "../distribuicao.js";
+import { distribuirTicket, ehPmDoCliente, naCarteira } from "../distribuicao.js";
 import { evento, notificar, notificarCliente, notificarFila, notificarResponsavelOuFila } from "../eventos.js";
 import { autorId, carregarTicket, ehAtendente, ehCliente, ehMembroDaFila, ehTime, exigir, filtroVisibilidade, tem, } from "../permissoes.js";
+import { atendentesDaEmpresa } from "./cargos.js";
 import { politicas } from "./fase1.js";
 import { NIVEIS, paginacao, PRIORIDADES, STATUS, texto, umDe, UUID, uuid } from "../util.js";
 
@@ -24,7 +25,8 @@ function ticketSaida(t) {
         prioridade: t.prioridade,
         nivel: t.nivel,
         fila: { id: t.fila_id, nome: t.fila_nome },
-        categoria: { id: t.categoria_id, nome: t.categoria_nome },
+        // Nulo quando quem abriu só escreveu o assunto (o normal nas telas).
+        categoria: t.categoria_id ? { id: t.categoria_id, nome: t.categoria_nome } : null,
         // id_externo: o código da empresa e da pessoa na plataforma de origem, para ela achar o chamado.
         empresa_cliente: { id: t.empresa_cliente_id, nome: t.empresa_nome, id_externo: t.empresa_id_externo ?? null },
         aberto_por_id: t.aberto_por_id,
@@ -54,7 +56,7 @@ async function recarregar(tx, id) {
            ab.nome as aberto_por_nome, e.id_externo as empresa_id_externo, ab.id_externo as aberto_por_id_externo
     from tickets.tickets t
     join tickets.filas f on f.id = t.fila_id
-    join tickets.categorias cat on cat.id = t.categoria_id
+    left join tickets.categorias cat on cat.id = t.categoria_id
     join tickets.empresas_clientes e on e.id = t.empresa_cliente_id
     left join tickets.usuarios r on r.id = t.responsavel_id
       left join tickets.usuarios ab on ab.id = t.aberto_por_id
@@ -115,8 +117,23 @@ export async function abrirTicketDoChat(tx, c, d) {
     return { id: novo.id, numero: novo.numero };
 }
 
+/** Nível, fila e campos extras do chamado: os da categoria enviada ou, sem categoria, a fila do nível Básico. */
+async function destinoDoChamado(tx, categoriaId) {
+    if (categoriaId) {
+        const [cat] = await tx `select * from tickets.categorias where id = ${categoriaId} and ativa`;
+        if (!cat)
+            throw invalido("categoria_id", "Categoria não encontrada.");
+        return cat;
+    }
+    const [fila] = await tx `select id from tickets.filas where nivel = 'N1' and ativa order by criado_em, nome limit 1`;
+    if (!fila)
+        throw new ErroApi(409, "configuracao_incompleta", `Não há fila ativa para o nível ${NOME_NIVEL.N1}.`);
+    return { id: null, nivel_padrao: "N1", fila_padrao_id: fila.id, campos_extras_schema: [] };
+}
+
 export async function criarTicket(c, corpo) {
-    const categoriaId = uuid(corpo, "categoria_id", true);
+    // Sem categoria, quem abre só escreve o assunto: o chamado nasce no nível Básico e a PM do cliente faz a triagem.
+    const categoriaId = uuid(corpo, "categoria_id") ?? null;
     const avisos = { mascarado: false };
     const assunto = mascarar(texto(corpo, "assunto", { obrigatorio: true, min: 5, max: 150 }), avisos);
     const descricao = mascarar(texto(corpo, "descricao", { obrigatorio: true, min: 10, max: 20000 }), avisos);
@@ -140,10 +157,7 @@ export async function criarTicket(c, corpo) {
     return await comConta(c.contaId, async (tx) => {
         // Cliente só escolhe a prioridade se a política da conta permitir.
         const prioridade = ehCliente(c) && !(await politicas(tx, c.contaId))["cliente.pode_definir_prioridade"] ? "normal" : prioridadePedida;
-        const [cat] = await tx `select * from tickets.categorias where id = ${categoriaId} and ativa`;
-        if (!cat)
-            throw invalido("categoria_id", "Categoria não encontrada.");
-
+        const cat = await destinoDoChamado(tx, categoriaId);
         const schema = cat.campos_extras_schema;
         const extras = {};
         for (const [chave, valor] of Object.entries(extrasBrutos)) {
@@ -267,7 +281,7 @@ export async function listarTickets(c, url) {
              e.id_externo as empresa_id_externo, ab.id_externo as aberto_por_id_externo, count(*) over () as total
       from tickets.tickets t
       join tickets.filas f on f.id = t.fila_id
-      join tickets.categorias cat on cat.id = t.categoria_id
+      left join tickets.categorias cat on cat.id = t.categoria_id
       join tickets.empresas_clientes e on e.id = t.empresa_cliente_id
       left join tickets.usuarios r on r.id = t.responsavel_id
       left join tickets.usuarios ab on ab.id = t.aberto_por_id
@@ -334,6 +348,10 @@ export async function detalharTicket(c, id) {
         select ev.id, ev.tipo, ev.de, ev.para, ev.dados, ev.autor_id, u.nome as autor_nome, ev.criado_em
         from tickets.ticket_eventos ev left join tickets.usuarios u on u.id = ev.autor_id
         where ev.ticket_id = ${id} order by ev.criado_em, ev.id`;
+            // Quem designa (a PM do cliente e quem administra) escolhe entre os colaboradores da carteira.
+            resposta.pode_designar = ABERTOS.includes(t.status) &&
+                (!ehAtendente(c) || await ehPmDoCliente(tx, c.usuario.id, t.empresa_cliente_id));
+            resposta.carteira = resposta.pode_designar ? await atendentesDaEmpresa(tx, t.empresa_cliente_id) : [];
         }
         return resposta;
     });
@@ -371,7 +389,7 @@ export async function clienteDoTicket(c, id) {
       ${cli ? tx `where a.usuario_id = ${cli.id}` : tx `join tickets.tickets t on t.id = a.ticket_id where t.empresa_cliente_id = ${t.empresa_cliente_id}`}`;
         const chamados = await tx `
       select t.id, t.numero, t.assunto, t.status, t.criado_em, cat.nome as categoria
-      from tickets.tickets t join tickets.categorias cat on cat.id = t.categoria_id
+      from tickets.tickets t left join tickets.categorias cat on cat.id = t.categoria_id
       where ${doCliente} and t.id <> ${t.id} ${filtroVisibilidade(tx, c)}
       order by t.criado_em desc limit 10`;
         const chats = cli ? await tx `
@@ -400,7 +418,12 @@ async function atribuir(tx, c, t, novo) {
         if (!u || u.perfil === "cliente")
             throw invalido("responsavel_id", "Responsável precisa ser um atendente ou gestor ativo.");
     }
-    if (ehAtendente(c)) {
+    if (ehAtendente(c) && await ehPmDoCliente(tx, c.usuario.id, t.empresa_cliente_id)) {
+        // PM do cliente: fica com o chamado ou designa alguém da carteira dele.
+        if (!novo || (novo !== c.usuario.id && !(await naCarteira(tx, novo, t.empresa_cliente_id))))
+            throw invalido("responsavel_id", "Escolha um colaborador da carteira deste cliente.");
+    }
+    else if (ehAtendente(c)) {
         // Atendente: assume para si ou atribui dentro da própria fila.
         exigir(await ehMembroDaFila(tx, c.usuario.id, t.fila_id), "Você não é membro da fila deste chamado.");
         if (novo && novo !== c.usuario.id) {
@@ -504,8 +527,10 @@ export async function assumirTicket(c, id) {
         const t = await carregarTicket(tx, c, id, true);
         if (!ABERTOS.includes(t.status))
             throw transicaoInvalida("Só é possível assumir chamados abertos.");
-        if (ehAtendente(c)) {
-            exigir(await ehMembroDaFila(tx, c.usuario.id, t.fila_id), "Você não é membro da fila deste chamado.");
+        // Quem foi designado começa o atendimento por aqui, mesmo sem ser membro da fila.
+        if (ehAtendente(c) && t.responsavel_id !== c.usuario.id) {
+            exigir(await ehMembroDaFila(tx, c.usuario.id, t.fila_id) || await ehPmDoCliente(tx, c.usuario.id, t.empresa_cliente_id)
+                || (!t.responsavel_id && await naCarteira(tx, c.usuario.id, t.empresa_cliente_id)), "Este chamado não é da sua fila nem da sua carteira de clientes.");
         }
         if (t.responsavel_id !== c.usuario.id) {
             await tx `update tickets.tickets set responsavel_id = ${c.usuario.id} where id = ${t.id}`;

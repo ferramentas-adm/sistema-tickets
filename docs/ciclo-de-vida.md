@@ -16,7 +16,7 @@ As transições manuais estão na API (etapa 4) e as automáticas no job de SLA 
 
 | De | Para | Quem | Como |
 | --- | --- | --- | --- |
-| Novo | Em atendimento | Time | `PATCH /tickets/{id}` com `status`, ou `POST .../assumir` (atendente membro da fila ou gestor) |
+| Novo | Em atendimento | Time | `PATCH /tickets/{id}` com `status`, ou `POST .../assumir` (atendente membro da fila, designado pela PM, PM do cliente ou da carteira do cliente com o chamado sem responsável; ou gestor) |
 | Novo | Em atendimento | Time | Primeira resposta pública do time (gatilho `primeira_resposta`) |
 | Em atendimento | Aguardando cliente | Time | `PATCH` com `status`, ou mensagem pública com `aguardar_cliente: true`. O SLA pausa |
 | Aguardando cliente | Em atendimento | Cliente | Cliente responde em `POST .../mensagens` (gatilho `mensagem_cliente`). O SLA retoma |
@@ -32,7 +32,7 @@ Regras:
 - Resolver só vale a partir de Em atendimento.
 - Chamado Fechado não recebe mensagem nem anexo (`409`). Cliente não responde em chamado Resolvido: precisa reabrir ou confirmar.
 - Escalar (`POST .../escalar` ou `PATCH` com `nivel`) só vale em Novo e Em atendimento e exige motivo.
-- A distribuição automática só define o responsável (evento `responsavel`, sem autor). Não muda o status: o chamado distribuído continua Novo até o atendente começar a atender (ou responder).
+- A distribuição automática (a PM do cliente ou, sem PM, a fila) só define o responsável (evento `responsavel`, sem autor). A designação feita pela PM também só troca o responsável. Não muda o status: o chamado distribuído continua Novo até o atendente começar a atender (ou responder).
 - Cada mudança grava o evento `status` com o gatilho nos dados, quando houver.
 
 > Divergência do planejado: o gestor também encerra manualmente chamados Resolvidos. O escopo falava só em chamados abertos.

@@ -285,6 +285,11 @@ export async function aceitarConvite(corpo, req) {
         perfil = excluded.perfil, papel_id = excluded.papel_id,
         termos_aceitos_em = coalesce(tickets.usuarios.termos_aceitos_em, excluded.termos_aceitos_em)
       returning id`;
+        // Cargos escolhidos pelo Operador no convite (o convite do próprio Operador não tem).
+        await tx `
+      insert into tickets.usuario_cargos (conta_id, usuario_id, cargo_id, atribuido_por_id)
+      select conta_id, ${u.id}, cargo_id, ${conv.convidado_por_id ?? null} from tickets.convite_cargos where convite_id = ${conv.id}
+      on conflict do nothing`;
         await tx `update tickets.convites_equipe set aceito_em = now(), aceito_por_id = ${u.id} where id = ${conv.id}`;
         return u;
     });

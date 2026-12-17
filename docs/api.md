@@ -115,7 +115,7 @@ Todo e-mail recebido pela API passa por `validarEmail` (`compartilhado/email.js`
 | 409 | `pasta_do_modelo` | Meus documentos: tentou renomear, mover ou mandar para a lixeira, dentro da empresa cliente, uma pasta que vem do modelo de pastas |
 | 409 | `movimento_invalido` | Meus documentos: mover uma pasta (do modelo ou extra) para dentro dela mesma ou de uma subpasta dela |
 | 409 | `fora_da_lixeira` | Meus documentos: restaurar ou apagar de vez um item que não está na lixeira |
-| 409 | `distribuicao_desativada` | `POST /admin/distribuicao/executar` com a distribuição automática desligada |
+| 409 | `distribuicao_desativada` | `POST /admin/distribuicao/executar` com a distribuição automática desligada e sem nenhuma PM na conta |
 | 410 | `convite_expirado` | Link de convite com mais de 7 dias |
 | 429 | `limite_requisicoes` | Conta passou do limite de requisições por minuto. Vem com `Retry-After` |
 | 429 | `limite_tentativas` | Login próprio: muitas tentativas de login, senha ou convite vindas do mesmo IP. Também: consulta de CNPJ (30 a cada 15 minutos por sessão do painel ou por conta) e "Atualizar da Receita" (5 por hora por conta). Vem com `Retry-After` |
@@ -166,7 +166,7 @@ Usado nas respostas de chamado (`GET /tickets`, `GET /tickets/{id}` e ações):
 }
 ```
 
-`responsavel` é `null` sem responsável. `origem` é `tela` (usuário), `api` (token da conta) ou `chat` (aberto a partir de uma conversa do chat). Status: `novo`, `em_atendimento`, `aguardando_cliente`, `resolvido`, `fechado`.
+`responsavel` é `null` sem responsável. `categoria` é `null` quando quem abriu só escreveu o assunto (desde 17/12/2026; é o normal nas telas). Quem lê o objeto precisa tratar o nulo. `origem` é `tela` (usuário), `api` (token da conta) ou `chat` (aberto a partir de uma conversa do chat). Status: `novo`, `em_atendimento`, `aguardando_cliente`, `resolvido`, `fechado`.
 
 Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: ...`, sequências longas), grava o texto mascarado e acrescenta `"aviso": "Não envie senhas ou chaves por aqui."` à resposta. Vale para abertura, mensagens, resolver, reabrir e escalar.
 
@@ -351,7 +351,7 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
   ```
 - Resposta `200`: `{ "resultado": "sessao", "sessao": { … } }`
 - Efeito: com `criar_conta`, a identidade é criada já confirmada (o link chegou no e-mail do convite). O convite fica aceito e a pessoa entra na hora. O e-mail é sempre o do convite.
-  - **Convite de equipe** (inclusive o do Operador): nasce o vínculo de equipe com o papel do convite. Recusa quem já é equipe ativa de outra empresa. Entrada em `log_acessos`: `Login (convite aceito)`.
+  - **Convite de equipe** (inclusive o do Operador): nasce o vínculo de equipe com o papel do convite. Recusa quem já é equipe ativa de outra empresa. Os cargos do convite (`convite_cargos`) são copiados para a pessoa (`usuario_cargos`, com `atribuido_por_id` = quem convidou). Entrada em `log_acessos`: `Login (convite aceito)`.
   - **Convite de cliente**: nasce o vínculo de cliente com a empresa cliente do convite. O cliente pode ter vínculos em várias empresas, então não há a recusa acima. Se havia um acesso desativado da mesma empresa, ele é reativado. Entrada em `log_acessos`: `Login (convite de cliente aceito)`.
 - Erros: `400 validacao` (`senha`, `nome`, `aceite_termos`), `400 convite_invalido`, `401 credenciais_invalidas` (quem já tem login errou a senha), `403 email_nao_confirmado`, `403 usuario_inativo`, `403 email_diferente`, `409 conflito` (a pessoa já faz parte da equipe desta empresa), `409 equipe_em_outra_empresa` (só convite de equipe: "Esta pessoa já faz parte de outra empresa. Ela precisa ser desvinculada lá primeiro."), `409 identidade_existente` (`criar_conta` para um e-mail que já tem login: use a senha dele), `410 convite_expirado`, `429 limite_tentativas`, `500 configuracao_ausente`, `502 servico_autenticacao`.
 
@@ -391,6 +391,7 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
   ```json
   {
     "dados": [{ "id": "…", "email": "joao@exemplo.com", "nome": "João Colaborador", "papel": "Atendente", "papel_rotulo": "Colaborador",
+                "cargos": [{ "id": "…", "nome": "Project Manager" }],
                 "expira_em": "…", "aceito_em": null, "revogado_em": null, "criado_em": "…", "convidado_por": "Ana Operadora", "situacao": "pendente" }],
     "papeis_convidaveis": [{ "id": "…", "nome": "Atendente", "rotulo": "Colaborador" }]
   }
@@ -401,21 +402,24 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
 ### POST /equipe/convites
 
 - Perfis: permissão `admin.equipe` **e** ser o Operador da conta (papel `Dono`) ou o token da conta. O Operador convida para qualquer papel, menos Dono: Colaborador (Atendente), Gestor, Supervisor e os papéis criados pela conta. O Gestor tem `admin.equipe`, mas recebe `403`. Ninguém convida um Operador: o papel só muda por transferência.
-- Corpo: `email`, `papel_id` e `nome` (opcional).
+- Corpo: `email`, `papel_id`, `cargo_ids` (lista com pelo menos um id de `GET /cargos`, até 100, sem repetir) e `nome` (opcional). A pessoa recebe esses cargos ao aceitar o convite.
 - Requisição:
   ```
   curl -X POST $BASE/equipe/convites -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-    -d '{ "email": "joao@exemplo.com", "nome": "João Colaborador", "papel_id": "0b1f0c52-0000-4000-8000-000000000004" }'
+    -d '{ "email": "joao@exemplo.com", "nome": "João Colaborador", "papel_id": "0b1f0c52-0000-4000-8000-000000000004", "cargo_ids": ["0b1f0c52-0000-4000-8000-0000000000c1"] }'
   ```
 - Resposta `201`:
   ```json
   { "id": "…", "email": "joao@exemplo.com", "nome": "João Colaborador", "expira_em": "2026-12-20T12:00:00.000Z", "criado_em": "…",
+    "cargos": [{ "id": "0b1f0c52-0000-4000-8000-0000000000c1", "nome": "Project Manager" }],
     "papel": "Atendente", "papel_rotulo": "Colaborador", "situacao": "pendente",
     "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true }
   ```
 - Efeito: o link vale 7 dias e o token é guardado só como hash. **O link aparece só nesta resposta** (guarde-o só se for mandar por outro canal). O e-mail sai na hora pelo provedor do sistema (`EMAIL_PROVEDOR`); com o provedor desligado, `email_enviado` é `false` e quem convidou copia o link. Convites pendentes anteriores para o mesmo e-mail são revogados.
 - Só concede o que o próprio papel já tem: quem não é o token da conta não convida para um papel com permissões que o seu não tem.
-- Erros: `400 validacao` (`email`, `papel_id`, papel não encontrado), `403 sem_permissao` (quem chama não é o Operador, papel Dono, ou permissões acima das suas), `409 conflito` (a pessoa já é equipe ativa desta empresa), `409 equipe_em_outra_empresa` (já é equipe ativa de outra empresa).
+- Erros: `400 validacao` (`email`, `papel_id`, papel não encontrado; `cargo_ids` ausente, que não é lista de ids, vazio ("Escolha pelo menos um cargo.") ou com cargo que não existe, está inativo ou é de outra conta ("Cargo não encontrado.")), `403 sem_permissao` (quem chama não é o Operador, papel Dono, ou permissões acima das suas), `409 conflito` (a pessoa já é equipe ativa desta empresa), `409 equipe_em_outra_empresa` (já é equipe ativa de outra empresa).
+
+> Quebra de compatibilidade (17/12/2026): `cargo_ids` passou a ser obrigatório. As telas atuais ainda não o enviam: até a Parte C, convidar equipe pela tela devolve `400`. O convite do próprio Operador (painel da plataforma) não tem cargo. Decisão: `docs/decisoes/0019-cargos-carteira-e-pm.md`.
 
 > A confirmar: a revogação dos convites pendentes usa só o e-mail, na conta inteira. Convidar alguém para a equipe também revoga um convite de **cliente** pendente do mesmo e-mail na mesma conta. Não foi conferido se isso é intencional.
 
@@ -888,6 +892,75 @@ Objetos devolvidos:
 
 > Verificação (14/12/2026): `npm run test:unit` 92/92 (14 testes em `tests/unit/documentos.test.js`). pgTAP `09_documentos.test.sql` (27 testes) na homologação: 138/138 no total, rodando a migration dentro de uma transação desfeita, antes da aplicação definitiva. `tests/api/documentos.test.mjs` contra a homologação: o teste principal (modelo, envio, isolamento, lixeira, apagar de vez e eventos) passou. A recusa do token da conta deu `401` na homologação, porque o token de teste só existe no banco local: a recusa `403` não foi provada lá. O resto da suíte de API e os testes no Docker local não rodaram (falta de memória).
 
+## Cargos e carteira de clientes
+
+Desde 17/12/2026 (migration `20261217000100_cargos_e_carteira.sql`, código em `servidor/rotas/cargos.js`; decisão `docs/decisoes/0019-cargos-carteira-e-pm.md`). O **cargo** diz o que a pessoa atende; o **papel** diz o que ela pode fazer. A **carteira** diz quais colaboradores atendem cada empresa cliente. O chamado novo chega na PM do cliente (veja "GET, PUT /admin/distribuicao e POST /admin/distribuicao/executar").
+
+> Atenção: a migration não foi aplicada na homologação. As rotas abaixo foram testadas só em um banco local de teste.
+
+### GET /cargos
+
+- Perfis: todo o time (atendente, gestor e token da conta). Cliente recebe `403`.
+- Parâmetros: nenhum.
+- Requisição: `curl $BASE/cargos -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  { "dados": [
+    { "id": "0b1f0c52-0000-4000-8000-0000000000c1", "nome": "Project Manager", "descricao": null, "ordem": 1 },
+    { "id": "0b1f0c52-0000-4000-8000-0000000000c2", "nome": "Auditoria", "descricao": null, "ordem": 2 },
+    { "id": "0b1f0c52-0000-4000-8000-0000000000c3", "nome": "TI", "descricao": null, "ordem": 3 },
+    { "id": "0b1f0c52-0000-4000-8000-0000000000c4", "nome": "Analista de CRM", "descricao": null, "ordem": 4 }
+  ] }
+  ```
+- Só cargos ativos, por `ordem` e nome. Os quatro cargos são fixos em toda conta. **Não existe rota para criar, renomear ou apagar cargo**: `POST /cargos`, `PATCH` e `DELETE /cargos/{id}` respondem `404`.
+- Erros: `401`, `403 sem_permissao`.
+
+### PUT /equipe/{id}/cargos
+
+- Perfis: só o Operador (papel `Dono`) ou o token da conta. Quem tem só `admin.equipe`, inclusive o Gestor, recebe `403`.
+- Parâmetros: `id` na rota, de uma pessoa **da equipe e ativa** da conta.
+- Corpo: `cargo_ids`, a lista **inteira** de cargos da pessoa (1 a 100 ids, sem repetir). Troca a lista: remove os que não estão nela e acrescenta os que faltam.
+- Requisição:
+  ```
+  curl -X PUT $BASE/equipe/3b7e0000-0000-4000-8000-000000000003/cargos -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{ "cargo_ids": ["0b1f0c52-0000-4000-8000-0000000000c1", "0b1f0c52-0000-4000-8000-0000000000c3"] }'
+  ```
+- Resposta `200`:
+  ```json
+  { "id": "3b7e0000-0000-4000-8000-000000000003",
+    "cargos": [{ "id": "0b1f0c52-0000-4000-8000-0000000000c1", "nome": "Project Manager" }, { "id": "0b1f0c52-0000-4000-8000-0000000000c3", "nome": "TI" }] }
+  ```
+- Erros: `400 validacao` (campo `cargo_ids`: não é lista de ids, vazia ("Escolha pelo menos um cargo."), ou com cargo que não existe, está inativo ou é de outra conta), `403 sem_permissao` (quem chama não é o Operador), `404 nao_encontrado` (a pessoa não existe, é de outra conta, é cliente ou está inativa).
+
+### GET /empresas-clientes/{id}/atendentes
+
+- Perfis: permissão `clientes.ver` (e token da conta). Cliente recebe `403`.
+- Parâmetros: `id` da empresa cliente, na rota.
+- Requisição: `curl $BASE/empresas-clientes/<id>/atendentes -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  { "dados": [{ "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "cargos": [{ "id": "…", "nome": "Project Manager" }] }] }
+  ```
+- A carteira da empresa, por nome, com os cargos de cada pessoa. Vazia quando ninguém foi definido.
+- Erros: `403 sem_permissao`, `404 nao_encontrado` (empresa inexistente ou de outra conta).
+
+### PUT /empresas-clientes/{id}/atendentes
+
+- Perfis: só o Operador (papel `Dono`) ou o token da conta. O Gestor recebe `403`.
+- Parâmetros: `id` da empresa cliente, na rota.
+- Corpo: `usuario_ids`, a lista **inteira** da carteira (0 a 100 ids, sem repetir). Lista vazia limpa a carteira. Só pessoas da equipe e ativas.
+- Requisição:
+  ```
+  curl -X PUT $BASE/empresas-clientes/<id>/atendentes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{ "usuario_ids": ["3b7e0000-0000-4000-8000-000000000003"] }'
+  ```
+- Resposta `200`: `{ "dados": [ … ] }`, a carteira nova, no mesmo formato do `GET`.
+- Erros: `400 validacao` (campo `usuario_ids`: não é lista de ids, ou com pessoa inexistente, de outra conta, cliente ou inativa: "Escolha só pessoas ativas da equipe."), `403 sem_permissao`, `404 nao_encontrado` (empresa).
+
+> Atenção: quem sai da equipe (desativado, desvinculado ou que virou cliente) perde os cargos e sai de todas as carteiras, por gatilho no banco, na mesma transação.
+
+> Atenção: `POST` e `PATCH /admin/equipe` (pessoa criada ou alterada pela equipe do SSO) não pedem nem definem cargo. Use `PUT /equipe/{id}/cargos`.
+
 ## Usuário e categorias
 
 ### GET /me
@@ -904,7 +977,7 @@ Objetos devolvidos:
     "papel": "Atendente",
     "permissoes_sistema": ["chamados.atender", "chat.atender", "clientes.ver"],
     "status": "offline",
-    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos", "distribuicao", "acesso"],
+    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos", "distribuicao", "acesso", "cargos"],
     "usuario": { "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "empresa_cliente_id": null },
     "permissoes": { "abrir_chamado": true, "ver_notas_internas": true, "assumir": true, "escalar": true, "mudar_prioridade": true, "configurar": false, "reabrir_e_confirmar": false }
   }
@@ -914,7 +987,7 @@ Objetos devolvidos:
   - `papel` e `permissoes_sistema`: papel do usuário e as chaves de permissão dele (as 18 de `docs/permissoes.md`). Para cliente, `papel` é `null` e a lista é vazia. Com token da conta, `papel` é `Sistema` e a lista traz todas as chaves.
   - `status`: `online`, `pausa` ou `offline` (status de atendimento; o token da conta fica `offline`).
   - `papel`: nome do papel no banco (`Dono`, `Gestor`, `Supervisor`, `Atendente` ou o de um papel criado pela conta). As telas mostram `Dono` como "Operador" e `Atendente` como "Colaborador". O papel `Administrador` deixou de existir em 13/12/2026 (decisão 0018).
-  - `modulos`: módulos que o back-end já oferece. As telas escondem o que não está na lista. O módulo `acesso` (login autônomo: convites de equipe e de clientes, desvincular e transferência do Operador) entrou em 12/12/2026. O objeto `permissoes` (`abrir_chamado` etc.) continua como antes.
+  - `modulos`: módulos que o back-end já oferece. As telas escondem o que não está na lista. O módulo `acesso` (login autônomo: convites de equipe e de clientes, desvincular e transferência do Operador) entrou em 12/12/2026. O módulo `cargos` (cargos da equipe e carteira de clientes) entrou em 17/12/2026. O objeto `permissoes` (`abrir_chamado` etc.) continua como antes.
   > A confirmar: a lista `MODULOS` (`servidor/rotas/fase1.js`) **não inclui `documentos`**. As telas de Meus documentos (menu do cliente, aba Documentos da ficha e Modelo de pastas) não dependem de módulo: o menu do cliente sempre mostra o item e as telas usam as chaves `documentos.*` e as `permissoes` devolvidas pela própria API de documentos. Não está decidido se o módulo deve entrar na lista, como `acesso` entrou.
   Com token da conta, `perfil` é `sistema` e `usuario` é `null`.
   - `permissoes.configurar` é `true` para quem tem `admin.estrutura`.
@@ -950,17 +1023,17 @@ Objetos devolvidos:
 
 | Campo | Obrigatório | Regra |
 | --- | --- | --- |
-| `categoria_id` | Sim | Categoria ativa. Define nível, fila e SLA |
+| `categoria_id` | Não | Categoria ativa. Se vier, define nível, fila, campos extras e SLA. Se não vier, o chamado nasce no nível Básico (N1), na primeira fila ativa do nível, com o SLA do Básico, e a PM do cliente faz a triagem. Desde 17/12/2026 (antes era obrigatório) |
 | `assunto` | Sim | 5 a 150 caracteres |
 | `descricao` | Sim | 10 a 20000 caracteres |
 | `prioridade` | Não | `baixa`, `normal`, `alta`, `urgente`. Padrão `normal`. Para cliente, só vale se a política `cliente.pode_definir_prioridade` da conta estiver ligada (padrão: desligada); senão é ignorada |
-| `campos_extras` | Não | Objeto. Só chaves do `campos_extras_schema` da categoria; as obrigatórias precisam vir |
+| `campos_extras` | Não | Objeto. Só chaves do `campos_extras_schema` da categoria; as obrigatórias precisam vir. Sem categoria, não há chaves permitidas: qualquer chave dá `400 validacao` ("Campo extra desconhecido") |
 | `empresa_cliente_id` | Só time | Cliente usa a própria empresa. Time precisa informar |
 
-- Requisição:
+- Requisição (sem categoria, como as telas devem fazer):
   ```
   curl -X POST $BASE/tickets -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-    -d '{ "categoria_id": "…", "assunto": "Não consigo ver o relatório", "descricao": "Desde ontem o relatório semanal não aparece." }'
+    -d '{ "assunto": "Não consigo ver o relatório", "descricao": "Desde ontem o relatório semanal não aparece." }'
   ```
 - Resposta `201`:
   ```json
@@ -975,7 +1048,7 @@ Objetos devolvidos:
 
 ### GET /tickets
 
-- Perfis: cliente (só da própria empresa), atendente sem `chamados.ver_todos` (os atribuídos a ele e os sem responsável das filas de que é membro; não vê chamado de outro atendente, mesmo da mesma fila), gestor e sistema (todos). Veja `docs/permissoes.md`.
+- Perfis: cliente (só da própria empresa), atendente sem `chamados.ver_todos` (os atribuídos a ele; os sem responsável das filas de que é membro e das empresas da carteira dele; e, se for a PM do cliente, todos os do cliente; não vê chamado de outro atendente fora disso, mesmo da mesma fila), gestor e sistema (todos). Veja `docs/permissoes.md`.
 - Parâmetros (todos opcionais): `status`, `nivel` (N1, N2, N3), `prioridade`, `sla` (`no_prazo`, `alerta`, `vencido`), `fila_id`, `responsavel_id`, `atribuicao` (`sem_responsavel` ou `com_responsavel`), `empresa_cliente_id`, `numero` (número exato do chamado; aceita `123` ou `#123`), `cliente_id_externo` (`id_externo` de quem abriu o chamado), `empresa_id_externo` (`id_externo` da empresa cliente), `categoria_id`, `situacao` (`abertos`: tudo que não está Fechado, inclusive Resolvido; `fechados`: só Fechado), `criado_de` e `criado_ate` (data ISO 8601), `busca` (trecho do assunto ou número, com ou sem `#`), `ordenar`, `pagina`, `por_pagina`.
 - Requisição: `curl "$BASE/tickets?status=novo&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "dados": [<objeto chamado>], "pagina": 1, "por_pagina": 25, "total": 1 }`
@@ -997,8 +1070,10 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
 - Resposta `200`: o objeto chamado mais:
   - `mensagens`: `[{ "id", "tipo" ("publica" ou "nota_interna"), "corpo", "corpo_mascarado", "autor_id", "autor_nome", "autor_perfil", "criado_em" }]`
   - `anexos`: `[{ "id", "mensagem_id", "nome_arquivo", "tamanho_bytes", "tipo_mime", "criado_em" }]`
-  - `eventos` (só para o time): `[{ "id", "tipo", "de", "para", "dados", "autor_id", "autor_nome", "criado_em" }]`
-- O cliente nunca recebe notas internas, nem os anexos delas, nem `eventos`. Do cliente, só vê anexos ligados a mensagens e os que ele mesmo enviou e ainda não ligou.
+  - `eventos` (só para o time): `[{ "id", "tipo", "de", "para", "dados", "autor_id", "autor_nome", "criado_em" }]`. Na atribuição automática, `dados.regra` diz quem escolheu: `pm_da_carteira`, `pm` ou `fila`
+  - `pode_designar` (só para o time): `true` quando o chamado está aberto (Novo, Em atendimento ou Aguardando cliente) e quem consulta pode escolher o responsável: Gestor, Operador, token da conta ou a PM do cliente. Quem foi designado (e não é a PM) recebe `false`
+  - `carteira` (só para o time): com `pode_designar` verdadeiro, os colaboradores da carteira da empresa (`[{ "id", "nome", "email", "cargos": [{ "id", "nome" }] }]`); senão, lista vazia. É de onde a PM escolhe
+- O cliente nunca recebe notas internas, nem os anexos delas, nem `eventos`, nem `pode_designar` e `carteira`. Do cliente, só vê anexos ligados a mensagens e os que ele mesmo enviou e ainda não ligou.
 - Erros: `404`.
 
 > Divergência do planejado: o escopo mostra eventos no detalhe. A API só os devolve ao time. O cliente vê mensagens públicas e os anexos delas.
@@ -1033,7 +1108,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
 | `status` | Só `em_atendimento` (de Novo), `aguardando_cliente` (de Em atendimento) ou `fechado` (de aberto ou Resolvido; exige `motivo` e a permissão `chamados.encerrar`, que o token da conta tem) |
 | `nivel` | Escala o chamado. Exige `motivo`. Mesmas regras de `POST /tickets/{id}/escalar` |
 | `prioridade` | Só ordena a fila; não muda o prazo |
-| `responsavel_id` | Atendente ou gestor ativo, ou `null` para tirar. Atendente só atribui a si ou a membro da fila do chamado |
+| `responsavel_id` | Atendente ou gestor ativo, ou `null` para tirar. A PM do cliente (a da carteira; sem PM na carteira, qualquer PM da conta) só atribui a si ou a um colaborador da carteira do cliente, e não pode mandar `null` (`400`, campo `responsavel_id`). Os demais atendentes só atribuem a si ou a membro da fila do chamado. Gestor, Operador e token da conta atribuem a qualquer pessoa da equipe |
 | `motivo` | Até 2000 caracteres |
 
 - Requisição: `curl -X PATCH $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "status": "aguardando_cliente" }'`
@@ -1044,7 +1119,7 @@ Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `doc
 
 ### POST /tickets/{id}/assumir
 
-- Perfis: atendente (membro da fila) e gestor. Token da conta não pode (precisa de usuário): `403`.
+- Perfis: atendente e gestor. O atendente assume se for membro da fila do chamado, se já é o responsável (foi designado, mesmo fora da fila), se é a PM do cliente ou, com o chamado sem responsável, se está na carteira do cliente. Token da conta não pode (precisa de usuário): `403`.
 - Corpo: nenhum.
 - Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/assumir -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: objeto chamado, com o usuário como responsável. Se estava Novo, vai para Em atendimento.
@@ -1056,7 +1131,7 @@ Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `doc
 - Corpo: `nivel` (`N1`, `N2` ou `N3`, obrigatório), `motivo` (obrigatório, até 2000).
 - Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/escalar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nivel": "N2", "motivo": "Depende de ajuste na integração" }'`
 - Resposta `200`: objeto chamado.
-- Efeitos: só em Novo ou Em atendimento. Vai para a primeira fila ativa do nível (ordem de nome), limpa o responsável, reinicia o SLA com o prazo do novo nível, grava uma nota interna com o motivo e o evento `nivel`. Se a conta ligou a distribuição automática (e `ao_escalar`), já entrega o chamado a alguém da nova fila (evento `responsavel`, notificação `atribuido`); senão notifica a fila toda (`escalado`). O status não muda.
+- Efeitos: só em Novo ou Em atendimento. Vai para a primeira fila ativa do nível (ordem de nome), limpa o responsável, reinicia o SLA com o prazo do novo nível, grava uma nota interna com o motivo e o evento `nivel`. Se a conta ligou a distribuição automática (e `ao_escalar`), já entrega o chamado a alguém da nova fila (evento `responsavel`, regra `fila`, notificação `atribuido`). Se ninguém da nova fila pode receber (distribuição desligada, `ao_escalar` desligado ou ninguém apto) e a conta tem PM, o chamado volta para a PM do cliente (regra `pm_da_carteira` ou `pm`). Só quando também não há PM, notifica a fila toda (`escalado`). O status não muda.
 - Erros: `400 validacao` (sem motivo, mesmo nível), `404`, `409 transicao_invalida`, `409 configuracao_incompleta` (sem fila ativa do nível).
 
 ### POST /tickets/{id}/mensagens
@@ -1337,7 +1412,7 @@ Sistema completo, fase 1 (decisão 0009). Código em `servidor/rotas/fase1.js`. 
 - O `perfil` do usuário segue o papel: `gestor` se o papel tem `admin.equipe`, `admin.estrutura` ou `admin.conta`; senão `atendente`.
 - Papel Dono (Operador, login próprio): não se atribui por aqui (`409 conflito`, "O papel de Operador só muda pela transferência."; use `POST /equipe/transferir-dono`). Desativar o Dono ou trocar o papel dele dá `409 dono_protegido`. Para tirar alguém da equipe com a regra de hierarquia, use `POST /equipe/{id}/desvincular`. Reativar (`ativo: true`) alguém que já entrou na equipe de outra empresa dá `409 equipe_em_outra_empresa`.
 - Requisição: `curl -X PATCH $BASE/admin/equipe/3b7e0000-0000-4000-8000-000000000003 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "ativo": false }'`
-- Resposta: `GET` `200` com `{ "dados": [{ "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "perfil": "atendente", "papel_id": "…", "papel_nome": "Atendente", "ativo": true, "status": "online", "filas": ["…"], "ultimo_acesso_em": "…", "chamados_abertos": 3, "chats_ativos": 1, "limite_chats": 3 }] }`. `POST` `201` e `PATCH` `200` devolvem o usuário nesse formato.
+- Resposta: `GET` `200` com `{ "dados": [{ "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "perfil": "atendente", "papel_id": "…", "papel_nome": "Atendente", "ativo": true, "status": "online", "filas": ["…"], "cargos": [{ "id": "…", "nome": "Project Manager" }], "ultimo_acesso_em": "…", "chamados_abertos": 3, "chats_ativos": 1, "limite_chats": 3 }] }`. `POST` `201` e `PATCH` `200` devolvem o usuário nesse formato. `cargos` (desde 17/12/2026) é a lista de cargos da pessoa, vazia para quem ainda não tem; quem define é `PUT /equipe/{id}/cargos`.
 - Erros: `400 validacao` (e-mail, `papel_id` ou `filas` inválidos), `403 sem_permissao` (inclui os limites acima e trocar o próprio papel), `404`, `409 conflito` (desativar o próprio acesso; atribuir o papel Dono; e-mail ou `id_externo` já usado), `409 dono_protegido`, `409 equipe_em_outra_empresa`.
 
 ### GET, PUT /admin/politicas, /admin/conta, /admin/chat-config, /admin/seguranca e /admin/inativos
@@ -1367,13 +1442,21 @@ Sistema completo, fase 1 (decisão 0009). Código em `servidor/rotas/fase1.js`. 
 | `limite_por_atendente` | Inteiro de 0 a 500. É o máximo de chamados abertos (Novo, Em atendimento, Aguardando cliente) por pessoa. `0` = sem limite. Padrão `0` |
 | `ao_escalar` | Booleano. Se verdadeiro, ao escalar o chamado já vai para alguém da nova fila. Padrão `true` |
 
-- Regras de escolha (as mesmas da API e da demonstração, em `compartilhado/distribuicao.js`):
+- **A PM do cliente vem antes da fila** (desde 17/12/2026; decisão `docs/decisoes/0019-cargos-carteira-e-pm.md`). Ao abrir um chamado, a API tenta, nesta ordem:
+  1. **PM da carteira** da empresa cliente (cargo Project Manager e presente na carteira): regra `pm_da_carteira`.
+  2. **Outra PM da conta**, se a carteira não tem PM: regra `pm`.
+  3. **A fila**, como descrito abaixo, se a conta não tem PM ativa: regra `fila`.
+  - As regras 1 e 2 valem **mesmo com `modo` `desativada`**. Entre duas ou mais PMs do mesmo grupo, `menos_ocupado` escolhe a menos ocupada e qualquer outro modo (inclusive `desativada`) usa o rodízio.
+  - `somente_online` e `limite_por_atendente` são só preferência entre PMs do mesmo grupo: se nenhuma passa, a escolha segue entre todas do grupo. A PM da carteira nunca é trocada por PM de outro cliente por estar offline ou no limite.
+  - Candidatos a PM: pessoas ativas com perfil atendente ou gestor e o cargo Project Manager.
+  - Na **escalação**, a ordem se inverte: a fila do novo nível primeiro (se a distribuição está ligada e `ao_escalar` é verdadeiro), depois a PM.
+- Regras de escolha da fila (as mesmas da API e da demonstração, em `compartilhado/distribuicao.js`):
   - Candidatos: membros ativos da fila, com usuário ativo e perfil atendente ou gestor, depois dos filtros `somente_online` e `limite_por_atendente`.
   - `rodizio`: recebe quem pegou chamado há mais tempo. Quem nunca recebeu vem primeiro; em empate, ordem de nome.
   - `menos_ocupado`: recebe quem tem menos chamados abertos; empate segue o rodízio.
   - O "último recebido" vem do último evento `responsavel` em que a pessoa foi a nova responsável (atribuição automática ou manual).
-- Quando roda: ao abrir chamado (`POST /tickets`, pela tela ou pela API), ao abrir chamado a partir do chat sem atendente definido, ao escalar (se `ao_escalar`) e em `POST /admin/distribuicao/executar`. Só vale para chamado aberto e sem responsável. A API usa um bloqueio por fila (advisory lock) para dois chamados simultâneos não caírem na mesma vez do rodízio. A distribuição não muda o status do chamado.
-- Evento gravado: `responsavel`, sem autor (aparece como "sistema"), com `de` vazio, `para` = id do escolhido e `dados` = `{ "automatico": true, "modo": "rodizio", "gatilho": "abertura", "motivo": "Distribuição automática" }`. `gatilho` é `abertura`, `escalacao` ou `manual` (botão "Distribuir agora"). O escolhido recebe a notificação `atribuido`.
+- Quando roda: ao abrir chamado (`POST /tickets`, pela tela ou pela API), ao abrir chamado a partir do chat sem atendente definido, ao escalar (se `ao_escalar`) e em `POST /admin/distribuicao/executar`. Só vale para chamado aberto e sem responsável. A API usa um bloqueio por conta (advisory lock; era por fila até 16/12/2026) para dois chamados simultâneos não caírem na mesma vez do rodízio. A distribuição não muda o status do chamado.
+- Evento gravado: `responsavel`, sem autor (aparece como "sistema"), com `de` vazio, `para` = id do escolhido e `dados` = `{ "automatico": true, "regra": "pm_da_carteira", "modo": "rodizio", "gatilho": "abertura", "motivo": "Distribuição automática" }`. `regra` é `pm_da_carteira`, `pm` ou `fila`. `gatilho` é `abertura`, `escalacao` ou `manual` (botão "Distribuir agora"). O escolhido recebe a notificação `atribuido`.
 - Onde fica: em `configuracoes_conta.politicas`, nas chaves `geral.atribuicao_automatica` (modo), `distribuicao.somente_online`, `distribuicao.limite_por_atendente` e `distribuicao.ao_escalar`. Padrões em `POLITICAS_PADRAO` (`rotas/fase1.js`). Sem migration.
 
 #### GET /admin/distribuicao
@@ -1392,6 +1475,9 @@ Sistema completo, fase 1 (decisão 0009). Código em `servidor/rotas/fase1.js`. 
   }
   ```
 - Só filas ativas, ordenadas por nível e nome. `proximo` é `null` quando a distribuição está desligada ou ninguém pode receber. `pode_receber` é falso para quem não passa em `somente_online` ou `limite_por_atendente`. `sem_responsavel` conta os chamados abertos da fila sem responsável.
+- O painel mostra só os membros das filas: as PMs não aparecem nele, e `proximo` não considera a regra da PM.
+
+> Divergência do planejado: o painel da distribuição ainda descreve só a fila. A regra da PM do cliente (regras `pm_da_carteira` e `pm`) não tem tela própria nem aparece em `GET /admin/distribuicao`.
 
 #### PUT /admin/distribuicao
 
@@ -1405,7 +1491,9 @@ Sistema completo, fase 1 (decisão 0009). Código em `servidor/rotas/fase1.js`. 
 - Corpo (opcional): `{ "fila_id": "…" }` para distribuir só os daquela fila.
 - Requisição: `curl -X POST $BASE/admin/distribuicao/executar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "fila_id": "6f1c0a52-0000-4000-8000-0000000000f1" }'`
 - Resposta `200`: `{ "distribuidos": 2, "sem_responsavel": 1, "config": { … }, "filas": [ … ] }`. `sem_responsavel` é quantos continuam sem ninguém (ninguém pode receber agora). `config` e `filas` seguem o formato do `GET`.
-- Erros: `400 validacao` (`fila_id` inválido), `403 sem_permissao`, `409 distribuicao_desativada` ("Ative a distribuição automática antes de distribuir.").
+- Erros: `400 validacao` (`fila_id` inválido), `403 sem_permissao`, `409 distribuicao_desativada` (distribuição desligada e nenhuma PM na conta).
+
+> Atenção: com a distribuição desligada e sem nenhuma PM na conta, esta rota responde `409`. Com PM na conta, ela entrega os chamados sem responsável à PM do cliente, mesmo com a distribuição desligada.
 
 ### POST /tickets/{id}/avaliar
 

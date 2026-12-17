@@ -64,11 +64,12 @@ servidor/                 API: servidor Node + Express (JavaScript, ESM)
   supabaseAuth.js         Cliente do Supabase Auth (login, nova senha, identidade já confirmada no aceite de convite; sem cadastro público)
   db.js                   Conexão com o Postgres e transações por conta (comConta e semConta)
   permissoes.js           Perfis, permissões por chave e visibilidade de chamados
-  distribuicao.js         Distribuição automática: lê a configuração, carrega os candidatos, grava a atribuição e as rotas /admin/distribuicao
+  distribuicao.js         Distribuição automática: lê a configuração, carrega os candidatos (a PM do cliente primeiro, depois a fila), grava a atribuição e as rotas /admin/distribuicao
   eventos.js              Eventos de auditoria e notificações
   util.js                 Leitura e validação de entrada, paginação
   rotas/tickets.js        Chamados, mensagens, resolver, confirmar, reabrir
   rotas/anexos.js         Envio e URL assinada de anexos; também exporta os ajudantes de Storage que Meus documentos reutiliza (lerArquivos, validarArquivos, subirObjeto, linkAssinado, apagarObjetos, limiteDaConta, storage)
+  rotas/cargos.js         Cargos fixos da conta, cargos de cada pessoa da equipe e carteira de clientes (só o Operador grava)
   rotas/documentos.js     Meus documentos (fase 1): modelo de pastas (só o Dono), árvore e lixeira por empresa cliente, pastas extras, envio, link, renomear, mover, lixeira, restaurar e apagar de vez
   rotas/gerais.js         /me, categorias, notificações, configurações, sincronização
   rotas/admin.js          Configurações do gestor (filas, SLA, calendários, etc.)
@@ -92,7 +93,7 @@ compartilhado/            Funções puras, usadas pela API, pelas telas e pela d
   email.js                Validação e normalização de e-mail
   arquivos.js             Conferência do conteúdo dos anexos pela assinatura dos primeiros bytes
   conhecimento.js         Regras do FAQ por produto (visibilidade, busca e validação)
-  distribuicao.js         Regra da distribuição automática (validação, quem pode receber e quem é o próximo)
+  distribuicao.js         Regra da distribuição automática (validação, quem pode receber e quem é o próximo) e a regra da PM do cliente (`escolherPm`, `podeDesignar`, `CARGO_PM`)
   permissoes.js           As 18 chaves de permissão e as permissões por perfil
   documentos.js           Meus documentos: quem pode o quê (acessoDocumentos), nomes, árvore com contagem recursiva e ordem, ciclo ao mover
   acesso.js               Login autônomo: hierarquia Dono (Operador) > demais papéis (sem Administrador), convites, validação da empresa nova do painel (CNPJ primeiro; senha com letra, número e caractere especial), limitador por IP e leitura dos erros do Supabase Auth
@@ -485,12 +486,13 @@ Migration `20261203000100_base_conhecimento.sql`, `servidor/rotas/conhecimento.j
 
 ## Distribuição automática de chamados
 
-`servidor/distribuicao.js` e `compartilhado/distribuicao.js`. Sem migration: a configuração fica em `configuracoes_conta.politicas` (JSON). Rotas: `docs/api.md`. Decisão: `docs/decisoes/0013-distribuicao-automatica-e-visibilidade-do-atendente.md`.
+`servidor/distribuicao.js` e `compartilhado/distribuicao.js`. A configuração fica em `configuracoes_conta.politicas` (JSON). Os cargos e a carteira que a regra da PM usa ficam em tabelas próprias (migration `20261217000100`; veja `docs/modelo-de-dados.md`). Rotas: `docs/api.md`. Decisão: `docs/decisoes/0013-distribuicao-automatica-e-visibilidade-do-atendente.md`.
 
-- **Regra pura.** `compartilhado/distribuicao.js` (`validarDistribuicao`, `elegiveis`, `escolherResponsavel`) não acessa banco. A API carrega os membros da fila (status, chamados abertos, último chamado recebido) e a demonstração monta os mesmos dados em memória.
-- **Gatilhos.** `distribuirTicket` é chamada em `criarTicket`, `abrirTicketDoChat` (sem atendente definido) e `escalar` (se `ao_escalar`), e pelo botão "Distribuir agora". Se ninguém é escolhido, a notificação à fila inteira segue como antes.
-- **Concorrência.** Cada fila tem um `pg_advisory_xact_lock` dentro da transação, para dois chamados abertos ao mesmo tempo não pegarem a mesma vez do rodízio.
-- **Registro.** Evento `responsavel` sem autor, com `dados.automatico = true`. O "último recebido" do rodízio é lido desses eventos.
+- **Regra pura.** `compartilhado/distribuicao.js` (`validarDistribuicao`, `elegiveis`, `escolherResponsavel`, `escolherPm`, `podeDesignar`) não acessa banco. A API carrega os membros da fila e as PMs da conta (status, chamados abertos, último chamado recebido, se estão na carteira da empresa). A demonstração ainda não monta os dados da PM.
+- **PM do cliente antes da fila (17/12/2026, decisão 0019).** Ao abrir, `distribuirTicket` tenta a PM da carteira da empresa (regra `pm_da_carteira`), depois outra PM da conta (`pm`) e só então a fila (`fila`). A PM recebe mesmo com a distribuição desligada. Na escalação a ordem se inverte: fila do novo nível, depois a PM. Desenho em `docs/designs/cargos-e-carteira.md`.
+- **Gatilhos.** `distribuirTicket` é chamada em `criarTicket`, `abrirTicketDoChat` (sem atendente definido) e `escalar`, e pelo botão "Distribuir agora" (que responde `409` só com a distribuição desligada e sem PM na conta). Se ninguém é escolhido, a notificação à fila inteira segue como antes.
+- **Concorrência.** Cada conta tem um `pg_advisory_xact_lock` dentro da transação (por fila até 16/12/2026), para dois chamados abertos ao mesmo tempo não pegarem a mesma vez do rodízio.
+- **Registro.** Evento `responsavel` sem autor, com `dados.automatico = true` e `dados.regra` (`pm_da_carteira`, `pm` ou `fila`). O "último recebido" do rodízio é lido desses eventos.
 - **Princípios.** Tudo roda dentro da conta (RLS e `conta_id`). A configuração é por conta (princípio 5). A tela só usa a API.
 
 > Atenção: o "último recebido" e os chamados abertos são calculados por subconsulta a cada distribuição. Em filas com muitos membros e muitos eventos, isso pode pesar. Não medi.

@@ -7,13 +7,15 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 | Ação | Cliente | Atendente | Gestor | Sistema |
 | --- | --- | --- | --- | --- |
 | Abrir chamado | Sim (própria empresa; prioridade normal, a não ser que a política `cliente.pode_definir_prioridade` esteja ligada) | Sim (informa a empresa) | Sim | Sim (informa a empresa) |
-| Ver chamados | Só da própria empresa | Os atribuídos a ele e os sem responsável das filas de que é membro, a não ser que o papel tenha `chamados.ver_todos`. Não vê chamado de outro atendente, mesmo da mesma fila | Todos da conta (papéis Dono, Gestor e Supervisor têm `chamados.ver_todos`) | Todos da conta |
+| Ver chamados | Só da própria empresa | Os atribuídos a ele, os sem responsável das filas de que é membro e das empresas da carteira dele e, se for a PM do cliente, todos os do cliente; a não ser que o papel tenha `chamados.ver_todos`. Não vê chamado de outro atendente fora disso, mesmo da mesma fila (veja "Visibilidade de chamados") | Todos da conta (papéis Dono, Gestor e Supervisor têm `chamados.ver_todos`) | Todos da conta |
 | Responder (mensagem pública) | Sim | Sim | Sim | Sim |
 | Nota interna (criar e ver) | Não, nem vê | Sim | Sim | Sim |
 | Ver eventos (histórico) do chamado | Não | Sim | Sim | Sim |
 | Enviar e baixar anexos | Sim, só de chamados que vê; não vê anexo de nota interna | Sim | Sim | Sim |
-| Assumir chamado | Não | Só da fila de que é membro | Sim | Não (precisa de usuário) |
-| Atribuir responsável (PATCH) | Não | A si ou a membro da fila do chamado, se for membro | Sim | Sim |
+| Assumir chamado | Não | Se for membro da fila, se já é o responsável (foi designado), se é a PM do cliente ou, com o chamado sem responsável, se está na carteira do cliente | Sim | Não (precisa de usuário) |
+| Atribuir responsável (PATCH) | Não | A PM do cliente: a si ou a um colaborador da carteira do cliente, nunca `null`. Os demais: a si ou a membro da fila do chamado, se for membro | Sim, a qualquer pessoa da equipe | Sim |
+| Ver os cargos da conta (`GET /cargos`) e a carteira de uma empresa cliente (`GET /empresas-clientes/{id}/atendentes`, com `clientes.ver`) | Não | Sim (a carteira, só com `clientes.ver`) | Sim | Sim |
+| Definir os cargos de uma pessoa (`PUT /equipe/{id}/cargos`) e a carteira de uma empresa cliente (`PUT /empresas-clientes/{id}/atendentes`) | Não | Não | Só o Dono (Operador). O Gestor recebe `403` | Sim |
 | Mudar status Novo para Em atendimento e Em atendimento para Aguardando cliente | Não | Sim | Sim | Sim |
 | Resolver | Não | Sim | Sim | Sim |
 | Escalar nível e mudar prioridade | Não | Sim | Sim | Sim |
@@ -44,7 +46,7 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 | Listar usuários (`GET /usuarios`) | Não | Sim | Sim | Sim |
 | Exportar e anonimizar dados de um usuário (LGPD) | Não | Não | Sim | Sim |
 | Sincronizar empresas e usuários | Não | Não | Não | Sim |
-| Convites de equipe (`/equipe/convites`: ver, convidar e revogar) | Não | Não | Só o Dono (Operador), com `admin.equipe` (veja "Hierarquia da equipe"). O Gestor tem `admin.equipe` e vê a lista, mas recebe `403` ao convidar ou revogar | Sim, menos para o papel Dono |
+| Convites de equipe (`/equipe/convites`: ver, convidar e revogar). Convidar exige pelo menos um cargo (`cargo_ids`) | Não | Não | Só o Dono (Operador), com `admin.equipe` (veja "Hierarquia da equipe"). O Gestor tem `admin.equipe` e vê a lista, mas recebe `403` ao convidar ou revogar | Sim, menos para o papel Dono |
 | Desvincular alguém da equipe (`POST /equipe/{id}/desvincular`) | Não | Não | Só o Dono, com `admin.equipe`, e só quem está abaixo. O Gestor recebe `403` | Sim, menos o Dono |
 | Transferir o papel de Dono (`POST /equipe/transferir-dono`) | Não | Não | Só o Dono | Sim |
 | Acessos de clientes (`GET`, `POST /convites-clientes` e `DELETE /convites-clientes/{id}`) | Não | Não | Só o Dono (Operador) | Sim |
@@ -65,7 +67,7 @@ Desde a fase 1 do sistema completo, parte das ações depende também do **papel
 
 > Divergência do planejado: a tabela inicial dizia que atendente e gestor reabrem. No código só o cliente reabre e confirma.
 
-> Divergência do planejado: a tabela inicial dizia "da sua fila". Até 09/12/2026 o atendente via todos os chamados das filas dele e os atribuídos a ele. Desde 10/12/2026 vê os atribuídos a ele e só os **sem responsável** das filas dele. Quando outro atendente assume, o chamado some da lista dos demais (decisão 0013).
+> Divergência do planejado: a tabela inicial dizia "da sua fila". Até 09/12/2026 o atendente via todos os chamados das filas dele e os atribuídos a ele. Desde 10/12/2026 vê os atribuídos a ele e só os **sem responsável** das filas dele. Quando outro atendente assume, o chamado some da lista dos demais (decisão 0013). Desde 17/12/2026, a carteira e o cargo de PM ampliam o que ele vê (decisão 0019).
 
 ## Papéis e permissões
 
@@ -172,6 +174,21 @@ Desde 12/12/2026 (decisão `docs/decisoes/0015-login-autonomo.md`), simplificada
 
 > A confirmar: não há saída para o colaborador "preso" se o Operador da empresa antiga sumir (pergunta em aberto nº 1 do memo `docs/memos/login-autonomo.md`). Hoje o gestor do produto pode convidar outro Operador só enquanto a empresa não tem Operador ativo (`POST /plataforma/contas/{id}/convite-dono`).
 
+## Cargos e carteira
+
+Desde 17/12/2026 (decisão `docs/decisoes/0019-cargos-carteira-e-pm.md`; desenho em `docs/designs/cargos-e-carteira.md`). O **cargo** diz o que a pessoa atende; o **papel** diz o que ela pode fazer. O cargo não dá nem tira permissão. Código em `servidor/rotas/cargos.js`, `servidor/distribuicao.js` e `compartilhado/distribuicao.js` (`escolherPm`, `podeDesignar`).
+
+- Cargos fixos da conta: Project Manager, Auditoria, TI e Analista de CRM. Ninguém cria, renomeia ou apaga cargo pela API.
+- Só o **Operador** (papel `Dono`, conferido pelo nome do papel) ou o token da conta define os cargos de uma pessoa e a carteira de uma empresa cliente. O Gestor, mesmo com `admin.equipe`, recebe `403`.
+- Todo o time lê a lista de cargos. A carteira de uma empresa pede `clientes.ver`. O cliente final recebe `403` nas duas.
+- Cargo e carteira são só da equipe ativa. Quem é desativado, desvinculado ou vira cliente perde os dois.
+- **PM do cliente:** quem tem o cargo Project Manager e está na carteira da empresa. Se a carteira não tem nenhuma PM, qualquer pessoa com o cargo Project Manager na conta faz esse papel para aquela empresa.
+- A PM do cliente designa: atribui o chamado a ela mesma ou a alguém da carteira do cliente. Não deixa o chamado sem responsável e não escolhe quem está fora da carteira (`400`, campo `responsavel_id`). Gestor, Operador e o token da conta atribuem a qualquer pessoa da equipe, como antes.
+- Quem foi designado assume por `POST /tickets/{id}/assumir`, mesmo sem ser membro da fila. Só repassa o chamado se for membro da fila dele (regra de antes); senão recebe `403`.
+- Chamado de outro cliente, sem relação com a pessoa: `404`, como sempre.
+
+> Atenção: `POST` e `PATCH /admin/equipe` (equipe do SSO) não pedem nem definem cargo. Quem entra por esse caminho fica sem cargo até o Operador definir por `PUT /equipe/{id}/cargos`.
+
 ## Painel da plataforma
 
 Desde 13/12/2026 (decisão 0018). O **gestor do produto** é quem cadastra as empresas assinantes. Ele não é papel de nenhuma conta: fica em `tickets.gestores_produto` (sem `conta_id`) e é criado só pelo script `scripts/criar-gestor.mjs`.
@@ -183,9 +200,15 @@ Desde 13/12/2026 (decisão 0018). O **gestor do produto** é quem cadastra as em
 
 ## Visibilidade de chamados
 
-- A API aplica o filtro em toda leitura e ação sobre um chamado (`filtroVisibilidade`). Quem tem `chamados.ver_todos` (ou o token da conta) vê todos os chamados da conta. Cliente vê os da empresa. Os demais (atendente sem `chamados.ver_todos`) veem os chamados em que são o responsável e os que estão **sem responsável** nas filas de que são membros. Chamado de outro atendente, mesmo da mesma fila, só aparece com `chamados.ver_todos`.
+- A API aplica o filtro em toda leitura e ação sobre um chamado (`filtroVisibilidade`). Quem tem `chamados.ver_todos` (ou o token da conta) vê todos os chamados da conta. Cliente vê os da empresa. Os demais (atendente sem `chamados.ver_todos`) veem:
+  - os chamados em que são o responsável;
+  - os que estão **sem responsável** nas filas de que são membros;
+  - os que estão **sem responsável** e são de empresa cliente da carteira deles (desde 17/12/2026);
+  - **todos os chamados do cliente**, quando são a PM dele (desde 17/12/2026): o cargo Project Manager e estar na carteira da empresa, ou, se a empresa não tem PM na carteira, ter o cargo Project Manager na conta. É para a PM acompanhar quem ela designou.
+
+  Chamado de outro atendente fora desses casos só aparece com `chamados.ver_todos`.
 - Chamado que o perfil não vê responde **404**, nunca 403. A API não revela que ele existe. O mesmo vale para chamado de outra conta e para id malformado.
-- 403 (`sem_permissao`) aparece só quando o usuário vê o chamado mas não pode fazer a ação (ex.: atendente que vê o chamado por ser o responsável, mas não é membro da fila, tentando assumir; ou cliente enviando nota interna).
+- 403 (`sem_permissao`) aparece só quando o usuário vê o chamado mas não pode fazer a ação (ex.: atendente que vê o chamado por ser o responsável, mas não é membro da fila, tentando repassá-lo a outra pessoa; ou cliente enviando nota interna).
 - Nota interna nunca sai para o cliente, nem na tela nem na API: filtrada no detalhe e nos anexos.
 
 ## Nível de banco
@@ -201,6 +224,7 @@ A API aplica a tabela acima. O banco garante o isolamento entre contas e os limi
 - `cnpj_consultas` (cache global de CNPJ, sem `conta_id`) e `gestores_produto` (gestores do produto, sem `conta_id`): a API não tem nenhum acesso direto às tabelas, só pelas funções acima.
 - `relatorios_personalizados`: a API lê, grava e apaga (não altera). Com RLS por conta.
 - `convites_equipe`: a API lê, grava e altera (não apaga). Com RLS por conta. `codigos_clientes` (histórico): a API não tem acesso desde 13/12/2026.
+- `cargos`: a API só lê (criar, renomear e apagar dão `42501`). `convite_cargos`, `usuario_cargos` e `carteira_clientes`: a API lê, grava e apaga (não altera). Todas com RLS por conta.
 - `papeis` e `avaliacoes`: a API lê, grava e apaga. `pausas`: lê, grava e altera. `log_acessos`: só lê (quem grava é `registrar_acesso`). Todas com RLS por conta.
 
 Limite de requisições: vale por conta, igual para todos os perfis (`docs/api.md`).

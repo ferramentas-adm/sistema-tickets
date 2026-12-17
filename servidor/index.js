@@ -12,6 +12,7 @@ import * as admin from "./rotas/admin.js";
 import * as distribuicao from "./distribuicao.js";
 import * as equipeAcesso from "./rotas/equipe-acesso.js";
 import { enviarAnexos, urlDoAnexo } from "./rotas/anexos.js";
+import * as cargos from "./rotas/cargos.js";
 import * as chat from "./rotas/chat.js";
 import * as cnpj from "./rotas/cnpj.js";
 import * as conhecimento from "./rotas/conhecimento.js";
@@ -214,6 +215,12 @@ rota("PATCH", "/documentos/:id", async ({ c, p, req }) => documentos.alterarDocu
 rota("POST", "/documentos/:id/lixeira", ({ c, p }) => documentos.documentoParaLixeira(c, p.id));
 rota("POST", "/documentos/:id/restaurar", ({ c, p }) => documentos.restaurarDocumento(c, p.id));
 rota("DELETE", "/documentos/:id", ({ c, p }) => documentos.apagarDocumento(c, p.id));
+
+// Cargos e carteira de clientes (rotas/cargos.js, docs/memos/cargos-e-carteira.md).
+rota("GET", "/cargos", ({ c }) => cargos.listarCargos(c));
+rota("PUT", "/equipe/:id/cargos", async ({ c, p, req }) => cargos.trocarCargos(c, p.id, await lerJson(req)));
+rota("GET", "/empresas-clientes/:id/atendentes", ({ c, p }) => cargos.listarAtendentes(c, p.id));
+rota("PUT", "/empresas-clientes/:id/atendentes", async ({ c, p, req }) => cargos.trocarAtendentes(c, p.id, await lerJson(req)));
 
 // LGPD
 rota("GET", "/usuarios/:id/exportacao", ({ c, p }) => lgpd.exportarUsuario(c, p.id));

@@ -175,6 +175,21 @@ Os níveis aparecem com o nome (Básico, Intermediário e Avançado). Veja `docs
 
 SLA na lista de chamados: a cor vem com ícone e texto (no prazo, perto de vencer, vencido ou pausado). O "tempo restante" é a diferença em horas corridas até o vencimento, como aproximação. O vencimento em si é calculado em horas úteis pelo banco.
 
+### Cargos, carteira e chamado na PM: o que as telas ainda não fazem
+
+Desde 17/12/2026 a API tem cargos, carteira de clientes e o chamado que chega na PM do cliente (Parte A; decisão `docs/decisoes/0019-cargos-carteira-e-pm.md`). **Nenhuma tela foi alterada.** A Parte C vai construí-las. Até lá:
+
+- **Convidar equipe pela tela atual devolve `400`.** A tela de Convites (Administração › Usuários e acessos) não envia `cargo_ids`, que a API agora exige. Quem precisa convidar antes da Parte C usa a API.
+- Não há tela para definir os cargos de uma pessoa (`PUT /equipe/{id}/cargos`) nem a carteira de uma empresa cliente (`PUT /empresas-clientes/{id}/atendentes`). A ficha da empresa cliente continua só com o bloco "Colaborador responsável" (Meus documentos), que não é a carteira.
+- A tela de abrir chamado do cliente ainda pede a categoria no primeiro passo (a API já aceita chamado sem categoria). O assunto livre vem na Parte C.
+- O detalhe do chamado não mostra `pode_designar` nem a carteira: quem designa usa o campo Responsável como antes, e a API recusa quem a PM não pode escolher (`400`).
+- A seção Distribuição não mostra as PMs nem a regra `pm_da_carteira` ou `pm`.
+- A aba Contatos continua só front, com dados de exemplo. Ela será substituída pelo chamado em trâmites (Parte C). O back-end de Contatos que existia ficou guardado na branch `guardado/contatos-pm`.
+
+> Atenção: `Fila.jsx`, `DetalheTime.jsx` e `DetalheCliente.jsx` leem `categoria.nome` (e `categoria.id`) sem conferir se a categoria é nula. Um chamado aberto pela API sem categoria vem com `categoria: null` e essas telas podem falhar. Hoje a tela de abrir chamado exige categoria, então o caso só aparece com chamado vindo de fora.
+
+> A confirmar: a demonstração (`web/src/demo/apiDemo.js`) não tem cargos, carteira nem a regra da PM.
+
 ## Tela do gestor: Configurações
 
 Abas, todas pela API (veja "Configuração" em `docs/api.md`):
@@ -271,7 +286,7 @@ Pedido do Felipe em 01/12/2026: um sistema de atendimento completo, com referên
 ### Estrutura
 
 - **Menu lateral** (`web/src/sistema/Shell.jsx`), com o mesmo desenho do menu do cliente desde 16/12/2026: Início; "Suporte" (Chamados, Contatos, Chat ao vivo); "Gestão" (Clientes, Relatórios); e, preso no pé, Base de conhecimento e Administração. O grupo da tela atual já vem aberto, e o contador do chat aparece uma vez só (no grupo fechado ou em "Atendimento"). Cada item só aparece se o papel do usuário tem a permissão. Na barra superior: busca global (menus e `#número` do chamado), status do atendente (online, pausa com motivo ou offline), contador da fila do chat e sininho.
-- Menu, seções de Configurações e telas aparecem conforme `me.modulos` (`temModulo(modulo)` no contexto, em `web/src/contexto.jsx`) e conforme a permissão do papel (`pode`). Item sem módulo associado aparece sempre. Módulos do back-end de hoje: `chamados`, `kanban`, `papeis`, `equipe`, `status`, `politicas`, `conta`, `avaliacoes`, `auditoria`, `chat`, `chatbots`, `inicio`, `relatorios`, `artigos`, `distribuicao` e `acesso` (login próprio: convites, desvincular, Dono e códigos de clientes). Com a API real, o time abre no Início. Meus documentos não tem módulo em `modulos` (a confirmar: veja `GET /me` em `docs/api.md`); as telas dele se guiam pelas chaves `documentos.*` e pelas `permissoes` da própria API de documentos.
+- Menu, seções de Configurações e telas aparecem conforme `me.modulos` (`temModulo(modulo)` no contexto, em `web/src/contexto.jsx`) e conforme a permissão do papel (`pode`). Item sem módulo associado aparece sempre. Módulos do back-end de hoje: `chamados`, `kanban`, `papeis`, `equipe`, `status`, `politicas`, `conta`, `avaliacoes`, `auditoria`, `chat`, `chatbots`, `inicio`, `relatorios`, `artigos`, `distribuicao`, `acesso` (login próprio: convites, desvincular, Dono e códigos de clientes) e `cargos` (cargos e carteira, desde 17/12/2026; nenhuma tela o usa ainda). Com a API real, o time abre no Início. Meus documentos não tem módulo em `modulos` (a confirmar: veja `GET /me` em `docs/api.md`); as telas dele se guiam pelas chaves `documentos.*` e pelas `permissoes` da própria API de documentos.
 - A tela atual no contexto virou `{ nome, id?, preset?, secao? }`, com `navegar()` e `pode(permissao)`. `GET /me` ganhou `papel`, `permissoes_sistema`, `status` e `demonstracao`.
 
 ### Visual das telas internas

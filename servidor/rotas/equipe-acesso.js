@@ -14,6 +14,7 @@ import { email as emailValido, texto, uuid } from "../util.js";
 import { enviarAgora } from "./emails.js";
 import { cnpjDoCorpo, consultarOuNulo } from "../cnpj.js";
 import { classificarSituacao } from "../../compartilhado/cnpj.js";
+import { cargosDoCorpo } from "./cargos.js";
 import { bloqueioLigado, exigirRegular, gravarReceita, responsavelDoCorpo, traduzirConflitoCnpj } from "./cnpj.js";
 
 const papelDe = (c) => c.usuario?.papel ?? null;
@@ -32,6 +33,8 @@ export async function listarConvites(c) {
     return await comConta(c.contaId, async (tx) => {
         const dados = await tx `
       select v.id, v.email, v.nome, p.nome as papel, v.expira_em, v.aceito_em, v.revogado_em, v.criado_em, u.nome as convidado_por,
+             coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'nome', g.nome) order by g.ordem)
+               from tickets.convite_cargos cv join tickets.cargos g on g.id = cv.cargo_id where cv.convite_id = v.id), '[]'::jsonb) as cargos,
              case when v.aceito_em is not null then 'aceito' when v.revogado_em is not null then 'revogado'
                   when v.expira_em <= now() then 'vencido' else 'pendente' end as situacao
       from tickets.convites_equipe v
@@ -46,7 +49,7 @@ export async function listarConvites(c) {
     });
 }
 
-/** POST /equipe/convites { email, papel_id, nome? } — e-mail com link de 7 dias. */
+/** POST /equipe/convites { email, papel_id, cargo_ids, nome? } — e-mail com link de 7 dias. Pelo menos um cargo. */
 export async function criarConvite(c, corpo) {
     exigirPerm(c, "admin.equipe");
     const email = emailValido(corpo.email);
@@ -67,6 +70,7 @@ export async function criarConvite(c, corpo) {
         // Só concede o que o próprio papel já tem (mesma regra da tela de equipe).
         if (!c.sistema && p.permissoes.some((x) => !(c.usuario?.permissoes ?? []).includes(x)))
             throw semPermissao("Você só pode convidar para papéis com permissões que o seu papel já tem.");
+        const cargos = await cargosDoCorpo(tx, corpo);
         const [ja] = await tx `select 1 from tickets.usuarios where lower(email) = ${email} and perfil <> 'cliente' and ativo`;
         if (ja)
             throw new ErroApi(409, "conflito", "Esta pessoa já faz parte da equipe.");
@@ -78,8 +82,11 @@ export async function criarConvite(c, corpo) {
       insert into tickets.convites_equipe (conta_id, email, nome, papel_id, token_hash, convidado_por_id, expira_em)
       values (${c.contaId}, ${email}, ${nome}, ${p.id}, ${hash}, ${c.usuario?.id ?? null}, ${expiraEm(new Date(), DIAS_CONVITE)})
       returning id, email, nome, expira_em, criado_em`;
+        await tx `
+      insert into tickets.convite_cargos (conta_id, convite_id, cargo_id)
+      select ${c.contaId}, ${v.id}, x from unnest(${cargos.map((x) => x.id)}::uuid[]) x`;
         const [conta] = await tx `select nome from tickets.contas`;
-        return { convite: { ...v, papel: p.nome, papel_rotulo: rotuloPapel(p.nome), situacao: "pendente" }, conta: conta.nome };
+        return { convite: { ...v, cargos, papel: p.nome, papel_rotulo: rotuloPapel(p.nome), situacao: "pendente" }, conta: conta.nome };
     });
 
     const link = linkConvite(urlTelas(), token);

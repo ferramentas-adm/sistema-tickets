@@ -47,3 +47,38 @@ export function escolherResponsavel(candidatos, cfg) {
     return [...lista].sort(ordem)[0];
 }
 
+// ---------------------------------------------------------------- PM do cliente
+// O chamado novo chega na PM (cargo Project Manager) da carteira do cliente; se não for da alçada dela, ela
+// designa alguém da carteira. Decisão: docs/memos/cargos-e-carteira.md.
+
+/** Cargo que recebe os chamados. Os cargos são fixos (tickets.criar_cargos_padrao), então o nome identifica. */
+export const CARGO_PM = "Project Manager";
+
+const ehPm = (p) => p.cargos.includes(CARGO_PM);
+
+/**
+ * PM que recebe: a da carteira do cliente; sem PM na carteira, outra PM da conta. Vale mesmo com a
+ * distribuição da fila desativada. "Somente online" e o limite só escolhem entre PMs do mesmo grupo: a PM do
+ * cliente nunca é pulada por estar offline.
+ * @param pessoas [{ id, nome, cargos: [nome], na_carteira, status, abertos, ultima_atribuicao }], equipe ativa
+ * @returns { escolhido, regra: "pm_da_carteira" | "pm" }, ou null se a conta não tem PM (vale a fila do nível)
+ */
+export function escolherPm(pessoas, cfg) {
+    const pms = pessoas.filter(ehPm);
+    if (!pms.length)
+        return null;
+    const daCarteira = pms.filter((p) => p.na_carteira);
+    const grupo = daCarteira.length ? daCarteira : pms;
+    const preferidas = elegiveis(grupo, cfg);
+    const escolhido = escolherResponsavel(preferidas.length ? preferidas : grupo,
+        { ...DISTRIBUICAO_PADRAO, modo: cfg.modo === "menos_ocupado" ? "menos_ocupado" : "rodizio" });
+    return { escolhido, regra: daCarteira.length ? "pm_da_carteira" : "pm" };
+}
+
+/**
+ * É a PM deste cliente, e por isso pode designar? A PM da carteira; sem PM na carteira, qualquer PM da conta.
+ * @param pessoa { cargos: [nome], na_carteira }
+ */
+export function podeDesignar(pessoa, clienteTemPm) {
+    return ehPm(pessoa) && (pessoa.na_carteira || !clienteTemPm);
+}

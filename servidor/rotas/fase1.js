@@ -7,7 +7,7 @@ import { carregarTicket, ehCliente, ehTime, exigir, exigirPerm, tem } from "../p
 import { email as emailValido, UUID } from "../util.js";
 
 /** Módulos que já existem no back-end real (as telas mostram só estes fora da demonstração). */
-export const MODULOS = ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos", "distribuicao", "acesso"];
+export const MODULOS = ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos", "distribuicao", "acesso", "cargos"];
 
 // Valores padrão das configurações guardadas em JSON (mesmos da demonstração).
 export const POLITICAS_PADRAO = {
@@ -229,6 +229,8 @@ async function equipeSaida(tx, filtroId) {
     return await tx `
     select u.id, u.nome, u.email, u.perfil, u.papel_id, coalesce(p.nome, 'Sem papel') as papel_nome, u.ativo, u.status_atendimento as status,
            coalesce((select array_agg(fm.fila_id) from tickets.fila_membros fm where fm.usuario_id = u.id and fm.ativo), '{}') as filas,
+           coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'nome', g.nome) order by g.ordem)
+             from tickets.usuario_cargos uc join tickets.cargos g on g.id = uc.cargo_id where uc.usuario_id = u.id), '[]'::jsonb) as cargos,
            u.ultimo_acesso_em,
            (select count(*)::int from tickets.tickets t where t.responsavel_id = u.id and t.status in ('novo', 'em_atendimento', 'aguardando_cliente')) as chamados_abertos,
            (select count(*)::int from tickets.chats ch where ch.atendente_id = u.id and ch.status = 'em_atendimento') as chats_ativos,

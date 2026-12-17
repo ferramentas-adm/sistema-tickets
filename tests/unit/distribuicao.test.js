@@ -1,7 +1,7 @@
 // Distribuição automática de chamados: regra de escolha do responsável. Rodar: npm run test:unit
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DISTRIBUICAO_PADRAO, escolherResponsavel, validarDistribuicao } from "../../compartilhado/distribuicao.js";
+import { CARGO_PM, DISTRIBUICAO_PADRAO, escolherPm, escolherResponsavel, podeDesignar, validarDistribuicao } from "../../compartilhado/distribuicao.js";
 
 const cfg = (x) => ({ ...DISTRIBUICAO_PADRAO, ...x });
 const pessoa = (id, abertos, ultima, status = "online") => ({ id, nome: id, status, abertos, ultima_atribuicao: ultima });
@@ -51,3 +51,48 @@ test("validação: aceita a configuração e recusa valores inválidos com o cam
     assert.equal(validarDistribuicao({ somente_online: "sim" }).erro?.campo, "somente_online");
 });
 
+// ---------------------------------------------------------------- PM do cliente (docs/memos/cargos-e-carteira.md)
+
+const TI = "TI";
+const colega = (id, cargos, na_carteira = false, extra = {}) => ({ ...pessoa(id, 0, null), cargos, na_carteira, ...extra });
+
+test("PM: o chamado chega na PM da carteira do cliente, mesmo com a distribuição desativada", () => {
+    const r = escolherPm([colega("ana", [CARGO_PM]), colega("bia", [CARGO_PM], true), colega("caio", [TI], true)], cfg({ modo: "desativada" }));
+    assert.equal(r.escolhido.id, "bia");
+    assert.equal(r.regra, "pm_da_carteira");
+});
+
+test("PM: cliente sem PM na carteira vai para outra PM, e não para um colega de outro cargo", () => {
+    const r = escolherPm([colega("ana", [CARGO_PM]), colega("caio", [TI], true)], cfg());
+    assert.equal(r.escolhido.id, "ana");
+    assert.equal(r.regra, "pm");
+});
+
+test("PM: conta sem nenhuma PM devolve null, e vale a fila do nível", () => {
+    assert.equal(escolherPm([colega("caio", [TI], true)], cfg({ modo: "rodizio" })), null);
+});
+
+test("PM: pessoa com dois cargos também é PM", () => {
+    assert.equal(escolherPm([colega("duda", [TI, CARGO_PM], true)], cfg()).escolhido.id, "duda");
+});
+
+test("PM: a PM da carteira recebe offline e no limite, em vez de uma PM de outro cliente", () => {
+    const r = escolherPm([colega("ana", [CARGO_PM], true, { status: "offline", abertos: 9 }), colega("bia", [CARGO_PM])],
+        cfg({ modo: "rodizio", somente_online: true, limite_por_atendente: 2 }));
+    assert.equal(r.escolhido.id, "ana");
+});
+
+test("PM: com duas na carteira, prefere quem está online; sem preferência, rodízio ou menos ocupada", () => {
+    const ana = colega("ana", [CARGO_PM], true, { status: "offline", abertos: 1, ultima_atribuicao: "2026-12-10T08:00:00Z" });
+    const bia = colega("bia", [CARGO_PM], true, { abertos: 3, ultima_atribuicao: "2026-12-10T09:00:00Z" });
+    assert.equal(escolherPm([ana, bia], cfg({ somente_online: true })).escolhido.id, "bia");
+    assert.equal(escolherPm([ana, bia], cfg()).escolhido.id, "ana");
+    assert.equal(escolherPm([{ ...ana, abertos: 5 }, bia], cfg({ modo: "menos_ocupado" })).escolhido.id, "bia");
+});
+
+test("designar: a PM da carteira, ou qualquer PM quando o cliente não tem PM na carteira", () => {
+    assert.equal(podeDesignar(colega("ana", [CARGO_PM], true), true), true);
+    assert.equal(podeDesignar(colega("ana", [CARGO_PM]), false), true);
+    assert.equal(podeDesignar(colega("ana", [CARGO_PM]), true), false, "PM de outro cliente não designa");
+    assert.equal(podeDesignar(colega("caio", [TI], true), false), false, "quem foi designado não repassa");
+});

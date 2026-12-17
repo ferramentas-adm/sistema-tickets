@@ -254,7 +254,7 @@ export async function exportar(c, tipo) {
                t.reaberto_qtd
         from tickets.tickets t
         join tickets.empresas_clientes e on e.id = t.empresa_cliente_id
-        join tickets.categorias cat on cat.id = t.categoria_id
+        left join tickets.categorias cat on cat.id = t.categoria_id
         join tickets.filas f on f.id = t.fila_id
         left join tickets.usuarios r on r.id = t.responsavel_id
         order by t.numero desc limit ${LIMITE_EXPORTACAO}`;
