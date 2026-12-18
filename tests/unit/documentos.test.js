@@ -34,16 +34,16 @@ test("Dono gerencia e é o único que apaga de vez", () => {
     const a = acessoDocumentos(equipe("u1", "Dono"), EMP);
     assert.equal(a.gerenciar, true);
     assert.equal(a.apagarDeVez, true);
-    const g = acessoDocumentos(equipe("u2", "Gestor", ["documentos.ver", "documentos.gerenciar"]), EMP);
+    const g = acessoDocumentos(equipe("u2", "Atendente", ["documentos.ver", "documentos.gerenciar"]), EMP);
     assert.equal(g.gerenciar, true);
     assert.equal(g.apagarDeVez, false);
 });
 
 test("documentos.ver só vê (inclusive a lixeira); gerenciar implica ver", () => {
-    const s = acessoDocumentos(equipe("u3", "Supervisor", ["documentos.ver"]), EMP);
+    const s = acessoDocumentos(equipe("u3", "Atendente", ["documentos.ver"]), EMP);
     assert.deepEqual([s.ver, s.verLixeira, s.enviar, s.restaurar], [true, true, false, false]);
-    const papelPersonalizado = acessoDocumentos(equipe("u4", "Arquivo", ["documentos.gerenciar"]), EMP);
-    assert.equal(papelPersonalizado.ver, true);
+    const soGerenciar = acessoDocumentos(equipe("u4", "Atendente", ["documentos.gerenciar"]), EMP);
+    assert.equal(soGerenciar.ver, true);
 });
 
 test("colaborador responsável gerencia a empresa dele, sem a chave; nas outras, nada", () => {

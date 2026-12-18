@@ -274,8 +274,8 @@ export async function aceitarConvite(corpo, req) {
         const [ex] = await tx `select id, ativo from tickets.usuarios where id_externo = ${idExterno}`;
         if (ex?.ativo)
             throw new ErroApi(409, "conflito", "Você já faz parte da equipe desta empresa. Entre normalmente.");
-        const [p] = await tx `select permissoes from tickets.papeis where id = ${conv.papel_id}`;
-        const perfil = perfilDoPapel(p?.permissoes);
+        const [p] = await tx `select nome from tickets.papeis where id = ${conv.papel_id}`;
+        const perfil = perfilDoPapel(p?.nome);
         const nome = (id.nome || conv.nome || id.email.split("@")[0]).slice(0, 200);
         const [u] = await tx `
       insert into tickets.usuarios (conta_id, id_externo, auth_id, nome, email, perfil, papel_id, termos_aceitos_em)

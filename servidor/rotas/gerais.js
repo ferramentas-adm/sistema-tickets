@@ -1,7 +1,7 @@
 // /me, /categorias, /notificacoes, /configuracoes e sincronização (/empresas-clientes, /usuarios).
 import { ErroApi, invalido, naoEncontrado } from "../../compartilhado/http.js";
 import { comConta } from "../db.js";
-import { ehCliente, ehTime, exigir, exigirPerm, respondeChamados, tem } from "../permissoes.js";
+import { ehCliente, ehTime, exigir, exigirPerm, protegerOperador, respondeChamados, tem } from "../permissoes.js";
 import { email, paginacao, PERFIS, texto } from "../util.js";
 import { TODAS_PERMISSOES } from "../../compartilhado/permissoes.js";
 import { MODULOS } from "./fase1.js";
@@ -247,6 +247,8 @@ export async function sincronizarUsuarios(c, corpo) {
                     throw new ErroApi(400, "empresa_nao_sincronizada", `Empresa ${i.empresa} não sincronizada.`, "empresa_id_externo");
                 empresaId = e.id;
             }
+            if (i.perfil === "cliente" || !i.ativo)
+                await protegerOperador(tx, { idExterno: i.id_externo });
             const [u] = await tx `
         insert into tickets.usuarios (conta_id, id_externo, empresa_cliente_id, nome, email, perfil, ativo)
         values (${c.contaId}, ${i.id_externo}, ${empresaId}, ${i.nome}, ${i.email}, ${i.perfil}, ${i.ativo})

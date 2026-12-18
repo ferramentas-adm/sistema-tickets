@@ -1,12 +1,11 @@
 // Perfis e permissões (escopo, seção 4).
-import { naoEncontrado, semPermissao } from "../compartilhado/http.js";
+import { MSG_DONO_PROTEGIDO, PAPEL_DONO } from "../compartilhado/acesso.js";
+import { ErroApi, naoEncontrado, semPermissao } from "../compartilhado/http.js";
 
 export const ehCliente = (c) => c.usuario?.perfil === "cliente";
 export const ehAtendente = (c) => c.usuario?.perfil === "atendente";
-/** Time: atendente, gestor ou sistema (token da conta). */
+/** Equipe: Colaborador (perfil atendente), Operador (perfil gestor) ou sistema (token da conta). */
 export const ehTime = (c) => c.sistema || c.usuario?.perfil === "atendente" || c.usuario?.perfil === "gestor";
-/** Gestor ou sistema. */
-export const ehGestor = (c) => c.sistema || c.usuario?.perfil === "gestor";
 
 /** Tem a permissão do módulo? (token da conta tem todas). */
 export const tem = (c, perm) => c.sistema || !!c.usuario?.permissoes.includes(perm);
@@ -35,7 +34,7 @@ export const autorId = (c) => c.usuario?.id ?? null;
  *   empresas da carteira dele. Quem responde chamados vê também todos os dos clientes da carteira dele e os sem
  *   responsável em que nem a carteira do cliente nem a fila têm quem responda (senão o chamado ficaria parado sem
  *   ninguém ver; é a mesma regra de quem recebe o aviso em notificarFila);
- * - gestor e sistema: todos da conta (o RLS já limita à conta).
+ * - Operador e sistema: todos da conta (o RLS já limita à conta).
  */
 export function filtroVisibilidade(tx, c) {
     if (c.sistema || c.usuario?.permissoes.includes("chamados.ver_todos"))
@@ -53,6 +52,19 @@ export function filtroVisibilidade(tx, c) {
       where cc.empresa_cliente_id = t.empresa_cliente_id and tickets.responde_chamados(cc.usuario_id))
       and not exists (select 1 from tickets.fila_membros fm
       where fm.fila_id = t.fila_id and fm.ativo and tickets.responde_chamados(fm.usuario_id)))` : tx ``})`;
+}
+
+/**
+ * Recusa (409 dono_protegido) o que tiraria o Operador da conta: virar cliente, ser desativado ou
+ * anonimizado. Só ele faz a gestão (decisão 0022), então o papel precisa ser transferido antes.
+ * Procura pelo id ou pelo id_externo (SSO e sincronização).
+ */
+export async function protegerOperador(tx, { id = null, idExterno = null }) {
+    const [dono] = await tx `
+    select 1 from tickets.usuarios u join tickets.papeis p on p.id = u.papel_id
+    where (u.id = ${id}::uuid or u.id_externo = ${idExterno}::text) and p.nome = ${PAPEL_DONO} and u.ativo`;
+    if (dono)
+        throw new ErroApi(409, "dono_protegido", MSG_DONO_PROTEGIDO);
 }
 
 /** Carrega o chamado se o usuário pode vê-lo; senão 404 (nunca revela que existe). */

@@ -1,5 +1,7 @@
 # Cargos, carteira e chamado que chega na PM
 
+> Atualização de 18/12/2026 (decisão `docs/decisoes/0022-so-operador-e-colaborador.md`): Gestor, Supervisor e papéis criados pela conta não existem mais. A equipe tem só Operador (Dono) e Colaborador (Atendente). Onde este desenho cita esses papéis, vale a decisão 0022; o texto fica como foi escrito.
+
 Parte A, 17/12/2026. Descreve o que o código do back-end faz. Decisão: `docs/decisoes/0019-cargos-carteira-e-pm.md`. Origem: `docs/memos/cargos-e-carteira.md`.
 
 > A Parte B (trâmites do chamado) e a Parte C (telas) ainda não foram feitas. Este desenho cobre só a API e o banco. As telas atuais não mandam `cargo_ids` no convite de equipe, e a aba Contatos continua só front.

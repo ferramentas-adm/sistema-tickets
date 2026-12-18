@@ -14,23 +14,23 @@ before(async () => {
   assert.equal(emp.status, 200, JSON.stringify(emp.corpo));
   s.cliente = await login(`f1cli-${sufixo}`, "cliente", `f1emp-${sufixo}`);
   s.atendente = await login(`f1ate-${sufixo}`, "atendente");
-  s.gestor = await login(`f1ges-${sufixo}`, "gestor");
+  s.operador = await login(`f1ope-${sufixo}`, "operador");
   const cats = await api("GET", "/categorias", s.cliente.token_sessao);
   s.categoria = cats.corpo.dados.find((c) => c.nivel_padrao === "N1").id;
-  s.politicasOriginais = (await api("GET", "/admin/politicas", s.gestor.token_sessao)).corpo;
+  s.politicasOriginais = (await api("GET", "/admin/politicas", s.operador.token_sessao)).corpo;
 });
 
 after(async () => {
   // Devolve as políticas da conta como estavam (outros testes dependem delas).
-  if (s.politicasOriginais) await api("PUT", "/admin/politicas", s.gestor.token_sessao, s.politicasOriginais);
+  if (s.politicasOriginais) await api("PUT", "/admin/politicas", s.operador.token_sessao, s.politicasOriginais);
 });
 
 const abrir = (token, extra = {}) =>
   api("POST", "/tickets", token, { categoria_id: s.categoria, assunto: "Teste da fase 1", descricao: "Chamado criado pelo teste da fase 1.", ...extra });
 
 test("/me traz papel, permissões e módulos", async () => {
-  const g = (await api("GET", "/me", s.gestor.token_sessao)).corpo;
-  assert.equal(g.papel, "Gestor"); // SSO gestor cai no Gestor (não há Administrador desde a decisão 0018)
+  const g = (await api("GET", "/me", s.operador.token_sessao)).corpo;
+  assert.equal(g.papel, "Dono");
   assert.ok(g.permissoes_sistema.includes("admin.equipe"));
   for (const m of ["papeis", "equipe", "politicas", "avaliacoes", "auditoria"]) assert.ok(g.modulos.includes(m), `módulo ${m}`);
 
@@ -41,36 +41,58 @@ test("/me traz papel, permissões e módulos", async () => {
   assert.equal((await api("GET", "/admin/papeis", s.cliente.token_sessao)).status, 403);
 });
 
-test("papéis: criar, proteger os padrão, atribuir e apagar", async () => {
-  const ges = s.gestor.token_sessao;
-  const lista = (await api("GET", "/admin/papeis", ges)).corpo.dados;
-  const nomes = lista.map((p) => p.nome);
-  for (const n of ["Dono", "Gestor", "Supervisor", "Atendente"]) assert.ok(nomes.includes(n), `papel ${n}`);
-  assert.ok(!nomes.includes("Administrador"), "não há papel Administrador");
-  const dono = lista.find((p) => p.nome === "Dono");
+test("papéis: só Operador e Colaborador; ninguém cria nem apaga papel", async () => {
+  const ope = s.operador.token_sessao;
+  const lista = (await api("GET", "/admin/papeis", ope)).corpo.dados;
+  assert.deepEqual(lista.map((p) => p.nome).sort(), ["Atendente", "Dono"]);
   const atendente = lista.find((p) => p.nome === "Atendente");
+  assert.equal((await api("POST", "/admin/papeis", ope, { nome: "Gestor", permissoes: [] })).status, 404);
+  assert.equal((await api("DELETE", `/admin/papeis/${atendente.id}`, ope)).status, 404);
+});
 
-  assert.equal((await api("POST", "/admin/papeis", ges, { nome: "X", permissoes: ["nao.existe"] })).status, 400);
-  assert.equal((await api("PUT", `/admin/papeis/${dono.id}`, ges, { permissoes: ["chamados.atender"] })).status, 409);
-  assert.equal((await api("DELETE", `/admin/papeis/${dono.id}`, ges)).status, 409);
+test("permissões do Colaborador: valem na hora, sem administração; as do Operador são fixas", async () => {
+  const ope = s.operador.token_sessao;
+  const lista = (await api("GET", "/admin/papeis", ope)).corpo.dados;
+  const dono = lista.find((p) => p.nome === "Dono"), atendente = lista.find((p) => p.nome === "Atendente");
+  const salvar = (id, permissoes, token = ope) => api("PUT", `/admin/papeis/${id}`, token, { permissoes });
 
-  const novo = await api("POST", "/admin/papeis", ges, { nome: `Analista ${sufixo}`, permissoes: ["chamados.atender", "chamados.ver_todos"] });
-  assert.equal(novo.status, 201, JSON.stringify(novo.corpo));
+  assert.equal((await salvar(atendente.id, ["nao.existe"])).status, 400);
+  assert.equal((await salvar(dono.id, ["chamados.atender"])).status, 409);
+  for (const p of ["admin.equipe", "admin.estrutura", "admin.conta", "admin.logs"]) {
+    const r = await salvar(atendente.id, [...atendente.permissoes, p]);
+    assert.equal(r.status, 400, p);
+    assert.equal(r.corpo.erro.campo, "permissoes");
+  }
+  assert.equal((await salvar(atendente.id, atendente.permissoes, s.atendente.token_sessao)).status, 403);
 
-  // Atribui ao atendente: a permissão vale já na próxima requisição.
-  const r = await api("PATCH", `/admin/equipe/${s.atendente.usuario.id}`, ges, { papel_id: novo.corpo.id });
+  const r = await salvar(atendente.id, [...atendente.permissoes, "chamados.ver_todos"]);
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
-  assert.equal(r.corpo.papel_nome, `Analista ${sufixo}`);
-  assert.equal(r.corpo.perfil, "atendente");
-  assert.ok((await api("GET", "/me", s.atendente.token_sessao)).corpo.permissoes_sistema.includes("chamados.ver_todos"));
+  try {
+    assert.ok((await api("GET", "/me", s.atendente.token_sessao)).corpo.permissoes_sistema.includes("chamados.ver_todos"));
+  } finally {
+    await salvar(atendente.id, atendente.permissoes);
+  }
+  assert.ok(!(await api("GET", "/me", s.atendente.token_sessao)).corpo.permissoes_sistema.includes("chamados.ver_todos"));
+});
 
-  assert.equal((await api("DELETE", `/admin/papeis/${novo.corpo.id}`, ges)).status, 409); // ainda em uso
-  await api("PATCH", `/admin/equipe/${s.atendente.usuario.id}`, ges, { papel_id: atendente.id });
-  assert.equal((await api("DELETE", `/admin/papeis/${novo.corpo.id}`, ges)).status, 204);
+test("transferir o papel de Operador: o antigo vira Colaborador e perde a gestão", async () => {
+  const novo = await login(`f1novo-${sufixo}`, "atendente");
+  const antigo = s.operador.token_sessao;
+  assert.equal((await api("POST", "/equipe/transferir-dono", s.atendente.token_sessao, { usuario_id: novo.usuario.id })).status, 403);
+  assert.equal((await api("POST", "/equipe/transferir-dono", antigo, { usuario_id: novo.usuario.id })).status, 200);
+  try {
+    const eu = (await api("GET", "/me", antigo)).corpo;
+    assert.deepEqual([eu.papel, eu.perfil], ["Atendente", "atendente"]);
+    assert.equal((await api("GET", "/admin/equipe", antigo)).status, 403);
+    const dele = (await api("GET", "/me", novo.token_sessao)).corpo;
+    assert.deepEqual([dele.papel, dele.perfil], ["Dono", "gestor"]);
+  } finally {
+    assert.equal((await api("POST", "/equipe/transferir-dono", TOKEN_CONTA, { usuario_id: s.operador.usuario.id })).status, 200);
+  }
 });
 
 test("equipe: listar, criar e não desativar a si mesmo", async () => {
-  const ges = s.gestor.token_sessao;
+  const ges = s.operador.token_sessao;
   const lista = (await api("GET", "/admin/equipe", ges)).corpo.dados;
   assert.ok(lista.some((u) => u.id === s.atendente.usuario.id));
   assert.ok(lista.every((u) => u.perfil !== "cliente"));
@@ -80,7 +102,7 @@ test("equipe: listar, criar e não desativar a si mesmo", async () => {
   assert.equal(novo.status, 201, JSON.stringify(novo.corpo));
   assert.equal(novo.corpo.papel_nome, "Atendente"); // papel padrão pelo perfil
 
-  assert.equal((await api("PATCH", `/admin/equipe/${s.gestor.usuario.id}`, ges, { ativo: false })).status, 409);
+  assert.equal((await api("PATCH", `/admin/equipe/${s.operador.usuario.id}`, ges, { ativo: false })).status, 409);
   const off = await api("PATCH", `/admin/equipe/${novo.corpo.id}`, ges, { ativo: false });
   assert.equal(off.corpo.ativo, false);
 });
@@ -98,13 +120,13 @@ test("status do atendente e pausas", async () => {
 
   await api("PUT", "/me/status", at, { status: "online" });
   assert.equal((await api("GET", "/pausas", at)).status, 403); // atendente não supervisiona
-  const pausas = (await api("GET", "/pausas", s.gestor.token_sessao)).corpo.dados.filter((x) => x.usuario_id === s.atendente.usuario.id);
+  const pausas = (await api("GET", "/pausas", s.operador.token_sessao)).corpo.dados.filter((x) => x.usuario_id === s.atendente.usuario.id);
   assert.equal(pausas.length, 1);
   assert.ok(pausas[0].fim, "pausa encerrada ao voltar para online");
 });
 
 test("políticas: validação e efeito na prioridade do cliente", async () => {
-  const ges = s.gestor.token_sessao;
+  const ges = s.operador.token_sessao;
   assert.equal((await api("PUT", "/admin/politicas", ges, { "cliente.pode_definir_prioridade": "sim" })).status, 400);
   assert.equal((await api("PUT", "/admin/politicas", s.atendente.token_sessao, {})).status, 403);
 
@@ -120,7 +142,7 @@ test("políticas: validação e efeito na prioridade do cliente", async () => {
 });
 
 test("avaliação ao final do atendimento", async () => {
-  const cli = s.cliente.token_sessao, ges = s.gestor.token_sessao;
+  const cli = s.cliente.token_sessao, ges = s.operador.token_sessao;
   const t = (await abrir(cli)).corpo.id;
 
   assert.equal((await api("POST", `/tickets/${t}/avaliar`, cli, { nota: 5 })).status, 409); // ainda aberto
@@ -145,7 +167,7 @@ test("avaliação ao final do atendimento", async () => {
 });
 
 test("reabertura desligada pela política", async () => {
-  const cli = s.cliente.token_sessao, ges = s.gestor.token_sessao;
+  const cli = s.cliente.token_sessao, ges = s.operador.token_sessao;
   const t = (await abrir(cli)).corpo.id;
   await api("POST", `/tickets/${t}/assumir`, ges);
   await api("POST", `/tickets/${t}/resolver`, ges, { mensagem: "Pronto." });
@@ -157,7 +179,7 @@ test("reabertura desligada pela política", async () => {
 });
 
 test("atividade do atendente: supervisão vê, atendente só a própria", async () => {
-  const ges = s.gestor.token_sessao, at = s.atendente.token_sessao;
+  const ges = s.operador.token_sessao, at = s.atendente.token_sessao;
   const t = (await abrir(s.cliente.token_sessao)).corpo.id;
   await api("PATCH", `/tickets/${t}`, ges, { responsavel_id: s.atendente.usuario.id });
   await api("POST", `/tickets/${t}/mensagens`, at, { corpo: "Olá! Já estou verificando o seu relatório." });
@@ -172,15 +194,15 @@ test("atividade do atendente: supervisão vê, atendente só a própria", async 
   assert.ok(r.corpo.resumo.abertos >= 1);
 
   assert.equal((await api("GET", `/equipe/${s.atendente.usuario.id}/atividade`, at)).status, 200); // a própria
-  assert.equal((await api("GET", `/equipe/${s.gestor.usuario.id}/atividade`, at)).status, 403); // de outro
+  assert.equal((await api("GET", `/equipe/${s.operador.usuario.id}/atividade`, at)).status, 403); // de outro
   assert.equal((await api("GET", `/equipe/${s.atendente.usuario.id}/atividade`, s.cliente.token_sessao)).status, 403);
 });
 
 test("log de acessos e auditoria", async () => {
-  const ges = s.gestor.token_sessao;
+  const ges = s.operador.token_sessao;
   const log = await api("GET", "/admin/log-acessos", ges);
   assert.equal(log.status, 200, JSON.stringify(log.corpo));
-  assert.ok(log.corpo.dados.some((x) => x.acao === "Login (SSO)" && x.usuario_nome === `Teste f1ges-${sufixo}`));
+  assert.ok(log.corpo.dados.some((x) => x.acao === "Login (SSO)" && x.usuario_nome === `Teste f1ope-${sufixo}`));
   assert.equal((await api("GET", "/admin/log-acessos", s.atendente.token_sessao)).status, 403);
   const aud = await api("GET", "/admin/auditoria", ges);
   assert.equal(aud.status, 200, JSON.stringify(aud.corpo));

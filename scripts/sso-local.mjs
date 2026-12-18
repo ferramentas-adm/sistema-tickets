@@ -1,5 +1,5 @@
 // SÓ AMBIENTE LOCAL. Gera um link de acesso às telas (npm run web:dev) para um usuário de teste.
-// Uso: npm run web:sso -- cliente | atendente | gestor
+// Uso: npm run web:sso -- cliente | atendente (o Operador não entra por SSO: vem de convite ou transferência)
 // Usa o token da conta e o segredo de SSO de TESTE do supabase/seed.sql. Em produção, quem gera o
 // JWT SSO é o servidor da plataforma de origem (Silva Connect), com o segredo real da conta.
 import crypto from "node:crypto";
@@ -10,8 +10,8 @@ const TOKEN_CONTA = "tk_local_teste_grupo_silva";
 const SEGREDO_SSO = "sso_local_teste_grupo_silva_0123456789abcdef";
 
 const perfil = process.argv[2] ?? "cliente";
-if (!["cliente", "atendente", "gestor"].includes(perfil)) {
-  console.error("Use: npm run web:sso -- cliente | atendente | gestor");
+if (!["cliente", "atendente"].includes(perfil)) {
+  console.error("Use: npm run web:sso -- cliente | atendente");
   process.exit(1);
 }
 
@@ -28,7 +28,6 @@ async function api(metodo, caminho, corpo) {
 const usuarios = {
   cliente: { id_externo: "demo-cliente", nome: "Carla Cliente", email: "carla.cliente@exemplo.com", empresa_id_externo: "demo-empresa" },
   atendente: { id_externo: "demo-atendente", nome: "André Atendente", email: "andre.atendente@exemplo.com" },
-  gestor: { id_externo: "demo-gestor", nome: "Gabriela Gestora", email: "gabriela.gestora@exemplo.com" },
 };
 const u = { ...usuarios[perfil], perfil };
 

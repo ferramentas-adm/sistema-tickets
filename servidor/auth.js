@@ -7,6 +7,7 @@
 import { decodeJwt, jwtVerify, SignJWT } from "jose";
 import { ErroApi, invalido } from "../compartilhado/http.js";
 import { comConta, semConta } from "./db.js";
+import { protegerOperador } from "./permissoes.js";
 import { permissoesPorPerfil } from "../compartilhado/permissoes.js";
 import { email as emailValido, PERFIS, texto } from "./util.js";
 
@@ -138,6 +139,7 @@ export async function trocarSso(corpo, req) {
     const usuario = await comConta(conta.conta_id, async (tx) => {
         let empresaId = null;
         if (perfil === "cliente") {
+            await protegerOperador(tx, { idExterno: String(claims.sub) });
             const [e] = await tx `select id from tickets.empresas_clientes where id_externo = ${empresaExterna} and ativa`;
             if (!e) {
                 throw new ErroApi(400, "empresa_nao_sincronizada", "A empresa do usuário ainda não foi sincronizada. Envie-a em POST /empresas-clientes.", "empresa_id_externo");

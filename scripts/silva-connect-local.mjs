@@ -1,7 +1,7 @@
 // SÓ AMBIENTE LOCAL. Simula o Silva Connect (a plataforma de origem) para testar o sistema de
 // tickets de verdade: cria empresas e pessoas pela API de sincronização e gera o login SSO de
-// cada uma. Cada aba do navegador guarda o próprio login, então dá para ter cliente, atendente
-// e gestor abertos ao mesmo tempo.
+// cada uma. Cada aba do navegador guarda o próprio login, então dá para ter cliente e
+// atendente abertos ao mesmo tempo. O Operador não nasce aqui: vem de convite ou de transferência.
 // Uso: npm run local:connect  → abre http://localhost:5180
 // Usa o token da conta e o segredo de SSO de TESTE do supabase/seed.sql. Em produção quem faz
 // isto é o servidor do Silva Connect, com os segredos reais da conta (nunca no navegador).
@@ -160,7 +160,7 @@ const PAGINA = /* html */ `<!doctype html>
 <main>
   <div style="display:grid;gap:16px;align-content:start">
     <section><h2>Nova pessoa</h2>
-      <label>Perfil <select id="perfil"><option value="cliente">Cliente</option><option value="atendente">Atendente</option><option value="gestor">Gestor</option></select></label>
+      <label>Perfil <select id="perfil"><option value="cliente">Cliente</option><option value="atendente">Atendente</option></select></label>
       <label>Nome <input id="nome" placeholder="Ex.: Maria Souza"></label>
       <label>E-mail <input id="email" placeholder="maria@empresa.com.br"></label>
       <label id="campoEmpresa">Empresa <select id="empresa"></select></label>
@@ -179,7 +179,7 @@ const PAGINA = /* html */ `<!doctype html>
   <div style="display:grid;gap:16px;align-content:start">
   <section><h2>Pessoas da conta</h2>
     <div class="filtro"><input id="busca" placeholder="Buscar por nome ou e-mail"><select id="filtroPerfil" style="max-width:160px">
-      <option value="">Todos os perfis</option><option value="cliente">Clientes</option><option value="atendente">Atendentes</option><option value="gestor">Gestores</option></select>
+      <option value="">Todos os perfis</option><option value="cliente">Clientes</option><option value="atendente">Atendentes</option><option value="gestor">Operador</option></select>
       <button class="leve" id="atualizar">Atualizar</button></div>
     <table><thead><tr><th>Nome</th><th>Perfil</th><th>Empresa</th><th></th></tr></thead><tbody id="lista"></tbody></table>
     <p class="aviso">Plataforma: abre uma página de exemplo do Silva Connect, logada como o cliente, só com o botão flutuante do suporte.</p>
@@ -196,7 +196,7 @@ const PAGINA = /* html */ `<!doctype html>
 <script>
 const $ = (id) => document.getElementById(id);
 let dados = { usuarios: [], empresas: [], produtos: [], filas: [] };
-const ROTULO = { cliente: "Cliente", atendente: "Atendente", gestor: "Gestor" };
+const ROTULO = { cliente: "Cliente", atendente: "Atendente", gestor: "Operador" };
 function el(tag, props = {}, filhos = []) { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e; }
 function aviso(t, ok) { $("msg").textContent = t; $("msg").style.color = ok ? "#067647" : "#b42318"; }
 async function chamar(metodo, caminho, corpo) {

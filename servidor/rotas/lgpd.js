@@ -1,9 +1,9 @@
 // LGPD (escopo, seção 12): exportar e anonimizar os dados de um usuário a pedido da conta.
-// Só gestor ou token da conta. Chamados e mensagens não são apagados (histórico do atendimento);
+// Só o Operador ou o token da conta. Chamados e mensagens não são apagados (histórico do atendimento);
 // a anonimização troca nome, e-mail e id externo e desativa o usuário.
 import { naoEncontrado, transicaoInvalida } from "../../compartilhado/http.js";
 import { comConta } from "../db.js";
-import { exigirPerm } from "../permissoes.js";
+import { exigirPerm, protegerOperador } from "../permissoes.js";
 
 /** GET /usuarios/{id}/exportacao — tudo o que o sistema guarda sobre o usuário. */
 export async function exportarUsuario(c, id) {
@@ -69,6 +69,7 @@ export async function anonimizarUsuario(c, id) {
             throw naoEncontrado("Usuário não encontrado.");
         if (u.id_externo.startsWith("anonimizado-"))
             throw transicaoInvalida("Usuário já anonimizado.");
+        await protegerOperador(tx, { id });
 
         const curto = id.slice(0, 8);
         const email = `anonimizado+${curto}@anonimizado.invalid`;

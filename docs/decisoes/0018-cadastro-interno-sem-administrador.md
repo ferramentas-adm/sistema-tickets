@@ -1,7 +1,7 @@
 # 0018 – Cadastro interno: gestor do produto, Operador e sem Administrador
 
 - Data: 2026-12-13
-- Status: Aceita. Troca em parte a decisão 0015 (cadastro aberto e código de cliente) e a decisão 0017 (rota pública de consulta de CNPJ). O resto da 0015 continua valendo.
+- Status: Aceita. Troca em parte a decisão 0015 (cadastro aberto e código de cliente) e a decisão 0017 (rota pública de consulta de CNPJ). O resto da 0015 continua valendo. **Em 18/12/2026, a decisão 0022 a substitui onde ela fala em Gestor, Supervisor ou papéis criados pela conta:** a equipe tem só Operador (Dono) e Colaborador (Atendente). O texto abaixo fica como foi escrito.
 
 ## Contexto
 

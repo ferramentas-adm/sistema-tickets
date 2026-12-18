@@ -1,4 +1,4 @@
-// "Entrar como colaborador": login de quem atende os chamados (Colaborador, Supervisor, Gestor).
+// "Entrar como colaborador": login de quem atende (Colaborador).
 // Para a API é o mesmo login da equipe (tipo "empresa"); o papel vem do vínculo da pessoa.
 import { CartaoEntrada, FormLogin } from "./comum";
 

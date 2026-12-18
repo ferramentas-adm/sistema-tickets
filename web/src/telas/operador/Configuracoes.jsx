@@ -222,7 +222,7 @@ function Filas() {
       {selecionada && (<div className="bloco">
           <h2>Membros de {filas.dados.dados.find((f) => f.id === selecionada)?.nome}</h2>
           <ul className="lista-compacta">
-            {membros.dados?.map((m) => (<li key={m.id}>{m.nome} <span className="discreto">({m.perfil})</span>{" "}
+            {membros.dados?.map((m) => (<li key={m.id}>{m.nome} <span className="discreto">({m.perfil === "gestor" ? "Operador" : "Colaborador"})</span>{" "}
                 <button type="button" className="botao-link" onClick={() => rodar(() => api.apagar(`/filas/${selecionada}/membros/${m.id}`), "Membro removido.")}>remover</button></li>))}
             {membros.dados?.length === 0 && <li className="discreto">Nenhum membro.</li>}
           </ul>

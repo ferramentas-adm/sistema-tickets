@@ -570,7 +570,7 @@ export async function alterarTicket(c, id, corpo) {
 }
 
 export async function assumirTicket(c, id) {
-    exigir(!!c.usuario && ehTime(c), "Só atendentes e gestores assumem chamados.");
+    exigir(!!c.usuario && ehTime(c), "Só a equipe assume chamados.");
     exigirRespondeChamados(c, "Só quem tem o cargo Encarregado assume chamados.");
     return await comConta(c.contaId, async (tx) => {
         const t = await carregarTicket(tx, c, id, true);

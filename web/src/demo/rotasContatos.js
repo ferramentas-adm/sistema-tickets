@@ -11,7 +11,7 @@ const MIN_BRIEFING = 10;
 const EXTENSAO_RECUSADA = /\.(exe|bat|cmd|com|msi|scr|dll|ps1|vbs|js|jar|sh|apk|html?|svg)$/i;
 export const PRIORIDADES_CONTATO = ["urgente", "alta", "normal", "baixa"];
 
-/** Só a PM do cliente transfere (pedido do usuário em 17/12/2026): Operador e Gestor não. */
+/** Só a PM do cliente transfere (pedido do usuário em 17/12/2026): o Operador não. */
 export const SO_A_PM = "Só a PM do cliente transfere este contato.";
 
 /**

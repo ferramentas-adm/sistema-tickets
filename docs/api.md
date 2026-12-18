@@ -10,7 +10,7 @@ Base: `https://<seu-servidor>/api/v1`. Local: `http://127.0.0.1:3000/api/v1`. To
 
 Toda rota exige o cabeçalho `Authorization: Bearer <token>`, menos `GET /saude`, `POST /auth/sso`, `POST /interno/emails` e `POST /interno/cnpj/revalidar` (as duas rotas internas têm segredo próprio), as rotas públicas do login próprio (`POST /auth/login`, `escolher`, `esqueci-senha`, `redefinir-senha` e `convite/*`) e as rotas do painel da plataforma e `POST /cnpj/consultar`, que conferem a própria sessão dentro da rota (seção "Painel da plataforma"). Não há cadastro público: nenhuma rota cria empresa ou pessoa sem convite ou sem a sessão do painel. Há três tipos de token. A API decide pelo formato: três partes separadas por ponto é sessão (de usuário ou da plataforma); qualquer outro valor é token da conta.
 
-1. **Token da conta (perfil "sistema").** Servidor a servidor. A conta guarda só o hash SHA-256 do token. Cria e atualiza empresas e usuários, e tem acesso de gestor. Não tem usuário: não recebe notificações e, ao abrir chamado, o autor fica vazio e a origem é `api`.
+1. **Token da conta (perfil "sistema").** Servidor a servidor. A conta guarda só o hash SHA-256 do token. Cria e atualiza empresas e usuários, e tem acesso de Operador (perfil `gestor`). Não tem usuário: não recebe notificações e, ao abrir chamado, o autor fica vazio e a origem é `api`.
 2. **Sessão de usuário.** Há dois caminhos para obtê-la. **SSO:** o usuário faz login na plataforma de origem, a plataforma gera um JWT SSO e a tela troca por um token de sessão em `POST /auth/sso`. **Login próprio** (desde 12/12/2026): o usuário entra com e-mail e senha no Supabase Auth, pelas rotas `/auth/login` e vizinhas (seção "Login autônomo e equipe"), e a API devolve a mesma sessão. A sessão dura 60 minutos (o login próprio pode renová-la em `POST /auth/renovar`), é assinada com `TICKETS_SESSAO_SEGREDO` e traz a conta e o usuário. A cada chamada a API confere se o usuário e a conta continuam ativos.
 3. **Sessão da plataforma** (desde 13/12/2026). Do gestor do produto, no painel da plataforma. JWT HS256 de 60 minutos com emissor `tickets-api:plataforma` e `plataforma: true`, **sem conta**. Só abre as rotas `/plataforma/*` e `POST /cnpj/consultar`. As demais rotas a recusam (`401`), e a sessão de usuário não abre as rotas da plataforma. A cada chamada a API confere se o gestor continua ativo.
 
@@ -26,7 +26,7 @@ Algoritmo HS256, assinado com o segredo SSO da conta (guardado no Vault). Claims
 | `sub` | Sim | `id_externo` do usuário na plataforma de origem |
 | `nome` | Sim | Nome do usuário |
 | `email` | Sim | E-mail do usuário |
-| `perfil` | Sim | `cliente`, `atendente` ou `gestor` (o `gestor` vira o papel Gestor; o papel Administrador não existe mais) |
+| `perfil` | Sim | `cliente`, `atendente` ou `gestor`. Desde 18/12/2026 (decisão 0022) o `gestor` continua aceito, mas cria um **Colaborador** (papel `Atendente`), e a resposta traz perfil `atendente`: o Operador não nasce por sincronização, só por convite do painel da plataforma ou por transferência |
 | `empresa_id_externo` | Só cliente | `id_externo` da empresa cliente (já sincronizada) |
 | `exp` | Sim | Expiração (segundos Unix) |
 
@@ -102,7 +102,7 @@ Todo e-mail recebido pela API passa por `validarEmail` (`compartilhado/email.js`
 | 409 | `equipe_em_outra_empresa` | Login próprio: a pessoa já é equipe ativa de outra empresa (um vínculo de equipe por vez) |
 | 409 | `cnpj_ja_cadastrado` | Já existe outra empresa cliente com este CNPJ na conta (criar, editar e sincronização em lote; entre contas diferentes o mesmo CNPJ é aceito) ou, em `POST /plataforma/contas`, já existe uma empresa assinante com este CNPJ |
 | 409 | `cnpj_irregular` | Com `bloquear_cnpj_irregular` ligado: criar ou editar empresa cliente, ou convidar cliente de uma empresa cliente, com CNPJ baixado, inapto, suspenso ou nulo na Receita |
-| 409 | `dono_protegido` | Tentou desativar, desvincular ou trocar o papel do Dono (Operador) |
+| 409 | `dono_protegido` | Tentou desativar, desvincular, anonimizar, trocar o papel do Dono (Operador) ou, por `POST /usuarios` ou SSO, desativá-lo ou torná-lo cliente |
 | 409 | `identidade_existente` | Aceite de convite com "criar senha" para um e-mail que já tem login |
 | 409 | `prazo_reabertura_expirado` | Passou `dias_reabertura` |
 | 409 | `configuracao_incompleta` | Falta política de SLA ou fila ativa do nível |
@@ -130,7 +130,7 @@ Todo e-mail recebido pela API passa por `validarEmail` (`compartilhado/email.js`
 
 O limite vale por conta: todos os usuários e o token da conta somam na mesma contagem, por minuto corrido. O padrão é 600 por minuto e o gestor muda em `PUT /configuracoes` (`limite_requisicoes_min`). Ao passar do limite a API responde `429 limite_requisicoes` com o cabeçalho `Retry-After` (segundos até o próximo minuto). A contagem começa depois que a conta é conhecida pelo token; `GET /saude`, `POST /auth/sso`, as rotas públicas do login próprio e tokens inválidos não contam. O login próprio tem limites por IP à parte (`429 limite_tentativas`, seção "Login autônomo e equipe").
 
-Nos endpoints abaixo, os erros 401 e 404 de rota/id valem para todos e só aparecem quando há algo específico. "Perfis": cliente, atendente, gestor, sistema (token da conta). Em chamados, "time" é atendente, gestor ou sistema.
+Nos endpoints abaixo, os erros 401 e 404 de rota/id valem para todos e só aparecem quando há algo específico. "Perfis": cliente, atendente, gestor, sistema (token da conta). Desde 18/12/2026 (decisão 0022) `atendente` é o **Colaborador** (papel `Atendente`) e `gestor` é o **Operador** (papel `Dono`): a equipe só tem esses dois papéis. Em chamados, "time" é atendente, gestor ou sistema. O "gestor do produto" (painel da plataforma) é outra coisa e não tem perfil de conta.
 
 ## Objeto chamado
 
@@ -215,9 +215,10 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
   }
   ```
 - Efeito: cada login com sucesso e cada recusa (assinatura ou `exp` inválidos, usuário desativado) entra no log de acessos (`GET /admin/log-acessos`), com IP (`X-Forwarded-For`) e dispositivo (`User-Agent`). Falha ao gravar o log não impede o login.
-- Perfil: o SSO só diz se a pessoa é cliente ou do time. Para quem já é do time, o perfil e o papel definidos no Ticket são mantidos (o SSO não promove a gestor). Cliente que passa a ser do time entra como atendente, sem papel. Quem vira cliente perde o papel e sai de todas as filas.
+- Perfil: o SSO só diz se a pessoa é cliente ou do time. Para quem já é do time, o perfil e o papel definidos no Ticket são mantidos (o SSO não promove ninguém a Operador). Perfil `gestor` no SSO é aceito, mas cria Colaborador. Cliente que passa a ser do time entra como atendente (Colaborador, papel `Atendente` pelo gatilho). Quem vira cliente perde o papel e sai de todas as filas.
 - E-mail: a claim `email` é validada e gravada sem espaços e em minúsculas (seção "Validação de e-mail").
-- Erros: `400 validacao` (`token` ausente, `perfil` inválido, `email` inválido, cliente sem `empresa_id_externo`), `400 empresa_nao_sincronizada`, `401 nao_autenticado` (JWT malformado, sem `iss`, conta sem SSO, assinatura ou `exp` inválidos), `403 usuario_inativo`, `500 configuracao_ausente`.
+- Proteção do Operador (18/12/2026): token com `perfil: "cliente"` para quem é o Operador ativo da conta (mesmo `id_externo`) responde `409 dono_protegido` ("O Operador não pode ser removido nem trocar de papel. Transfira o papel de Operador antes."). É preciso transferir o papel antes (`POST /equipe/transferir-dono`).
+- Erros: `400 validacao` (`token` ausente, `perfil` inválido, `email` inválido, cliente sem `empresa_id_externo`), `400 empresa_nao_sincronizada`, `401 nao_autenticado` (JWT malformado, sem `iss`, conta sem SSO, assinatura ou `exp` inválidos), `403 usuario_inativo`, `409 dono_protegido`, `500 configuracao_ausente`.
 
 > Divergência do planejado: cliente cuja empresa não foi sincronizada recebe `400 empresa_nao_sincronizada`. A API não cria a empresa sozinha.
 
@@ -401,17 +402,17 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
     "papeis_convidaveis": [{ "id": "…", "nome": "Atendente", "rotulo": "Colaborador" }]
   }
   ```
-  `situacao`: `pendente`, `aceito`, `revogado` ou `vencido`. Só convites de **equipe** (os de cliente estão em `GET /convites-clientes`), até 200, do mais novo para o mais antigo. `papeis_convidaveis` são os papéis que **quem pede** pode convidar (veja `docs/permissoes.md`).
+  `situacao`: `pendente`, `aceito`, `revogado` ou `vencido`. Só convites de **equipe** (os de cliente estão em `GET /convites-clientes`), até 200, do mais novo para o mais antigo. `papeis_convidaveis` são os papéis que **quem pede** pode convidar: para o Operador e o token da conta, só o Colaborador (`Atendente`); para o Colaborador, a lista vem vazia (veja `docs/permissoes.md`).
 - Erros: `403 sem_permissao`.
 
 ### POST /equipe/convites
 
-- Perfis: permissão `admin.equipe` **e** ser o Operador da conta (papel `Dono`) ou o token da conta. O Operador convida para qualquer papel, menos Dono: Colaborador (Atendente), Gestor, Supervisor e os papéis criados pela conta. O Gestor tem `admin.equipe`, mas recebe `403`. Ninguém convida um Operador: o papel só muda por transferência.
-- Corpo: `email`, `papel_id`, `cargo_ids` (lista com pelo menos um id de `GET /cargos`, até 100, sem repetir) e `nome` (opcional). A pessoa recebe esses cargos ao aceitar o convite.
+- Perfis: permissão `admin.equipe` **e** ser o Operador da conta (papel `Dono`) ou o token da conta. O Operador convida só **Colaborador** (papel `Atendente`). Não existem mais Gestor, Supervisor nem papéis criados pela conta (decisão 0022). Ninguém convida um Operador: o papel só muda por transferência.
+- Corpo: `email`, `cargo_ids` (lista com pelo menos um id de `GET /cargos`, até 100, sem repetir), `nome` (opcional) e `papel_id` (opcional; quem já integrava continua mandando, mas só vale o id do Colaborador. Sem ele, o convite é para Colaborador). A pessoa recebe esses cargos ao aceitar o convite.
 - Requisição:
   ```
   curl -X POST $BASE/equipe/convites -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-    -d '{ "email": "joao@exemplo.com", "nome": "João Colaborador", "papel_id": "0b1f0c52-0000-4000-8000-000000000004", "cargo_ids": ["0b1f0c52-0000-4000-8000-0000000000c1"] }'
+    -d '{ "email": "joao@exemplo.com", "nome": "João Colaborador", "cargo_ids": ["0b1f0c52-0000-4000-8000-0000000000c1"] }'
   ```
 - Resposta `201`:
   ```json
@@ -421,8 +422,7 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
     "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true }
   ```
 - Efeito: o link vale 7 dias e o token é guardado só como hash. **O link aparece só nesta resposta** (guarde-o só se for mandar por outro canal). O e-mail sai na hora pelo provedor do sistema (`EMAIL_PROVEDOR`); com o provedor desligado, `email_enviado` é `false` e quem convidou copia o link. Convites pendentes anteriores para o mesmo e-mail são revogados.
-- Só concede o que o próprio papel já tem: quem não é o token da conta não convida para um papel com permissões que o seu não tem.
-- Erros: `400 validacao` (`email`, `papel_id`, papel não encontrado; `cargo_ids` ausente, que não é lista de ids, vazio ("Escolha pelo menos um cargo.") ou com cargo que não existe, está inativo ou é de outra conta ("Cargo não encontrado.")), `403 sem_permissao` (quem chama não é o Operador, papel Dono, ou permissões acima das suas), `409 conflito` (a pessoa já é equipe ativa desta empresa), `409 equipe_em_outra_empresa` (já é equipe ativa de outra empresa).
+- Erros: `400 validacao` (`email`, `papel_id` com id que não existe; `cargo_ids` ausente, que não é lista de ids, vazio ("Escolha pelo menos um cargo.") ou com cargo que não existe, está inativo ou é de outra conta ("Cargo não encontrado.")), `403 sem_permissao` (quem chama não é o Operador, papel Dono, ou mandou o `papel_id` do Operador: "O papel de Operador não é convidado: ele muda só por transferência."), `409 conflito` (a pessoa já é equipe ativa desta empresa), `409 equipe_em_outra_empresa` (já é equipe ativa de outra empresa).
 
 > Quebra de compatibilidade (17/12/2026): `cargo_ids` passou a ser obrigatório. A tela de Convites (Administração › Usuários e acessos, `Admin.jsx`) já envia `cargo_ids`: ela mostra as caixas de cargos e só habilita "Enviar convite" com pelo menos um cargo marcado. O convite do próprio Operador (painel da plataforma) não tem cargo. Decisão: `docs/decisoes/0019-cargos-carteira-e-pm.md`.
 
@@ -430,14 +430,14 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
 
 ### DELETE /equipe/convites/{id}
 
-- Perfis: permissão `admin.equipe`, e a mesma regra de convidar (só o Operador ou o token da conta, para papel que não seja Dono).
+- Perfis: permissão `admin.equipe`, e a mesma regra de convidar (só o Operador ou o token da conta; o convite é sempre de Colaborador).
 - Requisição: `curl -X DELETE $BASE/equipe/convites/<id> -H "Authorization: Bearer $TOKEN"`
 - Resposta `204`. O convite fica com `revogado_em` preenchido (não é apagado).
 - Erros: `403 sem_permissao`, `404 nao_encontrado` (não existe, de outra conta, de cliente, já aceito ou já revogado).
 
 ### POST /equipe/{id}/desvincular
 
-- Perfis: permissão `admin.equipe` e ser o Operador (ou o token da conta). O Operador desvincula qualquer papel abaixo do dele. O Gestor recebe `403`. Ninguém desvincula a si mesmo, e o Operador nunca é desvinculado.
+- Perfis: permissão `admin.equipe` e ser o Operador (ou o token da conta). O Operador desvincula os colaboradores. O Colaborador recebe `403`. Ninguém desvincula a si mesmo, e o Operador nunca é desvinculado.
 - Corpo: nenhum.
 - Requisição: `curl -X POST $BASE/equipe/<id>/desvincular -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "id": "…", "ativo": false }`
@@ -451,9 +451,9 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
 - Perfis: só o Operador (papel `Dono`) ou o token da conta.
 - Corpo: `usuario_id` (alguém ativo da equipe).
 - Requisição: `curl -X POST $BASE/equipe/transferir-dono -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "usuario_id": "3b7e0000-0000-4000-8000-000000000003" }'`
-- Resposta `200`: `{ "dono": { "id": "…", "nome": "Bia Gestora" } }`
-- Efeito: a pessoa escolhida vira Operador (papel `Dono`). O Operador anterior vira **Gestor**. Com o token da conta, serve para nomear o primeiro Operador de contas que já existiam sem ninguém no papel. A rota trava as linhas dos papéis Dono e Gestor (`for update`) durante a transferência: duas transferências ao mesmo tempo (por exemplo, clique duplo) entram na fila uma atrás da outra, e a conta não fica com dois Operadores.
-- Erros: `400 validacao` (`usuario_id`), `403 sem_permissao` (quem chama não é o Operador), `404 nao_encontrado` (a pessoa não é da equipe ativa), `409 conflito` (já é o Operador), `409 configuracao_incompleta` (a conta não tem os papéis Dono e Gestor).
+- Resposta `200`: `{ "dono": { "id": "…", "nome": "Bia Operadora" } }`
+- Efeito: a pessoa escolhida vira Operador (papel `Dono`). O Operador anterior vira **Colaborador** (papel `Atendente`, perfil `atendente`), com os cargos que já tinha. Com o token da conta, serve para nomear o primeiro Operador de contas que já existiam sem ninguém no papel. A rota trava as linhas dos papéis Dono e Atendente (`for update`) durante a transferência: duas transferências ao mesmo tempo (por exemplo, clique duplo) entram na fila uma atrás da outra, e a conta não fica com dois Operadores.
+- Erros: `400 validacao` (`usuario_id`), `403 sem_permissao` (quem chama não é o Operador), `404 nao_encontrado` (a pessoa não é da equipe ativa), `409 conflito` (já é o Operador), `409 configuracao_incompleta` (a conta não tem os papéis Dono e Atendente).
 
 ### POST /empresas-clientes/nova
 
@@ -589,7 +589,7 @@ O painel é do **gestor do produto** (hoje, o Grupo Silva). Ele cadastra as empr
     "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true, "aviso": null
   }
   ```
-- Efeito, numa transação só (a empresa nunca fica sem o convite do Operador): cria a empresa com a **configuração padrão** (as três filas Básico, Intermediário e Avançado; SLA de 24, 48 e 72 horas úteis com alerta em 80%; horário comercial de segunda a sexta, das 9h às 18h; feriados nacionais; as categorias "Dúvida de uso" e "Outros"; os papéis padrão, com o Dono) e grava o convite do Operador (papel `Dono`, 7 dias, só o hash). Depois envia o e-mail. O link volta só nesta resposta. A empresa guarda qual gestor do produto a cadastrou (`contas.criada_por_gestor_id`).
+- Efeito, numa transação só (a empresa nunca fica sem o convite do Operador): cria a empresa com a **configuração padrão** (as três filas Básico, Intermediário e Avançado; SLA de 24, 48 e 72 horas úteis com alerta em 80%; horário comercial de segunda a sexta, das 9h às 18h; feriados nacionais; as categorias "Dúvida de uso" e "Outros"; os dois papéis, Dono e Atendente) e grava o convite do Operador (papel `Dono`, 7 dias, só o hash). Depois envia o e-mail. O link volta só nesta resposta. A empresa guarda qual gestor do produto a cadastrou (`contas.criada_por_gestor_id`).
 - A Receita: consulta o CNPJ (com cache) e grava os dados da lista fixa. Receita fora do ar, ou CNPJ que ela ainda não conhece (empresa recém-aberta), não impede o cadastro **se o `nome` vier no corpo**: a empresa nasce só com o CNPJ e o nome, `dados_receita` é `false` e a rotina de preenchimento completa depois. Sem `nome` e sem dados da Receita, a resposta é `502 servico_cnpj`.
 - CNPJ irregular só gera `aviso` ("A Receita mostra o CNPJ como baixada."), nunca bloqueia o cadastro da empresa assinante.
 - O slug da empresa vem do nome mais um sufixo aleatório. Duas empresas assinantes não repetem o CNPJ (`409 cnpj_ja_cadastrado`); duas criações ao mesmo tempo com o mesmo CNPJ não passam as duas.
@@ -660,7 +660,7 @@ Ficha da **empresa cliente** (`GET /empresas-clientes/{id}`):
 
 ### POST /empresas-clientes/{id}/cnpj/atualizar
 
-- Perfis: só o Operador (papel `Dono`) ou token da conta. Quem tem só `clientes.editar`, inclusive o Gestor, recebe `403`. Limite: 5 por hora por conta, somados com `POST /conta/cnpj/atualizar` (`429 limite_tentativas`).
+- Perfis: só o Operador (papel `Dono`) ou token da conta. Quem tem só `clientes.editar`, como o Colaborador com essa permissão ligada, recebe `403`. Limite: 5 por hora por conta, somados com `POST /conta/cnpj/atualizar` (`429 limite_tentativas`).
 - Corpo: nenhum.
 - Requisição: `curl -X POST $BASE/empresas-clientes/<id>/cnpj/atualizar -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: a ficha da empresa cliente com os dados novos.
@@ -681,7 +681,7 @@ Ficha da **empresa cliente** (`GET /empresas-clientes/{id}`):
 
 ### PATCH /conta
 
-- Perfis: só o Operador (papel `Dono`) e o token da conta. O Gestor recebe `403`, mesmo com `admin.conta`.
+- Perfis: só o Operador (papel `Dono`) e o token da conta. O Colaborador recebe `403`.
 - Corpo (envie só o que muda, ao menos um): `nome` (2 a 120 caracteres), `nicho` (até 200; `null` apaga), `responsavel_nome`, `responsavel_email`, `responsavel_telefone` e `cnpj`.
 - Requisição: `curl -X PATCH $BASE/conta -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nicho": "Suporte de TI", "cnpj": "11222333000181" }'`
 - Resposta `200`: a ficha da conta.
@@ -929,7 +929,7 @@ Desde 17/12/2026 (migration `20261217000100_cargos_e_carteira.sql`, código em `
 
 ### PUT /equipe/{id}/cargos
 
-- Perfis: só o Operador (papel `Dono`) ou o token da conta. Quem tem só `admin.equipe`, inclusive o Gestor, recebe `403`.
+- Perfis: só o Operador (papel `Dono`) ou o token da conta. O Colaborador recebe `403`.
 - Parâmetros: `id` na rota, de uma pessoa **da equipe e ativa** da conta.
 - Corpo: `cargo_ids`, a lista **inteira** de cargos da pessoa (1 a 100 ids, sem repetir). Troca a lista: remove os que não estão nela e acrescenta os que faltam.
 - Requisição:
@@ -958,7 +958,7 @@ Desde 17/12/2026 (migration `20261217000100_cargos_e_carteira.sql`, código em `
 
 ### PUT /empresas-clientes/{id}/atendentes
 
-- Perfis: só o Operador (papel `Dono`) ou o token da conta. O Gestor recebe `403`.
+- Perfis: só o Operador (papel `Dono`) ou o token da conta. O Colaborador recebe `403`.
 - Parâmetros: `id` da empresa cliente, na rota.
 - Corpo: `usuario_ids`, a lista **inteira** da carteira (0 a 100 ids, sem repetir). Lista vazia limpa a carteira. Só pessoas da equipe e ativas.
 - Requisição:
@@ -985,7 +985,7 @@ Regras de quem pode o quê (conferidas pela demonstração):
 - **Cliente**: só vê e escreve nos contatos dele. Contato de outro cliente responde `404`.
 - **Entrega**: o contato do cliente chega na **PM da carteira do cliente**. Com duas PMs, vai para a que tem menos contatos abertos; no empate, vale a ordem da carteira. Cliente sem PM: o contato fica sem responsável e o objeto traz `sem_pm: true`. Quando a carteira ganha uma PM, o contato vai para ela na próxima leitura, com o aviso "<nome> entrou na conversa". Na demonstração, `carteiraPorIndice(empresaIds, pmIds)` divide as empresas entre as PMs pelo índice e deixa a última sem PM.
 - **Time responde** quem tem cargo de contatos (`responde.contatos` em `GET /me`) e é o responsável pelo contato ou a PM do cliente dele. Sem o cargo: `403` ("Seu cargo não responde contatos."). Contato sem responsável, por falta de PM na carteira: `403` ("Este cliente ainda não tem PM: o Operador põe uma na carteira dele."). Contato de outra pessoa: `403` ("Este contato é de outra pessoa da equipe.").
-- **Transfere**: só a PM do cliente do contato. Operador, Gestor, outra PM (de outro cliente) e o próprio responsável recebem `403` ("Só a PM do cliente transfere este contato."). A regra "Operador, Gestor e Project Manager designam" saiu em 17/12/2026 (a função `designaContatos` foi removida).
+- **Transfere**: só a PM do cliente do contato. Operador, outra PM (de outro cliente) e o próprio responsável recebem `403` ("Só a PM do cliente transfere este contato."). A regra "Operador, Gestor e Project Manager designam" saiu em 17/12/2026 (a função `designaContatos` foi removida).
 - **Administra** a lista de assuntos: quem tem alguma permissão de administração (`admin.equipe`, `admin.estrutura`, `admin.conta`, `admin.logs`, `chatbot.editar` ou `chat.supervisionar`).
 
 Objeto contato: `{ "id", "numero", "origem" ("cliente" ou "time"), "status", "assunto": { "id", "nome", "prioridade", "ordem" }, "cliente": { "id", "nome", "email", "empresa" }, "responsavel": { "id", "nome" } ou null, "mensagem" (a primeira), "tramites_qtd", "criado_em", "resolvido_em", "ultimo_tramite_em", "respondido" (alguém do time já escreveu), "pode_responder", "pode_designar" }`. `status`: `novo` (o cliente abriu e ninguém do time escreveu), `aguardando_time`, `aguardando_cliente` ou `resolvido`. `prioridade` do assunto: `urgente`, `alta`, `normal` ou `baixa`. `pode_designar` é verdadeiro só para a PM do cliente do contato. `sem_pm` é verdadeiro quando o contato está sem responsável porque o cliente não tem PM na carteira.
@@ -1051,9 +1051,9 @@ Erros (todos do mesmo formato da API): `400 validacao` (com `campo`: `nome`, `pr
   - `empresa_cliente`: para quem é cliente, `{ "id", "nome", "razao_social", "cnpj" }` da empresa cliente dele; para os demais (equipe e token da conta), `null`.
   - `papel` e `permissoes_sistema`: papel do usuário e as chaves de permissão dele (as 18 de `docs/permissoes.md`). Para cliente, `papel` é `null` e a lista é vazia. Com token da conta, `papel` é `Sistema` e a lista traz todas as chaves.
   - `cargos`: os nomes dos cargos ativos da pessoa, por ordem (`[]` para cliente, para quem não tem cargo e para o token da conta). Desde 17/12/2026.
-  - `responde`: o que a pessoa responde, pelo cargo: `{ "contatos": boolean, "chamados": boolean }`. Nenhum papel dispensa o cargo; o token da conta responde aos dois (`true`, `true`). Cliente recebe `false`, `false`. As telas de Chamados ainda **não** usam `responde.chamados` nem `pode_responder` (veja `docs/telas.md`). Desde 17/12/2026.
+  - `responde`: o que a pessoa responde, pelo cargo: `{ "contatos": boolean, "chamados": boolean }`. Nenhum papel dispensa o cargo; o token da conta responde aos dois (`true`, `true`). Cliente recebe `false`, `false`. As telas de Chamados só usam `pode_responder` na caixa de escrever do detalhe (quem não tem o cargo só escreve nota interna, desde 18/12/2026); ainda **não** usam `responde.chamados` (veja `docs/telas.md`). Desde 17/12/2026.
   - `status`: `online`, `pausa` ou `offline` (status de atendimento; o token da conta fica `offline`).
-  - `papel`: nome do papel no banco (`Dono`, `Gestor`, `Supervisor`, `Atendente` ou o de um papel criado pela conta). As telas mostram `Dono` como "Operador" e `Atendente` como "Colaborador". O papel `Administrador` deixou de existir em 13/12/2026 (decisão 0018).
+  - `papel`: nome do papel no banco: `Dono` ou `Atendente`, só esses dois desde 18/12/2026 (decisão 0022). As telas mostram `Dono` como "Operador" e `Atendente` como "Colaborador". Os papéis `Administrador` (13/12/2026, decisão 0018), `Gestor`, `Supervisor` e os criados pela conta (18/12/2026) deixaram de existir.
   - `modulos`: módulos que o back-end já oferece. As telas escondem o que não está na lista. O módulo `acesso` (login autônomo: convites de equipe e de clientes, desvincular e transferência do Operador) entrou em 12/12/2026. O módulo `cargos` (cargos da equipe e carteira de clientes) entrou em 17/12/2026. O objeto `permissoes` (`abrir_chamado` etc.) continua como antes.
   > A confirmar: a lista `MODULOS` (`servidor/rotas/fase1.js`) **não inclui `documentos`**. As telas de Meus documentos (menu do cliente, aba Documentos da ficha e Modelo de pastas) não dependem de módulo: o menu do cliente sempre mostra o item e as telas usam as chaves `documentos.*` e as `permissoes` devolvidas pela própria API de documentos. Não está decidido se o módulo deve entrar na lista, como `acesso` entrou.
   Com token da conta, `perfil` é `sistema` e `usuario` é `null`.
@@ -1116,7 +1116,7 @@ Erros (todos do mesmo formato da API): `400 validacao` (com `campo`: `nome`, `pr
 
 ### GET /tickets
 
-- Perfis: cliente (só da própria empresa), atendente sem `chamados.ver_todos` (os atribuídos a ele; os sem responsável das filas de que é membro e das empresas da carteira dele; se tem cargo de chamados, também **todos** os chamados das empresas da carteira dele e os sem responsável em que nem a carteira do cliente nem a fila têm quem responda, senão o chamado ficaria parado sem ninguém ver; não vê chamado de outro atendente fora disso, mesmo da mesma fila), gestor e sistema (todos). Veja `docs/permissoes.md`.
+- Perfis: cliente (só da própria empresa), atendente sem `chamados.ver_todos` (os atribuídos a ele; os sem responsável das filas de que é membro e das empresas da carteira dele; se tem cargo de chamados, também **todos** os chamados das empresas da carteira dele e os sem responsável em que nem a carteira do cliente nem a fila têm quem responda, senão o chamado ficaria parado sem ninguém ver; não vê chamado de outro atendente fora disso, mesmo da mesma fila), gestor (Operador) e sistema (todos). Veja `docs/permissoes.md`.
 - Parâmetros (todos opcionais): `status`, `nivel` (N1, N2, N3), `prioridade`, `sla` (`no_prazo`, `alerta`, `vencido`), `fila_id`, `responsavel_id`, `atribuicao` (`sem_responsavel` ou `com_responsavel`), `empresa_cliente_id`, `numero` (número exato do chamado; aceita `123` ou `#123`), `cliente_id_externo` (`id_externo` de quem abriu o chamado), `empresa_id_externo` (`id_externo` da empresa cliente), `categoria_id`, `situacao` (`abertos`: tudo que não está Fechado, inclusive Resolvido; `fechados`: só Fechado), `criado_de` e `criado_ate` (data ISO 8601), `expectativa_de` e `expectativa_ate` (data `AAAA-MM-DD`; filtram por `expectativa_cliente_em`, com os dois extremos incluídos), `busca` (trecho do assunto ou número, com ou sem `#`), `ordenar` (aceita também `expectativa_cliente_em`), `pagina`, `por_pagina`.
 - Requisição: `curl "$BASE/tickets?status=novo&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "dados": [<objeto chamado>], "pagina": 1, "por_pagina": 25, "total": 1 }`
@@ -1142,7 +1142,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
   - `eventos` (só para o time): `[{ "id", "tipo", "de", "para", "dados", "autor_id", "autor_nome", "criado_em" }]`. Na atribuição automática, `dados.regra` diz quem escolheu: `carteira` (quem tem cargo de chamados na carteira do cliente) ou `fila`. Os eventos antigos, gravados antes de 17/12/2026, podem ter `pm_da_carteira` ou `pm`
   - `responsavel.cargos` (só para o time): os nomes dos cargos do responsável, quando há responsável
   - `pode_responder` (só para o time): `true` quando quem consulta responde chamados: tem cargo de chamados (Encarregado), seja qual for o papel, ou é o token da conta. É o que a tela deve usar para mostrar ou esconder responder, assumir e resolver
-  - `pode_designar` (só para o time): `true` quando o chamado está aberto (Novo, Em atendimento ou Aguardando cliente) e quem consulta pode escolher o responsável: Gestor, Operador e token da conta (mesmo sem cargo) ou o atendente que tem cargo de chamados. O atendente sem o cargo recebe `false`
+  - `pode_designar` (só para o time): `true` quando o chamado está aberto (Novo, Em atendimento ou Aguardando cliente) e quem consulta pode escolher o responsável: Operador e token da conta (mesmo sem cargo) ou o atendente que tem cargo de chamados. O atendente sem o cargo recebe `false`
   - `designaveis` (só para o time): com `pode_designar` verdadeiro, as pessoas ativas da equipe com cargo de chamados, as da carteira da empresa primeiro e depois por nome: `[{ "id", "nome", "na_carteira": true, "cargos": ["Encarregado"] }]` (`cargos` são nomes). Sem `pode_designar`, lista vazia. Substitui o campo `carteira` (que existiu só entre 17/12/2026 e esta mudança, sem e-mail e com cargos como objetos)
 - O cliente nunca recebe notas internas, nem os anexos delas, nem `eventos`, nem `pode_responder`, `pode_designar` e `designaveis`, nem `autor_cargos` e `responsavel.cargos`. Do cliente, só vê anexos ligados a mensagens e os que ele mesmo enviou e ainda não ligou.
 - Erros: `404`.
@@ -1171,7 +1171,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
 
 ### PATCH /tickets/{id}
 
-- Perfis: atendente, gestor, sistema. Cliente: `409 transicao_invalida` se enviar `status`; `403` nos demais casos. **Cargo de chamados** (desde 17/12/2026): o atendente (perfil `atendente`: papel sem permissão de administração) precisa de cargo de chamados em qualquer PATCH, senão `403 sem_permissao` ("Só quem tem o cargo Encarregado responde chamados."). Gestor, Operador e token da conta mudam nível, prioridade, responsável e fecham o chamado sem o cargo; mas **mudar o status** para Em atendimento ou Aguardando cliente exige o cargo de qualquer um deles (token da conta passa).
+- Perfis: atendente, gestor, sistema. Cliente: `409 transicao_invalida` se enviar `status`; `403` nos demais casos. **Cargo de chamados** (desde 17/12/2026): o atendente (perfil `atendente`: papel sem permissão de administração) precisa de cargo de chamados em qualquer PATCH, senão `403 sem_permissao` ("Só quem tem o cargo Encarregado responde chamados."). Operador e token da conta mudam nível, prioridade, responsável e fecham o chamado sem o cargo; mas **mudar o status** para Em atendimento ou Aguardando cliente exige o cargo de qualquer um deles (token da conta passa).
 - Corpo (todos opcionais, pode combinar):
 
 | Campo | Regra |
@@ -1179,7 +1179,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
 | `status` | Só `em_atendimento` (de Novo), `aguardando_cliente` (de Em atendimento) ou `fechado` (de aberto ou Resolvido; exige `motivo` e a permissão `chamados.encerrar`, que o token da conta tem) |
 | `nivel` | Escala o chamado. Exige `motivo`. Mesmas regras de `POST /tickets/{id}/escalar` |
 | `prioridade` | Só ordena a fila; não muda o prazo. Quem quer mais prazo usa `POST /tickets/{id}/prorrogar` |
-| `responsavel_id` | Alguém ativo da equipe **com cargo de chamados**, ou `null` para tirar. Quem não tem o cargo recebe `400` no campo `responsavel_id` ("Escolha alguém ativo da equipe com o cargo Encarregado."). O atendente só mexe se o chamado é dele, está sem responsável, ou é da fila ou da carteira do cliente (senão `403`: "Este chamado não é da sua fila nem da sua carteira de clientes."). Gestor, Operador e token da conta atribuem a qualquer pessoa com cargo de chamados. A lista de quem pode ser escolhido vem em `designaveis`, em `GET /tickets/{id}`. O banco também confere (gatilho): se o chamado já tinha responsável sem o cargo, ele continua até alguém passar adiante |
+| `responsavel_id` | Alguém ativo da equipe **com cargo de chamados**, ou `null` para tirar. Quem não tem o cargo recebe `400` no campo `responsavel_id` ("Escolha alguém ativo da equipe com o cargo Encarregado."). O atendente só mexe se o chamado é dele, está sem responsável, ou é da fila ou da carteira do cliente (senão `403`: "Este chamado não é da sua fila nem da sua carteira de clientes."). Operador e token da conta atribuem a qualquer pessoa com cargo de chamados. A lista de quem pode ser escolhido vem em `designaveis`, em `GET /tickets/{id}`. O banco também confere (gatilho): se o chamado já tinha responsável sem o cargo, ele continua até alguém passar adiante |
 | `motivo` | Até 2000 caracteres |
 
 Campos que não estão na tabela são ignorados. Em especial, `expectativa_cliente_em` e as datas do SLA não mudam por aqui.
@@ -1200,7 +1200,7 @@ Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `doc
 
 ### POST /tickets/{id}/escalar
 
-- Perfis: atendente (com cargo de chamados), gestor, sistema. Gestor, Operador e token da conta escalam sem o cargo; o atendente sem cargo recebe `403`.
+- Perfis: atendente (com cargo de chamados), gestor, sistema. Operador e token da conta escalam sem o cargo; o atendente sem cargo recebe `403`.
 - Corpo: `nivel` (`N1`, `N2` ou `N3`, obrigatório), `motivo` (obrigatório, até 2000).
 - Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/escalar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nivel": "N2", "motivo": "Depende de ajuste na integração" }'`
 - Resposta `200`: objeto chamado.
@@ -1211,7 +1211,7 @@ Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `doc
 
 Desde 17/12/2026. Muda o prazo do chamado para uma data maior, guardando o prazo original e o motivo. Não confunda com `expectativa_cliente_em`, que é o desejo do cliente e não muda.
 
-- Perfis: o **responsável** pelo chamado, o Operador (papel `Dono`) e o token da conta. Outro atendente, o Gestor e o cliente recebem `403 sem_permissao`. Quem não vê o chamado recebe `404`.
+- Perfis: o **responsável** pelo chamado, o Operador (papel `Dono`) e o token da conta. Outro colaborador e o cliente recebem `403 sem_permissao`. Quem não vê o chamado recebe `404`.
 - Corpo:
 
 | Campo | Obrigatório | Regra |
@@ -1430,10 +1430,11 @@ O que vira trâmite:
 
 - Perfis: sistema.
 - Corpo, por item: `id_externo`, `nome`, `email`, `perfil` (`cliente`, `atendente`, `gestor`), `empresa_id_externo` (obrigatório para cliente; a empresa já precisa estar sincronizada), `ativo` (padrão `true`).
-- E-mail: validado e gravado sem espaços e em minúsculas. Perfil: a plataforma de origem só define se a pessoa é cliente ou do time. Para quem já é do time, o perfil e o papel do Ticket são mantidos; cliente que passa a ser do time entra como atendente (sem papel); quem vira cliente perde o papel e sai de todas as filas.
+- E-mail: validado e gravado sem espaços e em minúsculas. Perfil: a plataforma de origem só define se a pessoa é cliente ou do time. Para quem já é do time, o perfil e o papel do Ticket são mantidos; cliente que passa a ser do time entra como atendente (Colaborador); quem vira cliente perde o papel e sai de todas as filas. O perfil `gestor` é aceito, mas cria Colaborador (a resposta traz perfil `atendente`; decisão 0022).
+- Proteção do Operador (18/12/2026): item com `ativo: false` ou `perfil: "cliente"` para o Operador ativo da conta (mesmo `id_externo`) responde `409 dono_protegido`. Na sincronização em lote, esse erro recusa o **lote inteiro**. Sincronizar nome e e-mail do Operador continua valendo. Para desativar ou rebaixar o Operador, transfira o papel antes (`POST /equipe/transferir-dono`).
 - Requisição: `curl -X POST $BASE/usuarios -H "Authorization: Bearer $TOKEN_CONTA" -H "Content-Type: application/json" -d '{ "id_externo": "u-100", "nome": "Maria Cliente", "email": "maria@exemplo.com", "perfil": "cliente", "empresa_id_externo": "emp-001" }'`
 - Resposta `200`: `{ "dados": [{ "id": "…", "id_externo": "u-100", "nome": "Maria Cliente", "email": "maria@exemplo.com", "perfil": "cliente", "empresa_cliente_id": "…", "ativo": true }] }`
-- Erros: `400 validacao` (inclui `email` inválido), `400 empresa_nao_sincronizada`, `403 sem_permissao`.
+- Erros: `400 validacao` (inclui `email` inválido), `400 empresa_nao_sincronizada`, `403 sem_permissao`, `409 dono_protegido` (o item desativaria ou viraria cliente o Operador ativo).
 
 ### GET /usuarios/{id}/exportacao
 
@@ -1462,7 +1463,8 @@ O que vira trâmite:
 - Requisição: `curl -X POST $BASE/usuarios/2b7e1c3a-0000-4000-8000-000000000002/anonimizar -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "id": "…", "nome": "Usuário anonimizado 2b7e1c3a", "email": "anonimizado+2b7e1c3a@anonimizado.invalid", "ativo": false, "observacao": "…" }`
 - O que faz: troca nome, e-mail e `id_externo` e desativa o usuário. Troca também o destinatário (`para`) em `email_envios` e o remetente (`de`) em `emails_recebidos`. O texto das mensagens e dos chamados **não** muda, e os chamados continuam no histórico. O log registra só conta, usuário e quem pediu, sem dados pessoais.
-- Erros: `403 sem_permissao`, `404`, `409 transicao_invalida` (usuário já anonimizado).
+- Proteção do Operador (18/12/2026): anonimizar o Operador ativo responde `409 dono_protegido`. Transfira o papel de Operador antes.
+- Erros: `403 sem_permissao`, `404`, `409 transicao_invalida` (usuário já anonimizado), `409 dono_protegido` (o usuário é o Operador ativo).
 
 > A confirmar: o texto das mensagens e dos chamados do usuário pode conter dados pessoais, e a anonimização não os remove. Falta decidir se isso basta para a LGPD.
 
@@ -1502,7 +1504,7 @@ Cada recurso tem: `GET /recurso` (lista, `{ "dados": [...] }`), `POST /recurso` 
 ### GET /filas/{id}/membros, POST /filas/{id}/membros, DELETE /filas/{id}/membros/{usuario_id}
 
 - Perfis: GET time; POST e DELETE com `admin.estrutura` (e token da conta).
-- Corpo do POST: `usuario_id` (atendente ou gestor ativo). Se já foi membro, reativa.
+- Corpo do POST: `usuario_id` (alguém ativo da equipe: Colaborador ou Operador). Se já foi membro, reativa. Fora disso, `400` no campo `usuario_id` ("Membro precisa ser alguém ativo da equipe.").
 - Requisição: `curl -X POST $BASE/filas/<fila_id>/membros -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "usuario_id": "…" }'`
 - Respostas: GET `200 { "dados": [{ "id", "nome", "email", "perfil", "ativo" }] }`; POST `201 { "fila_id", "usuario_id", "ativo": true }`; DELETE `204`.
 - Erros: `400 validacao`, `403 sem_permissao`, `404` (fila ou membro).
@@ -1536,7 +1538,7 @@ Sistema completo, fase 1 (decisão 0009). Código em `servidor/rotas/fase1.js`. 
 
 ### PUT /me/status
 
-- Perfis: time com usuário (atendente e gestor). Token da conta: `403`.
+- Perfis: time com usuário (Colaborador e Operador). Token da conta: `403`.
 - Corpo: `status` (`online`, `pausa` ou `offline`) e `motivo` (só para `pausa`, até 60 caracteres; padrão "Pausa").
 - Requisição: `curl -X PUT $BASE/me/status -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "status": "pausa", "motivo": "Almoço" }'`
 - Resposta `200`: `{ "status": "pausa", "motivo": "Almoço" }`. Fecha a pausa aberta e, se o novo status é `pausa`, abre outra.
@@ -1574,23 +1576,25 @@ Sistema completo, fase 1 (decisão 0009). Código em `servidor/rotas/fase1.js`. 
 - Resposta `200`: `{ "dados": [{ "id": "…", "usuario_id": "…", "usuario_nome": "Ana Atendente", "motivo": "Almoço", "inicio": "…", "fim": null, "minutos": 42 }] }`. Últimas 200 pausas; `fim` nulo é pausa em andamento.
 - Erros: `403 sem_permissao`.
 
-### GET, POST /admin/papeis e PUT, DELETE /admin/papeis/{id}
+### GET /admin/papeis e PUT /admin/papeis/{id}
 
-- Perfis: permissão `admin.equipe`.
-- Corpo do POST: `nome` (obrigatório), `descricao`, `permissoes` (lista de chaves válidas). O PUT aceita os mesmos campos; em papel padrão o nome não muda.
-- Limite de concessão: quem não é o token da conta só concede permissões que o próprio papel já tem (no POST e no PUT), e não edita nem apaga papel que tenha permissões que ele não tem.
-- Papel Dono (Operador, login próprio): o PUT não tira nenhuma das 18 permissões dele (`409 conflito`, "O Operador mantém todas as permissões."). O Dono é um dos papéis padrão e não pode ser apagado. O Gestor também nasce com as 18 permissões, mas as telas e a API reservam ao Operador convidar, desvincular, os acessos de clientes e a ficha da conta.
-- Requisição: `curl -X POST $BASE/admin/papeis -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nome": "Auditor", "permissoes": ["relatorios.ver", "admin.logs"] }'`
-- Resposta: `GET` `200` com `{ "dados": [{ "id": "…", "nome": "Atendente", "descricao": "…", "sistema": true, "permissoes": ["chamados.atender"], "usuarios": 4 }] }` (`usuarios` é quantos usam o papel). `POST` `201` com o papel. `PUT` `200` com o papel. `DELETE` `204`.
-- Erros: `400 validacao` (nome vazio ou chave de permissão inexistente), `403 sem_permissao` (inclui conceder permissão que o seu papel não tem e mexer em papel com permissões que o seu papel não tem), `404` (papel), `409 conflito` (apagar papel padrão; apagar papel com usuários; tirar permissão do Dono (Operador); nome já usado na conta).
+Desde 18/12/2026 (decisão 0022) a conta tem só dois papéis: Dono (Operador) e Atendente (Colaborador). `POST /admin/papeis` e `DELETE /admin/papeis/{id}` saíram: respondem `404` (rota não encontrada). O banco também não deixa a API inserir nem apagar papel.
+
+- Perfis: permissão `admin.equipe` (na prática, o Operador e o token da conta).
+- `GET`: os dois papéis, o Dono primeiro, com `usuarios` (quantas pessoas têm o papel).
+- Corpo do PUT: `permissoes` (lista de chaves válidas) e `descricao`, os dois opcionais. O nome não muda. As permissões do Colaborador valem para **todos** os colaboradores da conta.
+- Regras do PUT: o Dono (Operador) mantém as 18 permissões (`409 conflito`, "O Operador mantém todas as permissões."). O Colaborador não pode receber nenhuma chave `admin.*` (`admin.equipe`, `admin.estrutura`, `admin.conta`, `admin.logs`): `400 validacao` no campo `permissoes` ("As permissões de administração são só do Operador."). O banco repete a regra (`papeis_gestao_so_do_operador`).
+- Requisição: `curl -X PUT $BASE/admin/papeis/0b1f0c52-0000-4000-8000-000000000004 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "permissoes": ["chamados.atender", "chat.atender", "clientes.ver", "relatorios.ver"] }'`
+- Resposta: `GET` `200` com `{ "dados": [{ "id": "…", "nome": "Atendente", "descricao": "Colaborador: o cargo diz se responde contatos, chamados ou os dois.", "sistema": true, "permissoes": ["chamados.atender", "chat.atender", "clientes.ver"], "usuarios": 4 }] }`. `PUT` `200` com o papel.
+- Erros: `400 validacao` (`permissoes` não é lista, tem chave inexistente, ou tem chave `admin.*` para o Colaborador), `403 sem_permissao`, `404` (papel), `409 conflito` (tirar permissão do Dono).
 
 ### GET, POST /admin/equipe e PATCH /admin/equipe/{id}
 
 - Perfis: permissão `admin.equipe`.
-- Corpo do POST: `nome` e `email` (obrigatórios), `papel_id`, `filas` (lista de ids de fila), `id_externo` (o `sub` do SSO; se faltar, usa o e-mail). O PATCH aceita `ativo`, `papel_id` e `filas` (troca a lista inteira).
+- Corpo do POST: `nome` e `email` (obrigatórios), `papel_id` (opcional; sem ele, a pessoa entra como Colaborador), `filas` (lista de ids de fila), `id_externo` (o `sub` do SSO; se faltar, usa o e-mail). O PATCH aceita `ativo`, `papel_id` e `filas` (troca a lista inteira).
 - E-mail do POST: validado e gravado sem espaços e em minúsculas (`400` no campo `email`). Nome vazio dá `400` no campo `nome`.
-- Limites de quem administra: só atribui papel cujas permissões o próprio papel tem; não ativa, desativa nem troca o papel de usuário que tenha permissões que ele não tem; ninguém troca o próprio papel. O token da conta pode tudo.
-- O `perfil` do usuário segue o papel: `gestor` se o papel tem `admin.equipe`, `admin.estrutura` ou `admin.conta`; senão `atendente`.
+- Limite: ninguém troca o próprio papel (`403`). Como só existe o papel Colaborador para atribuir (o Dono não se atribui por aqui), o `PATCH` com `papel_id` hoje só confirma o Colaborador. As regras antigas de "só concede o que o próprio papel tem" saíram junto com os papéis intermediários.
+- O `perfil` do usuário segue o papel, calculado pelo gatilho `usuarios_papel_padrao`: `gestor` só para o Dono; o resto é `atendente`. O `POST` grava sempre `atendente`.
 - Papel Dono (Operador, login próprio): não se atribui por aqui (`409 conflito`, "O papel de Operador só muda pela transferência."; use `POST /equipe/transferir-dono`). Desativar o Dono ou trocar o papel dele dá `409 dono_protegido`. Para tirar alguém da equipe com a regra de hierarquia, use `POST /equipe/{id}/desvincular`. Reativar (`ativo: true`) alguém que já entrou na equipe de outra empresa dá `409 equipe_em_outra_empresa`.
 - Requisição: `curl -X PATCH $BASE/admin/equipe/3b7e0000-0000-4000-8000-000000000003 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "ativo": false }'`
 - Resposta: `GET` `200` com `{ "dados": [{ "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "perfil": "atendente", "papel_id": "…", "papel_nome": "Atendente", "ativo": true, "status": "online", "filas": ["…"], "cargos": [{ "id": "…", "nome": "Project Manager" }], "ultimo_acesso_em": "…", "chamados_abertos": 3, "chats_ativos": 1, "limite_chats": 3 }] }`. `POST` `201` e `PATCH` `200` devolvem o usuário nesse formato. `cargos` (desde 17/12/2026) é a lista de cargos da pessoa, vazia para quem ainda não tem; quem define é `PUT /equipe/{id}/cargos`.
@@ -2179,7 +2183,7 @@ Os tipos de notificação que viram e-mail estão em `docs/arquitetura.md` (seç
 
 > **Parte destas rotas já existe no back-end real (fase 1, seção "Papéis, equipe, políticas e avaliações"; fase 2, seção "Chat ao vivo e chatbots"; fase 3, seção "Indicadores e relatórios").** As demais existem só na API de demonstração em memória (`web/src/demo/rotasSistema.js`) e são o contrato proposto para o back-end. Os formatos de resposta estão em `web/src/api/tiposSistema.js`. Decisão em `docs/decisoes/0009-sistema-completo-prototipo.md`.
 
-A permissão exigida é uma das 18 chaves da matriz de papéis (ex.: `relatorios.ver`). Quando falta a permissão, a API responde `403 sem_permissao`.
+A permissão exigida é uma das 18 chaves das permissões dos papéis (ex.: `relatorios.ver`). Quando falta a permissão, a API responde `403 sem_permissao`.
 
 Já implementadas na fase 1: `GET /equipe/status`, `PUT /me/status`, `GET /pausas`, `GET /avaliacoes`, `POST /tickets/{id}/avaliar`, `GET /tickets/{id}/avaliacao`, `/admin/equipe`, `/admin/papeis`, `/admin/conta`, `/admin/politicas`, `/admin/seguranca`, `/admin/chat-config`, `/admin/inativos`, `/admin/auditoria` e `/admin/log-acessos`. As outras linhas da tabela continuam só no protótipo. Já implementada a base de conhecimento (seção "Base de conhecimento (FAQ) por produto"): `/produtos`, `/artigos` e `PUT /empresas-clientes/{id}/produtos`. Também já implementadas na fase 2 (seção "Chat ao vivo e chatbots"): todas as rotas de chat e de chatbots. As avaliações de chat entram em `GET /avaliacoes`. Já implementadas na fase 3 (seção "Indicadores e relatórios"): `/painel`, `/inicio`, `/inicio/contadores`, `/relatorios/*`, `/relatorios-personalizados/*`, `/exportar/{chave}` e `GET /equipe/{id}/atividade`.
 
@@ -2200,7 +2204,7 @@ Já implementadas na fase 1: `GET /equipe/status`, `PUT /me/status`, `GET /pausa
 | Clientes | `GET`, `POST /clientes`, `PATCH /clientes/{id}`, `POST /clientes/importar` | Cadastro e importação CSV | `clientes.ver`, `clientes.editar` |
 | Empresas | `GET`, `POST /empresas`, `PATCH /empresas/{id}` | Cadastro de empresas | `clientes.ver`, `clientes.editar` |
 | Administração | `GET`, `POST`, `PATCH /admin/equipe` | Usuários e acessos (papel, ativo, filas) | `admin.equipe` |
-| Administração | `GET`, `POST /admin/papeis`, `PUT`, `DELETE /admin/papeis/{id}` | Papéis e permissões | `admin.equipe` |
+| Administração | `GET /admin/papeis`, `PUT /admin/papeis/{id}` | Papéis e permissões (só os dois papéis; sem criar nem apagar) | `admin.equipe` |
 | Administração | `GET`, `PUT /admin/conta`, `/admin/politicas`, `/admin/email`, `/admin/seguranca` | Dados da conta, políticas (8 abas), e-mail e segurança | `admin.conta` |
 | Administração | `GET`, `PUT /admin/chat-config`, `/admin/inativos` | Chat e chamados inativos | `admin.estrutura` |
 | Administração | `GET /admin/email/recebidos`, `/enviados`, `/modelos`; `PUT /admin/email/modelos`; `POST /admin/email/simular-recebimento` | Caixa de entrada, logs e modelos de e-mail (protótipo; a rota real de e-mails recusados é `GET /emails-recebidos`, seção "Resposta por e-mail") | `admin.conta` |

@@ -2,56 +2,56 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-    criarLimitador, expiraEm, expirado, gerarTokenConvite, linkConvite, motivoErroAuth, nivelPapel, papeisConvidaveis,
+    criarLimitador, expiraEm, expirado, gerarTokenConvite, linkConvite, motivoErroAuth, nivelPapel, PAPEIS_DA_CONTA, papeisConvidaveis, perfilDoPapel,
     podeConvidar, podeDesvincular, podeGerirClientes, rotuloPapel, slugDaEmpresa, tokenConviteValido,
     validarEmpresaNova, validarSenha, vinculosDoTipo,
 } from "../../compartilhado/acesso.js";
+import { PERMS_SO_OPERADOR, permissoesPorPerfil } from "../../compartilhado/permissoes.js";
 
-test("hierarquia: Dono > demais; token da conta acima de todos; não há Administrador", () => {
+test("só existem dois papéis: Dono (Operador) e Atendente (Colaborador)", () => {
+    assert.deepEqual(PAPEIS_DA_CONTA, ["Dono", "Atendente"]);
+});
+
+test("hierarquia: Dono > Colaborador; token da conta acima de todos", () => {
     assert.equal(nivelPapel("Dono"), 2);
-    for (const p of ["Administrador", "Gestor", "Supervisor", "Atendente", "Papel da conta", null])
+    for (const p of ["Atendente", null])
         assert.equal(nivelPapel(p), 1, String(p));
     assert.equal(nivelPapel(null, true), 3);
 });
 
-test("Dono convida qualquer papel abaixo; nunca outro Dono", () => {
+test("Dono convida só Colaborador; papel que não existe mais e outro Dono são recusados", () => {
     assert.equal(podeConvidar("Dono", "Atendente"), true);
-    assert.equal(podeConvidar("Dono", "Gestor"), true);
-    assert.equal(podeConvidar("Dono", "Supervisor"), true);
-    assert.equal(podeConvidar("Dono", "Dono"), false);
+    for (const alvo of ["Dono", "Gestor", "Supervisor", "Papel da conta", null])
+        assert.equal(podeConvidar("Dono", alvo), false, String(alvo));
 });
 
-test("Colaborador, Gestor e Supervisor não convidam ninguém", () => {
-    for (const ator of ["Atendente", "Gestor", "Supervisor"])
-        assert.equal(podeConvidar(ator, "Atendente"), false, ator);
+test("Colaborador não convida ninguém", () => {
+    assert.equal(podeConvidar("Atendente", "Atendente"), false);
 });
 
-test("token da conta convida qualquer papel, menos Dono", () => {
-    assert.equal(podeConvidar(null, "Gestor", true), true);
+test("token da conta convida Colaborador, nunca Dono", () => {
+    assert.equal(podeConvidar(null, "Atendente", true), true);
     assert.equal(podeConvidar(null, "Dono", true), false);
 });
 
 test("papeisConvidaveis filtra a lista pelo papel de quem convida", () => {
-    const papeis = ["Dono", "Gestor", "Supervisor", "Atendente"].map((nome) => ({ nome }));
-    assert.deepEqual(papeisConvidaveis("Dono", papeis).map((p) => p.nome), ["Gestor", "Supervisor", "Atendente"]);
-    assert.deepEqual(papeisConvidaveis("Gestor", papeis), []);
+    const papeis = ["Dono", "Atendente"].map((nome) => ({ nome }));
+    assert.deepEqual(papeisConvidaveis("Dono", papeis).map((p) => p.nome), ["Atendente"]);
     assert.deepEqual(papeisConvidaveis("Atendente", papeis), []);
 });
 
 test("desvincular: só o Dono, para baixo; Dono protegido; ninguém desvincula a si mesmo", () => {
     assert.equal(podeDesvincular("Dono", "Atendente"), true);
-    assert.equal(podeDesvincular("Dono", "Gestor"), true);
     assert.equal(podeDesvincular("Dono", "Dono"), false);
     assert.equal(podeDesvincular(null, "Dono", { sistema: true }), false);
-    assert.equal(podeDesvincular(null, "Gestor", { sistema: true }), true);
+    assert.equal(podeDesvincular(null, "Atendente", { sistema: true }), true);
     assert.equal(podeDesvincular("Dono", "Atendente", { mesmoUsuario: true }), false);
-    assert.equal(podeDesvincular("Gestor", "Atendente"), false);
+    assert.equal(podeDesvincular("Atendente", "Atendente"), false);
 });
 
 test("convidar clientes: só Dono e token da conta", () => {
     assert.equal(podeGerirClientes("Dono"), true);
-    assert.equal(podeGerirClientes("Gestor"), false);
-    assert.equal(podeGerirClientes("Administrador"), false);
+    assert.equal(podeGerirClientes("Atendente"), false);
     assert.equal(podeGerirClientes(null, true), true);
 });
 
@@ -150,9 +150,13 @@ test("motivoErroAuth reconhece os formatos do Supabase Auth", () => {
     assert.equal(motivoErroAuth(500, null), "outro");
 });
 
-test("perfilDoPapel: administração vira gestor; o resto, atendente", async () => {
-    const { perfilDoPapel } = await import("../../compartilhado/acesso.js");
-    assert.equal(perfilDoPapel(["chamados.atender", "admin.equipe"]), "gestor");
-    assert.equal(perfilDoPapel(["chamados.atender", "chat.atender"]), "atendente");
+test("perfilDoPapel: só o Dono tem o perfil que administra", () => {
+    assert.equal(perfilDoPapel("Dono"), "gestor");
+    assert.equal(perfilDoPapel("Atendente"), "atendente");
     assert.equal(perfilDoPapel(undefined), "atendente");
+});
+
+test("permissões de administração são só do Operador", () => {
+    assert.deepEqual(PERMS_SO_OPERADOR, ["admin.equipe", "admin.estrutura", "admin.conta", "admin.logs"]);
+    assert.ok(permissoesPorPerfil("atendente").every((p) => !PERMS_SO_OPERADOR.includes(p)));
 });

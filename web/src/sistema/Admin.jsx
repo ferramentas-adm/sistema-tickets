@@ -1,13 +1,13 @@
 // Administração: usuários e acessos, papéis e permissões, estrutura dos chamados, atendimento online
 // (chat, chatbots, equipe e pausas), canais, integrações e auditoria (submenu).
 import { ChevronDown } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { rotuloPapel } from "../../../compartilhado/acesso.js";
-import { PERMS_ADMINISTRACAO } from "../../../compartilhado/permissoes.js";
+import { PERMS_ADMINISTRACAO, PERMS_SO_OPERADOR } from "../../../compartilhado/permissoes.js";
 import { PERMISSOES } from "../api/tiposSistema";
 import { Aviso, Cabecalho, Carregando, MensagemErro } from "../componentes/comuns";
 import { useCarregar, useSuporte } from "../contexto";
-import { Configuracoes } from "../telas/gestor/Configuracoes";
+import { Configuracoes } from "../telas/operador/Configuracoes";
 import { dataHora, relativo } from "../util/formato";
 import { AssuntosContato } from "./AssuntosContato";
 import { EquipeChat } from "./Chat";
@@ -66,7 +66,7 @@ function EscolhaCargos({ cargos, valor, onChange }) {
 
 const SITUACAO_CONVITE = { pendente: "Pendente", aceito: "Aceito", revogado: "Revogado", vencido: "Vencido" };
 
-/** Convites de equipe por e-mail (link de 7 dias). Só o Operador da conta (papel Dono) convida, para qualquer papel abaixo dele. */
+/** Convites de equipe por e-mail (link de 7 dias). Só o Operador da conta (papel Dono) convida, e sempre Colaboradores. */
 function Convites({ cargos, aoMudar }) {
     const { api } = useSuporte();
     const lista = useCarregar(() => api.get("/equipe/convites"), []);
@@ -74,7 +74,7 @@ function Convites({ cargos, aoMudar }) {
     const [criado, setCriado] = useState(null);
     const [copiado, setCopiado] = useState(false);
     const { rodar, feedback } = useAcao(() => { lista.recarregar(); aoMudar?.(); });
-    const papeis = lista.dados?.papeis_convidaveis ?? [];
+    const podeConvidar = !!lista.dados?.papeis_convidaveis.length;
     const pendentes = (lista.dados?.dados ?? []).filter((c) => c.situacao === "pendente");
     async function convidar(e) {
         e.preventDefault();
@@ -91,7 +91,7 @@ function Convites({ cargos, aoMudar }) {
     return (<section className="cartao">
       <header className="cartao-topo">
         <div><h2>Convites</h2><p className="discreto">A pessoa recebe um link por e-mail, válido por 7 dias. Quem já tem login só entra; quem não tem cria a senha.</p></div>
-        {papeis.length > 0 && !novo && <button type="button" className="botao-principal" onClick={() => setNovo({ email: "", nome: "", cargo_ids: [], papel_id: papeis.find((p) => p.nome === "Atendente")?.id ?? papeis[0].id })}><Icone nome="mais"/> Convidar por e-mail</button>}
+        {podeConvidar && !novo && <button type="button" className="botao-principal" onClick={() => setNovo({ email: "", nome: "", cargo_ids: [] })}><Icone nome="mais"/> Convidar colaborador</button>}
       </header>
       {feedback}
       {criado && (<div className="aviso aviso-info" role="status">
@@ -103,15 +103,14 @@ function Convites({ cargos, aoMudar }) {
           <div className="linha-campos">
           <label className="campo"><span>E-mail</span><input type="email" required value={novo.email} onChange={(e) => setNovo({ ...novo, email: e.target.value })}/></label>
           <label className="campo"><span>Nome (opcional)</span><input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })}/></label>
-          <label className="campo"><span>Papel</span><select value={novo.papel_id} onChange={(e) => setNovo({ ...novo, papel_id: e.target.value })}>{papeis.map((p) => <option key={p.id} value={p.id}>{p.rotulo}</option>)}</select></label>
           </div>
           <EscolhaCargos cargos={cargos} valor={novo.cargo_ids} onChange={(cargo_ids) => setNovo({ ...novo, cargo_ids })}/>
           <div className="acoes"><button type="button" className="botao-secundario" onClick={() => setNovo(null)}>Cancelar</button><button type="submit" className="botao-principal" disabled={!novo.cargo_ids.length}>Enviar convite</button></div>
         </form>)}
-      {papeis.length === 0 && <p className="discreto">Só o Operador da conta convida pessoas para a equipe.</p>}
+      {lista.dados && !podeConvidar && <p className="discreto">Só o Operador da conta convida pessoas para a equipe.</p>}
       {pendentes.length > 0 && (<div className="tabela-rolagem"><table className="tabela">
-          <thead><tr><th>E-mail</th><th>Papel</th><th>Cargos</th><th>Convidado por</th><th>Vence</th><th>Situação</th><th /></tr></thead>
-          <tbody>{pendentes.map((c) => (<tr key={c.id}><td>{c.nome ? <><strong>{c.nome}</strong><br /></> : null}<small className="discreto">{c.email}</small></td><td>{c.papel_rotulo}</td><td className="discreto">{c.cargos?.map((g) => g.nome).join(", ") || "—"}</td>
+          <thead><tr><th>E-mail</th><th>Cargos</th><th>Convidado por</th><th>Vence</th><th>Situação</th><th /></tr></thead>
+          <tbody>{pendentes.map((c) => (<tr key={c.id}><td>{c.nome ? <><strong>{c.nome}</strong><br /></> : null}<small className="discreto">{c.email}</small></td><td className="discreto">{c.cargos?.map((g) => g.nome).join(", ") || "—"}</td>
               <td className="discreto">{c.convidado_por ?? "—"}</td><td className="discreto">{dataHora(c.expira_em, FUSO)}</td><td>{SITUACAO_CONVITE[c.situacao]}</td>
               <td><button type="button" className="botao-link" onClick={() => rodar(() => api.apagar(`/equipe/convites/${c.id}`), "Convite revogado.")}>Revogar</button></td></tr>))}</tbody>
         </table></div>)}
@@ -130,7 +129,7 @@ export function Equipe() {
         await rodar(() => api.post(`/equipe/${u.id}/desvincular`, {}), "Pessoa desvinculada.");
     }
     async function transferirDono(u) {
-        if (!window.confirm(`Transferir o papel de Operador para ${u.nome}? Você passa a ser Gestor.`))
+        if (!window.confirm(`Transferir o papel de Operador para ${u.nome}? Você passa a ser Colaborador e deixa de fazer a gestão.`))
             return;
         await rodar(async () => {
             await api.post("/equipe/transferir-dono", { usuario_id: u.id });
@@ -138,7 +137,6 @@ export function Equipe() {
         }, "Papel de Operador transferido.");
     }
     const lista = useCarregar(() => api.get("/admin/equipe"), []);
-    const papeis = useCarregar(() => api.get("/admin/papeis"), []);
     const filas = useCarregar(() => api.get("/filas"), []);
     // Cargos: o que cada pessoa responde. Só o Operador muda (decisão 0021).
     const cargos = useCarregar(() => api.get("/cargos").catch(() => ({ dados: [] })), []).dados?.dados ?? [];
@@ -154,9 +152,9 @@ export function Equipe() {
     return (<div>
       <div className="secao-topo">
         <div><h2>Usuários e acessos</h2><p className="discreto">{acesso
-            ? "Quem atende, com qual papel e em quais filas. Cada pessoa entra com o próprio e-mail e senha; convide pelo e-mail."
-            : "Quem atende, com qual papel e em quais filas. O login vem do Silva Connect (SSO); aqui você controla o acesso."}</p></div>
-        <button type="button" className={acesso ? "botao-secundario" : "botao-principal"} onClick={() => setNovo({ nome: "", email: "", papel_id: "papel-atendente", filas: [] })}><Icone nome="mais"/> {acesso ? "Novo usuário (SSO)" : "Novo usuário"}</button>
+            ? "O Operador faz a gestão; os colaboradores respondem conforme o cargo. Cada pessoa entra com o próprio e-mail e senha; convide pelo e-mail."
+            : "O Operador faz a gestão; os colaboradores respondem conforme o cargo. O login vem do Silva Connect (SSO); aqui você controla o acesso."}</p></div>
+        <button type="button" className={acesso ? "botao-secundario" : "botao-principal"} onClick={() => setNovo({ nome: "", email: "", filas: [] })}><Icone nome="mais"/> {acesso ? "Novo usuário (SSO)" : "Novo usuário"}</button>
       </div>
       {feedback}
       {semQuem("atende_chamados") && <p className="aviso aviso-atencao" role="status">Ninguém da equipe responde chamados. {souDono ? "Dê o cargo Encarregado a alguém, em Mais, Mudar cargos." : "Peça ao Operador para dar o cargo Encarregado a alguém."}</p>}
@@ -170,7 +168,6 @@ export function Equipe() {
           <div className="linha-campos">
             <label className="campo"><span>Nome</span><input value={novo.nome} required onChange={(e) => setNovo({ ...novo, nome: e.target.value })}/></label>
             <label className="campo"><span>E-mail</span><input type="email" value={novo.email} required onChange={(e) => setNovo({ ...novo, email: e.target.value })}/></label>
-            <label className="campo"><span>Papel</span><select value={novo.papel_id} onChange={(e) => setNovo({ ...novo, papel_id: e.target.value })}>{papeis.dados?.dados.filter((p) => p.nome !== "Dono").map((p) => <option key={p.id} value={p.id}>{rotuloPapel(p.nome)}</option>)}</select></label>
           </div>
           <fieldset><legend>Filas</legend>{filas.dados?.dados.map((f) => (<label key={f.id} className="campo-check"><input type="checkbox" checked={novo.filas.includes(f.id)} onChange={(e) => setNovo({ ...novo, filas: e.target.checked ? [...novo.filas, f.id] : novo.filas.filter((x) => x !== f.id) })}/> {f.nome}</label>))}</fieldset>
           <div className="acoes"><button type="button" className="botao-secundario" onClick={() => setNovo(null)}>Cancelar</button><button type="submit" className="botao-principal">Criar usuário</button></div>
@@ -181,7 +178,7 @@ export function Equipe() {
           <thead><tr><th>Nome</th><th>Papel</th><th>Cargos</th><th>Filas</th><th>Status</th><th className="num">Chamados</th><th className="num">Chats</th><th>Último acesso</th><th /></tr></thead>
           <tbody>{lista.dados?.dados.map((u) => (<tr key={u.id} className={u.ativo ? "" : "inativo"}>
               <td><strong><button type="button" className="botao-link" title="Ver chamados, tratativas e tempos" onClick={() => ir({ nome: "atendente", id: u.id })}>{u.nome}</button></strong>{!u.ativo && <span className="etiqueta status-fechado">Desativado</span>}<br /><small className="discreto">{u.email}</small></td>
-              <td>{u.papel_nome === "Dono" ? <strong>{rotuloPapel("Dono")}</strong> : <select aria-label={`Papel de ${u.nome}`} value={u.papel_id} onChange={(e) => rodar(() => api.patch(`/admin/equipe/${u.id}`, { papel_id: e.target.value }), "Papel alterado.")}>{papeis.dados?.dados.filter((p) => p.nome !== "Dono").map((p) => <option key={p.id} value={p.id}>{rotuloPapel(p.nome)}</option>)}</select>}</td>
+              <td>{u.papel_nome === "Dono" ? <strong>{rotuloPapel("Dono")}</strong> : rotuloPapel(u.papel_nome)}</td>
               <td className="discreto">{u.cargos?.map((g) => g.nome).join(", ") || "Sem cargo"}</td>
               <td className="discreto">{u.filas.map((id) => filas.dados?.dados.find((f) => f.id === id)?.nome).join(", ") || "—"}</td>
               <td><span className={`ponto-status st-${u.status}`}/> {ST[u.status]}</td>
@@ -210,11 +207,12 @@ export function Equipe() {
     </div>);
 }
 
+const PERFIL_TEXTO = { gestor: "Operador", atendente: "Colaborador", cliente: "Cliente" };
 function TabelaLog({ dados }) {
     return (<div className="tabela-rolagem">
       <table className="tabela">
         <thead><tr><th>Quando</th><th>Usuário</th><th>Ação</th><th>IP</th><th>Dispositivo</th><th>Resultado</th></tr></thead>
-        <tbody>{dados.slice(0, 100).map((l) => (<tr key={l.id}><td>{dataHora(l.criado_em, FUSO)}</td><td>{l.usuario_nome} <small className="discreto">({l.perfil})</small></td><td>{l.acao}</td><td className="discreto">{l.ip}</td><td className="discreto">{l.dispositivo}</td>
+        <tbody>{dados.slice(0, 100).map((l) => (<tr key={l.id}><td>{dataHora(l.criado_em, FUSO)}</td><td>{l.usuario_nome} <small className="discreto">({PERFIL_TEXTO[l.perfil] ?? "sem perfil"})</small></td><td>{l.acao}</td><td className="discreto">{l.ip}</td><td className="discreto">{l.dispositivo}</td>
             <td>{l.sucesso ? <span className="etiqueta sla-no_prazo">OK</span> : <span className="etiqueta sla-vencido">Recusado</span>}</td></tr>))}{dados.length === 0 && <tr><td colSpan={6} className="discreto">Nenhum acesso registrado.</td></tr>}</tbody>
       </table>
     </div>);
@@ -222,39 +220,37 @@ function TabelaLog({ dados }) {
 
 // ---------------------------------------------------------------- papéis
 
+/** Os dois papéis da conta. O do Operador é fixo; do Colaborador, o Operador escolhe o que ele vê e faz, menos a administração. */
 export function Papeis() {
     const { api } = useSuporte();
     const lista = useCarregar(() => api.get("/admin/papeis"), []);
     const [editando, setEditando] = useState(null);
     const { rodar, feedback } = useAcao(lista.recarregar);
-    const grupos = useMemo(() => [...new Set(PERMISSOES.map((p) => p.grupo))], []);
     useEffect(() => { if (!editando && lista.dados)
-        setEditando(structuredClone(lista.dados.dados[0])); }, [lista.dados]); // eslint-disable-line react-hooks/exhaustive-deps
+        setEditando(structuredClone(lista.dados.dados.find((p) => p.nome !== "Dono"))); }, [lista.dados]); // eslint-disable-line react-hooks/exhaustive-deps
+    const fixo = editando?.nome === "Dono";
+    const permissoes = PERMISSOES.filter((p) => fixo || !PERMS_SO_OPERADOR.includes(p.chave));
+    const grupos = [...new Set(permissoes.map((p) => p.grupo))];
     return (<div>
       <div className="secao-topo">
-        <div><h2>Papéis e permissões</h2><p className="discreto">Cada usuário tem um papel. O papel define o que ele vê no menu e o que pode fazer.</p></div>
-        <button type="button" className="botao-secundario" onClick={() => rodar(async () => { const p = await api.post("/admin/papeis", { nome: "Novo papel", permissoes: ["chamados.atender"] }); setEditando(p); }, "Papel criado.")}><Icone nome="mais"/> Novo papel</button>
+        <div><h2>Papéis e permissões</h2><p className="discreto">O Operador faz a gestão da conta. O Colaborador atende: o cargo diz o que ele responde, e aqui você escolhe o que todos os colaboradores veem e podem fazer.</p></div>
       </div>
       {feedback}
       <div className="grade-papeis">
         <ul className="lista-papeis">
           {lista.dados?.dados.map((p) => (<li key={p.id}><button type="button" className={editando?.id === p.id ? "ativo" : ""} onClick={() => setEditando(structuredClone(p))}>
-              <strong>{rotuloPapel(p.nome)}</strong><small>{p.usuarios} usuário(s) · {p.permissoes.length} permissões</small>
+              <strong>{rotuloPapel(p.nome)}</strong><small>{p.usuarios} {p.usuarios === 1 ? "pessoa" : "pessoas"} · {p.permissoes.length} permissões</small>
             </button></li>))}
         </ul>
         {editando && (<section className="cartao">
-            <div className="linha-campos">
-              <label className="campo"><span>Nome</span><input value={editando.sistema ? rotuloPapel(editando.nome) : editando.nome} disabled={editando.sistema} onChange={(e) => setEditando({ ...editando, nome: e.target.value })}/></label>
-              <label className="campo"><span>Descrição</span><input value={editando.descricao} onChange={(e) => setEditando({ ...editando, descricao: e.target.value })}/></label>
-            </div>
-            {grupos.map((g) => (<fieldset key={g}><legend>{g}</legend>
-                {PERMISSOES.filter((p) => p.grupo === g).map((p) => (<Chave key={p.chave} rotulo={p.rotulo} valor={editando.permissoes.includes(p.chave)} onChange={(v) => setEditando({ ...editando, permissoes: v ? [...editando.permissoes, p.chave] : editando.permissoes.filter((x) => x !== p.chave) })}/>))}
+            <h2>{rotuloPapel(editando.nome)}</h2>
+            {fixo
+              ? <p className="discreto">O Operador tem todas as permissões, inclusive a administração. Elas não mudam.</p>
+              : <p className="discreto">Vale para todos os colaboradores. Responder contatos e chamados depende do cargo, em Usuários e acessos.</p>}
+            {grupos.map((g) => (<fieldset key={g} disabled={fixo}><legend>{g}</legend>
+                {permissoes.filter((p) => p.grupo === g).map((p) => (<Chave key={p.chave} rotulo={p.rotulo} valor={editando.permissoes.includes(p.chave)} onChange={(v) => setEditando({ ...editando, permissoes: v ? [...editando.permissoes, p.chave] : editando.permissoes.filter((x) => x !== p.chave) })}/>))}
               </fieldset>))}
-            <div className="acoes">
-              {!editando.sistema && <button type="button" className="botao-perigo" onClick={() => rodar(() => api.apagar(`/admin/papeis/${editando.id}`), "Papel apagado.").then(() => setEditando(null))}>Apagar papel</button>}
-              <span className="espaco"/>
-              <button type="button" className="botao-principal" onClick={() => rodar(() => api.put(`/admin/papeis/${editando.id}`, editando), "Permissões salvas. Valem no próximo acesso do usuário.")}>Salvar permissões</button>
-            </div>
+            {!fixo && <div className="acoes"><button type="button" className="botao-principal" onClick={() => rodar(() => api.put(`/admin/papeis/${editando.id}`, { permissoes: editando.permissoes }), "Permissões salvas. Valem para todos os colaboradores.")}>Salvar permissões</button></div>}
           </section>)}
       </div>
     </div>);
@@ -268,13 +264,13 @@ const POLITICAS = {
             ["cliente.pode_definir_prioridade", "Cliente pode escolher a prioridade ao abrir"],
             ["cliente.pode_encerrar", "Cliente pode encerrar o chamado sem a resolução do time"],
         ] },
-    atendentes: { titulo: "Atendentes e gestores", descricao: "Regras de operação do time.", campos: [
-            ["atendente.ve_todas_filas", "Atendentes veem chamados de todas as filas (não só das suas)"],
-            ["atendente.pode_transferir_chat", "Atendentes podem transferir conversas do chat"],
-            ["atendente.pode_encerrar_chamado", "Atendentes podem encerrar chamados (hoje só gestor)"],
-            ["atendente.aprovacao_gestor_para_encerrar", "Encerramento manual precisa da aprovação de um gestor"],
+    atendentes: { titulo: "Colaboradores", descricao: "Regras de operação do time.", campos: [
+            ["atendente.ve_todas_filas", "Colaboradores veem chamados de todas as filas (não só das suas)"],
+            ["atendente.pode_transferir_chat", "Colaboradores podem transferir conversas do chat"],
+            ["atendente.pode_encerrar_chamado", "Colaboradores podem encerrar chamados (hoje só o Operador)"],
+            ["atendente.aprovacao_gestor_para_encerrar", "Encerramento manual precisa da aprovação do Operador"],
             ["atendente.justificar_prazo_vencido", "Exigir justificativa ao resolver com o prazo vencido"],
-            ["atendente.email_ao_ser_atribuido", "Enviar e-mail ao atendente quando um chamado for atribuído a ele"],
+            ["atendente.email_ao_ser_atribuido", "Enviar e-mail ao colaborador quando um chamado for atribuído a ele"],
             ["atendente.cronometro", "Usar cronômetro para registrar o tempo de trabalho"],
         ] },
     "email-chamados": { titulo: "Chamados por e-mail", descricao: "Como e-mails recebidos viram chamados.", campos: [

@@ -49,7 +49,7 @@ export function Kanban({ parametros }) {
     }
 
     return (<>
-      <p className="discreto">Arraste os cartões entre as colunas (ou use o menu do cartão). As regras são as mesmas do chamado: resolver pede a mensagem de solução, e encerrar direto é só para gestor.</p>
+      <p className="discreto">Arraste os cartões entre as colunas (ou use o menu do cartão). As regras são as mesmas do chamado: resolver pede a mensagem de solução, e encerrar direto é só para quem pode encerrar chamados.</p>
       <MensagemErro erro={erro}/><Aviso texto={ok} tipo="sucesso"/>
       {resolver && (<form className="cartao painel-acao" onSubmit={async (e) => {
                 e.preventDefault();

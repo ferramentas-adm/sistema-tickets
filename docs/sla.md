@@ -20,7 +20,7 @@ Nome do nível e código: Básico (N1), Intermediário (N2) e Avançado (N3). Ve
 - Reabertura recomeça o relógio do nível atual.
 - A **data esperada pelo cliente** (`expectativa_cliente_em`) é só informação. Não entra na conta do prazo, do alerta nem do vencimento.
 - O prazo pode ser **prorrogado** pelo responsável pelo chamado ou pelo Operador, com justificativa. A prorrogação guarda o prazo original. Veja "Prorrogação do prazo".
-- Alertas ao responsável e ao gestor ao atingir o percentual da política (80% no seed) e no vencimento.
+- Alertas ao responsável e ao Operador ao atingir o percentual da política (80% no seed) e no vencimento.
 
 ## Como o cálculo funciona
 
@@ -50,7 +50,7 @@ Todas estão no schema `tickets`. As que recebem `p_agora` aceitam um instante f
 | `sla_retomar(ticket, p_agora, autor)` | Retoma o relógio com os minutos restantes |
 | `sla_prorrogar(ticket, p_vence, justificativa, autor, p_agora)` | Troca o prazo por uma data maior, guardando o original e o motivo. Veja "Prorrogação do prazo" |
 | `notificar(conta, usuario, ticket, tipo)` | Cria uma notificação na plataforma. Sem usuário, não faz nada |
-| `notificar_gestores(conta, ticket, tipo)` | Notifica todos os gestores ativos da conta |
+| `notificar_gestores(conta, ticket, tipo)` | Notifica as pessoas ativas de perfil `gestor` da conta. Desde 18/12/2026 (decisão 0022) só o Operador tem esse perfil; o nome da função continua o mesmo |
 | `processar_sla(p_agora)` | Job de SLA (veja abaixo) |
 
 `sla_iniciar` dá erro (`P0002`) se a conta não tem política ativa para o nível.
@@ -125,8 +125,8 @@ Roda a cada 1 minuto pelo `pg_cron` (job `tickets-processar-sla`). Detalhes em `
 
 Passos de cada execução:
 
-1. **Alerta.** Chamados em "Novo" ou "Em atendimento" com `sla_alerta_em` vencido e sem alerta enviado. Marca `sla_alerta_enviado`, grava o evento `sla_alerta` e notifica o responsável e os gestores (`sla_alerta`).
-2. **Vencido.** Chamados em "Novo" ou "Em atendimento" com `sla_vence_em` vencido. Marca `sla_vencido`, grava o evento `sla_vencido` (com `sem_responsavel`) e notifica o responsável e os gestores (`sla_vencido`). Chamado sem responsável também chega ao gestor.
+1. **Alerta.** Chamados em "Novo" ou "Em atendimento" com `sla_alerta_em` vencido e sem alerta enviado. Marca `sla_alerta_enviado`, grava o evento `sla_alerta` e notifica o responsável e o Operador (`sla_alerta`).
+2. **Vencido.** Chamados em "Novo" ou "Em atendimento" com `sla_vence_em` vencido. Marca `sla_vencido`, grava o evento `sla_vencido` (com `sem_responsavel`) e notifica o responsável e o Operador (`sla_vencido`). Chamado sem responsável também chega ao Operador.
 3. **Aguardando cliente.** Para chamados em "Aguardando cliente" com `sla_pausado_em`:
    - Encerramento automático: quando `p_agora` chega a `dias_encerramento_auto` dias úteis depois de `sla_pausado_em` (padrão 5), o chamado vai para "Fechado" com `motivo_fechamento = sem_resposta_cliente`. O job grava uma mensagem de sistema ("Chamado encerrado automaticamente porque não recebemos sua resposta. Se precisar, abra um novo chamado."), o evento `status` e notifica quem abriu o chamado (`fechado_automaticamente`).
    - Lembrete: uma vez, quando passam `max(dias_encerramento_auto / 2, 1)` dias úteis (divisão inteira; com 5, são 2 dias). Notifica quem abriu (`lembrete_resposta`) e marca `lembrete_enviado`.

@@ -87,7 +87,7 @@ rota("GET", "/anexos/:id", ({ c, p }) => urlDoAnexo(c, p.id));
 rota("GET", "/notificacoes", ({ c, url }) => gerais.listarNotificacoes(c, url));
 rota("POST", "/notificacoes/:id/lida", ({ c, p }) => gerais.marcarLida(c, p.id));
 
-// Configurações do gestor
+// Configurações do Operador
 for (const nome of Object.keys(admin.RECURSOS)) {
     if (nome !== "categorias")
         rota("GET", `/${nome}`, ({ c, url }) => admin.listarRecurso(c, nome, url));
@@ -133,10 +133,8 @@ rota("POST", "/convites-clientes", async ({ c, req }) => equipeAcesso.convidarCl
 rota("DELETE", "/convites-clientes/:id", ({ c, p }) => equipeAcesso.revogarConviteCliente(c, p.id));
 rota("GET", "/equipe/:id/atividade", ({ c, p }) => fase1.atividadeAtendente(c, p.id));
 rota("GET", "/pausas", ({ c }) => fase1.listarPausas(c));
-rota("GET", "/admin/papeis", ({ c }) => fase1.rotasPapeis(c, "GET", undefined, {}));
-rota("POST", "/admin/papeis", async ({ c, req }) => fase1.rotasPapeis(c, "POST", undefined, await lerJson(req)));
-rota("PUT", "/admin/papeis/:id", async ({ c, p, req }) => fase1.rotasPapeis(c, "PUT", p.id, await lerJson(req)));
-rota("DELETE", "/admin/papeis/:id", ({ c, p }) => fase1.rotasPapeis(c, "DELETE", p.id, {}));
+rota("GET", "/admin/papeis", ({ c }) => fase1.listarPapeis(c));
+rota("PUT", "/admin/papeis/:id", async ({ c, p, req }) => fase1.salvarPapel(c, p.id, await lerJson(req)));
 rota("GET", "/admin/equipe", ({ c }) => fase1.rotasEquipe(c, "GET", undefined, {}));
 rota("POST", "/admin/equipe", async ({ c, req }) => fase1.rotasEquipe(c, "POST", undefined, await lerJson(req)));
 rota("PATCH", "/admin/equipe/:id", async ({ c, p, req }) => fase1.rotasEquipe(c, "PATCH", p.id, await lerJson(req)));

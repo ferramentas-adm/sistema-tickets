@@ -67,6 +67,8 @@ Até 15/01/2027, se menos de 5 clientes reais da Terceirização tiverem aberto 
 
 Os papéis Gestor e Supervisor, que já existem, continuam como opções que o Administrador pode atribuir.
 
+> Substituído em parte pela decisão `docs/decisoes/0022-so-operador-e-colaborador.md` (18/12/2026): Gestor e Supervisor também saíram (e os papéis criados pela conta). A equipe tem só Operador (Dono) e Colaborador (Atendente).
+
 ### Identidade e vínculo
 
 - **Identidade (uma por pessoa, no sistema todo):** Supabase Auth, com e-mail e senha, confirmação de e-mail obrigatória e "esqueci a senha". Nenhuma senha é guardada pelo sistema.

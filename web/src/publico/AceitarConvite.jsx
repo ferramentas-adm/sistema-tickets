@@ -1,6 +1,6 @@
 // Aceite de convite (link do e-mail: /?convite=<token>). Vale para os dois tipos (decisão 0018):
 // - "equipe": Operador da conta (papel Dono, convite do painel da plataforma) ou equipe da empresa
-//   (Colaborador, Gestor, Supervisor ou papel da conta), convidada pelo Operador;
+//   (Colaborador), convidada pelo Operador;
 // - "cliente": cliente final de uma empresa cliente, convidado pelo Operador.
 // O papel vem da API já com o nome de tela (rotuloPapel: "Dono" aparece como "Operador").
 // tem_login (POST /auth/convite/consultar): quem já tem senha só a informa; quem não tem cria

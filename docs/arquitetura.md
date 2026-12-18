@@ -72,8 +72,8 @@ servidor/                 API: servidor Node + Express (JavaScript, ESM)
   rotas/cargos.js         Cargos fixos da conta (com o que cada um responde: contatos, chamados ou os dois), cargos de cada pessoa da equipe, carteira de clientes (só o Operador grava) e `quemRespondeChamados` (lista `designaveis` do chamado)
   rotas/documentos.js     Meus documentos (fase 1): modelo de pastas (só o Dono), árvore e lixeira por empresa cliente, pastas extras, envio, link, renomear, mover, lixeira, restaurar e apagar de vez
   rotas/gerais.js         /me, categorias, notificações, configurações, sincronização
-  rotas/admin.js          Configurações do gestor (filas, SLA, calendários, etc.)
-  rotas/fase1.js          Papéis, equipe, status, pausas, políticas e avaliações
+  rotas/admin.js          Configurações do Operador (filas, SLA, calendários, etc.)
+  rotas/fase1.js          Permissões dos dois papéis, equipe, status, pausas, políticas e avaliações
   rotas/chat.js           Chat ao vivo (cliente e time) e chatbots
   rotas/indicadores.js    Início, painel, relatórios, personalizados e exportação
   rotas/conhecimento.js   Base de conhecimento (FAQ): produtos, produtos da empresa e artigos
@@ -101,7 +101,7 @@ compartilhado/            Funções puras, usadas pela API, pelas telas e pela d
   distribuicao.js         Regra da distribuição automática (validação, quem pode receber e quem é o próximo) e a regra da carteira do cliente (`escolherDaCarteira`; `elegiveis` só aceita quem responde chamados)
   permissoes.js           As 18 chaves de permissão e as permissões por perfil
   documentos.js           Meus documentos: quem pode o quê (acessoDocumentos), nomes, árvore com contagem recursiva e ordem, ciclo ao mover
-  acesso.js               Login autônomo: hierarquia Dono (Operador) > demais papéis (sem Administrador), convites, validação da empresa nova do painel (CNPJ primeiro; senha com letra, número e caractere especial), limitador por IP e leitura dos erros do Supabase Auth
+  acesso.js               Login autônomo: hierarquia Dono (Operador) > Colaborador (só dois papéis, decisão 0022), convites, validação da empresa nova do painel (CNPJ primeiro; senha com letra, número e caractere especial), limitador por IP e leitura dos erros do Supabase Auth
   cnpj.js                 CNPJ: formato numérico e alfanumérico (IN RFB 2.229/2024), dígitos verificadores, máscara, raiz, situação regular ou irregular, conversão da BrasilAPI para a lista fixa de campos, LGPD (MEI e empresário individual), resumo público e consulta falsa
 supabase/
   config.jsonc            Configuração do Supabase local (JSONC, não config.toml)
@@ -135,7 +135,7 @@ web/                      Telas (React, JavaScript): componente embutível Supor
   src/plataforma.jsx      Só ambiente local: código da página de exemplo (lista o que chega em aoCriarChamado)
   src/contexto.jsx        API, usuário logado e navegação por estado
   src/api/                Cliente HTTP e tipos da API
-  src/telas/              cliente/, time/ e gestor/
+  src/telas/              cliente/, time/ e operador/ (a pasta gestor/ foi renomeada em 18/12/2026)
   src/componentes/        Conversa, sininho, troca de empresa e peças comuns
   src/demo/               Demonstração sem servidor (API em memória, veja docs/telas.md)
 scripts/dev-local.mjs     Sobe a API apontando para o Supabase local do Docker (npm run dev:local)
@@ -234,11 +234,11 @@ telas ──► API (servidor/rotas/acesso.js) ──► Supabase Auth (só o se
 - **Identidade.** Uma por pessoa no Supabase Auth, com e-mail confirmado. O sistema não guarda senha. As telas nunca chamam o Supabase Auth: o servidor chama (`supabaseAuth.js`), por causa do princípio 1.
 - **Vínculo.** Cada empresa em que a pessoa entra é uma linha em `usuarios` com `auth_id`. Equipe: no máximo um vínculo ativo no sistema todo (índice `usuarios_um_vinculo_equipe`). Cliente: vários.
 - **Sem cadastro público.** Quem cadastra as empresas é o **gestor do produto** (Grupo Silva), no painel da plataforma. Hierarquia: gestor do produto > Operador da empresa (papel `Dono`) > equipe e clientes. O gestor do produto vive em `tickets.gestores_produto` (sem `conta_id`) e é criado só por `scripts/criar-gestor.mjs`; entra por "Entrar como empresa" e recebe a sessão da plataforma. O cadastro aberto do Supabase Auth fica desligado (`enable_signup = false` em `supabase/config.jsonc`; na nuvem, desligue "Allow new users to sign up").
-- **Cadastro de empresa.** `POST /plataforma/contas` (sessão da plataforma) cria a empresa com `tickets.plataforma_criar_conta`, numa transação com o convite do Operador: filas Básico, Intermediário e Avançado, SLA de 24, 48 e 72 horas úteis (alerta em 80%), horário seg–sex 9h–18h, feriados nacionais e duas categorias iniciais (Dúvida de uso e Outros), mais os papéis padrão pelo gatilho. A Receita é consultada na hora (com cache); fora do ar, a empresa nasce só com o CNPJ e o nome. O e-mail do convite sai pelo provedor do sistema. O Operador aceita o convite, cria a senha e vira o Dono.
+- **Cadastro de empresa.** `POST /plataforma/contas` (sessão da plataforma) cria a empresa com `tickets.plataforma_criar_conta`, numa transação com o convite do Operador: filas Básico, Intermediário e Avançado, SLA de 24, 48 e 72 horas úteis (alerta em 80%), horário seg–sex 9h–18h, feriados nacionais e duas categorias iniciais (Dúvida de uso e Outros), mais os dois papéis (Dono e Atendente) pelo gatilho. A Receita é consultada na hora (com cache); fora do ar, a empresa nasce só com o CNPJ e o nome. O e-mail do convite sai pelo provedor do sistema. O Operador aceita o convite, cria a senha e vira o Dono.
 - **Login.** `POST /auth/login` com `tipo` `empresa` ou `cliente`. Com `tipo: "empresa"`, confere antes se o e-mail é de um gestor do produto ativo e, se for, devolve a sessão da plataforma. Senão: com um vínculo do tipo, devolve a sessão; com dois ou mais, devolve `escolher` e um token de identidade de 30 minutos; sem nenhum, `403 sem_vinculo` (pedir um convite). Não há mais `precisa_codigo`.
 - **Convite.** O mesmo mecanismo (`tickets.convites_equipe`, token de 43 caracteres guardado como hash SHA-256, validade de 7 dias) serve para o **Operador** (criado pelo painel), a **equipe** (criado pelo Operador em `POST /equipe/convites`) e o **cliente final** (criado pelo Operador em `POST /convites-clientes`, sempre para uma empresa cliente). `POST /auth/convite/consultar` diz o tipo e se o e-mail já tem login (`tickets.identidade_existe`); `POST /auth/convite/aceitar` cria a identidade já confirmada (o link chegou no e-mail) ou confere a senha, e cria o vínculo. O link volta na resposta de quem convidou e, se o provedor de e-mail estiver ligado, vai também por e-mail. Não há confirmação de e-mail por link nem código de cliente (removidos em 13/12/2026).
 - **Troca de empresa.** `GET /auth/vinculos` e `POST /auth/trocar-empresa`. Só para sessões do login próprio.
-- **Hierarquia.** Dono, o Operador (nível 2) > os demais papéis (1: Gestor, Supervisor, papéis da conta e o Colaborador, que é o papel `Atendente`). O token da conta fica acima de todos (3). O papel Administrador foi removido (decisão 0018); só o Dono convida, desvincula, cuida dos acessos de clientes e da ficha da conta. Regras em `compartilhado/acesso.js`. Detalhes em `docs/permissoes.md`.
+- **Hierarquia.** Só dois papéis na equipe (decisão 0022, 18/12/2026): Dono, o Operador (nível 2), e o Colaborador, que é o papel `Atendente` (nível 1). O token da conta fica acima de todos (3). Os papéis Administrador (decisão 0018), Gestor, Supervisor e os criados pela conta foram removidos; só o Dono convida (sempre Colaborador), desvincula, cuida dos acessos de clientes e da ficha da conta. O banco só aceita esses dois nomes (`papeis_operador_ou_colaborador`) e não deixa o Colaborador ter chave `admin.*` (`papeis_gestao_so_do_operador`). Regras em `compartilhado/acesso.js`. Detalhes em `docs/permissoes.md`.
 - **Limite de tentativas por IP** (`criarLimitador`, janela fixa, na memória do processo): login 20 em 5 minutos, "esqueci a senha" 5 por hora e convite 20 em 15 minutos. A consulta de CNPJ tem limite próprio (30 em 15 minutos por gestor ou por conta). Passou do limite: `429 limite_tentativas` com `Retry-After`. Com mais de uma instância do servidor, cada uma conta separado.
 - **Log.** Cada entrada em uma empresa, com sucesso ou recusada por usuário desativado, entra em `log_acessos` (`tickets.registrar_acesso`) com IP e dispositivo. A entrada do gestor do produto não tem conta e não entra nesse log.
 - **Funções que rodam antes de saber a conta** (`security definer`, só para `tickets_api`): `vinculos_da_identidade`, `equipe_em_outra_conta`, `convite_por_hash`, `identidade_existe`, `gestor_produto`, `plataforma_contas` e `plataforma_criar_conta`. (`criar_conta_autonoma` e `codigo_cliente_por_hash` foram apagadas.) São exceção deliberada à regra de filtrar por `conta_id`.
@@ -279,7 +279,7 @@ telas ──► API (servidor/rotas/cnpj.js) ──► servidor/cnpj.js ──�
 
 - E-mail: toda entrada passa por `validarEmail` (`compartilhado/email.js`) e é gravada sem espaços e em minúsculas. Detalhes em `docs/api.md`, seção "Validação de e-mail".
 - Anexos: além do tipo e da extensão, a API confere a assinatura dos primeiros bytes (`compartilhado/arquivos.js`). SVG, HTML e extensões de página são sempre recusados, e o link assinado força o download.
-- Permissões: quem administra a equipe só concede o que o próprio papel tem, e ninguém troca o próprio papel (`docs/permissoes.md`). Decisão em `docs/decisoes/0011-permissoes-por-papel-nas-rotas-de-gestao.md`.
+- Permissões: só o Operador mexe nas permissões, e só nas do Colaborador (as de administração são só dele); ninguém troca o próprio papel (`docs/permissoes.md`). Decisão em `docs/decisoes/0011-permissoes-por-papel-nas-rotas-de-gestao.md`, substituída em parte pela 0022.
 - Fuso da conta: `PUT /admin/conta` recusa fuso que o sistema não conhece.
 
 ### Anexos
@@ -302,7 +302,7 @@ Por conta, não por usuário. O `auth.js` chama `tickets.consumir_requisicao` as
 
 ### LGPD
 
-`GET /usuarios/{id}/exportacao` e `POST /usuarios/{id}/anonimizar`, só para gestor ou token da conta. A anonimização troca nome, e-mail e `id_externo`, desativa o usuário e troca o destinatário em `email_envios` e o remetente em `emails_recebidos`. A exportação inclui `emails_recebidos`. Chamados e mensagens ficam no histórico, com o texto original. O log da função registra conta, usuário e quem pediu, sem dados pessoais. A exportação lista também os documentos que a pessoa enviou (`documentos_enviados`: só os dados do arquivo, sem o conteúdo). O documento pertence à empresa cliente: anonimizar a pessoa não apaga documentos, e o pedido de exclusão de um documento é atendido pelo Operador com "apagar de vez".
+`GET /usuarios/{id}/exportacao` e `POST /usuarios/{id}/anonimizar`, só para o Operador (perfil `gestor`) ou o token da conta. A anonimização troca nome, e-mail e `id_externo`, desativa o usuário e troca o destinatário em `email_envios` e o remetente em `emails_recebidos`. A exportação inclui `emails_recebidos`. Chamados e mensagens ficam no histórico, com o texto original. O log da função registra conta, usuário e quem pediu, sem dados pessoais. A exportação lista também os documentos que a pessoa enviou (`documentos_enviados`: só os dados do arquivo, sem o conteúdo). O documento pertence à empresa cliente: anonimizar a pessoa não apaga documentos, e o pedido de exclusão de um documento é atendido pelo Operador com "apagar de vez".
 
 > A confirmar: não há registro de leitura ("quem acessou o quê"). Só as alterações ficam em `ticket_eventos`; as leituras não são registradas.
 
@@ -372,7 +372,7 @@ A fase 2 implementou o chat com consulta periódica (polling), sem Supabase Real
 
 ### Fase 1 do back-end (implementada)
 
-Migration `20261201000100_papeis_politicas_avaliacoes.sql` e `servidor/rotas/fase1.js`. Papéis e permissões por conta (lista de 16 chaves na época, 18 desde 14/12/2026, em `compartilhado/permissoes.js`, usada pela API e pelas telas), status e pausas do atendente, políticas e dados da conta em colunas `jsonb` de `configuracoes_conta`, avaliação do chamado e log de acessos. A API carrega o papel a cada requisição (`auth.js`) e confere com `tem`/`exigirPerm`. O `GET /me` informa `modulos`, e as telas escondem o que o back-end ainda não oferece. Tabelas: `docs/modelo-de-dados.md`. Rotas: `docs/api.md`.
+Migration `20261201000100_papeis_politicas_avaliacoes.sql` e `servidor/rotas/fase1.js`. Papéis e permissões por conta (lista de 16 chaves na época, 18 desde 14/12/2026, em `compartilhado/permissoes.js`, usada pela API e pelas telas; desde 18/12/2026 a conta tem só os papéis Dono e Atendente, decisão 0022), status e pausas do atendente, políticas e dados da conta em colunas `jsonb` de `configuracoes_conta`, avaliação do chamado e log de acessos. A API carrega o papel a cada requisição (`auth.js`) e confere com `tem`/`exigirPerm`. O `GET /me` informa `modulos`, e as telas escondem o que o back-end ainda não oferece. Tabelas: `docs/modelo-de-dados.md`. Rotas: `docs/api.md`.
 
 ### Fase 2 do back-end (implementada)
 

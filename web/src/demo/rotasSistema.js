@@ -3,7 +3,7 @@
 import { executarBot, proximoBloco } from "../../../compartilhado/chatbot.js";
 import { buscarArtigos, validarArtigo, visivelParaCliente } from "../../../compartilhado/conhecimento.js";
 import { validarEmail } from "../../../compartilhado/email.js";
-import { PERMS_ADMINISTRACAO } from "../../../compartilhado/permissoes.js";
+import { PERMS_ADMINISTRACAO, PERMS_SO_OPERADOR } from "../../../compartilhado/permissoes.js";
 import * as M from "./metricas";
 import { carteiraPorIndice, rotearContatos } from "./rotasContatos.js";
 const agoraIso = () => new Date().toISOString();
@@ -785,10 +785,9 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
             if (!d && metodo === "POST") {
                 if (!c.nome || !c.email)
                     throw ctx.erro(400, "validacao", "Nome e e-mail são obrigatórios.", "nome");
-                const papel = s.papeis.find((p) => p.id === c.papel_id) ?? s.papeis[3];
-                const novo = { id: ctx.id(), id_externo: ctx.id().slice(0, 8), nome: String(c.nome), email: String(c.email), perfil: papel.id === "papel-atendente" ? "atendente" : "gestor", ativo: true, empresa_cliente_id: null };
+                const novo = { id: ctx.id(), id_externo: ctx.id().slice(0, 8), nome: String(c.nome), email: String(c.email), perfil: "atendente", ativo: true, empresa_cliente_id: null };
                 e.usuarios.push(novo);
-                s.papelDoUsuario[novo.id] = papel.id;
+                s.papelDoUsuario[novo.id] = "papel-atendente";
                 s.status[novo.id] = "offline";
                 for (const fl of c.filas ?? [])
                     e.membros.push({ fila_id: fl, usuario_id: novo.id, ativo: true });
@@ -798,10 +797,6 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
             if (!alvo)
                 throw ctx.erro(404, "nao_encontrado", "Usuário não encontrado.");
             if (metodo === "PATCH") {
-                if (c.papel_id) {
-                    s.papelDoUsuario[alvo.id] = String(c.papel_id);
-                    alvo.perfil = c.papel_id === "papel-atendente" ? "atendente" : "gestor";
-                }
                 if (typeof c.ativo === "boolean") {
                     if (!c.ativo && alvo.id === u.id)
                         throw ctx.erro(409, "conflito", "Você não pode desativar o próprio acesso.");
@@ -819,25 +814,16 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
             exigir(ctx, "admin.equipe");
             if (!d && metodo === "GET")
                 return { dados: s.papeis.map((p) => ({ ...p, usuarios: Object.values(s.papelDoUsuario).filter((x) => x === p.id).length })) };
-            if (!d && metodo === "POST") {
-                const p = { id: ctx.id(), nome: String(c.nome || "Novo papel"), descricao: String(c.descricao ?? ""), sistema: false, permissoes: c.permissoes ?? [] };
-                s.papeis.push(p);
-                return p;
-            }
             const p = s.papeis.find((x) => x.id === d);
             if (!p)
                 throw ctx.erro(404, "nao_encontrado", "Papel não encontrado.");
             if (metodo === "PUT") {
-                if (p.id === "papel-dono" && Array.isArray(c.permissoes) && !c.permissoes.includes("admin.equipe"))
-                    throw ctx.erro(409, "conflito", "O Operador precisa manter a gestão de usuários.");
-                Object.assign(p, { nome: c.nome ?? p.nome, descricao: c.descricao ?? p.descricao, permissoes: c.permissoes ?? p.permissoes });
+                if (p.id === "papel-dono" && Array.isArray(c.permissoes) && p.permissoes.some((x) => !c.permissoes.includes(x)))
+                    throw ctx.erro(409, "conflito", "O Operador mantém todas as permissões.");
+                if (p.id !== "papel-dono" && c.permissoes?.some((x) => PERMS_SO_OPERADOR.includes(x)))
+                    throw ctx.erro(400, "validacao", "As permissões de administração são só do Operador.", "permissoes");
+                Object.assign(p, { descricao: c.descricao ?? p.descricao, permissoes: c.permissoes ?? p.permissoes });
                 return p;
-            }
-            if (metodo === "DELETE") {
-                if (p.sistema)
-                    throw ctx.erro(409, "conflito", "Papéis padrão não podem ser apagados.");
-                s.papeis = s.papeis.filter((x) => x.id !== d);
-                return null;
             }
         }
         if (b === "log-acessos") {

@@ -20,7 +20,7 @@ before(async () => {
   s.clienteA = await login(`cliA-${sufixo}`, "cliente", `empA-${sufixo}`);
   s.clienteB = await login(`cliB-${sufixo}`, "cliente", `empB-${sufixo}`);
   s.atendente = await login(`ate-${sufixo}`, "atendente");
-  s.gestor = await login(`ges-${sufixo}`, "gestor");
+  s.operador = await login(`ope-${sufixo}`, "operador");
 
   const filas = await api("GET", "/filas", TOKEN_CONTA);
   s.filaN1 = filas.corpo.dados.find((f) => f.nivel === "N1").id;
@@ -99,14 +99,14 @@ test("14: mensagem com chave sk-ant gera aviso e é mascarada", async () => {
 });
 
 test("18: anexo acima do limite (413) e anexo válido com URL assinada", async () => {
-  assert.equal((await api("PUT", "/configuracoes", s.gestor.token_sessao, { tamanho_max_anexo_mb: 1 })).status, 200);
+  assert.equal((await api("PUT", "/configuracoes", s.operador.token_sessao, { tamanho_max_anexo_mb: 1 })).status, 200);
   try {
     const grande = new FormData();
     grande.append("arquivo", new Blob([Buffer.alloc(1.5 * 1024 * 1024)], { type: "image/png" }), "grande.png");
     const r = await api("POST", `/tickets/${s.ticket}/anexos`, s.clienteA.token_sessao, grande);
     assert.equal(r.status, 413, JSON.stringify(r.corpo));
   } finally {
-    await api("PUT", "/configuracoes", s.gestor.token_sessao, { tamanho_max_anexo_mb: 20 });
+    await api("PUT", "/configuracoes", s.operador.token_sessao, { tamanho_max_anexo_mb: 20 });
   }
 
   const exe = new FormData();
@@ -131,7 +131,7 @@ test("18: anexo acima do limite (413) e anexo válido com URL assinada", async (
 });
 
 test("fluxo: assumir, aguardar cliente, resposta, escalar, resolver, reabrir e confirmar", async () => {
-  const at = s.atendente.token_sessao, cli = s.clienteA.token_sessao, ges = s.gestor.token_sessao;
+  const at = s.atendente.token_sessao, cli = s.clienteA.token_sessao, ges = s.operador.token_sessao;
   const t = (await abrir(cli)).corpo.id;
 
   let r = await api("POST", `/tickets/${t}/assumir`, at);
@@ -155,7 +155,7 @@ test("fluxo: assumir, aguardar cliente, resposta, escalar, resolver, reabrir e c
   // Sem ninguém que responda na fila N2, quem tem o cargo continua vendo (senão o chamado ficaria parado).
   assert.equal((await api("GET", `/tickets/${t}`, at)).status, 200);
   // Com alguém na fila N2, o atendente N1, que não é dela nem responsável, deixa de ver o chamado.
-  r = await api("POST", `/filas/${s.filaN2}/membros`, TOKEN_CONTA, { usuario_id: s.gestor.usuario.id });
+  r = await api("POST", `/filas/${s.filaN2}/membros`, TOKEN_CONTA, { usuario_id: s.operador.usuario.id });
   assert.equal(r.status, 201, JSON.stringify(r.corpo));
   assert.equal((await api("GET", `/tickets/${t}`, at)).status, 404);
 
@@ -192,10 +192,10 @@ test("permissões e autenticação", async () => {
   assert.equal((await api("GET", "/tickets", null).then(() => api("GET", "/tickets", "token-invalido"))).status, 401);
   assert.equal((await api("GET", "/configuracoes", s.clienteA.token_sessao)).status, 403);
   assert.equal((await api("POST", "/filas", s.atendente.token_sessao, { nome: "X", nivel: "N1" })).status, 403);
-  assert.equal((await api("POST", "/empresas-clientes", s.gestor.token_sessao, { id_externo: "x", nome: "x" })).status, 403);
+  assert.equal((await api("POST", "/empresas-clientes", s.operador.token_sessao, { id_externo: "x", nome: "x" })).status, 403);
   const sso = await api("POST", "/auth/sso", null, { token: jwtSso({ sub: "x", nome: "x", email: "x@x.com", perfil: "gestor" }).slice(0, -2) + "xx" });
   assert.equal(sso.status, 401);
-  assert.equal((await api("GET", "/tickets/nao-e-uuid", s.gestor.token_sessao)).status, 404);
+  assert.equal((await api("GET", "/tickets/nao-e-uuid", s.operador.token_sessao)).status, 404);
 });
 
 // Segredo do cron: TESTE_CRON_SEGREDO ou o valor de TESTE do seed.sql (o do servidor local, scripts/dev-local.mjs).
@@ -207,9 +207,9 @@ test("e-mails: rota interna exige o segredo; link do chamado precisa de {id}", a
   const negado = await fetch(`${BASE}/interno/emails`, { method: "POST", headers: { "X-Tickets-Cron": "errado" } });
   assert.equal(negado.status, 401);
 
-  const semId = await api("PUT", "/configuracoes", s.gestor.token_sessao, { url_chamado_modelo: "https://app.exemplo.com/x" });
+  const semId = await api("PUT", "/configuracoes", s.operador.token_sessao, { url_chamado_modelo: "https://app.exemplo.com/x" });
   assert.equal(semId.status, 400);
-  const link = await api("PUT", "/configuracoes", s.gestor.token_sessao,
+  const link = await api("PUT", "/configuracoes", s.operador.token_sessao,
     { url_chamado_modelo: "http://localhost:3000/suporte/chamados/{id}" });
   assert.equal(link.status, 200, JSON.stringify(link.corpo));
   assert.equal(link.corpo.url_chamado_modelo, "http://localhost:3000/suporte/chamados/{id}");
@@ -250,20 +250,20 @@ test("LGPD: exportar e anonimizar usuário", async () => {
   const id = outro.usuario.id;
 
   assert.equal((await api("GET", `/usuarios/${id}/exportacao`, s.atendente.token_sessao)).status, 403);
-  const exp = await api("GET", `/usuarios/${id}/exportacao`, s.gestor.token_sessao);
+  const exp = await api("GET", `/usuarios/${id}/exportacao`, s.operador.token_sessao);
   assert.equal(exp.status, 200, JSON.stringify(exp.corpo));
   assert.equal(exp.corpo.usuario.email, `lgpd-${sufixo}@exemplo.com`);
   assert.equal(exp.corpo.chamados_abertos.length, 1);
   assert.ok(exp.corpo.emails.length >= 1, "e-mail de abertura deveria constar na exportação");
 
-  const anon = await api("POST", `/usuarios/${id}/anonimizar`, s.gestor.token_sessao);
+  const anon = await api("POST", `/usuarios/${id}/anonimizar`, s.operador.token_sessao);
   assert.equal(anon.status, 200, JSON.stringify(anon.corpo));
   assert.equal(anon.corpo.ativo, false);
-  const depois = await api("GET", `/usuarios/${id}/exportacao`, s.gestor.token_sessao);
+  const depois = await api("GET", `/usuarios/${id}/exportacao`, s.operador.token_sessao);
   assert.doesNotMatch(JSON.stringify(depois.corpo), new RegExp(`lgpd-${sufixo}`));
   // Sessão do usuário anonimizado deixa de valer.
   assert.equal((await api("GET", "/me", outro.token_sessao)).status, 401);
-  assert.equal((await api("POST", `/usuarios/${id}/anonimizar`, s.gestor.token_sessao)).status, 409);
+  assert.equal((await api("POST", `/usuarios/${id}/anonimizar`, s.operador.token_sessao)).status, 409);
 });
 
 test("saúde: banco e job de SLA", async () => {
@@ -281,9 +281,9 @@ test("lista do atendente: só filas dele, ordenada pelo vencimento", async () =>
   assert.ok(r.corpo.dados.every((t) => t.fila.id === s.filaN1 || t.responsavel?.id === s.atendente.usuario.id));
   const datas = r.corpo.dados.map((t) => Date.parse(t.sla.vence_em));
   assert.deepEqual(datas, [...datas].sort((a, b) => a - b));
-  assert.equal((await api("GET", "/tickets?ordenar=assunto;drop", s.gestor.token_sessao)).status, 400);
+  assert.equal((await api("GET", "/tickets?ordenar=assunto;drop", s.operador.token_sessao)).status, 400);
   for (const campo of ["cliente", "assunto", "responsavel"]) {
     for (const ordem of [campo, `-${campo}`])
-      assert.equal((await api("GET", `/tickets?ordenar=${ordem}`, s.gestor.token_sessao)).status, 200, ordem);
+      assert.equal((await api("GET", `/tickets?ordenar=${ordem}`, s.operador.token_sessao)).status, 200, ordem);
   }
 });

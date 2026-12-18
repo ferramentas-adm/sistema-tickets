@@ -5,7 +5,7 @@
 // plataforma (sessao.plataforma, decisão 0018), mostra o painel da plataforma. A sessão fica só
 // nesta aba (sessionStorage).
 //
-// SSO (segundo caminho, ambiente local): `npm run web:sso -- cliente` (ou atendente/gestor) imprime
+// SSO (segundo caminho, ambiente local): `npm run web:sso -- cliente` (ou atendente) imprime
 // um link com ?sso=<jwt>; o simulador do Silva Connect (`npm run local:connect`) também abre por aqui.
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -67,7 +67,7 @@ function EntrarSsoLocal({ aoEntrar, aoCancelar }) {
     return (<div className="suporte">
       <main className="tela">
         <h1>Entrar com JWT SSO (ambiente local)</h1>
-        <p>Use o simulador do Silva Connect (<code>npm run local:connect</code>, depois <a href="http://localhost:5180">localhost:5180</a>) ou gere um link com <code>npm run web:sso -- cliente</code> (ou <code>atendente</code>, <code>gestor</code>). Também dá para colar o JWT:</p>
+        <p>Use o simulador do Silva Connect (<code>npm run local:connect</code>, depois <a href="http://localhost:5180">localhost:5180</a>) ou gere um link com <code>npm run web:sso -- cliente</code> (ou <code>atendente</code>). Também dá para colar o JWT:</p>
         <form onSubmit={(e) => { e.preventDefault(); aoEntrar(colado.trim()); }}>
           <label className="campo"><span>JWT SSO</span><textarea rows={4} value={colado} onChange={(e) => setColado(e.target.value)}/></label>
           <div className="acoes">

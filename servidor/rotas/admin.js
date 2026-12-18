@@ -1,4 +1,4 @@
-// Configurações do gestor (escopo 9.3): filas e membros, categorias, políticas de SLA,
+// Configurações do Operador (escopo 9.3): filas e membros, categorias, políticas de SLA,
 // calendários, turnos, feriados e respostas padrão.
 // Desativar = PATCH { "ativa": false }. DELETE só onde não quebra histórico
 // (membros, turnos, feriados e respostas padrão).
@@ -238,7 +238,7 @@ export async function adicionarMembro(c, filaId, corpo) {
             throw naoEncontrado("Fila não encontrada.");
         const [u] = await tx `select perfil from tickets.usuarios where id = ${usuarioId} and ativo`;
         if (!u || u.perfil === "cliente")
-            throw invalido("usuario_id", "Membro precisa ser atendente ou gestor ativo.");
+            throw invalido("usuario_id", "Membro precisa ser alguém ativo da equipe.");
         const [m] = await tx `
       insert into tickets.fila_membros (conta_id, fila_id, usuario_id, ativo)
       values (${c.contaId}, ${filaId}, ${usuarioId}, true)

@@ -1,5 +1,5 @@
 
-export const VERSAO = 9; // 5: CNPJ nas empresas clientes e na conta (docs/designs/cadastro-cnpj.md); 6: convites de clientes e sem Administrador (decisão 0018); 7: Meus documentos (docs/designs/meus-documentos.md); 8: cargos e Contatos (decisão 0021); 9: assuntos de contato com ordem e briefing
+export const VERSAO = 10; // 5: CNPJ nas empresas clientes e na conta (docs/designs/cadastro-cnpj.md); 6: convites de clientes e sem Administrador (decisão 0018); 7: Meus documentos (docs/designs/meus-documentos.md); 8: cargos e Contatos (decisão 0021); 9: assuntos de contato com ordem e briefing; 10: só Operador e Colaborador (decisão 0022)
 export const CAL = "cal-1";
 export const FILA = { N1: "fila-basico", N2: "fila-intermediario", N3: "fila-avancado" };
 export const U = { carla: "u-carla", bruno: "u-bruno", andre: "u-andre", gabriela: "u-gabriela" };
@@ -33,7 +33,7 @@ export function estadoInicial() {
             { id: FILA.N2, nome: "Intermediário", nivel: "N2", ativa: true },
             { id: FILA.N3, nome: "Avançado", nivel: "N3", ativa: true },
         ],
-        // André atende Básico e Intermediário; Avançado fica só com a gestora.
+        // André atende Básico e Intermediário; Avançado fica só com a Operadora.
         membros: [
             { fila_id: FILA.N1, usuario_id: U.andre, ativo: true },
             { fila_id: FILA.N2, usuario_id: U.andre, ativo: true },

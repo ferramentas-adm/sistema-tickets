@@ -92,7 +92,7 @@
     <li>Equipe, status e pausas</li>
     <li>Avaliações</li>
     <li>Configuração da conta</li>
-    <li>Administração (papéis, políticas e logs)</li>
+    <li>Administração (permissões dos papéis, políticas e logs)</li>
     <li>Indicadores, relatórios e exportação</li>
     <li>Base de conhecimento (FAQ) por produto</li>
     <li>LGPD</li>
@@ -130,8 +130,8 @@ Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de s
   <tr><th style="width:24%">Termo</th><th>Significado</th></tr>
   <tr><td>Conta</td><td>Cada empresa que usa o produto (ex.: Grupo Silva). Todo dado pertence a uma conta e nunca aparece em outra.</td></tr>
   <tr><td>Empresa cliente</td><td>Empresa atendida pela conta. Os clientes finais pertencem a uma empresa cliente.</td></tr>
-  <tr><td>Perfil</td><td><code>cliente</code>, <code>atendente</code> ou <code>gestor</code>. O token da conta age como <code>sistema</code>.</td></tr>
-  <tr><td>Papel e permissões</td><td>O time tem um papel (Dono, Gestor, Supervisor, Atendente ou próprio) com até 18 permissões (seção 22).</td></tr>
+  <tr><td>Perfil</td><td><code>cliente</code>, <code>atendente</code> ou <code>gestor</code>. Desde 18/12/2026, <code>atendente</code> é o Colaborador e <code>gestor</code> é o Operador. O token da conta age como <code>sistema</code>.</td></tr>
+  <tr><td>Papel e permissões</td><td>A equipe tem só dois papéis (desde 18/12/2026): Dono ("Operador" nas telas), com as 18 permissões, e Atendente ("Colaborador"), com as permissões que o Operador liga para todos os colaboradores (seção 22).</td></tr>
   <tr><td>Nível</td><td>N1, N2 e N3 na API. Na tela: <b>Básico</b>, <b>Intermediário</b> e <b>Avançado</b>. SLA padrão de 24, 48 e 72 horas úteis.</td></tr>
   <tr><td>Fila</td><td>Grupo de atendentes de um nível. O chamado entra na fila da categoria.</td></tr>
   <tr><td>Status do chamado</td><td><code>novo</code> → <code>em_atendimento</code> ⇄ <code>aguardando_cliente</code> → <code>resolvido</code> → <code>fechado</code>. Resolvido pode ser reaberto. Em "aguardando cliente" o prazo pausa.</td></tr>
@@ -172,11 +172,11 @@ Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de s
   <tr><td><code>sub</code></td><td>Sim</td><td><code>id_externo</code> do usuário na sua plataforma</td></tr>
   <tr><td><code>nome</code></td><td>Sim</td><td>Nome do usuário</td></tr>
   <tr><td><code>email</code></td><td>Sim</td><td>E-mail do usuário</td></tr>
-  <tr><td><code>perfil</code></td><td>Sim</td><td><code>cliente</code>, <code>atendente</code> ou <code>gestor</code></td></tr>
+  <tr><td><code>perfil</code></td><td>Sim</td><td><code>cliente</code>, <code>atendente</code> ou <code>gestor</code>. O <code>gestor</code> continua aceito, mas cria um Colaborador (perfil <code>atendente</code>): o Operador nunca nasce pelo SSO, só por convite do painel da plataforma ou por transferência.</td></tr>
   <tr><td><code>empresa_id_externo</code></td><td>Só cliente</td><td><code>id_externo</code> da empresa do cliente (já sincronizada, seção 9)</td></tr>
   <tr><td><code>exp</code></td><td>Sim</td><td>Expiração em segundos Unix. Use prazo curto (ex.: 5 minutos): o JWT SSO só serve para a troca.</td></tr>
 </table>
-<p>Algoritmo: <b>HS256</b>. No primeiro login o usuário é criado; nos seguintes, nome, e-mail, perfil e empresa são atualizados pelo <code>sub</code>.</p>
+<p>Algoritmo: <b>HS256</b>. No primeiro login o usuário é criado; nos seguintes, nome, e-mail, perfil e empresa são atualizados pelo <code>sub</code>. Token com <code>perfil: "cliente"</code> para quem é o Operador ativo da conta responde <code>409 dono_protegido</code>: transfira o papel de Operador antes.</p>
 
 <h4>Exemplo: gerar o JWT SSO no servidor (Node.js com a biblioteca <code>jose</code>)</h4>
 <pre><code>import { SignJWT } from "jose";
@@ -187,7 +187,7 @@ export async function tokenSsoDoUsuario(usuario) {
   return await new SignJWT({
     nome: usuario.nome,
     email: usuario.email,
-    perfil: usuario.ehCliente ? "cliente" : "atendente",   // ou "gestor"
+    perfil: usuario.ehCliente ? "cliente" : "atendente",
     ...(usuario.ehCliente ? { empresa_id_externo: usuario.empresaId } : {}),
   })
     .setProtectedHeader({ alg: "HS256" })
@@ -397,10 +397,10 @@ export function Layout({ children }) {
 <p class="q"><b>Quem:</b> atendente, gestor, token da conta. Lista todas as empresas da conta, por nome. Cada empresa traz <code>produtos</code> (códigos dos produtos).</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/usuarios</h4>
-<p class="q"><b>Quem:</b> token da conta. <b>Corpo por item:</b> <code>id_externo</code>*, <code>nome</code>*, <code>email</code>*, <code>perfil</code>* (<code>cliente</code>, <code>atendente</code>, <code>gestor</code>), <code>empresa_id_externo</code> (obrigatório para cliente), <code>ativo</code> (padrão <code>true</code>).</p>
+<p class="q"><b>Quem:</b> token da conta. <b>Corpo por item:</b> <code>id_externo</code>*, <code>nome</code>*, <code>email</code>*, <code>perfil</code>* (<code>cliente</code>, <code>atendente</code>, <code>gestor</code>; o <code>gestor</code> cria Colaborador), <code>empresa_id_externo</code> (obrigatório para cliente), <code>ativo</code> (padrão <code>true</code>).</p>
 <pre><code>200 { "dados": [{ "id", "id_externo": "u-100", "nome": "Maria Cliente", "email": "maria@exemplo.com",
                   "perfil": "cliente", "empresa_cliente_id": "…", "ativo": true }] }</code></pre>
-<p><b>Erros:</b> <code>400 empresa_nao_sincronizada</code> (envie a empresa antes). Para desligar alguém, envie <code>"ativo": false</code>: a pessoa perde o acesso na próxima chamada.</p></div>
+<p><b>Erros:</b> <code>400 empresa_nao_sincronizada</code> (envie a empresa antes), <code>409 dono_protegido</code> (o item desativaria ou viraria cliente o Operador ativo; na sincronização em lote, o lote inteiro é recusado; sincronizar nome e e-mail dele continua valendo; transfira o papel de Operador antes). Para desligar alguém, envie <code>"ativo": false</code>: a pessoa perde o acesso na próxima chamada.</p></div>
 
 <div class="rota"><h4><span class="m GET">GET</span>/usuarios</h4>
 <p class="q"><b>Quem:</b> atendente, gestor, token da conta. <b>Parâmetros:</b> <code>perfil</code>, <code>pagina</code>, <code>por_pagina</code>.</p>
@@ -477,7 +477,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&amp;situacao=abertos" -H "Authoriza
 <ul>
   <li><code>status</code>: <code>em_atendimento</code> (de Novo), <code>aguardando_cliente</code> (de Em atendimento; pausa o prazo) ou <code>fechado</code> (exige <code>motivo</code> e a permissão <code>chamados.encerrar</code>).</li>
   <li><code>nivel</code>: escala (exige <code>motivo</code>). <code>prioridade</code>: só ordena a fila, não muda o prazo.</li>
-  <li><code>responsavel_id</code>: alguém ativo da equipe com cargo de chamados (Encarregado), ou <code>null</code>; quem não tem o cargo recebe <code>400</code>. O atendente só mexe em chamado dele, sem responsável ou da sua fila ou carteira (senão <code>403</code>). Gestor e token da conta atribuem a qualquer pessoa com o cargo. O atendente sem cargo de chamados recebe <code>403</code> em qualquer <code>PATCH</code>, e mudar o status para Em atendimento ou Aguardando cliente exige o cargo de qualquer perfil (exceto o token da conta).</li>
+  <li><code>responsavel_id</code>: alguém ativo da equipe com cargo de chamados (Encarregado), ou <code>null</code>; quem não tem o cargo recebe <code>400</code>. O atendente só mexe em chamado dele, sem responsável ou da sua fila ou carteira (senão <code>403</code>). O Operador (perfil <code>gestor</code>) e o token da conta atribuem a qualquer pessoa com o cargo. O atendente sem cargo de chamados recebe <code>403</code> em qualquer <code>PATCH</code>, e mudar o status para Em atendimento ou Aguardando cliente exige o cargo de qualquer perfil (exceto o token da conta).</li>
 </ul>
 <p><b>Resposta:</b> objeto chamado. <b>Erros:</b> <code>400</code>, <code>403</code>, <code>409 transicao_invalida</code>.</p></div>
 
@@ -489,7 +489,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&amp;situacao=abertos" -H "Authoriza
 <p>Só em Novo ou Em atendimento. Vai para a fila do novo nível, sem responsável, o prazo recomeça e o motivo vira nota interna.</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/prorrogar</h4>
-<p class="q"><b>Quem:</b> o responsável pelo chamado, o Operador (papel Dono) e o token da conta. Outro atendente ou o Gestor recebem <code>403</code>; o cliente também. <b>Corpo:</b> <code>vence_em</code>* (data e hora ISO 8601, depois do prazo atual e de agora, no máximo daqui a 1 ano), <code>justificativa</code>* (15 a 1.000 caracteres; senhas e chaves são mascaradas).</p>
+<p class="q"><b>Quem:</b> o responsável pelo chamado, o Operador (papel Dono) e o token da conta. Outro colaborador recebe <code>403</code>; o cliente também. <b>Corpo:</b> <code>vence_em</code>* (data e hora ISO 8601, depois do prazo atual e de agora, no máximo daqui a 1 ano), <code>justificativa</code>* (15 a 1.000 caracteres; senhas e chaves são mascaradas).</p>
 <pre><code>curl -X POST $BASE/tickets/{id}/prorrogar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{ "vence_em": "2026-12-22T21:00:00Z", "justificativa": "O fornecedor pediu mais dois dias para liberar o acesso." }'
 200 &lt;objeto chamado, com sla.vence_em novo, sla.vence_original_em e sla.prorrogacoes&gt;</code></pre>
@@ -800,14 +800,14 @@ POST   /documentos/modelo/pastas/{id}/arquivar                   tira a pasta (e
 <p><code>url_chamado_modelo</code>: link do chamado nos e-mails, com <code>{id}</code> no lugar do id. <code>prorrogacao_visivel_cliente</code> (booleano, padrão <code>true</code>): ligado, o cliente vê as prorrogações do prazo com o motivo e recebe e-mail; desligado, vê só a previsão nova.</p></div>
 
 <!-- ============================================================ 18 -->
-<h2>18. Administração (papéis, políticas e logs)</h2>
+<h2>18. Administração (permissões dos papéis, políticas e logs)</h2>
 
-<div class="rota"><h4><span class="m GET">GET</span> <span class="m POST">POST</span>/admin/papeis · <span class="m PUT">PUT</span> <span class="m DELETE">DELETE</span>/admin/papeis/{id}</h4>
-<p class="q"><b>Quem:</b> <code>admin.equipe</code>. <b>Corpo:</b> <code>nome</code>*, <code>descricao</code>, <code>permissoes</code> (chaves da seção 21).</p>
-<p>Papéis padrão não podem ser apagados; papel com usuários também não (<code>409 conflito</code>).</p></div>
+<div class="rota"><h4><span class="m GET">GET</span>/admin/papeis · <span class="m PUT">PUT</span>/admin/papeis/{id}</h4>
+<p class="q"><b>Quem:</b> <code>admin.equipe</code> (na prática, o Operador e o token da conta). <b>Corpo do PUT:</b> <code>descricao</code> e <code>permissoes</code> (chaves da seção 22), os dois opcionais.</p>
+<p>Desde 18/12/2026 a conta tem só dois papéis, Dono (Operador) e Atendente (Colaborador). <code>POST /admin/papeis</code> e <code>DELETE /admin/papeis/{id}</code> não existem mais (<code>404</code>). O PUT muda só as permissões do Colaborador, e elas valem para todos os colaboradores. <b>Erros:</b> <code>400 validacao</code> no campo <code>permissoes</code> (chave inexistente, ou chave <code>admin.*</code> para o Colaborador), <code>409 conflito</code> (tirar permissão do Dono).</p></div>
 
 <div class="rota"><h4><span class="m GET">GET</span> <span class="m POST">POST</span>/admin/equipe · <span class="m PATCH">PATCH</span>/admin/equipe/{id}</h4>
-<p class="q"><b>Quem:</b> <code>admin.equipe</code>. <b>POST:</b> <code>nome</code>*, <code>email</code>*, <code>papel_id</code>, <code>filas</code>, <code>id_externo</code> (o <code>sub</code> do SSO). <b>PATCH:</b> <code>ativo</code>, <code>papel_id</code>, <code>filas</code>.</p>
+<p class="q"><b>Quem:</b> <code>admin.equipe</code>. <b>POST:</b> <code>nome</code>*, <code>email</code>*, <code>papel_id</code> (opcional; sem ele, Colaborador), <code>filas</code>, <code>id_externo</code> (o <code>sub</code> do SSO). <b>PATCH:</b> <code>ativo</code>, <code>papel_id</code>, <code>filas</code>.</p>
 <p>Use o mesmo <code>id_externo</code> que vai no <code>sub</code> do SSO, para não duplicar o usuário.</p></div>
 
 <div class="rota"><h4><span class="m GET">GET</span> <span class="m PUT">PUT</span>/admin/politicas · /admin/conta · /admin/chat-config · /admin/seguranca · /admin/inativos</h4>
@@ -925,12 +925,12 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
 <h2>21. LGPD</h2>
 
 <div class="rota"><h4><span class="m GET">GET</span>/usuarios/{id}/exportacao</h4>
-<p class="q"><b>Quem:</b> gestor e token da conta.</p>
+<p class="q"><b>Quem:</b> Operador (perfil <code>gestor</code>) e token da conta.</p>
 <p>Dados do usuário: cadastro, chamados abertos, mensagens escritas, anexos enviados, documentos enviados em Meus documentos (só os dados do arquivo), notificações, e-mails enviados e e-mails recebidos (remetente, assunto, situação e data).</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/usuarios/{id}/anonimizar</h4>
-<p class="q"><b>Quem:</b> gestor e token da conta.</p>
-<p>Troca nome, e-mail e <code>id_externo</code> e desativa o usuário. O histórico dos chamados é mantido. <b>Erro:</b> <code>409 transicao_invalida</code> (já anonimizado).</p></div>
+<p class="q"><b>Quem:</b> Operador (perfil <code>gestor</code>) e token da conta.</p>
+<p>Troca nome, e-mail e <code>id_externo</code> e desativa o usuário. O histórico dos chamados é mantido. <b>Erros:</b> <code>409 transicao_invalida</code> (já anonimizado) e <code>409 dono_protegido</code> (o usuário é o Operador ativo: transfira o papel antes).</p></div>
 <div class="aviso">Hoje a exportação não inclui conversas de chat, avaliações e log de acessos, e a anonimização não altera o texto de mensagens nem o nome gravado nas mensagens de chat. Correção prevista.</div>
 
 <!-- ============================================================ 22 -->
@@ -951,11 +951,11 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td><code>satisfacao.ver</code></td><td>Avaliações e NPS</td></tr>
   <tr><td><code>relatorios.ver</code> / <code>relatorios.exportar</code></td><td>Painel, relatórios e exportação</td></tr>
   <tr><td><code>admin.estrutura</code></td><td>Filas, categorias, SLA, chat, inativos e produtos</td></tr>
-  <tr><td><code>admin.equipe</code></td><td>Usuários e papéis</td></tr>
+  <tr><td><code>admin.equipe</code></td><td>Usuários e permissões dos papéis</td></tr>
   <tr><td><code>admin.conta</code></td><td>Dados da conta, políticas, segurança e backup</td></tr>
   <tr><td><code>admin.logs</code></td><td>Log de acessos e auditoria</td></tr>
 </table>
-<p>Papéis padrão: <b>Dono</b> (todas; "Operador" nas telas), <b>Gestor</b> (todas as 18 permissões, mas só o Dono convida, desvincula e gere os acessos de clientes), <b>Supervisor</b> e <b>Atendente</b> ("Colaborador" nas telas). O papel Administrador deixou de existir em 13/12/2026. Na sua tela, mostre ou esconda ações conforme <code>permissoes_sistema</code> de <code>GET /me</code>; a API recusa com <code>403</code> o que não for permitido.</p>
+<p>Só existem dois papéis: <b>Dono</b> (as 18, sempre; "Operador" nas telas; só ele convida, desvincula e gere os acessos de clientes) e <b>Atendente</b> ("Colaborador" nas telas; padrão <code>chamados.atender</code>, <code>chat.atender</code> e <code>clientes.ver</code>; o Operador liga ou desliga as outras para todos os colaboradores, menos as quatro <code>admin.*</code>, que são só dele). Os papéis Administrador (13/12/2026), Gestor, Supervisor e os criados pela conta (18/12/2026) deixaram de existir. Na sua tela, mostre ou esconda ações conforme <code>permissoes_sistema</code> de <code>GET /me</code>; a API recusa com <code>403</code> o que não for permitido.</p>
 
 <!-- ============================================================ 23 -->
 <h2>23. Tabela de erros</h2>
@@ -983,7 +983,7 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td>409</td><td><code>codigo_em_uso</code></td><td>Já existe artigo com esse código</td><td>Usar outro código ou alterar o artigo existente</td></tr>
   <tr><td>409</td><td><code>conflito</code></td><td>Registro duplicado</td><td>Mostrar a mensagem</td></tr>
   <tr><td>409</td><td><code>equipe_em_outra_empresa</code></td><td>A pessoa já é equipe ativa de outra empresa (um vínculo de equipe por vez)</td><td>Pedir que a outra empresa a desvincule primeiro</td></tr>
-  <tr><td>409</td><td><code>dono_protegido</code></td><td>Tentou desativar, desvincular ou trocar o papel do Dono</td><td>Transferir o papel de Dono antes (<code>POST /equipe/transferir-dono</code>)</td></tr>
+  <tr><td>409</td><td><code>dono_protegido</code></td><td>Tentou desativar, desvincular, anonimizar ou trocar o papel do Dono (Operador), ou, por <code>POST /usuarios</code> ou SSO, desativá-lo ou torná-lo cliente</td><td>Transferir o papel de Dono antes (<code>POST /equipe/transferir-dono</code>)</td></tr>
   <tr><td>409</td><td><code>identidade_existente</code></td><td>Aceite de convite com "criar senha" para um e-mail que já tem login</td><td>Entrar com a senha que a pessoa já tem</td></tr>
   <tr><td>409</td><td><code>prazo_reabertura_expirado</code></td><td>Passou o prazo de reabertura</td><td>Sugerir novo chamado</td></tr>
   <tr><td>409</td><td><code>reabertura_desativada</code></td><td>Reabertura desligada na conta</td><td>Sugerir novo chamado</td></tr>
@@ -1033,7 +1033,7 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td>☐</td><td><code>GET /saude</code> responde <code>ok</code> e <code>GET /me</code> responde com o token da conta</td></tr>
   <tr><td>☐</td><td>Empresas clientes sincronizadas (e rotina para manter atualizadas)</td></tr>
   <tr><td>☐</td><td>Rota de SSO no servidor gerando o JWT com <code>iss</code>, <code>sub</code>, <code>nome</code>, <code>email</code>, <code>perfil</code>, <code>empresa_id_externo</code> e <code>exp</code> curto</td></tr>
-  <tr><td>☐</td><td>Login testado com um cliente, um atendente e um gestor</td></tr>
+  <tr><td>☐</td><td>Login testado com um cliente, um colaborador e um Operador</td></tr>
   <tr><td>☐</td><td>Cliente não vê chamados de outra empresa nem notas internas</td></tr>
   <tr><td>☐</td><td>Sessão expirada (60 min) renovada sem o usuário perceber</td></tr>
   <tr><td>☐</td><td>Categorias, filas, membros, SLA, horário e feriados configurados</td></tr>

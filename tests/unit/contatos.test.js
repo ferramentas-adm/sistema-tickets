@@ -9,7 +9,6 @@ const PESSOAS = {
   pm: { id: "pm", nome: "Paula Melo", responde: true },
   pm2: { id: "pm2", nome: "Priscila Nunes", responde: true },
   operador: { id: "op", nome: "Olga Dias", responde: false, administra: true },
-  gestor: { id: "gs", nome: "Gil Souza", responde: false, administra: true },
   ti: { id: "ti", nome: "Felipe Silva", responde: true },
   crm: { id: "crm", nome: "Juliana Rocha", responde: true },
   responsavel: { id: "resp", nome: "Rui Reis", responde: false },
@@ -174,9 +173,9 @@ test("cliente sem PM: o contato fica sem responsável e vai para a PM quando a c
   assert.deepEqual(avisos(c.id, "pm2"), ["Priscila N. entrou na conversa"]);
 });
 
-test("só a PM do cliente transfere: Operador, Gestor, outra PM e o próprio responsável não", () => {
+test("só a PM do cliente transfere: Operador, outra PM e o próprio responsável não", () => {
   const { id } = doCliente();
-  for (const quem of ["operador", "gestor", "pm2", "ti"])
+  for (const quem of ["operador", "pm2", "ti"])
     assert.throws(() => pedir(quem, "PATCH", `/contatos/${id}`, { responsavel_id: "crm" }), SO_A_PM, quem);
   const r = pedir("pm", "PATCH", `/contatos/${id}`, { responsavel_id: "ti" });
   assert.deepEqual([r.responsavel.id, r.pode_designar], ["ti", true]);

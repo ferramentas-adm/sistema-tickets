@@ -210,7 +210,7 @@ function notificarCliente(t, tipo) {
     if (u?.perfil === "cliente")
         notificar(u.id, t, tipo);
 }
-const notificarGestores = (t, tipo) => estado.usuarios.filter((u) => u.perfil === "gestor" && u.ativo).forEach((u) => notificar(u.id, t, tipo));
+const notificarOperador = (t, tipo) => estado.usuarios.filter((u) => u.perfil === "gestor" && u.ativo).forEach((u) => notificar(u.id, t, tipo));
 
 function slaIniciar(t, agora, motivo, autor) {
     const p = politica(t.nivel, t.prioridade);
@@ -255,13 +255,13 @@ function processarSla() {
             t.sla_alerta_enviado = true;
             evento(t, null, "sla_alerta");
             notificar(t.responsavel_id, t, "sla_alerta");
-            notificarGestores(t, "sla_alerta");
+            notificarOperador(t, "sla_alerta");
         }
         if (!t.sla_vencido && t.sla_vence_em && Date.parse(t.sla_vence_em) <= agora) {
             t.sla_vencido = true;
             evento(t, null, "sla_vencido");
             notificar(t.responsavel_id, t, "sla_vencido");
-            notificarGestores(t, "sla_vencido");
+            notificarOperador(t, "sla_vencido");
         }
     }
 }
@@ -346,7 +346,7 @@ function usuario(uid) {
     return u;
 }
 const ehTime = (u) => u.perfil !== "cliente";
-const ehGestor = (u) => u.perfil === "gestor";
+const ehOperador = (u) => u.perfil === "gestor";
 const membro = (uid, fila) => estado.membros.some((m) => m.fila_id === fila && m.usuario_id === uid && m.ativo);
 
 function visivel(u, t) {
@@ -565,7 +565,7 @@ function acaoTicket(u, t, acao, c) {
     switch (acao) {
         case "assumir": {
             if (!ehTime(u))
-                throw semPermissao("Só atendentes e gestores assumem chamados.");
+                throw semPermissao("Só a equipe assume chamados.");
             exigirRespondeChamados(u, "Só quem tem o cargo Encarregado assume chamados.");
             if (!ABERTOS.includes(t.status))
                 throw transicao("Só é possível assumir chamados abertos.");
@@ -750,12 +750,12 @@ function crud(u, metodo, recurso, rid, c, q) {
     const lista = estado[col];
     const leituraTime = ["filas", "politicas-sla", "respostas-padrao"].includes(recurso);
     if (metodo === "GET") {
-        if (!(leituraTime ? ehTime(u) : ehGestor(u)))
+        if (!(leituraTime ? ehTime(u) : ehOperador(u)))
             throw semPermissao();
         const cal = q.get("calendario_id");
         return { dados: lista.filter((x) => !(recurso === "feriados" && cal) || x.calendario_id === cal) };
     }
-    if (!ehGestor(u))
+    if (!ehOperador(u))
         throw semPermissao();
     if (metodo === "POST") {
         if (recurso === "calendarios" && c.padrao)
@@ -1656,12 +1656,12 @@ async function rotear(uid, metodo, caminho, corpo) {
             empresa_cliente: emp ? { id: emp.id, nome: emp.nome, razao_social: emp.razao_social ?? null, cnpj: emp.cnpj ?? null } : null,
             perfil: u.perfil,
             usuario: { id: u.id, nome: u.nome, email: u.email, empresa_cliente_id: u.empresa_cliente_id },
-            permissoes: { abrir_chamado: true, ver_notas_internas: ehTime(u), assumir: ehTime(u), escalar: ehTime(u), mudar_prioridade: ehTime(u), configurar: ehGestor(u), reabrir_e_confirmar: u.perfil === "cliente" },
+            permissoes: { abrir_chamado: true, ver_notas_internas: ehTime(u), assumir: ehTime(u), escalar: ehTime(u), mudar_prioridade: ehTime(u), configurar: ehOperador(u), reabrir_e_confirmar: u.perfil === "cliente" },
             papel: ps.papel, permissoes_sistema: ps.permissoes, cargos: cargosDe(estado.sistema, u.id).map((g) => g.nome), responde: respondeDe(estado.sistema, u), status: estado.sistema.status[u.id] ?? "offline", demonstracao: true,
         };
     }
     if (a === "categorias" && metodo === "GET") {
-        const todas = url.searchParams.get("incluir_inativas") === "true" && ehGestor(u);
+        const todas = url.searchParams.get("incluir_inativas") === "true" && ehOperador(u);
         return { dados: estado.categorias.filter((x) => todas || x.ativa).sort((x, y) => x.ordem - y.ordem), mensagem_deflexao: estado.config.mensagem_deflexao };
     }
     if (a === "tickets") {
@@ -1722,7 +1722,7 @@ async function rotear(uid, metodo, caminho, corpo) {
         return { dados: estado.usuarios, pagina: 1, por_pagina: 100, total: estado.usuarios.length };
     }
     if (a === "configuracoes") {
-        if (!ehGestor(u))
+        if (!ehOperador(u))
             throw semPermissao();
         if (metodo === "PUT")
             Object.assign(estado.config, c, { atualizado_em: agoraIso() });
@@ -1731,7 +1731,7 @@ async function rotear(uid, metodo, caminho, corpo) {
     if (a === "filas" && d === "membros") {
         if (metodo === "GET")
             return { dados: estado.membros.filter((m) => m.fila_id === b).map((m) => ({ ...estado.usuarios.find((x) => x.id === m.usuario_id), ativo: m.ativo })) };
-        if (!ehGestor(u))
+        if (!ehOperador(u))
             throw semPermissao();
         if (metodo === "POST") {
             const uid2 = String(c.usuario_id);
@@ -1745,7 +1745,7 @@ async function rotear(uid, metodo, caminho, corpo) {
         }
     }
     if (a === "calendarios" && d === "turnos") {
-        if (!ehGestor(u))
+        if (!ehOperador(u))
             throw semPermissao();
         if (metodo === "GET")
             return { dados: estado.turnos.filter((t) => t.calendario_id === b).sort((x, y) => x.dia_semana - y.dia_semana || x.inicio.localeCompare(y.inicio)) };

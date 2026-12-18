@@ -45,15 +45,23 @@ async function darCargoDeChamados(token) {
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
 }
 
-/** Entra por SSO. Quem é da equipe recebe o cargo que responde chamados; com `semCargo`, fica sem cargo nenhum. */
+/**
+ * Entra por SSO. Quem é da equipe recebe o cargo que responde chamados; com `semCargo`, fica sem cargo nenhum.
+ * Perfil "operador": o SSO nunca dá esse papel, então a pessoa entra como Colaborador e o token da conta
+ * transfere o papel para ela (quem era o Operador vira Colaborador).
+ */
 export async function login(idExterno, perfil, empresa, { semCargo = false } = {}) {
   const r = await api("POST", "/auth/sso", null, {
-    token: jwtSso({ sub: idExterno, nome: `Teste ${idExterno}`, email: `${idExterno}@exemplo.com`, perfil,
+    token: jwtSso({ sub: idExterno, nome: `Teste ${idExterno}`, email: `${idExterno}@exemplo.com`, perfil: perfil === "operador" ? "atendente" : perfil,
       ...(empresa ? { empresa_id_externo: empresa } : {}) }),
   });
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
   if (r.corpo.usuario.perfil !== "cliente" && !semCargo)
     await darCargoDeChamados(r.corpo.token_sessao);
+  if (perfil === "operador") {
+    const t = await api("POST", "/equipe/transferir-dono", TOKEN_CONTA, { usuario_id: r.corpo.usuario.id });
+    assert.equal(t.status, 200, JSON.stringify(t.corpo));
+  }
   return r.corpo;
 }
 

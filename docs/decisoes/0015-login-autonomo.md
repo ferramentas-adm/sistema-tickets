@@ -1,7 +1,7 @@
 # 0015 – Login autônomo, sem depender da plataforma de origem
 
 - Data: 2026-12-12
-- Status: Aceita. Troca o princípio 4 ("o login vem da plataforma de origem"). O desenho aprovado está em `docs/memos/login-autonomo.md`.
+- Status: Aceita. Troca o princípio 4 ("o login vem da plataforma de origem"). O desenho aprovado está em `docs/memos/login-autonomo.md`. **Em 18/12/2026, a decisão 0022 a substitui onde ela fala em Gestor, Supervisor ou papéis criados pela conta:** a equipe tem só Operador (Dono) e Colaborador (Atendente). O texto abaixo fica como foi escrito.
 
 > Substituída em parte pela decisão 0018 (13/12/2026): saem o cadastro aberto, o código de cliente, a confirmação de e-mail pelo link e o papel Administrador. Entram o gestor do produto, o Operador (o Dono) e o convite de cliente. O texto abaixo mostra o desenho de 12/12/2026.
 

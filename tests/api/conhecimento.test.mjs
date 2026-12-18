@@ -33,7 +33,7 @@ before(async () => {
   s.cliA = await login(`kcliA-${sufixo}`, "cliente", `kA-${sufixo}`);
   s.cliB = await login(`kcliB-${sufixo}`, "cliente", `kB-${sufixo}`);
   s.atendente = await login(`kate-${sufixo}`, "atendente");
-  s.gestor = await login(`kges-${sufixo}`, "gestor");
+  s.operador = await login(`kope-${sufixo}`, "operador");
 });
 
 const meus = (lista) => lista.filter((a) => a.titulo.endsWith(sufixo)).map((a) => a.titulo.replace(` ${sufixo}`, "")).sort();
@@ -51,7 +51,7 @@ test("cliente do produto B vê só os do B (e dos dois)", async () => {
 });
 
 test("cliente não abre artigo de outro produto nem rascunho pelo id (404)", async () => {
-  const time = await api("GET", "/artigos", s.gestor.token_sessao);
+  const time = await api("GET", "/artigos", s.operador.token_sessao);
   const soB = time.corpo.dados.find((a) => a.codigo === `B1-${sufixo}`);
   const rasc = time.corpo.dados.find((a) => a.codigo === `RA-${sufixo}`);
   assert.equal((await api("GET", `/artigos/${soB.id}`, s.cliA.token_sessao)).status, 404);
@@ -62,7 +62,7 @@ test("cliente não abre artigo de outro produto nem rascunho pelo id (404)", asy
 test("time vê tudo, inclusive rascunho, e filtra por produto", async () => {
   const todos = await api("GET", "/artigos", s.atendente.token_sessao);
   assert.equal(meus(todos.corpo.dados).length, 4);
-  const prodB = (await api("GET", "/produtos", s.gestor.token_sessao)).corpo.dados.find((p) => p.id_externo === PB);
+  const prodB = (await api("GET", "/produtos", s.operador.token_sessao)).corpo.dados.find((p) => p.id_externo === PB);
   const r = await api("GET", `/artigos?produto=${prodB.id}`, s.atendente.token_sessao);
   assert.ok(!meus(r.corpo.dados).includes("Pergunta só do A"));
   assert.ok(meus(r.corpo.dados).includes("Pergunta só do B"));
@@ -78,7 +78,7 @@ test("cliente abre artigo, conta visualização e vota", async () => {
   const a = lista.corpo.dados.find((x) => x.codigo === `A1-${sufixo}`);
   assert.equal((await api("GET", `/artigos/${a.id}`, s.cliA.token_sessao)).status, 200);
   assert.equal((await api("POST", `/artigos/${a.id}/util`, s.cliA.token_sessao, { util: true })).status, 200);
-  const time = await api("GET", `/artigos/${a.id}`, s.gestor.token_sessao);
+  const time = await api("GET", `/artigos/${a.id}`, s.operador.token_sessao);
   assert.equal(time.corpo.visualizacoes, 1);
   assert.equal(time.corpo.util, 100);
 });

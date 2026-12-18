@@ -180,7 +180,7 @@ export function equipe(b, f) {
     }).sort((a, z) => z.resolvidos - a.resolvidos);
 }
 
-/** Painel do gestor: KPIs, seis gráficos e a tabela da equipe. */
+/** Painel do Operador: KPIs, seis gráficos e a tabela da equipe. */
 export function painel(b, f) {
     return {
         kpis: kpis(b, f), criados_resolvidos: serieDiaria(b, f), sla_por_nivel: slaPorNivel(b, f), backlog_idade: idadeBacklog(b, f),
@@ -219,7 +219,7 @@ export const CATALOGO = [
     ["chat-pausas", "Chat ao vivo", "Tempos e pausas", "Pausas no atendimento", "Pausas por atendente e motivo."],
     ["can-emails", "Canais e integrações", "E-mail", "E-mails recebidos", "Chamados criados e respostas recebidas por e-mail."],
     ["can-deflexao", "Canais e integrações", "Autoatendimento", "Chatbot e autoatendimento", "Quanto o chatbot resolveu sem humano."],
-    ["ace-equipe", "Outros", "Acessos", "Log de acessos da equipe", "Logins de atendentes e gestores."],
+    ["ace-equipe", "Outros", "Acessos", "Log de acessos da equipe", "Logins do Operador e dos colaboradores."],
     ["ace-clientes", "Outros", "Acessos", "Log de acessos de clientes", "Logins de clientes."],
 ].map(([id, grupo, subgrupo, titulo, descricao]) => ({ id, grupo, subgrupo, titulo, descricao, grafico: !["op-criados", "sat-comentarios", "sla-vencidos", "ace-equipe", "ace-clientes", "cli-sem-chamados"].includes(id) }));
 

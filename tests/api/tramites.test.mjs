@@ -37,7 +37,7 @@ before(async () => {
   await aquecer();
   const emp = await api("POST", "/empresas-clientes", TOKEN_CONTA, { dados: [{ id_externo: EMPRESA, nome: `Trâmites ${sufixo}` }, { id_externo: OUTRA_EMPRESA, nome: `Outra ${sufixo}` }] });
   assert.equal(emp.status, 200, JSON.stringify(emp.corpo));
-  const pessoas = { ana: ["atendente"], bia: ["atendente"], gestor: ["gestor"], cliente: ["cliente", EMPRESA], colega: ["cliente", EMPRESA], deFora: ["cliente", OUTRA_EMPRESA] };
+  const pessoas = { ana: ["atendente"], bia: ["atendente"], operador: ["operador"], cliente: ["cliente", EMPRESA], colega: ["cliente", EMPRESA], deFora: ["cliente", OUTRA_EMPRESA] };
   for (const [nome, [perfil, empresa]] of Object.entries(pessoas)) {
     const s = await login(`tr-${nome}-${sufixo}`.toLowerCase(), perfil, empresa);
     g[nome] = { token: s.token_sessao, id: s.usuario.id, email: `tr-${nome}-${sufixo}@exemplo.com`.toLowerCase() };
@@ -75,14 +75,22 @@ test("data esperada: o time filtra e ordena por ela, e ninguém edita depois", a
 test("prorrogar: só o responsável ou o Operador", async () => {
   const id = await emAtendimento();
   const corpo = { vence_em: emDias(20), justificativa: JUSTIFICATIVA };
-  assert.equal((await api("POST", `/tickets/${id}/prorrogar`, g.gestor.token, corpo)).status, 403);
   assert.equal((await api("POST", `/tickets/${id}/prorrogar`, g.cliente.token, corpo)).status, 403);
   assert.equal((await api("POST", `/tickets/${id}/prorrogar`, g.bia.token, corpo)).status, 404, "quem não vê o chamado não sabe que ele existe");
+  // Vê todos os chamados, mas não é o responsável nem o Operador: 403.
+  const papel = (await api("GET", "/admin/papeis", TOKEN_CONTA)).corpo.dados.find((p) => p.nome === "Atendente");
+  const permissoes = (lista) => api("PUT", `/admin/papeis/${papel.id}`, TOKEN_CONTA, { permissoes: lista });
+  assert.equal((await permissoes([...papel.permissoes, "chamados.ver_todos"])).status, 200);
+  try {
+    assert.equal((await api("POST", `/tickets/${id}/prorrogar`, g.bia.token, corpo)).status, 403);
+  } finally {
+    await permissoes(papel.permissoes);
+  }
   assert.equal((await api("POST", `/tickets/${id}/prorrogar`, TOKEN_OUTRA_CONTA, corpo)).status, 404);
   const r = await api("POST", `/tickets/${id}/prorrogar`, g.ana.token, corpo);
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
   assert.equal(r.corpo.sla.vence_em, corpo.vence_em);
-  assert.equal((await api("POST", `/tickets/${id}/prorrogar`, TOKEN_CONTA, { ...corpo, vence_em: emDias(21) })).status, 200);
+  assert.equal((await api("POST", `/tickets/${id}/prorrogar`, g.operador.token, { ...corpo, vence_em: emDias(21) })).status, 200);
 });
 
 test("prorrogar: confere data, justificativa e situação", async () => {
@@ -213,7 +221,7 @@ test("resposta por e-mail: colega da empresa vale; desconhecido, outra empresa e
   const doChamado = lista.corpo.dados.filter((e) => e.ticket?.id === id);
   assert.equal(doChamado.length, 4);
   assert.ok(doChamado.every((e) => e.status === "recusado" && e.motivo_texto && e.de));
-  for (const quem of [g.ana, g.gestor, g.cliente]) assert.equal((await api("GET", "/emails-recebidos", quem.token)).status, 403);
+  for (const quem of [g.ana, g.cliente]) assert.equal((await api("GET", "/emails-recebidos", quem.token)).status, 403);
   assert.equal((await api("GET", "/emails-recebidos", TOKEN_OUTRA_CONTA)).corpo.dados.length, 0);
 });
 

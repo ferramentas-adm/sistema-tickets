@@ -1,6 +1,7 @@
 import { Cabecalho, Carregando, EtiquetaSla, EtiquetaStatus, MensagemErro, TempoCorrendo } from "../componentes/comuns";
 import { useCarregar, useSuporte } from "../contexto";
 import { dataHora, relativo, tempoRestante } from "../util/formato";
+import { rotuloPapel } from "../../../compartilhado/acesso.js";
 import { Cartao } from "./Painel";
 
 const STATUS_ATENDENTE = { online: "Online", pausa: "Em pausa", offline: "Offline" };
@@ -23,7 +24,7 @@ export function AtividadeAtendente({ id }) {
     ];
     return (<div className="pagina">
       <Cabecalho titulo={u.nome} aoVoltar={voltar}>
-        <span className="discreto"><span className={`ponto-status st-${u.status}`}/> {STATUS_ATENDENTE[u.status]}{u.papel ? ` · ${u.papel}` : ""}</span>
+        <span className="discreto"><span className={`ponto-status st-${u.status}`}/> {STATUS_ATENDENTE[u.status]}{u.papel ? ` · ${rotuloPapel(u.papel)}` : ""}</span>
         <button type="button" className="botao-secundario" onClick={a.recarregar}>Atualizar</button>
       </Cabecalho>
       <div className="atalhos">

@@ -1006,3 +1006,7 @@
 .suporte .solicitacao-texto, .suporte .cabecalho-tela p { max-width: 75ch; }
 /* Tela dentro de página (detalhe do chamado no sistema): a margem lateral é uma só, a da página. */
 .suporte .pagina .tela, .suporte .pagina .pagina, .suporte .tela .tela { padding-inline: 0; }
+
+/* Papéis e permissões: as do Operador são fixas. */
+.grade-papeis fieldset:disabled { opacity: .6; }
+.grade-papeis fieldset:disabled * { cursor: default; }

@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = extensions, public;
 
-select plan(27);
+select plan(25);
 
 insert into tickets.contas (id, nome, slug) values
   ('d9000000-0000-4000-8000-000000000001', 'Conta Doc 1', 'conta-doc-1'),
@@ -21,10 +21,6 @@ insert into tickets.usuarios (id, conta_id, id_externo, nome, email, perfil) val
 -- Papéis padrão (gatilho da conta nova) já trazem as chaves de documentos.
 select ok((select 'documentos.gerenciar' = any (permissoes) and 'documentos.ver' = any (permissoes) from tickets.papeis
   where conta_id = 'd9000000-0000-4000-8000-000000000001' and nome = 'Dono'), 'Dono tem documentos.ver e documentos.gerenciar');
-select ok((select 'documentos.gerenciar' = any (permissoes) from tickets.papeis
-  where conta_id = 'd9000000-0000-4000-8000-000000000001' and nome = 'Gestor'), 'Gestor tem documentos.gerenciar');
-select ok((select 'documentos.ver' = any (permissoes) and not ('documentos.gerenciar' = any (permissoes)) from tickets.papeis
-  where conta_id = 'd9000000-0000-4000-8000-000000000001' and nome = 'Supervisor'), 'Supervisor só vê');
 select ok((select not ('documentos.ver' = any (permissoes)) from tickets.papeis
   where conta_id = 'd9000000-0000-4000-8000-000000000001' and nome = 'Atendente'), 'Colaborador não tem chave de documentos');
 

@@ -8,19 +8,19 @@ import { U } from "./dados";
 import "./demo.css";
 
 const NA_BARRA = [
-    [U.carla, "Cliente"], [U.bruno, "Cliente"], [U.andre, "Atendente"], ["u-patricia", "Supervisora"], [U.gabriela, "Operadora"],
+    [U.carla, "Cliente"], [U.bruno, "Cliente"], [U.andre, "Encarregado"], ["u-patricia", "Auditoria"], [U.gabriela, "Operadora"],
 ];
 const DICA = {
     [U.carla]: "Cliente da Empresa Demonstração: abre chamados, usa o chat (botão no canto inferior direito), avalia, confirma ou reabre.",
     [U.bruno]: "Cliente de outra empresa: não vê os chamados da Carla.",
-    [U.andre]: "Atendente das filas Básico e Intermediário: chamados, quadro, chat ao vivo e clientes. Sem relatórios nem administração.",
-    "u-patricia": "Supervisora: acompanha a operação, a equipe do chat, satisfação e relatórios.",
-    [U.gabriela]: "Operadora: a conta principal da empresa. Tudo, inclusive convidar a equipe e os clientes, a ficha da conta, papéis, e-mail, API e webhooks.",
+    [U.andre]: "Colaborador, com os cargos Analista de CRM e Encarregado, nas filas Básico e Intermediário: chamados, quadro, chat ao vivo e clientes. Sem relatórios nem administração.",
+    "u-patricia": "Colaboradora com o cargo Auditoria: responde contatos e acompanha chamados, sem responder ao cliente neles.",
+    [U.gabriela]: "Operadora: a conta principal da empresa. Tudo, inclusive convidar a equipe e os clientes, a ficha da conta, permissões, e-mail, API e webhooks.",
 };
 
 function Demo() {
     const [usuario, setUsuario] = useState(() => {
-        // Abre como gestora: o sistema da equipe aparece de cara (a Carla mostra o lado do cliente).
+        // Abre como Operadora: o sistema da equipe aparece de cara (a Carla mostra o lado do cliente).
         try {
             return sessionStorage.getItem("demo-usuario") ?? U.gabriela;
         }
@@ -82,7 +82,7 @@ function Demo() {
             <li><strong>Chamados:</strong> como Carla, abra um chamado (escreva "senha: 123" para ver o mascaramento). Como André, assuma, grave nota interna e responda pedindo retorno.</li>
             <li><strong>Contatos:</strong> como Carla, Contatos › Novo contato: escolha um assunto (alguns pedem briefing) e veja a espera. Como André, abra o contato em Todos e responda. Como Gabriela, use Designar para ver o aviso de transferência e, em Administração › Assuntos de contato, mude a ordem e o "Pede briefing".</li>
             <li><strong>Quadro:</strong> em Chamados, troque a visualização para Quadro (no alto da tela) e arraste cartões entre as colunas. Os filtros ficam na própria tela.</li>
-            <li><strong>Indicadores e relatórios:</strong> como <strong>Patrícia</strong> ou <strong>Gabriela</strong>, abra Relatórios, clique num indicador para abrir o relatório dele, alterne Gráfico ⇄ Tabela e use Exportar dados para escolher as colunas.</li>
+            <li><strong>Indicadores e relatórios:</strong> como <strong>Gabriela</strong>, abra Relatórios, clique num indicador para abrir o relatório dele, alterne Gráfico ⇄ Tabela e use Exportar dados para escolher as colunas.</li>
             <li><strong>Satisfação:</strong> Relatórios › Satisfação (indicadores e avaliações). Chatbots ficam em Administração › Atendimento online (edite o fluxo e teste no simulador).</li>
             <li><strong>Administração:</strong> como Gabriela, Administração › Configurações da conta: políticas, e-mail (simule um e-mail chegando), API e tokens, webhooks, papéis e permissões.</li>
             <li><strong>CNPJ:</strong> como Gabriela, Clientes › Empresas (ou Administração › Acessos de clientes) › "Nova empresa cliente": digite um CNPJ válido para ver os dados da Receita. CNPJ começando com 99 aparece como baixado; com 97, a Receita fica "fora do ar". Clique no nome da empresa para ver a ficha e "Atualizar da Receita". A ficha da sua empresa fica em Administração › Conta, e o bloqueio de CNPJ irregular em Configurações gerais.</li>

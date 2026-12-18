@@ -9,7 +9,7 @@
 //
 //   <SuporteTickets apiUrl="…/api/v1" sessao={{ token_sessao, expira_em }}
 //                   aoSessaoNova={guardar} aoSair={sair} aoTrocarSessao={trocar} />
-// O componente decide as telas pelo perfil do usuário: cliente ou time (atendente/gestor).
+// O componente decide as telas pelo perfil do usuário: cliente ou equipe (Colaborador ou Operador).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiTickets } from "./api/cliente";
 import { Carregando, MensagemErro } from "./componentes/comuns";
@@ -23,7 +23,7 @@ import { ShellCliente } from "./telas/cliente/ShellCliente";
 import { ContatosCliente } from "./telas/cliente/ContatosCliente";
 import { MeusDocumentos } from "./telas/cliente/MeusDocumentos";
 import { SolicitarServico } from "./telas/cliente/TelasGenericas";
-import { Configuracoes } from "./telas/gestor/Configuracoes";
+import { Configuracoes } from "./telas/operador/Configuracoes";
 import { DetalheTime } from "./telas/time/DetalheTime";
 import { Fila } from "./telas/time/Fila";
 import { Administracao } from "./sistema/Admin";

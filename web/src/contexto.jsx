@@ -15,7 +15,7 @@ export function ProvedorSuporte({ api, me, inicial, aoMudarTela, acoesSessao, ch
     const pode = useCallback((perm) => {
         if (me.permissoes_sistema)
             return me.permissoes_sistema.includes(perm);
-        // Sem o módulo de papéis (API real de hoje): gestor tem tudo; atendente, o básico.
+        // Sem o módulo de papéis (API real de hoje): o Operador (perfil gestor) tem tudo; o Colaborador, o básico.
         if (me.perfil === "gestor" || me.perfil === "sistema")
             return true;
         return me.perfil === "atendente" && ["chamados.atender", "chat.atender", "clientes.ver"].includes(perm);

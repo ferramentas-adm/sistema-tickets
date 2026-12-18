@@ -3,7 +3,7 @@
 // cliente saiu). Regras de hierarquia em compartilhado/acesso.js.
 import {
     DIAS_CONVITE, expiraEm, gerarTokenConvite, linkConvite, MSG_DONO_PROTEGIDO, MSG_EQUIPE_EM_OUTRA_EMPRESA,
-    PAPEL_DONO, papeisConvidaveis, podeConvidar, podeDesvincular, podeGerirClientes, rotuloPapel,
+    PAPEL_COLABORADOR, PAPEL_DONO, papeisConvidaveis, perfilDoPapel, podeConvidar, podeDesvincular, podeGerirClientes, rotuloPapel,
 } from "../../compartilhado/acesso.js";
 import { ErroApi, invalido, naoEncontrado, semPermissao } from "../../compartilhado/http.js";
 import { sha256Hex } from "../auth.js";
@@ -18,7 +18,6 @@ import { cargosDoCorpo } from "./cargos.js";
 import { bloqueioLigado, exigirRegular, gravarReceita, responsavelDoCorpo, traduzirConflitoCnpj } from "./cnpj.js";
 
 const papelDe = (c) => c.usuario?.papel ?? null;
-const PAPEL_GESTOR = "Gestor";
 
 function exigirGestaoDeClientes(c) {
     if (!podeGerirClientes(papelDe(c), c.sistema))
@@ -49,17 +48,20 @@ export async function listarConvites(c) {
     });
 }
 
-/** POST /equipe/convites { email, papel_id, cargo_ids, nome? } — e-mail com link de 7 dias. Pelo menos um cargo. */
+/**
+ * POST /equipe/convites { email, cargo_ids, nome? } — e-mail com link de 7 dias, sempre para Colaborador.
+ * Pelo menos um cargo. `papel_id` é opcional (quem já integrava manda): só vale o do Colaborador.
+ */
 export async function criarConvite(c, corpo) {
     exigirPerm(c, "admin.equipe");
     const email = emailValido(corpo.email);
     const nome = texto(corpo, "nome", { max: 200 }) ?? null;
-    const papelId = uuid(corpo, "papel_id", true);
+    const papelId = uuid(corpo, "papel_id");
     const token = gerarTokenConvite(crypto.getRandomValues(new Uint8Array(32)));
     const hash = await sha256Hex(token);
 
     const r = await comConta(c.contaId, async (tx) => {
-        const [p] = await tx `select id, nome, permissoes from tickets.papeis where id = ${papelId}`;
+        const [p] = await tx `select id, nome from tickets.papeis where ${papelId ? tx `id = ${papelId}` : tx `nome = ${PAPEL_COLABORADOR}`}`;
         if (!p)
             throw invalido("papel_id", "Papel não encontrado.");
         if (!podeConvidar(papelDe(c), p.nome, c.sistema)) {
@@ -67,9 +69,6 @@ export async function criarConvite(c, corpo) {
                 ? "O papel de Operador não é convidado: ele muda só por transferência."
                 : `Seu papel não pode convidar para ${rotuloPapel(p.nome)}.`);
         }
-        // Só concede o que o próprio papel já tem (mesma regra da tela de equipe).
-        if (!c.sistema && p.permissoes.some((x) => !(c.usuario?.permissoes ?? []).includes(x)))
-            throw semPermissao("Você só pode convidar para papéis com permissões que o seu papel já tem.");
         const cargos = await cargosDoCorpo(tx, corpo);
         const [ja] = await tx `select 1 from tickets.usuarios where lower(email) = ${email} and perfil <> 'cliente' and ativo`;
         if (ja)
@@ -153,7 +152,7 @@ export async function desvincular(c, id) {
     });
 }
 
-/** POST /equipe/transferir-dono { usuario_id } — o Dono passa o papel; ele vira Gestor. */
+/** POST /equipe/transferir-dono { usuario_id } — o Dono passa o papel; ele vira Colaborador, com os cargos que já tem. */
 export async function transferirDono(c, corpo) {
     if (!c.sistema && papelDe(c) !== PAPEL_DONO)
         throw semPermissao("Só o Operador pode transferir o papel de Operador.");
@@ -162,16 +161,16 @@ export async function transferirDono(c, corpo) {
         throw new ErroApi(409, "conflito", "Você já é o Operador.");
     return await comConta(c.contaId, async (tx) => {
         // "for update" enfileira transferências simultâneas (ex.: clique duplo): sem isso, a conta podia ficar com dois Donos.
-        const papeis = await tx `select id, nome from tickets.papeis where nome in (${PAPEL_DONO}, ${PAPEL_GESTOR}) for update`;
+        const papeis = await tx `select id, nome from tickets.papeis where nome in (${PAPEL_DONO}, ${PAPEL_COLABORADOR}) for update`;
         const dono = papeis.find((p) => p.nome === PAPEL_DONO);
-        const gestor = papeis.find((p) => p.nome === PAPEL_GESTOR);
-        if (!dono || !gestor)
-            throw new ErroApi(409, "configuracao_incompleta", "A conta não tem os papéis Dono (Operador) e Gestor.");
+        const colaborador = papeis.find((p) => p.nome === PAPEL_COLABORADOR);
+        if (!dono || !colaborador)
+            throw new ErroApi(409, "configuracao_incompleta", "A conta não tem os papéis Dono (Operador) e Atendente (Colaborador).");
         const [alvo] = await tx `select id, nome from tickets.usuarios where id = ${usuarioId} and perfil <> 'cliente' and ativo`;
         if (!alvo)
             throw naoEncontrado("Escolha alguém ativo da equipe.");
-        await tx `update tickets.usuarios set papel_id = ${gestor.id}, perfil = 'gestor' where papel_id = ${dono.id} and id <> ${alvo.id}`;
-        await tx `update tickets.usuarios set papel_id = ${dono.id}, perfil = 'gestor' where id = ${alvo.id}`;
+        await tx `update tickets.usuarios set papel_id = ${colaborador.id}, perfil = ${perfilDoPapel(PAPEL_COLABORADOR)} where papel_id = ${dono.id} and id <> ${alvo.id}`;
+        await tx `update tickets.usuarios set papel_id = ${dono.id}, perfil = ${perfilDoPapel(PAPEL_DONO)} where id = ${alvo.id}`;
         return { dono: { id: alvo.id, nome: alvo.nome } };
     });
 }

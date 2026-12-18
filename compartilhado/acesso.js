@@ -1,5 +1,5 @@
 // Login autônomo (decisões: docs/memos/login-autonomo.md e 0018, cadastro interno). Regras puras, sem
-// banco e sem rede: hierarquia Dono ("Operador" nas telas) > equipe, formato dos convites, prazos,
+// banco e sem rede: hierarquia Dono ("Operador" nas telas) > Colaborador, formato dos convites, prazos,
 // senha, validação da empresa nova do painel da plataforma e o limitador de tentativas por IP.
 // Usado pela API (servidor/rotas), pelas telas (web/src) e pelos testes unitários.
 import { MSG_CNPJ_INVALIDO, normalizarCnpj } from "./cnpj.js";
@@ -10,6 +10,11 @@ import { validarEmail } from "./email.js";
 export const PAPEL_DONO = "Dono";
 /** O Colaborador é o papel Atendente que já existe. */
 export const PAPEL_COLABORADOR = "Atendente";
+/**
+ * Só existem estes dois (decisão 0022): o Operador faz a gestão e o Colaborador tem os cargos, que dizem
+ * o que ele responde. O banco recusa outro nome (papeis_operador_ou_colaborador).
+ */
+export const PAPEIS_DA_CONTA = [PAPEL_DONO, PAPEL_COLABORADOR];
 
 /**
  * Nome mostrado nas telas. No banco e na API o Operador continua sendo o papel "Dono" e o
@@ -22,9 +27,8 @@ export function rotuloPapel(nome) {
 }
 
 /**
- * Nível na hierarquia: Dono 2, os demais papéis (Gestor, Supervisor, Atendente e papéis criados
- * pela conta) 1. O token da conta (sistema) fica acima de todos: 3. Não há papel Administrador
- * (conversa de 13/12/2026): só o Dono gere a equipe e os acessos de clientes.
+ * Nível na hierarquia: Dono 2, Colaborador 1. O token da conta (sistema) fica acima de todos: 3.
+ * Só o Dono gere a equipe e os acessos de clientes.
  */
 export function nivelPapel(nome, sistema = false) {
     if (sistema)
@@ -35,15 +39,11 @@ export function nivelPapel(nome, sistema = false) {
 }
 
 /**
- * Quem convida quem: só o Dono (e o token da conta) convida, para qualquer papel abaixo do seu:
- * Colaboradores, Gestores, Supervisores e papéis da conta. Ninguém convida um Dono: o papel só muda
- * por transferência.
+ * Quem convida quem: só o Dono (e o token da conta) convida, e só Colaboradores. Ninguém convida um
+ * Dono: o papel só muda por transferência.
  */
 export function podeConvidar(papelAtor, papelAlvo, sistema = false) {
-    if (papelAlvo === PAPEL_DONO)
-        return false;
-    const ator = nivelPapel(papelAtor, sistema);
-    return ator >= 2 && nivelPapel(papelAlvo) < ator;
+    return papelAlvo === PAPEL_COLABORADOR && nivelPapel(papelAtor, sistema) >= 2;
 }
 
 /** Papéis que o ator pode escolher no convite (lista de { nome, ... }). */
@@ -67,9 +67,9 @@ export function podeGerirClientes(papelAtor, sistema = false) {
     return nivelPapel(papelAtor, sistema) >= 2;
 }
 
-/** Perfil do vínculo de equipe pelo papel: com permissão de administração é "gestor"; senão "atendente". */
-export function perfilDoPapel(permissoes) {
-    return (permissoes ?? []).some((x) => ["admin.equipe", "admin.estrutura", "admin.conta"].includes(x)) ? "gestor" : "atendente";
+/** Perfil do vínculo de equipe pelo papel: só o Dono administra ("gestor"); o banco confere de novo. */
+export function perfilDoPapel(papel) {
+    return papel === PAPEL_DONO ? "gestor" : "atendente";
 }
 
 /** Vínculos do tipo pedido no login: "empresa" (equipe) ou "cliente". */

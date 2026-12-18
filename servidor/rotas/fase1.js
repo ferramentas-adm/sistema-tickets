@@ -1,7 +1,8 @@
 // Sistema completo · Fase 1: papéis e permissões, equipe, status e pausas, políticas e
 // configurações da conta, avaliações, log de acessos e auditoria.
 import { ErroApi, invalido, naoEncontrado, semPermissao } from "../../compartilhado/http.js";
-import { permissoesPorPerfil, TODAS_PERMISSOES } from "../../compartilhado/permissoes.js";
+import { PAPEL_DONO } from "../../compartilhado/acesso.js";
+import { PERMS_SO_OPERADOR, TODAS_PERMISSOES } from "../../compartilhado/permissoes.js";
 import { comConta } from "../db.js";
 import { carregarTicket, ehCliente, ehTime, exigir, exigirPerm, tem } from "../permissoes.js";
 import { email as emailValido, UUID } from "../util.js";
@@ -96,7 +97,7 @@ export async function statusEquipe(c) {
 }
 
 /**
- * Atividade de um atendente para o supervisor: chamados em aberto (com o último envio ao cliente),
+ * Atividade de um atendente para quem acompanha a equipe: chamados em aberto (com o último envio ao cliente),
  * tratativas enviadas, conversas do chat e resumo. Supervisão vê qualquer um; o atendente, só a própria.
  */
 export async function atividadeAtendente(c, id) {
@@ -158,68 +159,38 @@ export async function listarPausas(c) {
 
 // ---------------------------------------------------------------- papéis
 
-/**
- * Quem administra a equipe só concede (ou mexe em) permissões que o próprio papel já tem.
- * Sem isso, quem tem só "admin.equipe" se dava todas as outras. O token da conta pode tudo.
- */
-function exigirDentroDoQueTem(c, permissoes, mensagem) {
-    if (c.sistema)
-        return;
-    const minhas = c.usuario?.permissoes ?? [];
-    if (permissoes.some((p) => !minhas.includes(p)))
-        throw semPermissao(mensagem);
-}
-const NAO_CONCEDE = "Você só pode conceder permissões que o seu papel já tem.";
-const NAO_MEXE = "Este papel ou usuário tem permissões que o seu papel não tem.";
-
-export async function rotasPapeis(c, metodo, id, corpo) {
+/** GET /admin/papeis — os dois papéis da conta (Operador e Colaborador) e quantas pessoas têm cada um. */
+export async function listarPapeis(c) {
     exigirPerm(c, "admin.equipe");
-    return await comConta(c.contaId, async (tx) => {
-        if (!id && metodo === "GET") {
-            return { dados: await tx `
+    return await comConta(c.contaId, async (tx) => ({
+        dados: await tx `
         select p.*, (select count(*)::int from tickets.usuarios u where u.papel_id = p.id) as usuarios
-        from tickets.papeis p order by p.sistema desc, p.nome` };
-        }
-        const permissoes = corpo.permissoes;
-        if (permissoes !== undefined && (!Array.isArray(permissoes) || permissoes.some((x) => !TODAS_PERMISSOES.includes(x)))) {
-            throw invalido("permissoes", "Lista de permissões inválida.");
-        }
-        if (!id && metodo === "POST") {
-            const nome = String(corpo.nome ?? "").trim();
-            if (!nome)
-                throw invalido("nome", "O nome do papel é obrigatório.");
-            exigirDentroDoQueTem(c, permissoes ?? [], NAO_CONCEDE);
-            const [p] = await tx `insert into tickets.papeis (conta_id, nome, descricao, permissoes) values (${c.contaId}, ${nome}, ${String(corpo.descricao ?? "")}, ${permissoes ?? []}) returning *`;
-            return { status: 201, corpo: p };
-        }
-        if (!id || !UUID.test(id))
-            throw naoEncontrado("Papel não encontrado.");
+        from tickets.papeis p order by p.nome = ${PAPEL_DONO} desc, p.nome`,
+    }));
+}
+
+/**
+ * PUT /admin/papeis/:id { permissoes, descricao? } — muda o que o Colaborador pode ver e fazer. Não há
+ * como criar, renomear nem apagar papel (decisão 0022). As permissões do Operador são fixas, e as de
+ * administração são só dele.
+ */
+export async function salvarPapel(c, id, corpo) {
+    exigirPerm(c, "admin.equipe");
+    const permissoes = corpo.permissoes;
+    if (permissoes !== undefined && (!Array.isArray(permissoes) || permissoes.some((x) => !TODAS_PERMISSOES.includes(x))))
+        throw invalido("permissoes", "Lista de permissões inválida.");
+    return await comConta(c.contaId, async (tx) => {
         const [p] = await tx `select * from tickets.papeis where id = ${id}`;
         if (!p)
             throw naoEncontrado("Papel não encontrado.");
-        if (metodo === "PUT" || metodo === "DELETE")
-            exigirDentroDoQueTem(c, p.permissoes, NAO_MEXE);
-        if (metodo === "PUT") {
-            exigirDentroDoQueTem(c, permissoes ?? [], NAO_CONCEDE);
-            // O Dono (login autônomo) mantém todas as permissões.
-            if (p.nome === "Dono" && permissoes && TODAS_PERMISSOES.some((x) => !permissoes.includes(x))) {
-                throw new ErroApi(409, "conflito", "O Operador mantém todas as permissões.");
-            }
-            const [n] = await tx `
-        update tickets.papeis set nome = ${p.sistema ? p.nome : String(corpo.nome ?? p.nome)}, descricao = ${String(corpo.descricao ?? p.descricao)},
-          permissoes = ${permissoes ?? p.permissoes} where id = ${id} returning *`;
-            return n;
-        }
-        if (metodo === "DELETE") {
-            if (p.sistema)
-                throw new ErroApi(409, "conflito", "Papéis padrão não podem ser apagados.");
-            const [{ n }] = await tx `select count(*)::int as n from tickets.usuarios where papel_id = ${id}`;
-            if (n > 0)
-                throw new ErroApi(409, "conflito", `Há ${n} usuário(s) com este papel. Troque o papel deles antes.`);
-            await tx `delete from tickets.papeis where id = ${id}`;
-            return { status: 204, corpo: null };
-        }
-        throw naoEncontrado("Rota não encontrada.");
+        if (p.nome === PAPEL_DONO && permissoes && TODAS_PERMISSOES.some((x) => !permissoes.includes(x)))
+            throw new ErroApi(409, "conflito", "O Operador mantém todas as permissões.");
+        if (p.nome !== PAPEL_DONO && permissoes?.some((x) => PERMS_SO_OPERADOR.includes(x)))
+            throw invalido("permissoes", "As permissões de administração são só do Operador.");
+        const [n] = await tx `
+        update tickets.papeis set descricao = ${String(corpo.descricao ?? p.descricao)}, permissoes = ${permissoes ?? p.permissoes}
+        where id = ${id} returning *`;
+        return n;
     });
 }
 
@@ -248,21 +219,17 @@ export async function rotasEquipe(c, metodo, id, corpo) {
         if (!id && metodo === "GET")
             return { dados: await equipeSaida(tx) };
         const papelId = corpo.papel_id;
-        let perfil;
         if (papelId !== undefined) {
             if (!UUID.test(papelId))
                 throw invalido("papel_id", "Papel inválido.");
-            const [p] = await tx `select nome, permissoes from tickets.papeis where id = ${papelId}`;
+            const [p] = await tx `select nome from tickets.papeis where id = ${papelId}`;
             if (!p)
                 throw invalido("papel_id", "Papel não encontrado.");
             if (!c.sistema && id && id === c.usuario?.id)
                 throw semPermissao("Você não pode trocar o próprio papel.");
-            exigirDentroDoQueTem(c, p.permissoes, NAO_CONCEDE);
             // O papel de Dono só muda por POST /equipe/transferir-dono (login autônomo).
-            if (p.nome === "Dono")
+            if (p.nome === PAPEL_DONO)
                 throw new ErroApi(409, "conflito", "O papel de Operador só muda pela transferência.");
-            // Perfil "gestor" para papéis com administração; o resto é "atendente".
-            perfil = p.permissoes.some((x) => ["admin.equipe", "admin.estrutura", "admin.conta"].includes(x)) ? "gestor" : "atendente";
         }
         const filas = corpo.filas;
         if (filas !== undefined && (!Array.isArray(filas) || filas.some((x) => typeof x !== "string" || !UUID.test(x))))
@@ -277,7 +244,7 @@ export async function rotasEquipe(c, metodo, id, corpo) {
             const idExterno = String(corpo.id_externo || email);
             const [u] = await tx `
         insert into tickets.usuarios (conta_id, id_externo, nome, email, perfil, papel_id)
-        values (${c.contaId}, ${idExterno}, ${nome}, ${email}, ${perfil ?? "atendente"}, ${papelId ?? null}) returning id`;
+        values (${c.contaId}, ${idExterno}, ${nome}, ${email}, 'atendente', ${papelId ?? null}) returning id`;
             for (const f of filas ?? [])
                 await tx `insert into tickets.fila_membros (conta_id, fila_id, usuario_id) values (${c.contaId}, ${f}, ${u.id}) on conflict do nothing`;
             return { status: 201, corpo: (await equipeSaida(tx, u.id))[0] };
@@ -285,14 +252,13 @@ export async function rotasEquipe(c, metodo, id, corpo) {
         if (!id || !UUID.test(id))
             throw naoEncontrado("Usuário não encontrado.");
         const [alvo] = await tx `
-      select u.id, u.perfil, p.nome as papel, p.permissoes from tickets.usuarios u left join tickets.papeis p on p.id = u.papel_id
+      select u.id, p.nome as papel from tickets.usuarios u left join tickets.papeis p on p.id = u.papel_id
       where u.id = ${id} and u.perfil <> 'cliente'`;
         if (!alvo)
             throw naoEncontrado("Usuário não encontrado.");
-        exigirDentroDoQueTem(c, alvo.permissoes ?? permissoesPorPerfil(alvo.perfil), NAO_MEXE);
         if (metodo === "PATCH") {
             // O Dono não é desativado nem troca de papel sem transferir o papel antes.
-            if (alvo.papel === "Dono" && ((typeof corpo.ativo === "boolean" && !corpo.ativo) || papelId))
+            if (alvo.papel === PAPEL_DONO && ((typeof corpo.ativo === "boolean" && !corpo.ativo) || papelId))
                 throw new ErroApi(409, "dono_protegido", "O Operador não pode ser removido nem trocar de papel. Transfira o papel de Operador antes.");
             if (typeof corpo.ativo === "boolean") {
                 if (!corpo.ativo && id === c.usuario?.id)
@@ -300,7 +266,7 @@ export async function rotasEquipe(c, metodo, id, corpo) {
                 await tx `update tickets.usuarios set ativo = ${corpo.ativo} where id = ${id}`;
             }
             if (papelId)
-                await tx `update tickets.usuarios set papel_id = ${papelId}, perfil = ${perfil} where id = ${id}`;
+                await tx `update tickets.usuarios set papel_id = ${papelId} where id = ${id}`;
             if (filas) {
                 await tx `delete from tickets.fila_membros where usuario_id = ${id}`;
                 for (const f of filas)

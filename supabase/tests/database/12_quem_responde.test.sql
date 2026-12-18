@@ -22,8 +22,10 @@ insert into tickets.usuarios (id, conta_id, id_externo, nome, email, perfil, emp
   ('dc000000-0000-4000-8000-0000000000a1', 'dc000000-0000-4000-8000-000000000001', 'pm', 'Paula PM', 'pm@exemplo.com', 'atendente', null),
   ('dc000000-0000-4000-8000-0000000000a2', 'dc000000-0000-4000-8000-000000000001', 'aud', 'Alice Auditoria', 'aud@exemplo.com', 'atendente', null),
   ('dc000000-0000-4000-8000-0000000000a3', 'dc000000-0000-4000-8000-000000000001', 'resp', 'Rui Encarregado', 'resp@exemplo.com', 'atendente', null),
-  ('dc000000-0000-4000-8000-0000000000a4', 'dc000000-0000-4000-8000-000000000001', 'ges', 'Gil Gestor', 'ges@exemplo.com', 'gestor', null),
+  ('dc000000-0000-4000-8000-0000000000a4', 'dc000000-0000-4000-8000-000000000001', 'op', 'Gil Operador', 'op@exemplo.com', 'gestor', null),
   ('dc000000-0000-4000-8000-0000000000b1', 'dc000000-0000-4000-8000-000000000001', 'cli', 'Cliente', 'cli@exemplo.com', 'cliente', 'dc000000-0000-4000-8000-0000000000e1');
+update tickets.usuarios set papel_id = (select id from tickets.papeis where conta_id = 'dc000000-0000-4000-8000-000000000001' and nome = 'Dono')
+where id = 'dc000000-0000-4000-8000-0000000000a4';
 insert into tickets.usuario_cargos (conta_id, usuario_id, cargo_id)
 select g.conta_id, x.u::uuid, g.id from (values
   ('dc000000-0000-4000-8000-0000000000a1', 'Project Manager'),
@@ -43,13 +45,13 @@ create function pg_temp.escrever(p_fim text, p_tipo text) returns void language 
 
 -- ---------------------------------------------------------------- responsável
 select throws_ok($$ select pg_temp.passar('a1') $$, '23514', null, 'PM não fica responsável por chamado');
-select throws_ok($$ select pg_temp.passar('a4') $$, '23514', null, 'Gestor sem cargo também não');
+select throws_ok($$ select pg_temp.passar('a4') $$, '23514', null, 'Operador sem cargo também não');
 select throws_ok($$ select pg_temp.passar('a2') $$, '23514', null, 'Auditoria não fica responsável por chamado');
 select lives_ok($$ select pg_temp.passar('a3') $$, 'Encarregado fica');
 
 -- ---------------------------------------------------------------- resposta ao cliente
 select throws_ok($$ select pg_temp.escrever('a1', 'publica') $$, '23514', null, 'PM não responde ao cliente no chamado');
-select throws_ok($$ select pg_temp.escrever('a4', 'publica') $$, '23514', null, 'Gestor sem cargo também não');
+select throws_ok($$ select pg_temp.escrever('a4', 'publica') $$, '23514', null, 'Operador sem cargo também não');
 select throws_ok($$ select pg_temp.escrever('a2', 'publica') $$, '23514', null, 'Auditoria não responde ao cliente no chamado');
 select lives_ok($$ select pg_temp.escrever('a3', 'publica') $$, 'Encarregado responde');
 select lives_ok($$ select pg_temp.escrever('b1', 'publica') $$, 'o cliente escreve no próprio chamado');

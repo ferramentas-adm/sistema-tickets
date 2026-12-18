@@ -52,13 +52,9 @@ export function camposCnpj(cnpj, { origem = null, comDados = true, quando = new 
 
 const TODAS = PERMISSOES.map((p) => p.chave);
 const PAPEIS = [
-    // Papel "Dono" (nas telas, "Operador"): a conta principal da empresa assinante. Não há Administrador (decisão 0018).
-    { id: "papel-dono", nome: "Dono", descricao: "Operador da conta: tudo, inclusive conta, convites, papéis e logs.", sistema: true, permissoes: TODAS },
-    { id: "papel-gestor", nome: "Gestor", descricao: "Gerencia a operação: equipe, estrutura, conta, relatórios e satisfação. Convites ficam com o Operador.", sistema: true,
-        permissoes: TODAS },
-    { id: "papel-supervisor", nome: "Supervisor", descricao: "Acompanha a operação, a fila do chat e os relatórios.", sistema: true,
-        permissoes: ["chamados.ver_todos", "chamados.atender", "chat.atender", "chat.supervisionar", "clientes.ver", "satisfacao.ver", "relatorios.ver", "admin.logs", "documentos.ver"] },
-    { id: "papel-atendente", nome: "Atendente", descricao: "Atende chamados e chats das próprias filas.", sistema: true,
+    // Só dois papéis (decisão 0022): "Dono" (nas telas, "Operador"), que faz a gestão, e "Atendente" ("Colaborador"), com cargos.
+    { id: "papel-dono", nome: "Dono", descricao: "Operador da conta: faz a gestão. Tudo, inclusive conta, convites, permissões e logs.", sistema: true, permissoes: TODAS },
+    { id: "papel-atendente", nome: "Atendente", descricao: "Colaborador: o cargo diz se responde contatos, chamados ou os dois.", sistema: true,
         permissoes: ["chamados.atender", "chat.atender", "clientes.ver"] },
 ];
 
@@ -83,7 +79,7 @@ export function gerarSistema(estado, slaVence) {
     const iso = (ms) => new Date(ms).toISOString();
 
     // ---------------------------------------------------------------- equipe e clientes
-    estado.usuarios.push({ id: EQUIPE.juliana, id_externo: "juliana", nome: "Juliana Souza", email: "juliana@exemplo.com", perfil: "atendente", ativo: true, empresa_cliente_id: null }, { id: EQUIPE.marcos, id_externo: "marcos", nome: "Marcos Lima", email: "marcos@exemplo.com", perfil: "atendente", ativo: true, empresa_cliente_id: null }, { id: EQUIPE.patricia, id_externo: "patricia", nome: "Patrícia Rocha", email: "patricia@exemplo.com", perfil: "gestor", ativo: true, empresa_cliente_id: null }, { id: EQUIPE.rafael, id_externo: "rafael", nome: "Rafael Costa", email: "rafael@exemplo.com", perfil: "atendente", ativo: true, empresa_cliente_id: null });
+    estado.usuarios.push({ id: EQUIPE.juliana, id_externo: "juliana", nome: "Juliana Souza", email: "juliana@exemplo.com", perfil: "atendente", ativo: true, empresa_cliente_id: null }, { id: EQUIPE.marcos, id_externo: "marcos", nome: "Marcos Lima", email: "marcos@exemplo.com", perfil: "atendente", ativo: true, empresa_cliente_id: null }, { id: EQUIPE.patricia, id_externo: "patricia", nome: "Patrícia Rocha", email: "patricia@exemplo.com", perfil: "atendente", ativo: true, empresa_cliente_id: null }, { id: EQUIPE.rafael, id_externo: "rafael", nome: "Rafael Costa", email: "rafael@exemplo.com", perfil: "atendente", ativo: true, empresa_cliente_id: null });
     estado.membros.push({ fila_id: "fila-basico", usuario_id: EQUIPE.juliana, ativo: true }, { fila_id: "fila-intermediario", usuario_id: EQUIPE.marcos, ativo: true }, { fila_id: "fila-avancado", usuario_id: EQUIPE.marcos, ativo: true }, { fila_id: "fila-avancado", usuario_id: EQUIPE.rafael, ativo: true }, { fila_id: "fila-basico", usuario_id: EQUIPE.patricia, ativo: true });
     const empresas = [
         ["emp-norte", "Imobiliária Norte"], ["emp-vale", "Vale Energia Solar"], ["emp-prime", "Prime Odontologia"],
@@ -322,7 +318,7 @@ export function gerarSistema(estado, slaVence) {
     };
 
     const papelDoUsuario = {
-        [EQUIPE.gabriela]: "papel-dono", [EQUIPE.patricia]: "papel-supervisor", [EQUIPE.andre]: "papel-atendente",
+        [EQUIPE.gabriela]: "papel-dono", [EQUIPE.patricia]: "papel-atendente", [EQUIPE.andre]: "papel-atendente",
         [EQUIPE.juliana]: "papel-atendente", [EQUIPE.marcos]: "papel-atendente", [EQUIPE.rafael]: "papel-atendente",
     };
 

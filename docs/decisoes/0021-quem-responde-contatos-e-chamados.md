@@ -1,7 +1,7 @@
 # 0021 – Quem responde contatos e quem responde chamados
 
 - Data: 2026-12-17
-- Status: Aceita. Substitui em parte a decisão 0019: a PM deixa de receber o chamado novo. Cargos e carteira continuam como lá. **Alterada em 17/12/2026** (cargo Encarregado e regras de Contatos): veja a seção no fim.
+- Status: Aceita. Substitui em parte a decisão 0019: a PM deixa de receber o chamado novo. Cargos e carteira continuam como lá. **Alterada em 17/12/2026** (cargo Encarregado e regras de Contatos): veja a seção no fim. **Em 18/12/2026, a decisão 0022 a substitui onde ela fala em Gestor, Supervisor ou papéis criados pela conta:** a equipe tem só Operador (Dono) e Colaborador (Atendente). O texto abaixo fica como foi escrito.
 
 ## Contexto
 

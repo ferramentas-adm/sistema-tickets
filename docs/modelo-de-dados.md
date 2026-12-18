@@ -1,6 +1,8 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261219000100`).
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261221000100`).
+
+> A migration `20261221000100_operador_e_colaborador.sql` (decisão `docs/decisoes/0022-so-operador-e-colaborador.md`, pedido do usuário em 18/12/2026) deixa só dois papéis em `papeis`: Dono (Operador) e Atendente (Colaborador). Recria `criar_papeis_padrao` (conta nova nasce com os dois) e o gatilho `usuarios_papel_padrao` (agora também em `update`, e o perfil sai do papel), passa quem tinha Gestor, Supervisor ou papel criado pela conta para Atendente (os cargos ficam), revoga os convites pendentes desses papéis e aponta os encerrados para o Atendente, apaga os papéis que sobraram, tira as chaves `admin.*` do Atendente e cria as constraints `papeis_operador_ou_colaborador` e `papeis_gestao_so_do_operador`. Tira `insert` e `delete` de `papeis` do papel `tickets_api`. Foi aplicada na homologação em 18/12/2026, por ordem do usuário. Não existe produção. Nenhuma tabela nova, nenhuma sem `conta_id`.
 
 > A migration `20261219000100_quem_responde.sql` (decisão `docs/decisoes/0021-quem-responde-contatos-e-chamados.md`) acrescenta `atende_contatos` e `atende_chamados` em `cargos`, o cargo Responsável (renomeado Encarregado pela migration `20261220000100`), a função `responde_chamados` e três gatilhos que só deixam responder chamados (e ser o responsável por um) quem tem cargo de chamados. Veja "Cargos e carteira de clientes". **Foi aplicada na homologação em 17/12/2026**, por ordem do usuário (`supabase db push`, sem erro; todas as contas ficaram com os 5 cargos). O teste pgTAP `12_quem_responde.test.sql` planeja 14 testes e **não rodou na homologação**. > A confirmar: o resultado da execução; este documento não registra nenhuma rodada.
 
@@ -112,7 +114,7 @@ Usuários por referência. O login vem da plataforma de origem (SSO) ou do login
 | perfil | perfil_usuario | cliente, atendente ou gestor |
 | ativo | boolean | Padrão `true` |
 | ultimo_acesso_em | timestamptz | Opcional |
-| papel_id | uuid | FK composta `(conta_id, papel_id)` para `papeis`. Opcional. O gatilho `usuarios_papel_padrao` preenche no insert, para quem não é cliente: gestor recebe Gestor, atendente recebe Atendente |
+| papel_id | uuid | FK composta `(conta_id, papel_id)` para `papeis`. Opcional. O gatilho `usuarios_papel_padrao` (insert e update de `papel_id` ou `perfil`) preenche, para quem não é cliente e está sem papel, o Atendente, mesmo que o perfil pedido seja `gestor`, e calcula o perfil pelo papel: Dono dá `gestor`; qualquer outro, `atendente` (decisão 0022) |
 | status_atendimento | text | `online`, `pausa` ou `offline`. Padrão `offline` |
 | pausa_motivo | text | Motivo da pausa atual. Opcional |
 | auth_id | uuid | Identidade no Supabase Auth (`auth.users.id`). Nulo para quem entra só pelo SSO. **Sem chave estrangeira** para `auth.users`: o banco do módulo não depende de tabela de outro sistema |
@@ -481,11 +483,16 @@ Papéis e permissões da conta. Migration `20261201000100_papeis_politicas_avali
 | conta_id | uuid | FK `contas` |
 | nome | text | Único por conta |
 | descricao | text | Padrão vazio |
-| sistema | boolean | `true` nos 4 papéis padrão (Dono, Gestor, Supervisor e Atendente), que não podem ser apagados. Padrão `false`. O papel Administrador foi removido em 13/12/2026 (migration `20261214000200`) |
+| sistema | boolean | `true` nos 2 papéis da conta (Dono e Atendente). Padrão `false`. Os papéis Administrador (13/12/2026, migration `20261214000200`), Gestor, Supervisor e os criados pela conta (18/12/2026, migration `20261221000100`) foram removidos |
 | permissoes | text[] | Chaves de permissão (as 18 de `docs/permissoes.md`). Padrão vazio |
 | criado_em, atualizado_em | timestamptz | |
 
-Únicos: `(conta_id, nome)`, `(conta_id, id)`. Quem valida as chaves é a API, não o banco.
+Únicos: `(conta_id, nome)`, `(conta_id, id)`. Quem valida as chaves é a API, mas desde 18/12/2026 o banco garante duas regras (checks):
+
+- `papeis_operador_ou_colaborador`: `nome` só pode ser `Dono` ou `Atendente`.
+- `papeis_gestao_so_do_operador`: só o `Dono` pode ter `admin.equipe`, `admin.estrutura`, `admin.conta` ou `admin.logs`.
+
+A API (`tickets_api`) só lê e altera `papeis`: não insere nem apaga (`revoke insert, delete`). O Dono e o Atendente nascem com a conta, por `criar_papeis_padrao`. O Dono nasce com as 18 permissões; o Atendente, com `chamados.atender`, `chat.atender` e `clientes.ver`.
 
 ### pausas
 
@@ -911,9 +918,9 @@ Registro de tudo que muda em pastas e documentos. Era a fila de saída para o ro
 | `empresas_clientes_modelo_documentos` (gatilho `after insert` em `empresas_clientes`, função `tickets.empresa_recebe_modelo`) | Empresa cliente nova recebe a árvore inteira do modelo. Cobre todos os caminhos de criação: tela, sincronização pela integração e SQL |
 | `tickets.arquivar_pasta_modelo(p_conta, p_modelo, p_autor)` | Arquiva a pasta e as subpastas do modelo. Em cada empresa, de baixo para cima: a pasta sem documento e sem subpasta fora da lixeira vai para a lixeira e perde o `modelo_id`; as demais só perdem o `modelo_id`. Um único `lixeira_lote` por operação. Devolve `pastas_modelo`, `para_lixeira` e `viraram_extras`, ou nulo se a pasta não existe ou já foi arquivada. `tickets_api` executa |
 | `usuarios_limpar_colaborador_responsavel` (gatilho `after update of ativo, perfil` em `usuarios`, função `tickets.limpar_colaborador_responsavel`) | Pessoa desativada ou que virou cliente deixa de ser colaborador responsável, na mesma transação |
-| `tickets.criar_papeis_padrao(p_conta)` | Recriada: Dono e Gestor nascem com `documentos.ver` e `documentos.gerenciar`; Supervisor com `documentos.ver`; Atendente (Colaborador) sem nenhuma. A migration também acrescentou as chaves nos papéis do sistema que já existiam |
+| `tickets.criar_papeis_padrao(p_conta)` | Recriada: Dono nasce com `documentos.ver` e `documentos.gerenciar`; Atendente (Colaborador) sem nenhuma. A migration também acrescentou as chaves nos papéis do sistema que já existiam. (Gestor e Supervisor saíram em 18/12/2026.) |
 
-> Atenção: a coluna `empresas_clientes.colaborador_responsavel_id` tem índice parcial `empresas_clientes_colaborador_idx (conta_id, colaborador_responsavel_id)`. Papéis personalizados da conta não ganham as chaves sozinhos: recebem pela tela de papéis.
+> Atenção: a coluna `empresas_clientes.colaborador_responsavel_id` tem índice parcial `empresas_clientes_colaborador_idx (conta_id, colaborador_responsavel_id)`. Não há mais papéis personalizados (decisão 0022): o Operador liga as chaves de documentos para todos os colaboradores pela tela de papéis.
 
 ## Cargos e carteira de clientes
 
@@ -1052,12 +1059,12 @@ Funções e gatilhos da fase 1 (migration `20261201000100_papeis_politicas_avali
 
 | Função | Quem executa | O que faz |
 | --- | --- | --- |
-| `tickets.criar_papeis_padrao(p_conta)` | Só o dono (`security definer`; `revoke` de `public`). A API não executa | Cria Dono, Gestor, Supervisor e Atendente (sem repetir) e dá papel aos gestores (Gestor) e atendentes (Atendente) sem papel. Recriada na migration `20261214000200`, que também apagou o papel Administrador das contas que existiam (quem tinha o papel virou Gestor; convites pendentes dele foram revogados e os antigos passaram a apontar para o Gestor) |
+| `tickets.criar_papeis_padrao(p_conta)` | Só o dono (`security definer`; `revoke` de `public`). A API não executa | Cria Dono e Atendente (sem repetir) e dá o papel Atendente a quem é da equipe e está sem papel. Recriada na migration `20261214000200` (que apagou o papel Administrador) e de novo na `20261221000100`, que deixou só os dois papéis: quem tinha Gestor, Supervisor ou papel da conta virou Atendente, convites pendentes desses papéis foram revogados e os antigos passaram a apontar para o Atendente |
 | `tickets.depois_criar_conta()` | Gatilho `contas_papeis_padrao` | Conta nova já nasce com os papéis padrão e, desde a migration `20261217000100`, com os cinco cargos (veja "Cargos e carteira de clientes") |
-| `tickets.papel_padrao_usuario()` | Gatilho `usuarios_papel_padrao` | Usuário novo, que não é cliente e está sem papel, recebe Gestor (perfil gestor) ou Atendente |
+| `tickets.papel_padrao_usuario()` | Gatilho `usuarios_papel_padrao` | Roda em `insert` e em `update of papel_id, perfil`. Quem não é cliente e está sem papel recebe o Atendente; o perfil sai do papel (Dono dá `gestor`, qualquer outro dá `atendente`). Desde a migration `20261221000100` |
 | `tickets.registrar_acesso(p_conta, p_usuario, p_nome, p_perfil, p_acao, p_ip, p_dispositivo, p_sucesso)` | `tickets_api` (`security definer`) | Grava em `log_acessos`. Roda como dono porque o SSO recusado acontece antes de a conta estar no contexto da transação |
 
-Papéis padrão (permissões em `docs/permissoes.md`): Dono (Operador nas telas) e Gestor têm as 18; Supervisor e Atendente têm conjuntos menores. O Atendente é o Colaborador nas telas. Quem pode convidar, desvincular e cuidar dos acessos de clientes é decidido pela API pelo **nome** do papel (só o Dono), não pelas chaves de permissão.
+Os dois papéis (permissões em `docs/permissoes.md`): Dono (Operador nas telas) tem as 18; Atendente (Colaborador nas telas) tem o conjunto menor que o Operador escolhe, sem nenhuma `admin.*`. Quem pode convidar, desvincular e cuidar dos acessos de clientes é decidido pela API pelo **nome** do papel (só o Dono), não pelas chaves de permissão.
 
 > Atenção: `registrar_acesso` roda como dono e aceita qualquer `conta_id` recebido. Quem chama (`servidor/auth.js` e `servidor/rotas/acesso.js`) passa a conta já resolvida pelo SSO ou pelo login próprio.
 
