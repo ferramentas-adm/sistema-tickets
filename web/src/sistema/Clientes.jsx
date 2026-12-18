@@ -1,7 +1,7 @@
 // Aba Clientes: a tabela que coordena tudo (decisão 0026). Uma linha por empresa, e os convites que ainda não viraram
 // empresa. Clicar na linha abre a ficha (ClienteFicha.jsx). As regras estão em compartilhado/clientes.js; a tela só
 // mostra o que GET /empresas-clientes/painel devolve.
-import { Send } from "lucide-react";
+import { ChevronDown, Search, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { podeGerirClientes } from "../../../compartilhado/acesso.js";
 import { PRODUTOS_CLIENTE } from "../../../compartilhado/clientes.js";
@@ -18,18 +18,22 @@ import { BarraCadastro, ClienteFicha, SelecaoPm, SituacaoCliente } from "./Clien
 
 const POR_PAGINA = 50;
 const COLUNAS = 10;
-const KPIS = [
-    ["aceitaram", "Aceitaram o convite", "nos últimos 7 dias"], ["sem_pm", "Sem PM", "definir a responsável"], ["atencao", "Precisam de atenção", "em atenção ou em risco"],
-    ["convite_pendente", "Convite pendente", "ainda não entraram"], ["ativos", "Clientes ativos", "com acesso ao sistema"],
+// Filtros rápidos, um por vez: [chave, rótulo, cor do número]. Menos "todos" e "carteira", a chave é um indicador da API,
+// que vem com a contagem da conta inteira.
+const RAPIDOS = [
+    ["todos", "Todos"], ["carteira", "Minha carteira"], ["aceitaram", "Novos"], ["sem_pm", "Sem PM", "perigo"],
+    ["atencao", "Precisam de atenção", "alerta"], ["convite_pendente", "Convite pendente"], ["ativos", "Com acesso"],
 ];
-const ABAS = [["todos", "Todos"], ["carteira", "Minha carteira"], ["novos", "Novos"], ["sem_pm", "Sem PM"], ["convite_pendente", "Convite pendente"]];
+const DICA_RAPIDO = { aceitaram: "Aceitaram o convite nos últimos 7 dias", atencao: "Em atenção ou em risco", convite_pendente: "Ainda não entraram", ativos: "Com acesso ao sistema" };
+const SITUACOES = { ...ROTULO_SAUDE, inativa: "Inativa" };
 const ORDENS = [["aceite", "Aceite mais recente"], ["sem_contato", "Há mais tempo sem contato"], ["nome", "Nome de A a Z"], ["-nome", "Nome de Z a A"]];
-const FILTROS = { indicador: "", busca: "", pm_id: "", produto: "", situacao: "" };
+const FILTROS = { rapido: "todos", busca: "", pm_id: "", produto: "", situacao: "" };
 
 export function Clientes() {
     const { api, me, tela, temModulo } = useSuporte();
-    const convida = podeGerirClientes(me.papel) && temModulo("acesso");
-    const [aba, setAba] = useState("todos");
+    // Convite é assunto só do Operador: o Colaborador não vê o botão nem o filtro "Convite pendente".
+    const operador = podeGerirClientes(me.papel);
+    const convida = operador && temModulo("acesso");
     const [f, setF] = useState(FILTROS);
     const [ordenar, setOrdenar] = useState("aceite");
     const [pagina, setPagina] = useState(1);
@@ -42,16 +46,21 @@ export function Clientes() {
     // Aviso do sino clicado com a aba já aberta: abre a ficha do cliente dele.
     useEffect(() => { if (tela.cliente)
         setAberto(tela.cliente); }, [tela]);
-    useEffect(() => setPagina(1), [aba, f, ordenar]);
+    useEffect(() => setPagina(1), [f, ordenar]);
 
-    const qs = new URLSearchParams(Object.entries({ ...f, aba, ordenar, pagina, por_pagina: POR_PAGINA }).filter(([, v]) => v !== "")).toString();
+    const { rapido, ...campos } = f;
+    const recorte = rapido === "todos" ? {} : rapido === "carteira" ? { aba: rapido } : { indicador: rapido };
+    const qs = new URLSearchParams(Object.entries({ ...campos, ...recorte, ordenar, pagina, por_pagina: POR_PAGINA }).filter(([, v]) => v !== "")).toString();
     const lista = useCarregar(() => clientesApi.painel(api, qs), [api, qs]);
     const d = lista.dados;
     const pms = d?.pms ?? [];
-    const filtrando = Object.values(f).some(Boolean);
     const muda = (k) => (e) => setF({ ...f, [k]: e.target.value });
-    // O indicador conta a conta inteira: clicar nele mostra exatamente aquelas linhas.
-    const abrirIndicador = (k) => { setAba("todos"); setF({ ...FILTROS, indicador: f.indicador === k ? "" : k }); };
+    const nomePm = f.pm_id === "sem" ? "Sem PM" : `PM: ${pms.find((p) => p.id === f.pm_id)?.nome ?? ""}`;
+    // Filtros ligados, cada um com o X que o desliga.
+    const ligados = [
+        ["rapido", rapido !== "todos" && RAPIDOS.find(([k]) => k === rapido)[1]], ["busca", f.busca.trim() && `Busca: ${f.busca.trim()}`],
+        ["pm_id", f.pm_id && nomePm], ["produto", PRODUTOS_CLIENTE[f.produto]], ["situacao", f.situacao && `Situação: ${SITUACOES[f.situacao]}`],
+    ].filter(([, rotulo]) => rotulo);
 
     async function trocarPm(linha, pmId) {
         setErro(null);
@@ -74,42 +83,38 @@ export function Clientes() {
       <Cabecalho titulo="Clientes">
         {convida && !convidando && <button type="button" className="botao-principal" onClick={() => { setConvite(null); setConvidando(true); }}><Send size={16} strokeWidth={1.5} aria-hidden="true"/> Enviar convite</button>}
       </Cabecalho>
-      <p className="discreto contatos-intro">Todos os clientes, com a PM, o cadastro e a situação de cada um. Clique em um cliente para abrir a ficha.</p>
       {convidando && <FormConvite aoCancelar={() => setConvidando(false)} aoCriar={(v) => { setConvidando(false); setConvite(v); lista.recarregar(); }}/>}
       <ConviteCriado convite={convite}/>
 
-      <div className="grade-kpis resumo-lista resumo-clientes" role="group" aria-label="Resumo dos clientes">
-        {KPIS.map(([k, rotulo, dica]) => (<button key={k} type="button" aria-pressed={f.indicador === k} className={`kpi kpi-clicavel ${f.indicador === k ? "kpi-ativo" : ""}`} onClick={() => abrirIndicador(k)}>
-            <span className="kpi-rotulo">{rotulo}</span>
-            <strong className="kpi-valor">{d?.indicadores[k] ?? "—"}</strong>
-            <span className="kpi-delta neutro">{dica}</span>
+      <section className="cli-filtros" aria-label="Filtros">
+        <div className="cli-filtros-linha">
+          <label className="cli-busca">
+            <Search size={20} strokeWidth={1.5} aria-hidden="true"/>
+            <input type="search" placeholder="Buscar por empresa, CNPJ, contato ou e-mail" value={f.busca} onChange={muda("busca")} aria-label="Buscar clientes"/>
+          </label>
+          <Seletor rotulo="PM" todas="Todas" valor={f.pm_id} aoMudar={muda("pm_id")} opcoes={[["sem", "Sem PM"], ...pms.map((p) => [p.id, p.nome])]}/>
+          <Seletor rotulo="Produto" todas="Todos" valor={f.produto} aoMudar={muda("produto")} opcoes={Object.entries(PRODUTOS_CLIENTE)}/>
+          <Seletor rotulo="Situação" todas="Todas" valor={f.situacao} aoMudar={muda("situacao")} opcoes={Object.entries(SITUACOES)}/>
+        </div>
+        <div className="cli-chips" role="group" aria-label="Filtros rápidos">
+          {RAPIDOS.filter(([k]) => operador || k !== "convite_pendente").map(([k, rotulo, tom]) => {
+              const n = d?.indicadores[k];
+              return (<button key={k} type="button" className={`cli-chip ${tom ?? ""}`} title={DICA_RAPIDO[k]} aria-pressed={rapido === k} onClick={() => setF({ ...f, rapido: rapido === k ? "todos" : k })}>
+                {rotulo}{n !== undefined && <b className={n ? undefined : "zero"}>{n}</b>}
+              </button>);
+          })}
+        </div>
+      </section>
+
+      <div className="cli-resultado">
+        <p role="status"><strong>{d ? `${d.total} ${d.total === 1 ? "cliente" : "clientes"}` : "Carregando…"}</strong></p>
+        {ligados.map(([k, rotulo]) => (<button key={k} type="button" className="cli-ativo" aria-label={`Tirar o filtro ${rotulo}`} onClick={() => setF({ ...f, [k]: FILTROS[k] })}>
+            <span>{rotulo}</span><X size={14} strokeWidth={1.5} aria-hidden="true"/>
           </button>))}
+        {ligados.length > 1 && <button type="button" className="botao-link" onClick={() => setF(FILTROS)}>Limpar tudo</button>}
+        <span className="espaco"/>
+        <Seletor className="cli-ordem" rotulo="Ordenar" valor={ordenar} aoMudar={(e) => setOrdenar(e.target.value)} opcoes={ORDENS}/>
       </div>
-
-      <div className="abas" role="tablist" aria-label="Clientes">
-        {ABAS.map(([v, t]) => <button key={v} type="button" role="tab" aria-selected={aba === v} onClick={() => { setAba(v); setF({ ...f, indicador: "" }); }}>{t}</button>)}
-      </div>
-
-      <form className="filtros" onSubmit={(e) => e.preventDefault()} aria-label="Filtros">
-        <input type="search" placeholder="Buscar por empresa, CNPJ, contato ou e-mail" value={f.busca} onChange={muda("busca")} aria-label="Buscar clientes"/>
-        <select aria-label="PM" value={f.pm_id} onChange={muda("pm_id")}>
-          <option value="">Todas as PMs</option>
-          <option value="sem">Sem PM</option>
-          {pms.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-        </select>
-        <select aria-label="Produto" value={f.produto} onChange={muda("produto")}>
-          <option value="">Todos os produtos</option>
-          {Object.entries(PRODUTOS_CLIENTE).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-        </select>
-        <select aria-label="Situação" value={f.situacao} onChange={muda("situacao")}>
-          <option value="">Todas as situações</option>
-          {Object.entries({ ...ROTULO_SAUDE, inativa: "Inativa" }).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-        </select>
-        <label className="campo-linha"><span>Ordenar</span>
-          <select value={ordenar} onChange={(e) => setOrdenar(e.target.value)}>{ORDENS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
-        </label>
-        {filtrando && <button type="button" className="botao-link" onClick={() => setF(FILTROS)}>Limpar filtros</button>}
-      </form>
 
       <MensagemErro erro={erro ?? lista.erro} aoTentar={erro ? undefined : lista.recarregar}/>
       <Aviso tipo="sucesso" texto={ok}/>
@@ -138,16 +143,27 @@ export function Clientes() {
                   <td className="col-data">{l.ultimo_contato_em ? relativo(l.ultimo_contato_em) : <span className="discreto">Nenhum</span>}</td>
                   <td className="col-situacao"><SituacaoCliente linha={l}/></td>
                 </tr>)))}
-            {d?.total === 0 && (<tr><td colSpan={COLUNAS} className="discreto vazio-tabela">{filtrando || aba !== "todos"
-                ? <>Nenhum cliente aqui. <button type="button" className="botao-link" onClick={() => { setAba("todos"); setF(FILTROS); }}>Ver todos os clientes</button></>
-                : "Nenhum cliente ainda. O cliente entra por convite: use Enviar convite."}</td></tr>)}
+            {d?.total === 0 && (<tr><td colSpan={COLUNAS} className="discreto vazio-tabela">{ligados.length
+                ? <>Nenhum cliente com esses filtros. <button type="button" className="botao-link" onClick={() => setF(FILTROS)}>Ver todos os clientes</button></>
+                : convida ? "Nenhum cliente ainda. O cliente entra por convite: use Enviar convite." : "Nenhum cliente ainda."}</td></tr>)}
           </tbody>
         </table>
       </div>
-      {d?.total > 0 && <p className="discreto total-lista">{d.total} {d.total === 1 ? "cliente" : "clientes"}</p>}
       <Paginas pagina={pagina} porPagina={POR_PAGINA} total={d?.total ?? 0} aoMudar={setPagina}/>
       {aberto && <ClienteFicha key={aberto} id={aberto} aoFechar={() => { setAberto(null); lista.recarregar(); }}/>}
     </div>);
+}
+
+/** Seletor com o rótulo dentro. Sem `todas`, sempre tem valor (ordem) e não conta como filtro ligado. */
+function Seletor({ rotulo, todas, valor, aoMudar, opcoes, className = "" }) {
+    return (<label className={`cli-seletor ${className} ${todas && valor ? "ligado" : ""}`}>
+      <span className="cli-seletor-rotulo">{rotulo}</span>
+      <select value={valor} onChange={aoMudar}>
+        {todas && <option value="">{todas}</option>}
+        {opcoes.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      </select>
+      <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true"/>
+    </label>);
 }
 
 /** Convite só com o e-mail: vira empresa quando a pessoa aceitar e informar o CNPJ. Não abre ficha. */

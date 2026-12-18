@@ -120,6 +120,11 @@ test("tabela: chamados abertos, último contato, filtros, abas e convite sem emp
   await ok(pedir("operador", "POST", "/convites-clientes", { email: `convidado-${sufixo}@exemplo.com`, nome: "Convidado" }), 201);
   const ids = async (f, quem) => (await painel(f, quem)).dados.map((l) => l.nome ?? l.contato.email);
   assert.deepEqual(await ids({ aba: "convite_pendente" }), [`convidado-${sufixo}@exemplo.com`]);
+  for (const quem of ["pm", "enc"]) { // convite é assunto só do Operador
+    const doColaborador = await painel({}, quem);
+    assert.ok(doColaborador.dados.length > 0 && doColaborador.dados.every((l) => l.tipo === "empresa"));
+    assert.equal(doColaborador.indicadores.convite_pendente, 0);
+  }
   assert.deepEqual(await ids({ aba: "sem_pm" }), [NOMES.b]);
   assert.deepEqual(await ids({ aba: "carteira" }, "pm"), [NOMES.a]);
   assert.deepEqual(await ids({ pm_id: g.pm.id }), [NOMES.a]);

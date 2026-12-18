@@ -2,6 +2,10 @@
 
 ## [Não publicado]
 
+- Aba Clientes, filtros (18/12/2026, a pedido do usuário): os cinco cartões de indicadores e as abas viraram um bloco só de filtros, com busca, PM, Produto, Situação e filtros rápidos com contagem. "Novos" passa a ser quem aceitou o convite nos últimos 7 dias. Código: `web/src/sistema/Clientes.jsx` e `web/src/clivdesk.css`.
+- Convite de cliente só para o Operador também na aba Clientes (18/12/2026, a pedido do usuário). API (**mudança de comportamento**): `GET /empresas-clientes/painel` só devolve as linhas `tipo: "convite"` para o Operador (`servidor/rotas/clientes.js`, com a mesma regra na demonstração); o Colaborador vê o cliente quando ele aceita. Na tela, o filtro "Convite pendente" some para o Colaborador. Teste em `tests/api/clientes.test.mjs`.
+- Atendimento de contato (18/12/2026, a pedido do usuário): a conversa e a caixa de escrever ocupam a largura toda do quadro, alinhadas com o topo (antes, uma coluna de 960 px no meio).
+
 - Menu do time (18/12/2026, a pedido do usuário): o botão "Novo chamado" saiu da barra lateral de todo o time e fica só para o cliente, na tela Meus chamados (antes "Abrir chamado"). O grupo "Suporte" passa a ser Clientes, Contatos e Chamados, nesta ordem; "Gestão" fica com Relatórios. Só tela (`sistema/Shell.jsx`, `telas/cliente/MeusChamados.jsx`): a API continua aceitando chamado aberto pelo time, e a ficha do cliente mantém o atalho "Abrir chamado".
 
 - Chamados para todos os Encarregados (18/12/2026, a pedido do usuário). Alteração da decisão `docs/decisoes/0021-quem-responde-contatos-e-chamados.md` (seção "Alteração de 18/12/2026"). **Sem migration.** Mudança ainda sem commit. Documentado em `docs/permissoes.md`, `docs/api/chamados.md`, `docs/ciclo-de-vida.md`, `docs/telas/sistema-completo.md`, `docs/telas/time.md`, `docs/arquitetura.md`, `docs/contexto-do-projeto.md`, `docs/funcionalidades.md`, `docs/README.md`, `docs/como-rodar.md`, `docs/guia-integracao.html` e `CLAUDE.md`.

@@ -372,7 +372,7 @@ Regras que valem para as cinco:
     "indicadores": { "aceitaram": 1, "sem_pm": 1, "atencao": 1, "convite_pendente": 0, "ativos": 1 },
     "pms": [{ "id": "c1500000-0000-4000-8000-0000000000a1", "nome": "Ana Prado" }], "pode_definir_pm": true }
   ```
-- `dados` traz uma linha por empresa **e** uma linha por convite de cliente que ainda não virou empresa (`tipo: "convite"`, `id` no formato `convite:<id>`, `convite_enviado_em`, `convite_expira_em`, sem `pm` nem contagens). `novo` é verdadeiro quando a empresa aceitou o convite e o Operador ainda não abriu a ficha nem definiu a PM. `encarregados` são as pessoas da carteira com o cargo Encarregado. `ultimo_contato_em` é a última mensagem pública do time num chamado ou num contato da empresa.
+- `dados` traz uma linha por empresa **e**, só para o Operador (desde 18/12/2026), uma linha por convite de cliente que ainda não virou empresa (`tipo: "convite"`, `id` no formato `convite:<id>`, `convite_enviado_em`, `convite_expira_em`, sem `pm` nem contagens). `novo` é verdadeiro quando a empresa aceitou o convite e o Operador ainda não abriu a ficha nem definiu a PM. `encarregados` são as pessoas da carteira com o cargo Encarregado. `ultimo_contato_em` é a última mensagem pública do time num chamado ou num contato da empresa.
 - `indicadores` contam a conta inteira, sem os filtros. `pms` lista quem pode ser PM (ativos, da equipe, com o cargo Project Manager). `pode_definir_pm` é verdadeiro só para o Operador e o token da conta.
 - Erros: `400 validacao` (`aba`, `indicador`, `produto`, `situacao` ou `ordenar` fora da lista; `pm_id` que não é id nem `sem`), `403 sem_permissao`.
 

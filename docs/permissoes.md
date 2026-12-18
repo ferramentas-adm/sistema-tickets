@@ -61,7 +61,7 @@ Parte das ações depende também das **permissões do papel** (seção "Papéis
 | Consultar o CNPJ (`POST /cnpj/consultar`, ficha da Receita) | Não: precisa de sessão | Só com `clientes.editar` | Sim | Sim, e o gestor do produto (sessão da plataforma) |
 | Painel da plataforma (`/plataforma/*`: ver a lista e a ficha, cadastrar empresas assinantes, convidar o Operador) | Não | Não | Não | Não. **Só o gestor do produto**, com a sessão da plataforma |
 | Ver a ficha da empresa cliente, com os dados da Receita (`GET /empresas-clientes/{id}`) | Não | Sim, com `clientes.ver` (padrão ligado) | Sim | Sim |
-| Ver a aba Clientes: tabela (`GET /empresas-clientes/painel`) e ficha (`GET /empresas-clientes/{id}/ficha`), com a linha do tempo | Não | Sim, com `clientes.ver` (padrão ligado) | Sim | Sim |
+| Ver a aba Clientes: tabela (`GET /empresas-clientes/painel`) e ficha (`GET /empresas-clientes/{id}/ficha`), com a linha do tempo | Não | Sim, com `clientes.ver` (padrão ligado); sem as linhas de convite ainda não aceito | Sim | Sim |
 | Editar as informações do time e marcar o checklist de entrada de uma empresa cliente (`PATCH .../informacoes`, `PUT .../checklist`) | Não | Só se for a **PM dessa empresa**; os outros recebem `403` | Sim | Sim |
 | Definir a PM de uma empresa cliente (`PUT /empresas-clientes/{id}/pm`), na linha da tabela ou na ficha | Não | Não | Sim | Sim |
 | Editar a empresa cliente: nome, CNPJ e contato do responsável (`PATCH /empresas-clientes/{id}`) | Não | Só com `clientes.editar` | Sim | Sim |

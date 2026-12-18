@@ -91,7 +91,7 @@ export function rotearClientes(ctx, metodo, [a, b, d], q, c) {
 
     if (b === "painel") {
         const p = Object.fromEntries([...q].filter(([, v]) => v !== ""));
-        const linhas = [...estado.empresas.map((e) => linhaDoCliente(completa(e))), ...pendentes.filter((v) => !v.empresa_cliente_id).map(linhaDoConvite)];
+        const linhas = [...estado.empresas.map((e) => linhaDoCliente(completa(e))), ...pendentes.filter((v) => operador && !v.empresa_cliente_id).map(linhaDoConvite)];
         const filtradas = ordenarClientes(filtrarClientes(linhas, p), p.ordenar);
         const porPagina = Number(p.por_pagina) || 20, pagina = Number(p.pagina) || 1;
         return { dados: filtradas.slice((pagina - 1) * porPagina, pagina * porPagina), total: filtradas.length, pagina, por_pagina: porPagina,

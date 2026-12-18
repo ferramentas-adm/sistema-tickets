@@ -765,7 +765,7 @@ POST   /documentos/modelo/pastas/{id}/arquivar                   tira a pasta (e
                   "chamados_abertos": 2, "contatos_abertos": 0, "ultimo_contato_em", "situacao": "atencao", "motivos": ["Sem PM"] }],
       "total": 1, "pagina": 1, "por_pagina": 25, "indicadores": { "aceitaram", "sem_pm", "atencao", "convite_pendente", "ativos" },
       "pms": [{ "id", "nome" }], "pode_definir_pm": true }</code></pre>
-<p>A lista traz também os convites de cliente que ainda não viraram empresa (<code>tipo: "convite"</code>). <code>situacao</code> é <code>em_dia</code>, <code>atencao</code>, <code>em_risco</code>, <code>inativa</code> ou <code>convite</code>, sempre com <code>motivos</code> em texto. <b>Erros:</b> <code>400 validacao</code> (filtro fora da lista), <code>403</code>.</p></div>
+<p>Para o Operador, a lista traz também os convites de cliente que ainda não viraram empresa (<code>tipo: "convite"</code>). <code>situacao</code> é <code>em_dia</code>, <code>atencao</code>, <code>em_risco</code>, <code>inativa</code> ou <code>convite</code>, sempre com <code>motivos</code> em texto. <b>Erros:</b> <code>400 validacao</code> (filtro fora da lista), <code>403</code>.</p></div>
 
 <div class="rota"><h4><span class="m GET">GET</span>/empresas-clientes/{id}/ficha</h4>
 <p class="q"><b>Quem:</b> o time com <code>clientes.ver</code>.</p>

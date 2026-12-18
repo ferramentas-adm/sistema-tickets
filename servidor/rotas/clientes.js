@@ -92,7 +92,8 @@ export async function painelClientes(c, url) {
     const { pagina, porPagina, offset } = paginacao(url);
     return await comConta(c.contaId, async (tx) => {
         const agora = Date.now();
-        const convites = await tx `
+        // Convite é assunto só do Operador: para o Colaborador, o cliente aparece quando aceita.
+        const convites = !ehOperador(c) ? [] : await tx `
       select id, nome, email, criado_em, expira_em from tickets.convites_equipe
       where tipo = 'cliente' and empresa_cliente_id is null and aceito_em is null and revogado_em is null and expira_em > now()`;
         const linhas = [...(await carregarEmpresas(tx, c)).map((e) => linhaDoCliente(e, agora)), ...convites.map(linhaDoConvite)];
