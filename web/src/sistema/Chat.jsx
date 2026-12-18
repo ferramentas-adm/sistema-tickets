@@ -224,7 +224,8 @@ export function HistoricoChat() {
 
 /** Equipe e pausas: status de cada atendente agora e pausas recentes. Fica em Administração › Atendimento online. */
 export function EquipeChat() {
-    const { api, ir, fuso } = useSuporte();
+    const { api, ir, fuso, temModulo } = useSuporte();
+    const comChat = temModulo("chat");
     const [versao, setVersao] = useState(0);
     usePolling(() => setVersao((v) => v + 1), 5000, []);
     const st = useCarregar(() => api.get("/equipe/status"), [versao]);
@@ -237,7 +238,7 @@ export function EquipeChat() {
         <div className="atalho"><strong>{conta("online")}</strong><span><span className="ponto-status st-online"/> Online</span></div>
         <div className="atalho"><strong>{conta("pausa")}</strong><span><span className="ponto-status st-pausa"/> Em pausa</span></div>
         <div className="atalho"><strong>{conta("offline")}</strong><span><span className="ponto-status st-offline"/> Offline</span></div>
-        <div className={`atalho ${st.dados?.fila_espera ? "atencao" : ""}`}><strong>{st.dados?.fila_espera ?? "—"}</strong><span>Na fila do chat</span></div>
+        {comChat && <div className={`atalho ${st.dados?.fila_espera ? "atencao" : ""}`}><strong>{st.dados?.fila_espera ?? "—"}</strong><span>Na fila do chat</span></div>}
       </div>
       <div className="grade-2">
         <section className="cartao">
@@ -246,7 +247,7 @@ export function EquipeChat() {
             {st.dados?.dados.map((u) => (<li key={u.id}>
                 <span className="avatar">{u.nome.split(" ").map((p) => p[0]).slice(0, 2).join("")}</span>
                 <span><strong><button type="button" className="botao-link" title="Ver chamados, tratativas e tempos" onClick={() => ir({ nome: "atendente", id: u.id })}>{u.nome}</button></strong><small>{u.filas.join(", ") || "Sem filas"}</small></span>
-                <span className="discreto">{u.chats_ativos} chat(s) · {u.chamados_abertos} chamado(s)</span>
+                <span className="discreto">{comChat && `${u.chats_ativos} chat(s) · `}{u.chamados_abertos} chamado(s)</span>
                 <span className={`etiqueta st-et-${u.status}`}><span className={`ponto-status st-${u.status}`}/> {u.status === "pausa" ? `Pausa: ${u.motivo_pausa}` : u.status === "online" ? "Online" : "Offline"}</span>
               </li>))}
           </ul>

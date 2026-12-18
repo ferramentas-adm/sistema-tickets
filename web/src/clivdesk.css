@@ -526,9 +526,23 @@
 .suporte .mensagem-sistema { background: var(--cd-surface-alt); }
 .suporte .caixa-resposta { border: 1px solid var(--cd-border); border-radius: 16px; padding: 16px; }
 .suporte .painel-acao { border-color: var(--cd-black); }
-.suporte .solicitacao { border-left: 1px solid var(--cd-border); }
-.suporte .solicitacao-texto { background: var(--cd-surface-alt); border-radius: 4px; }
-.suporte .solicitacao-fatos .fato-motivo { background: var(--cd-green-claro); border-radius: 4px; }
+.suporte .solicitacao { border-left: 1px solid var(--cd-border); display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px 48px; padding: 32px; }
+.suporte .solicitacao h2 { margin: 4px 0 24px; max-width: 30em; font-size: 32px; line-height: 40px; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
+.suporte .solicitacao-texto { margin: 8px 0 24px; padding: 20px 24px; background: var(--cd-surface-alt); border-radius: 4px; font-size: 18px; line-height: 30px; overflow-wrap: anywhere; }
+.suporte .solicitacao-lateral { display: flex; flex-direction: column; gap: 20px; }
+.suporte .solicitacao-lateral .relogio { text-align: left; padding: 12px 16px; }
+.suporte .solicitacao-lateral .relogio strong { font-size: 28px; line-height: 36px; }
+.suporte .solicitacao-lateral .solicitacao-fatos { margin: 0; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.suporte .solicitacao-lateral .solicitacao-fatos dd { overflow-wrap: anywhere; }
+@media (max-width: 1100px) {
+  .suporte .solicitacao { grid-template-columns: minmax(0, 1fr); padding: 24px; }
+  .suporte .solicitacao-lateral .solicitacao-fatos { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+}
+@media (max-width: 640px) {
+  .suporte .solicitacao { padding: 16px; }
+  .suporte .solicitacao h2 { font-size: 24px; line-height: 32px; margin-bottom: 16px; }
+  .suporte .solicitacao-texto { font-size: 16px; line-height: 26px; padding: 16px; }
+}
 .suporte .relogio { background: var(--cd-surface-alt); border: 1px solid var(--cd-border); border-radius: 4px; }
 .suporte .relogio strong { font-family: var(--cd-titulo); font-weight: 800; }
 .suporte .relogio.atencao { background: var(--cd-warning-fundo); border-color: #F5D9B8; }

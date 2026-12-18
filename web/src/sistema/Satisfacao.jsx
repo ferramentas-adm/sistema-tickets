@@ -10,7 +10,7 @@ import { Cartao, GraficoComTabela } from "./Painel";
 
 /** Avaliações dos clientes. Fica dentro de Relatórios › Satisfação (embutido): período e atendente vêm da tela de relatórios. */
 export function Avaliacoes({ embutido = false, dias: diasFora, atendente: atendenteFora } = {}) {
-    const { api } = useSuporte();
+    const { api, temModulo } = useSuporte();
     const [diasProprio, setDias] = useState(30);
     const [origem, setOrigem] = useState("");
     const [atendenteProprio, setAtendente] = useState("");
@@ -24,7 +24,7 @@ export function Avaliacoes({ embutido = false, dias: diasFora, atendente: atende
       {embutido ? <h2 className="titulo-secao">Avaliações dos clientes</h2> : <Cabecalho titulo="Avaliações dos clientes"/>}
       <div className="filtros-barra">
         {!embutido && <div className="alternador" role="group" aria-label="Período">{[7, 30, 90].map((d) => <button key={d} type="button" aria-pressed={dias === d} onClick={() => setDias(d)}>{d} dias</button>)}</div>}
-        <select aria-label="Origem" value={origem} onChange={(e) => setOrigem(e.target.value)}><option value="">Chamados e chats</option><option value="chamado">Só chamados</option><option value="chat">Só chats</option></select>
+        {temModulo("chat") && <select aria-label="Origem" value={origem} onChange={(e) => setOrigem(e.target.value)}><option value="">Chamados e chats</option><option value="chamado">Só chamados</option><option value="chat">Só chats</option></select>}
         {!embutido && <select aria-label="Atendente" value={atendente} onChange={(e) => setAtendente(e.target.value)}><option value="">Toda a equipe</option>{time.dados?.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select>}
         <select aria-label="Nota" value={nota} onChange={(e) => setNota(Number(e.target.value))}><option value={0}>Todas as notas</option>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} {n > 1 ? "estrelas" : "estrela"}</option>)}</select>
       </div>
@@ -39,7 +39,7 @@ export function Avaliacoes({ embutido = false, dias: diasFora, atendente: atende
             <Cartao titulo="Como funciona">
               <ul className="lista-check">
                 <li>Ao <strong>resolver um chamado</strong>, o cliente recebe o pedido de nota (1 a 5) e, se ligado, a pergunta de NPS (0 a 10).</li>
-                <li>Ao <strong>encerrar um chat</strong>, o widget mostra as estrelas e o campo de comentário.</li>
+                {temModulo("chat") && <li>Ao <strong>encerrar um chat</strong>, o widget mostra as estrelas e o campo de comentário.</li>}
                 <li>Configure em Administração › Políticas de chamados › Avaliação.</li>
               </ul>
             </Cartao>

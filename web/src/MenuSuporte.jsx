@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiTickets } from "./api/cliente";
 import { NomeEmpresa } from "./componentes/cnpj";
-import { ProvedorSuporte, useSuporte } from "./contexto";
+import { moduloLigado, ProvedorSuporte, useSuporte } from "./contexto";
 import { WidgetChat } from "./sistema/Chat";
 import { Icone } from "./sistema/icones";
 import { TelasCliente } from "./SuporteTickets";
@@ -66,7 +66,7 @@ function MenuFlutuante({ posicao }) {
     const raiz = useRef(null);
 
     useEffect(() => {
-        if (!(me.demonstracao || me.modulos?.includes("chat")))
+        if (!moduloLigado(me, "chat"))
             return;
         api.get("/chat/config").then((c) => setChatAtivo(!!c?.ativo)).catch(() => undefined);
     }, [api, me]);

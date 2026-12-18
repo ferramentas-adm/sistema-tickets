@@ -2,7 +2,7 @@
 // alguém) e "Com responsável". Atendente vê só os dele na aba Com responsável (a API garante); quem tem
 // chamados.ver_todos vê todos e filtra pelo responsável. Os filtros ficam dentro da tela (situação, fila,
 // nível, prioridade, categoria, empresa, responsável, prazo e período) e a visualização (Lista ou Quadro) também.
-// Lista: cartões de resumo que filtram, e tabela com colunas que ordenam (número, cliente e empresa, assunto com
+// Lista: cartões de resumo que filtram, e tabela com colunas que ordenam (número, cliente e empresa, motivo (o assunto do cliente) com
 // categoria e prioridade, trecho da mensagem, datas, responsável, prazo e situação). Padrão: vencimento mais
 // próximo primeiro. Cor do SLA (verde, amarelo, vermelho, cinza) sempre com ícone e texto.
 import { useEffect, useState } from "react";
@@ -28,7 +28,7 @@ const ORDENS = [
 ];
 /** Nome da coluna, para quando a ordem veio do cabeçalho e não está em ORDENS. */
 const COLUNA_TEXTO = {
-    numero: "número", cliente: "cliente", assunto: "assunto", criado_em: "abertura", atualizado_em: "última atualização",
+    numero: "número", cliente: "cliente", assunto: "motivo", criado_em: "abertura", atualizado_em: "última atualização",
     responsavel: "responsável", sla_vence_em: "prazo", prioridade: "prioridade",
 };
 
@@ -207,7 +207,7 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
             : verTodos ? "Chamados que já têm responsável. Filtre pelo responsável para ver os de uma pessoa." : "Chamados que estão com você."}</p>
 
       <form className="filtros" onSubmit={(e) => e.preventDefault()} aria-label="Filtros">
-        <input type="search" placeholder="Buscar assunto ou #número" {...filtro("busca")}/>
+        <input type="search" placeholder="Buscar motivo ou #número" {...filtro("busca")}/>
         {visao === "lista" && (<select aria-label="Situação" {...filtro("situacao")}>
             <option value="abertos">Em aberto</option>
             <option value="todos">Todos</option>
@@ -272,7 +272,7 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
                 <tr>
                   <ThOrdenar campo="numero" primeiroDesc {...th}>Nº</ThOrdenar>
                   <ThOrdenar campo="cliente" {...th}>Cliente</ThOrdenar>
-                  <ThOrdenar campo="assunto" {...th}>Assunto</ThOrdenar>
+                  <ThOrdenar campo="assunto" {...th}>Motivo do chamado</ThOrdenar>
                   <th scope="col" className="col-mensagem">Mensagem</th>
                   <ThOrdenar campo="criado_em" primeiroDesc {...th}>Aberto em</ThOrdenar>
                   <ThOrdenar campo="atualizado_em" primeiroDesc className="col-atualizado" {...th}>Atualizado</ThOrdenar>

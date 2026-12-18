@@ -58,7 +58,7 @@ export function Distribuicao() {
 
     return (<div>
       <div className="secao-topo">
-        <div><h2>Distribuição de chamados</h2><p className="discreto">Entrega os chamados novos para alguém da fila, sem precisar que alguém assuma. Vale para chamados abertos pela tela, pela API e pelo chat.</p></div>
+        <div><h2>Distribuição de chamados</h2><p className="discreto">Entrega os chamados novos para alguém da fila, sem precisar que alguém assuma. Vale para chamados abertos pela tela e pela API.</p></div>
       </div>
       <MensagemErro erro={erro}/><Aviso texto={ok} tipo="sucesso"/>
 

@@ -59,13 +59,13 @@ export function Clientes() {
       {lista.carregando && !lista.dados && <Carregando />}
       <div className="tabela-rolagem cartao">
         <table className="tabela">
-          <thead><tr><th>Cliente</th><th>Empresa</th><th className="num">Chamados</th><th className="num">Em aberto</th><th className="num">Chats</th><th>Último chamado</th><th>Situação</th></tr></thead>
+          <thead><tr><th>Cliente</th><th>Empresa</th><th className="num">Chamados</th><th className="num">Em aberto</th><th>Último chamado</th><th>Situação</th></tr></thead>
           <tbody>
             {lista.dados?.dados.map((c) => (<tr key={c.id}><td><strong>{c.nome}</strong><br /><small className="discreto">{c.email}</small></td><td>{c.empresa}</td>
-                <td className="num">{c.chamados}</td><td className="num">{c.abertos}</td><td className="num">{c.chats}</td>
+                <td className="num">{c.chamados}</td><td className="num">{c.abertos}</td>
                 <td className="discreto">{c.ultimo ? relativo(c.ultimo) : "—"}</td>
                 <td>{pode("clientes.editar") ? <button type="button" className="botao-link" onClick={async () => { await api.patch(`/clientes/${c.id}`, { ativo: !c.ativo }); lista.recarregar(); }}>{c.ativo ? "Ativo · desativar" : "Inativo · ativar"}</button> : c.ativo ? "Ativo" : "Inativo"}</td></tr>))}
-            {lista.dados?.dados.length === 0 && <tr><td colSpan={7} className="discreto">Nenhum cliente encontrado.</td></tr>}
+            {lista.dados?.dados.length === 0 && <tr><td colSpan={6} className="discreto">Nenhum cliente encontrado.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -287,13 +287,13 @@ export function AcessosClientes() {
               <input type="email" required value={novo.email} onChange={(e) => setNovo({ ...novo, email: e.target.value })} aria-invalid={erros.email ? true : undefined}/>
               {erros.email && <small className="erro-campo" style={{ color: "var(--cd-danger)" }}>{erros.email}</small>}
             </label>
-            <label className="campo"><span>Nome (opcional)</span>
-              <input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })}/>
+            <label className="campo"><span>Nome</span>
+              <input required pattern=".*\S.*" title="Informe o nome da pessoa." value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })}/>
               {erros.nome && <small className="erro-campo" style={{ color: "var(--cd-danger)" }}>{erros.nome}</small>}
             </label>
           </div>
           <div className="acoes">
-            <button type="submit" className="botao-principal" disabled={enviando || !novo.empresa_cliente_id || !novo.email.trim()}>{enviando ? "Enviando…" : "Enviar convite"}</button>
+            <button type="submit" className="botao-principal" disabled={enviando || !novo.empresa_cliente_id || !novo.email.trim() || !novo.nome.trim()}>{enviando ? "Enviando…" : "Enviar convite"}</button>
             <button type="button" className="botao-secundario" onClick={() => setNovo(null)}>Cancelar</button>
           </div>
         </form>)}

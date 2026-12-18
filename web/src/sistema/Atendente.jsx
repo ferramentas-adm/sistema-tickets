@@ -8,7 +8,7 @@ const STATUS_ATENDENTE = { online: "Online", pausa: "Em pausa", offline: "Offlin
 const STATUS_CHAT = { bot: "Com o chatbot", espera: "Na fila", em_atendimento: "Em atendimento", encerrado: "Encerrado", abandonado: "Abandonado" };
 
 export function AtividadeAtendente({ id }) {
-    const { api, fuso, ir, voltar } = useSuporte();
+    const { api, fuso, ir, voltar, temModulo } = useSuporte();
     const a = useCarregar(() => api.get(`/equipe/${id}/atividade`), [id]);
     if (!a.dados)
         return <div className="pagina">{a.carregando ? <Carregando /> : <><Cabecalho titulo="Atendente" aoVoltar={voltar}/><MensagemErro erro={a.erro} aoTentar={a.recarregar}/></>}</div>;
@@ -20,7 +20,7 @@ export function AtividadeAtendente({ id }) {
         ["Resolvidos (30 dias)", r.resolvidos_30d],
         ["TMR (30 dias)", r.tmr_horas === null ? "—" : `${r.tmr_horas.toLocaleString("pt-BR")} h`],
         ["Nota média", r.nota_media === null ? "—" : r.nota_media.toLocaleString("pt-BR")],
-        ["Chats ativos", r.chats_ativos],
+        ...(temModulo("chat") ? [["Chats ativos", r.chats_ativos]] : []),
     ];
     return (<div className="pagina">
       <Cabecalho titulo={u.nome} aoVoltar={voltar}>
@@ -50,7 +50,7 @@ export function AtividadeAtendente({ id }) {
           </table></div>)}
       </Cartao>
 
-      <div className="grade-2">
+      <div className={temModulo("chat") ? "grade-2" : undefined}>
         <Cartao titulo="Tratativas enviadas aos clientes" subtitulo="Últimas respostas públicas, de todos os chamados.">
           {a.dados.tratativas.length === 0 ? <p className="discreto">Nenhuma resposta enviada ainda.</p> : (<ol className="tratativas">
               {a.dados.tratativas.map((x, i) => (<li key={`${x.ticket_id}-${i}`}>
@@ -63,7 +63,7 @@ export function AtividadeAtendente({ id }) {
                 </li>))}
             </ol>)}
         </Cartao>
-        <Cartao titulo="Conversas no chat" subtitulo="Últimas 10.">
+        {temModulo("chat") && <Cartao titulo="Conversas no chat" subtitulo="Últimas 10.">
           {a.dados.chats.length === 0 ? <p className="discreto">Nenhuma conversa no chat.</p> : (<ul className="lista-compacta">
               {a.dados.chats.map((c) => (<li key={c.id}>
                   <strong>#{c.numero}</strong> {c.cliente} · <span className="discreto">{STATUS_CHAT[c.status] ?? c.status}</span>
@@ -74,7 +74,7 @@ export function AtividadeAtendente({ id }) {
                   </small>
                 </li>))}
             </ul>)}
-        </Cartao>
+        </Cartao>}
       </div>
     </div>);
 }

@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiTickets } from "./api/cliente";
 import { Carregando, MensagemErro } from "./componentes/comuns";
-import { ProvedorSuporte, useSuporte } from "./contexto";
+import { moduloLigado, ProvedorSuporte, useSuporte } from "./contexto";
 import { AbrirChamado } from "./telas/cliente/AbrirChamado";
 import { CentralAjuda } from "./telas/cliente/CentralAjuda";
 import { DetalheCliente } from "./telas/cliente/DetalheCliente";
@@ -77,7 +77,7 @@ export function SuporteTickets({ apiUrl, obterTokenSso, api: apiPronta, chamadoI
         ]}>
         {cliente ? (<>
             <ShellCliente><TelasCliente /></ShellCliente>
-            {(me.demonstracao || me.modulos?.includes("chat")) && <WidgetChat />}
+            {moduloLigado(me, "chat") && <WidgetChat />}
           </>) : (<Shell><TelasTime /></Shell>)}
       </ProvedorSuporte>
     </div>);

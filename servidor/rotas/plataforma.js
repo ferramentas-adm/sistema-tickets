@@ -7,6 +7,7 @@ import {
     validarEmpresaNova,
 } from "../../compartilhado/acesso.js";
 import { classificarSituacao } from "../../compartilhado/cnpj.js";
+import { conviteOperador } from "../../compartilhado/emailConvite.js";
 import { ErroApi, invalido, naoEncontrado } from "../../compartilhado/http.js";
 import { autenticarPlataforma, emitirSessaoPlataforma, sha256Hex } from "../auth.js";
 import { consultar } from "../cnpj.js";
@@ -98,22 +99,12 @@ async function novoConviteDono(tx, contaId, email, nome) {
     return { token, convite: v };
 }
 
-async function enviarConviteDono(email, nome, empresa, token) {
+async function enviarConviteDono(email, nome, empresa, token, expiraEm) {
     const link = linkConvite(urlTelas(), token);
     const enviado = await enviarAgora({
         para: email,
         remetente_nome: "ClivDesk",
-        assunto: `${empresa} no ClivDesk: crie o seu acesso`,
-        corpo: [
-            `Olá${nome ? `, ${nome}` : ""}!`,
-            "",
-            `A empresa ${empresa} foi cadastrada no ClivDesk, o sistema de chamados de suporte. Você é o operador da conta: convida a sua equipe e os seus clientes.`,
-            "",
-            `Para criar a sua senha e entrar, abra o link abaixo (vale por ${DIAS_CONVITE} dias):`,
-            link,
-            "",
-            "Se você não esperava esta mensagem, ignore-a.",
-        ].join("\n"),
+        ...conviteOperador({ nome, empresa, link, dias: DIAS_CONVITE, expiraEm }),
     });
     return { link, email_enviado: enviado };
 }
@@ -165,7 +156,7 @@ export async function criarConta(req, corpo) {
         return { contaId, ...convite };
     });
 
-    const envio = await enviarConviteDono(d.dono_email, d.dono_nome, nome, r.token);
+    const envio = await enviarConviteDono(d.dono_email, d.dono_nome, nome, r.token, r.convite.expira_em);
     const irregular = receita && classificarSituacao(receita.dados.situacao_cadastral) === "irregular";
     return {
         status: 201,
@@ -208,6 +199,6 @@ export async function reenviarConviteDono(req, contaId, corpo) {
             throw new ErroApi(409, "equipe_em_outra_empresa", MSG_EQUIPE_EM_OUTRA_EMPRESA, "email");
         return { conta, nome, ...(await novoConviteDono(tx, contaId, email, nome)) };
     });
-    const envio = await enviarConviteDono(r.convite.email, r.nome, r.conta.nome, r.token);
+    const envio = await enviarConviteDono(r.convite.email, r.nome, r.conta.nome, r.token, r.convite.expira_em);
     return { status: 201, corpo: { convite: r.convite, ...envio } };
 }

@@ -5,6 +5,11 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 
 const Ctx = createContext(null);
 
+// Chat ao vivo e chatbots saíram de todas as telas em 18/12/2026 (pedido do usuário): a conversa com o cliente é
+// em Contatos. A API e as tabelas continuam. Este é o único lugar que liga ou desliga.
+const MODULOS_FORA_DAS_TELAS = ["chat", "chatbots"];
+export const moduloLigado = (me, m) => !m || (!MODULOS_FORA_DAS_TELAS.includes(m) && (!!me.demonstracao || !!me.modulos?.includes(m)));
+
 // acoesSessao (login autônomo): { sair(), trocar(sessao) }; ausente no SSO e na demonstração.
 export function ProvedorSuporte({ api, me, inicial, aoMudarTela, acoesSessao, children }) {
     const [pilha, setPilha] = useState(inicial);
@@ -26,7 +31,7 @@ export function ProvedorSuporte({ api, me, inicial, aoMudarTela, acoesSessao, ch
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tela]);
     return (<Ctx.Provider value={{ api, me, fuso: me.conta.fuso_padrao, tela, ir, navegar, voltar, pode, acoesSessao,
-            temModulo: (m) => !m || !!me.demonstracao || !!me.modulos?.includes(m) }}>
+            temModulo: (m) => moduloLigado(me, m) }}>
       {children}
     </Ctx.Provider>);
 }

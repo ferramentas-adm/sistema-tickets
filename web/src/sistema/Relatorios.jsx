@@ -109,10 +109,10 @@ export function Relatorios({ relatorio, aba: abaPedida }) {
       {aba.id === "chamados" && p.dados && (<Cartao titulo="Produtividade da equipe" subtitulo={`Últimos ${dias} dias`}>
           <div className="tabela-rolagem">
             <table className="tabela tabela-relatorio">
-              <thead><tr><th>Atendente</th><th>Status</th><th className="num">Em aberto</th><th className="num">Resolvidos</th><th className="num">TMR</th><th className="num">Nota média</th><th className="num">Chats agora</th></tr></thead>
+              <thead><tr><th>Atendente</th><th>Status</th><th className="num">Em aberto</th><th className="num">Resolvidos</th><th className="num">TMR</th><th className="num">Nota média</th>{temModulo("chat") && <th className="num">Chats agora</th>}</tr></thead>
               <tbody>{p.dados.equipe.map((u) => (<tr key={u.id}><td><button type="button" className="botao-link" title="Ver chamados, tratativas e tempos" onClick={() => ir({ nome: "atendente", id: u.id })}>{u.nome}</button></td>
                   <td><span className={`ponto-status st-${u.status}`}/> {{ online: "Online", pausa: "Em pausa", offline: "Offline" }[u.status]}</td><td className="num">{u.abertos}</td>
-                  <td className="num">{u.resolvidos}</td><td className="num">{formatar(u.tmr_horas, "horas")}</td><td className="num">{formatar(u.nota, "nota")}</td><td className="num">{u.chats_ativos}</td></tr>))}</tbody>
+                  <td className="num">{u.resolvidos}</td><td className="num">{formatar(u.tmr_horas, "horas")}</td><td className="num">{formatar(u.nota, "nota")}</td>{temModulo("chat") && <td className="num">{u.chats_ativos}</td>}</tr>))}</tbody>
             </table>
           </div>
         </Cartao>)}

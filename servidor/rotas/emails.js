@@ -52,7 +52,7 @@ async function enviar(provedor, e) {
         resp = await fetch("https://api.resend.com/emails", {
             method: "POST",
             headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ from: `${e.remetente_nome} <${remetente}>`, to: [e.para], subject: e.assunto, text: corpo, headers, ...(responderPara ? { reply_to: responderPara } : {}) }),
+            body: JSON.stringify({ from: `${e.remetente_nome} <${remetente}>`, to: [e.para], subject: e.assunto, text: corpo, ...(e.html ? { html: e.html } : {}), headers, ...(responderPara ? { reply_to: responderPara } : {}) }),
         });
     }
     else if (provedor === "mailpit") {
@@ -61,7 +61,7 @@ async function enviar(provedor, e) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-                From: { Email: remetente, Name: e.remetente_nome }, To: [{ Email: e.para }], Subject: e.assunto, Text: corpo,
+                From: { Email: remetente, Name: e.remetente_nome }, To: [{ Email: e.para }], Subject: e.assunto, Text: corpo, ...(e.html ? { HTML: e.html } : {}),
                 Headers: headers, ...(responderPara ? { ReplyTo: [{ Email: responderPara }] } : {}),
             }),
         });

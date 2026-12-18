@@ -134,6 +134,8 @@ Regras dos indicadores (fase 3):
 - Na tela, Chamados é um item único do menu para todo o time (desde 10/12/2026 não há mais submenus que dependam de `chamados.ver_todos`; "Meus chamados" saiu). A tela tem as abas "Sem responsável" e "Com responsável"; para quem não tem `chamados.ver_todos` a segunda se chama "Comigo" e o filtro Responsável não aparece. A seção Distribuição da Administração exige `admin.estrutura`. O que o atendente vê vem da API, como na seção "Visibilidade de chamados". Em Relatórios, a aba Satisfação exige `satisfacao.ver`, o botão de exportar exige `relatorios.exportar` e o backup em JSON exige `admin.conta`.
 - A tela "Acompanhamento do atendente" usa `GET /equipe/{id}/atividade`: a API só responde para quem tem `chamados.ver_todos` ou `chat.supervisionar`, ou para o próprio atendente.
 
+> Telas (18/12/2026): chat ao vivo e chatbots saíram de todas as telas. A API (`/chat/*`, `/chats/*`, `/chatbots`) e as regras abaixo continuam valendo. Na matriz de "Papéis e permissões", `chat.atender` e `chatbot.editar` não aparecem, então o Operador não liga nem desliga essas duas pela tela. `chat.supervisionar` aparece como "Ver o status e as pausas da equipe" (grupo Equipe), porque ainda abre "Equipe e pausas" em Administração › Chamados. A política `atendente.pode_transferir_chat` também saiu da tela de Políticas.
+
 Regras do chat (fase 2):
 
 - Cliente só vê e age nas próprias conversas. Conversa de outro cliente responde 404.

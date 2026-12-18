@@ -48,13 +48,16 @@ const ATALHOS = [
     { chave: "meus_aguardando", rotulo: "Aguardando o cliente" },
     { chave: "sem_responsavel", rotulo: "Sem responsável" },
     { chave: "vencidos", rotulo: "Prazo vencido" },
-    { chave: "chats_espera", rotulo: "Fila do chat", perm: "chat.atender" },
+    { chave: "chats_espera", rotulo: "Fila do chat", perm: "chat.atender", modulo: "chat" },
 ];
 
+/** Indicadores que só existem no chat: espera, duração e abandono. */
+const KPIS_DO_CHAT = ["tme", "tma", "abandono"];
+
 /** Padrão do Início: o atendente vê o essencial (atalhos, TMR, SLA e o gráfico); supervisão vê mais indicadores. */
-function prefPadrao(supervisao, pode) {
+function prefPadrao(supervisao, atalhos) {
     return {
-        atalhos: ATALHOS.filter((a) => !a.perm || pode(a.perm)).map((a) => a.chave),
+        atalhos: atalhos.map((a) => a.chave),
         kpis: supervisao ? ["criados", "resolvidos", "backlog", "sla", "tmr", "tmpr", "csat", "fcr"] : ["tmr", "sla"],
         grafico: true,
         meus: true,
@@ -72,10 +75,11 @@ function lerPref(chave, padrao) {
 }
 
 export function Inicio() {
-    const { api, me, navegar, ir, pode } = useSuporte();
+    const { api, me, navegar, ir, pode, temModulo } = useSuporte();
     const supervisao = pode("chamados.ver_todos");
+    const atalhosDisponiveis = ATALHOS.filter((a) => (!a.perm || pode(a.perm)) && temModulo(a.modulo));
     const chavePref = `suporte-inicio-${me.conta.id}-${me.usuario?.id ?? "sistema"}`;
-    const padrao = prefPadrao(supervisao, pode);
+    const padrao = prefPadrao(supervisao, atalhosDisponiveis);
     const [pref, setPref] = useState(() => lerPref(chavePref, padrao));
     const [editando, setEditando] = useState(false);
     const dados = useCarregar(() => api.get("/inicio"), []);
@@ -104,10 +108,10 @@ export function Inicio() {
         vencidos: [() => navegar({ nome: "chamados", preset: "vencido" }), c.vencidos ? "critico" : ""],
         chats_espera: [() => navegar({ nome: "chat" }), c.chats_espera ? "atencao" : ""],
     };
-    const atalhosDisponiveis = ATALHOS.filter((a) => !a.perm || pode(a.perm));
+    const kpisDisponiveis = dados.dados.kpis.filter((k) => temModulo("chat") || !KPIS_DO_CHAT.includes(k.chave));
     const atalhosVisiveis = atalhosDisponiveis.filter((a) => pref.atalhos.includes(a.chave));
     // Mantém a ordem da lista de indicadores, mostrando só os escolhidos.
-    const kpisVisiveis = dados.dados.kpis.filter((k) => pref.kpis.includes(k.chave));
+    const kpisVisiveis = kpisDisponiveis.filter((k) => pref.kpis.includes(k.chave));
 
     return (<div className="pagina">
       <Cabecalho titulo={`Olá, ${me.usuario?.nome.split(" ")[0]}!`}>
@@ -126,7 +130,7 @@ export function Inicio() {
             </fieldset>
             <fieldset>
               <legend>Indicadores</legend>
-              {dados.dados.kpis.map((k) => (<label key={k.chave} className="check" title={k.definicao}><input type="checkbox" checked={pref.kpis.includes(k.chave)} onChange={() => alternar("kpis", k.chave)}/> {k.rotulo}</label>))}
+              {kpisDisponiveis.map((k) => (<label key={k.chave} className="check" title={k.definicao}><input type="checkbox" checked={pref.kpis.includes(k.chave)} onChange={() => alternar("kpis", k.chave)}/> {k.rotulo}</label>))}
             </fieldset>
             <fieldset>
               <legend>Blocos</legend>

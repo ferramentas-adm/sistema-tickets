@@ -408,7 +408,7 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
 ### POST /equipe/convites
 
 - Perfis: permissão `admin.equipe` **e** ser o Operador da conta (papel `Dono`) ou o token da conta. O Operador convida só **Colaborador** (papel `Atendente`). Não existem mais Gestor, Supervisor nem papéis criados pela conta (decisão 0022). Ninguém convida um Operador: o papel só muda por transferência.
-- Corpo: `email`, `cargo_ids` (lista com pelo menos um id de `GET /cargos`, até 100, sem repetir), `nome` (opcional) e `papel_id` (opcional; quem já integrava continua mandando, mas só vale o id do Colaborador. Sem ele, o convite é para Colaborador). A pessoa recebe esses cargos ao aceitar o convite.
+- Corpo: `email`, `cargo_ids` (lista com pelo menos um id de `GET /cargos`, até 100, sem repetir), `nome` (opcional na API; a tela exige) e `papel_id` (opcional; quem já integrava continua mandando, mas só vale o id do Colaborador. Sem ele, o convite é para Colaborador). A pessoa recebe esses cargos ao aceitar o convite.
 - Requisição:
   ```
   curl -X POST $BASE/equipe/convites -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -421,7 +421,7 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
     "papel": "Atendente", "papel_rotulo": "Colaborador", "situacao": "pendente",
     "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true }
   ```
-- Efeito: o link vale 7 dias e o token é guardado só como hash. **O link aparece só nesta resposta** (guarde-o só se for mandar por outro canal). O e-mail sai na hora pelo provedor do sistema (`EMAIL_PROVEDOR`); com o provedor desligado, `email_enviado` é `false` e quem convidou copia o link. Convites pendentes anteriores para o mesmo e-mail são revogados.
+- Efeito: o link vale 7 dias e o token é guardado só como hash. **O link aparece só nesta resposta** (guarde-o só se for mandar por outro canal). O e-mail sai na hora pelo provedor do sistema (`EMAIL_PROVEDOR`), em HTML com a versão em texto puro (`compartilhado/emailConvite.js`); com o provedor desligado, `email_enviado` é `false` e quem convidou copia o link. Convites pendentes anteriores para o mesmo e-mail são revogados.
 - Erros: `400 validacao` (`email`, `papel_id` com id que não existe; `cargo_ids` ausente, que não é lista de ids, vazio ("Escolha pelo menos um cargo.") ou com cargo que não existe, está inativo ou é de outra conta ("Cargo não encontrado.")), `403 sem_permissao` (quem chama não é o Operador, papel Dono, ou mandou o `papel_id` do Operador: "O papel de Operador não é convidado: ele muda só por transferência."), `409 conflito` (a pessoa já é equipe ativa desta empresa), `409 equipe_em_outra_empresa` (já é equipe ativa de outra empresa).
 
 > Quebra de compatibilidade (17/12/2026): `cargo_ids` passou a ser obrigatório. A tela de Convites (Administração › Usuários e acessos, `Admin.jsx`) já envia `cargo_ids`: ela mostra as caixas de cargos e só habilita "Enviar convite" com pelo menos um cargo marcado. O convite do próprio Operador (painel da plataforma) não tem cargo. Decisão: `docs/decisoes/0019-cargos-carteira-e-pm.md`.
@@ -484,7 +484,7 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
 ### POST /convites-clientes
 
 - Perfis: só o Operador (papel `Dono`) ou o token da conta.
-- Corpo: `empresa_cliente_id`, `email` e `nome` (opcional).
+- Corpo: `empresa_cliente_id`, `email` e `nome` (opcional na API; a tela exige).
 - Requisição: `curl -X POST $BASE/convites-clientes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "empresa_cliente_id": "5c2d0000-0000-4000-8000-000000000005", "email": "maria@exemplo.com", "nome": "Maria Cliente" }'`
 - Resposta `201`:
   ```json
@@ -492,7 +492,7 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
     "empresa": "Padaria Exemplo", "situacao": "pendente",
     "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true }
   ```
-- Efeito: o link vale 7 dias e o token é guardado só como hash; o link aparece só nesta resposta. O e-mail sai na hora (`email_enviado`). Um convite pendente anterior do mesmo e-mail para a mesma empresa cliente é revogado. Quem aceita vira cliente **dessa empresa cliente** e vê só os chamados dela.
+- Efeito: o link vale 7 dias e o token é guardado só como hash; o link aparece só nesta resposta. O e-mail sai na hora, em HTML e texto puro (`email_enviado`). Um convite pendente anterior do mesmo e-mail para a mesma empresa cliente é revogado. Quem aceita vira cliente **dessa empresa cliente** e vê só os chamados dela.
 - Bloqueio: com `bloquear_cnpj_irregular` ligado, não convida para empresa cliente com CNPJ irregular na Receita.
 - Erros: `400 validacao` (`email`, `empresa_cliente_id` ausente ou de empresa que não existe nesta conta), `403 sem_permissao`, `409 conflito` (a pessoa já tem acesso por essa empresa), `409 desativado` (empresa cliente inativa), `409 cnpj_irregular`.
 

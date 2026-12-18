@@ -5,6 +5,7 @@ import {
     DIAS_CONVITE, expiraEm, gerarTokenConvite, linkConvite, MSG_DONO_PROTEGIDO, MSG_EQUIPE_EM_OUTRA_EMPRESA,
     PAPEL_COLABORADOR, PAPEL_DONO, papeisConvidaveis, perfilDoPapel, podeConvidar, podeDesvincular, podeGerirClientes, rotuloPapel,
 } from "../../compartilhado/acesso.js";
+import { conviteCliente, conviteColaborador } from "../../compartilhado/emailConvite.js";
 import { ErroApi, invalido, naoEncontrado, semPermissao } from "../../compartilhado/http.js";
 import { sha256Hex } from "../auth.js";
 import { comConta } from "../db.js";
@@ -92,17 +93,10 @@ export async function criarConvite(c, corpo) {
     const emailEnviado = await enviarAgora({
         para: email,
         remetente_nome: r.conta,
-        assunto: `Convite para a equipe de ${r.conta}`,
-        corpo: [
-            `Olá${nome ? `, ${nome}` : ""}!`,
-            "",
-            `${c.usuario?.nome ?? r.conta} convidou você para a equipe de suporte de ${r.conta}, como ${r.convite.papel_rotulo}.`,
-            "",
-            `Para aceitar, abra o link abaixo (vale por ${DIAS_CONVITE} dias):`,
-            link,
-            "",
-            "Se você não esperava este convite, ignore esta mensagem.",
-        ].join("\n"),
+        ...conviteColaborador({
+            nome, empresa: r.conta, cargos: r.convite.cargos.map((x) => x.nome), quem: c.usuario?.nome ?? r.conta,
+            link, dias: DIAS_CONVITE, expiraEm: r.convite.expira_em,
+        }),
     });
     // O link volta na resposta para quem convidou poder mandar por outro canal (ex.: e-mail desligado).
     return { status: 201, corpo: { ...r.convite, link, email_enviado: emailEnviado } };
@@ -278,17 +272,10 @@ export async function convidarCliente(c, corpo) {
     const emailEnviado = await enviarAgora({
         para: email,
         remetente_nome: r.conta,
-        assunto: `${r.conta}: convite para abrir chamados de suporte`,
-        corpo: [
-            `Olá${nome ? `, ${nome}` : ""}!`,
-            "",
-            `${c.usuario?.nome ?? r.conta} convidou você para abrir e acompanhar chamados de suporte com ${r.conta}, pela empresa ${r.convite.empresa}.`,
-            "",
-            `Para aceitar, abra o link abaixo (vale por ${DIAS_CONVITE} dias):`,
-            link,
-            "",
-            "Se você não esperava este convite, ignore esta mensagem.",
-        ].join("\n"),
+        ...conviteCliente({
+            nome, empresa: r.conta, empresaCliente: r.convite.empresa, quem: c.usuario?.nome ?? r.conta,
+            link, dias: DIAS_CONVITE, expiraEm: r.convite.expira_em,
+        }),
     });
     // O link volta na resposta para quem convidou poder mandar por outro canal (ex.: e-mail desligado).
     return { status: 201, corpo: { ...r.convite, link, email_enviado: emailEnviado } };

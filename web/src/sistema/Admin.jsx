@@ -102,10 +102,10 @@ function Convites({ cargos, aoMudar }) {
       {novo && (<form onSubmit={convidar}>
           <div className="linha-campos">
           <label className="campo"><span>E-mail</span><input type="email" required value={novo.email} onChange={(e) => setNovo({ ...novo, email: e.target.value })}/></label>
-          <label className="campo"><span>Nome (opcional)</span><input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })}/></label>
+          <label className="campo"><span>Nome</span><input required pattern=".*\S.*" title="Informe o nome da pessoa." value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })}/></label>
           </div>
           <EscolhaCargos cargos={cargos} valor={novo.cargo_ids} onChange={(cargo_ids) => setNovo({ ...novo, cargo_ids })}/>
-          <div className="acoes"><button type="button" className="botao-secundario" onClick={() => setNovo(null)}>Cancelar</button><button type="submit" className="botao-principal" disabled={!novo.cargo_ids.length}>Enviar convite</button></div>
+          <div className="acoes"><button type="button" className="botao-secundario" onClick={() => setNovo(null)}>Cancelar</button><button type="submit" className="botao-principal" disabled={!novo.cargo_ids.length || !novo.nome.trim()}>Enviar convite</button></div>
         </form>)}
       {lista.dados && !podeConvidar && <p className="discreto">Só o Operador da conta convida pessoas para a equipe.</p>}
       {pendentes.length > 0 && (<div className="tabela-rolagem"><table className="tabela">
@@ -222,14 +222,14 @@ function TabelaLog({ dados }) {
 
 /** Os dois papéis da conta. O do Operador é fixo; do Colaborador, o Operador escolhe o que ele vê e faz, menos a administração. */
 export function Papeis() {
-    const { api } = useSuporte();
+    const { api, temModulo } = useSuporte();
     const lista = useCarregar(() => api.get("/admin/papeis"), []);
     const [editando, setEditando] = useState(null);
     const { rodar, feedback } = useAcao(lista.recarregar);
     useEffect(() => { if (!editando && lista.dados)
         setEditando(structuredClone(lista.dados.dados.find((p) => p.nome !== "Dono"))); }, [lista.dados]); // eslint-disable-line react-hooks/exhaustive-deps
     const fixo = editando?.nome === "Dono";
-    const permissoes = PERMISSOES.filter((p) => fixo || !PERMS_SO_OPERADOR.includes(p.chave));
+    const permissoes = PERMISSOES.filter((p) => (fixo || !PERMS_SO_OPERADOR.includes(p.chave)) && temModulo(p.modulo));
     const grupos = [...new Set(permissoes.map((p) => p.grupo))];
     return (<div>
       <div className="secao-topo">
@@ -266,7 +266,6 @@ const POLITICAS = {
         ] },
     atendentes: { titulo: "Colaboradores", descricao: "Regras de operação do time.", campos: [
             ["atendente.ve_todas_filas", "Colaboradores veem chamados de todas as filas (não só das suas)"],
-            ["atendente.pode_transferir_chat", "Colaboradores podem transferir conversas do chat"],
             ["atendente.pode_encerrar_chamado", "Colaboradores podem encerrar chamados (hoje só o Operador)"],
             ["atendente.aprovacao_gestor_para_encerrar", "Encerramento manual precisa da aprovação do Operador"],
             ["atendente.justificar_prazo_vencido", "Exigir justificativa ao resolver com o prazo vencido"],
@@ -576,7 +575,7 @@ export function Administracao({ secao }) {
     // Seção só aparece se o papel tiver a permissão e o back-end já oferecer o módulo.
     const MODULO_DA_SECAO = {
         conta: "conta", inativos: "conta", politicas: "politicas", distribuicao: "distribuicao",
-        chat: "chat", "chat-equipe": "chat", chatbots: "chatbots", email: "email", api: "api", webhooks: "webhooks",
+        chat: "chat", chatbots: "chatbots", email: "email", api: "api", webhooks: "webhooks",
         blacklist: "seguranca_avancada", ips: "seguranca_avancada", equipe: "equipe", papeis: "papeis", auditoria: "auditoria", "acessos-clientes": "acesso",
     };
     const [busca, setBusca] = useState("");
@@ -586,6 +585,7 @@ export function Administracao({ secao }) {
         { titulo: "Chamados", secoes: [
                 { id: "politicas", rotulo: "Políticas de chamados", perm: "admin.conta", render: () => <PoliticasTela /> },
                 { id: "distribuicao", rotulo: "Distribuição", perm: "admin.estrutura", render: () => <Distribuicao /> },
+                { id: "chat-equipe", rotulo: "Equipe e pausas", perm: "chat.supervisionar", render: () => <EquipeChat /> },
                 { id: "inativos", rotulo: "Chamados inativos", perm: "admin.estrutura", render: () => <FormObjeto titulo="Chamados inativos" descricao="Encerramento automático de chamados parados." rota="/admin/inativos" campos={[["ativo", "Encerrar chamados parados automaticamente", "bool"], ["aguardando_cliente_dias", "“Aguardando cliente” sem resposta por (dias úteis)", "num"], ["resolvido_dias", "“Resolvido” sem confirmação por (dias corridos)", "num"]]}/> },
                 { id: "filas", rotulo: "Filas e membros", perm: "admin.estrutura", render: () => <Configuracoes abaInicial="filas" semAbas/> },
                 { id: "categorias", rotulo: "Categorias", perm: "admin.estrutura", render: () => <Configuracoes abaInicial="categorias" semAbas/> },
@@ -598,7 +598,6 @@ export function Administracao({ secao }) {
         { titulo: "Atendimento online", secoes: [
                 { id: "chat", rotulo: "Personalizar chat", perm: "admin.estrutura", render: () => <ConfigChatTela /> },
                 { id: "chatbots", rotulo: "Chatbots", perm: "chatbot.editar", render: () => <Chatbots /> },
-                { id: "chat-equipe", rotulo: "Equipe e pausas", perm: "chat.supervisionar", render: () => <EquipeChat /> },
             ] },
         // Sem permissão própria: vale para quem já acessa a Administração.
         { titulo: "Contatos", secoes: [{ id: "assuntos-contato", rotulo: "Assuntos de contato", render: () => <AssuntosContato /> }] },
