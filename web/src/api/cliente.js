@@ -208,6 +208,16 @@ export const acessosClientesApi = {
     revogar: (api, id) => api.apagar(`/convites-clientes/${id}`),
 };
 
+/** Aba Clientes (decisão 0026). A ficha, as informações e o checklist devolvem a mesma ficha completa. */
+export const clientesApi = {
+    painel: (api, filtros) => api.get(`/empresas-clientes/painel?${filtros}`),
+    ficha: (api, id) => api.get(`/empresas-clientes/${id}/ficha`),
+    editarInformacoes: (api, id, corpo) => api.patch(`/empresas-clientes/${id}/informacoes`, corpo),
+    marcarChecklist: (api, id, item, feito) => api.put(`/empresas-clientes/${id}/checklist`, { item, feito }),
+    /** pmId null tira a PM. Devolve a linha da tabela. */
+    definirPm: (api, id, pmId) => api.put(`/empresas-clientes/${id}/pm`, { usuario_id: pmId }),
+};
+
 // ---------------------------------------------------------------- painel da plataforma (decisão 0018)
 // Sessão do Gestor do produto (sessao.plataforma = true): vale só nestas rotas e em /cnpj/consultar.
 // O "Dono" da API (dono_nome, dono_email, convite-dono) é o Operador da empresa nas telas.

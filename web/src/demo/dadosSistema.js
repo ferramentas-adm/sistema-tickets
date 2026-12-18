@@ -61,12 +61,70 @@ const PAPEIS = [
 // Cargos fixos da conta: o que cada pessoa responde (contatos, chamados ou os dois). Decisão 0021.
 const CARGOS = [["Project Manager", true, false], ["Auditoria", true, false], ["TI", true, false], ["Analista de CRM", true, false], ["Encarregado", false, true]]
     .map(([nome, atende_contatos, atende_chamados], i) => ({ id: `cargo-${i + 1}`, nome, descricao: null, ordem: i + 1, atende_contatos, atende_chamados }));
-/** PMs de cada cliente no começo (mesma regra de pmsDoClienteDemo em rotasSistema.js). */
-function pmsIniciais(estado) {
+// ---------------------------------------------------------------- aba Clientes (decisão 0026)
+
+/** Duas empresas que aceitaram o convite há pouco: [id, nome, base do CNPJ, pessoa, e-mail, telefone, dias desde o aceite]. */
+const EMPRESAS_NOVAS = [
+    ["emp-vida", "Clínica Vida Plena", "667778880001", "Renata Campos", "renata@vidaplena.exemplo.com", "(21) 98888-0010", 1],
+    ["emp-horizonte", "Horizonte Logística", "778889990001", "Otávio Braga", "otavio@horizonte.exemplo.com", "(41) 98888-0011", 4],
+];
+/** Informações do time: [produto, função, início e renovação (dias a partir de hoje), canal, horário, cadência, próxima reunião (dias), itens do checklist]. */
+const INFORMACOES_DO_TIME = {
+    "emp-demo": ["terceirizacao_comercial", "sdr", -210, 155, "whatsapp", "Manhã, até 11h", 7, 3, ["reuniao_boas_vindas", "whatsapp_conectado", "primeiro_relatorio"]],
+    "emp-exemplo": ["terceirizacao_marketing", "closer", -120, 245, "reuniao", "Tarde", 7, 6, ["reuniao_boas_vindas", "whatsapp_conectado"]],
+    "emp-norte": ["terceirizacao_comercial", "sdr", -330, 35, "whatsapp", "Das 9h às 12h", 7, 2, ["reuniao_boas_vindas", "whatsapp_conectado", "primeiro_relatorio"]],
+    "emp-vale": ["terceirizacao_marketing", "vendedor", -90, 275, "ligacao", "Tarde, depois das 14h", 15, 9, ["reuniao_boas_vindas", "whatsapp_conectado", "primeiro_relatorio"]],
+    "emp-prime": ["terceirizacao_comercial", "closer", -60, 305, "email", "Qualquer horário", 10, 5, ["reuniao_boas_vindas"]],
+    "emp-urbana": ["terceirizacao_comercial", "sdr", -45, null, null, null, 7, null, ["reuniao_boas_vindas"]],
+    "emp-alfa": ["terceirizacao_marketing", "sdr", -150, 215, "whatsapp", "Manhã", 7, 1, ["reuniao_boas_vindas", "whatsapp_conectado"]],
+    "emp-horizonte": ["terceirizacao_comercial", "sdr", -2, 363, "whatsapp", "Manhã", 7, 4, []],
+};
+
+/** Completa as empresas e devolve a parte da aba Clientes do estado. Roda depois do histórico, para não mudar o sorteio dele. */
+function dadosDosClientes(estado, agora) {
+    const iso = (dias) => new Date(agora + dias * 86_400_000).toISOString();
+    const nomeDe = (id) => estado.usuarios.find((u) => u.id === id).nome;
     const pms = estado.usuarios.filter((u) => CARGOS_DO_USUARIO[u.id]?.includes("cargo-1")).sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR")).map((u) => u.id);
-    const daEmpresa = carteiraPorIndice(estado.empresas.map((x) => x.id), pms);
-    return (clienteId) => daEmpresa(estado.usuarios.find((u) => u.id === clienteId)?.empresa_cliente_id);
+    const pmDa = carteiraPorIndice(estado.empresas.map((x) => x.id), pms);
+    const carteira = Object.fromEntries(estado.empresas.map((x, i) => [x.id, [...pmDa(x.id), i % 2 ? EQUIPE.rafael : EQUIPE.andre]]));
+    estado.empresas.forEach((x, i) => { x.convite_aceito_em = iso(-200 + i * 20); });
+    for (const [id, nome, base, pessoa, email, telefone, dias] of EMPRESAS_NOVAS) {
+        estado.empresas.push({ id, id_externo: id.slice(4), nome, ativa: true, ...camposCnpj(cnpjDe(base), { origem: "cliente", quando: iso(-dias) }),
+            responsavel_nome: pessoa, responsavel_email: email, responsavel_telefone: telefone, convite_aceito_em: iso(-dias) });
+        estado.usuarios.push({ id: `u-${id}`, id_externo: id, nome: pessoa, email, telefone, perfil: "cliente", ativo: true, empresa_cliente_id: id, criado_em: iso(-dias), ultimo_acesso_em: iso(-dias / 2) });
+    }
+    carteira["emp-horizonte"] = [EQUIPE.juliana];
+    const empresasEventos = [], empresasChecklist = [];
+    estado.usuarios.filter((u) => u.perfil === "cliente").forEach((u, i) => { u.ultimo_acesso_em ??= iso(-(i % 6) - 0.2); });
+    for (const x of estado.empresas) {
+        const [produto, funcao, inicio, renovacao, canal, horario, cadencia, reuniao, feitos = []] = INFORMACOES_DO_TIME[x.id] ?? [];
+        const aceite = (Date.parse(x.convite_aceito_em) - agora) / 86_400_000, dia = (d) => (d == null ? null : iso(d).slice(0, 10));
+        Object.assign(x, {
+            produto: produto ?? null, funcao_contratada: funcao ?? null, contrato_inicio_em: dia(inicio), contrato_renovacao_em: dia(renovacao),
+            whatsapp_comercial: canal ? x.responsavel_telefone ?? "(11) 97777-0000" : null, link_grupo_projeto: canal ? `https://exemplo.com/grupos/${x.id_externo}` : null,
+            canal_preferido: canal ?? null, horario_preferido: horario ?? null, cadencia_contato_dias: cadencia ?? 7, proxima_reuniao_em: reuniao ? iso(reuniao) : null,
+            anotacoes_internas: x.id === "emp-demo" ? "Prefere receber os números antes da reunião." : null,
+        });
+        const pm = carteira[x.id]?.find((p) => pms.includes(p));
+        if (x.id !== "emp-vida")
+            x.ficha_vista_em = iso(aceite + 0.1);
+        if (pm) {
+            x.boas_vindas_enviadas_em = iso(aceite + 0.2);
+            empresasEventos.push({ empresa_cliente_id: x.id, tipo: "pm", em: iso(aceite + 0.2), autor: nomeDe(EQUIPE.gabriela), de: null, para: nomeDe(pm) });
+        }
+        feitos.forEach((item, k) => {
+            const em = iso(aceite + 2 + k * 3);
+            empresasChecklist.push({ empresa_cliente_id: x.id, item, feito_em: em, feito_por: nomeDe(pm) });
+            empresasEventos.push({ empresa_cliente_id: x.id, tipo: "checklist", em, autor: nomeDe(pm), item, feito: true });
+        });
+    }
+    estado.notificacoes.push({ id: "n-vida", usuario_id: EQUIPE.gabriela, ticket_id: null, tipo: "cliente_aceitou_sem_pm", empresa_cliente_id: "emp-vida", lida: false, criado_em: iso(-1) });
+    const convite = (id, nome, email, dias) => ({ id, email, nome, empresa_cliente_id: null, expira_em: iso(7 - dias), aceito_em: null, revogado_em: null, criado_em: iso(-dias), convidado_por_id: EQUIPE.gabriela });
+    return { carteira, empresasEventos, empresasChecklist, convitesClientes: [
+        convite("conv-1", "Sandra Maciel", "sandra@padariasol.exemplo.com", 2), convite("conv-2", "Igor Tavares", "igor@tavaresmoveis.exemplo.com", 5),
+    ] };
 }
+
 const CARGOS_DO_USUARIO = {
     [EQUIPE.gabriela]: ["cargo-1", "cargo-5"], [EQUIPE.patricia]: ["cargo-2"], [EQUIPE.andre]: ["cargo-4", "cargo-5"],
     [EQUIPE.juliana]: ["cargo-1"], [EQUIPE.marcos]: ["cargo-3"], [EQUIPE.rafael]: ["cargo-5"],
@@ -322,7 +380,9 @@ export function gerarSistema(estado, slaVence) {
         [EQUIPE.juliana]: "papel-atendente", [EQUIPE.marcos]: "papel-atendente", [EQUIPE.rafael]: "papel-atendente",
     };
 
+    const aba = dadosDosClientes(estado, agora);
     return {
+        ...aba,
         papeis: PAPEIS.map((p) => ({ ...p, permissoes: [...p.permissoes] })),
         papelDoUsuario,
         cargos: CARGOS.map((c) => ({ ...c })),
@@ -330,7 +390,7 @@ export function gerarSistema(estado, slaVence) {
         contatos: contatosIniciais({
             clientes: estado.usuarios.filter((u) => u.perfil === "cliente"),
             equipe: [EQUIPE.andre, EQUIPE.gabriela, EQUIPE.marcos, EQUIPE.juliana].map((id) => estado.usuarios.find((u) => u.id === id)),
-            pmsDoCliente: pmsIniciais(estado),
+            pmsDoCliente: (clienteId) => aba.carteira[estado.usuarios.find((u) => u.id === clienteId)?.empresa_cliente_id] ?? [],
         }),
         status: { [EQUIPE.andre]: "online", [EQUIPE.juliana]: "online", [EQUIPE.marcos]: "pausa", [EQUIPE.patricia]: "online", [EQUIPE.gabriela]: "offline", [EQUIPE.rafael]: "offline" },
         pausaMotivo: { [EQUIPE.marcos]: "Almoço" },

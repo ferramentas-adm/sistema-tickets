@@ -23,11 +23,7 @@ export const MENU = [
                     { rotulo: "Atendimento", tela: { nome: "chat" }, contador: "chats" },
                     { rotulo: "Histórico", tela: { nome: "chat-historico" } },
                 ] }] },
-    { id: "clientes", rotulo: "Clientes", icone: "clientes", modulo: "clientes", perm: "clientes.ver", secoes: [{ itens: [
-                    { rotulo: "Clientes", tela: { nome: "clientes" } },
-                    { rotulo: "Empresas", tela: { nome: "empresas" } },
-                    { rotulo: "Importar clientes", tela: { nome: "importar" }, perm: "clientes.editar" },
-                ] }] },
+    { id: "clientes", rotulo: "Clientes", icone: "clientes", tela: { nome: "clientes" }, modulo: "clientes", perm: "clientes.ver" },
     { id: "relatorios", rotulo: "Relatórios", icone: "relatorios", tela: { nome: "relatorios" }, modulo: "relatorios", perm: "relatorios.ver" },
     { id: "artigos", rotulo: "Base de conhecimento", icone: "artigos", tela: { nome: "artigos" }, modulo: "artigos" },
     // Administração é um item só: as seções ficam no menu interno da própria tela.

@@ -84,7 +84,8 @@ function Demo() {
             <li><strong>Indicadores e relatórios:</strong> como <strong>Gabriela</strong>, abra Relatórios, clique num indicador para abrir o relatório dele, alterne Gráfico ⇄ Tabela e use Exportar dados para escolher as colunas.</li>
             <li><strong>Satisfação:</strong> Relatórios › Satisfação (indicadores e avaliações).</li>
             <li><strong>Administração:</strong> como Gabriela, Administração › Configurações da conta: políticas, e-mail (simule um e-mail chegando), API e tokens, webhooks, papéis e permissões.</li>
-            <li><strong>CNPJ:</strong> como Gabriela, Clientes › Empresas (ou Administração › Acessos de clientes) › "Nova empresa cliente": digite um CNPJ válido para ver os dados da Receita. CNPJ começando com 99 aparece como baixado; com 97, a Receita fica "fora do ar". Clique no nome da empresa para ver a ficha e "Atualizar da Receita". A ficha da sua empresa fica em Administração › Conta, e o bloqueio de CNPJ irregular em Configurações gerais.</li>
+            <li><strong>Clientes:</strong> como Gabriela, abra Clientes: defina a PM da Clínica Vida Plena na própria linha e clique no nome para ver a ficha (cadastro, informações do time, contato e pessoas). Entrando como um cliente, a PM nova aparece no sino dele. Como André, a tabela abre só para leitura.</li>
+            <li><strong>CNPJ:</strong> como Gabriela, Administração › Acessos de clientes › "Nova empresa cliente": digite um CNPJ válido para ver os dados da Receita. CNPJ começando com 99 aparece como baixado; com 97, a Receita fica "fora do ar". Clique no nome da empresa para ver a ficha e "Atualizar da Receita". A ficha da sua empresa fica em Administração › Conta, e o bloqueio de CNPJ irregular em Configurações gerais.</li>
           </ol>
           <p className="discreto">{DICA[usuario]}</p>
         </div>)}

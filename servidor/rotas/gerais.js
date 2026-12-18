@@ -65,7 +65,7 @@ export async function listarNotificacoes(c, url) {
     return await comConta(c.contaId, async (tx) => {
         const dados = await tx `
       select n.id, n.tipo, n.lida, n.ticket_id, t.numero as ticket_numero, t.assunto as ticket_assunto,
-             n.empresa_cliente_id, e.nome as empresa_nome, n.contato_id, k.numero as contato_numero, a.nome as contato_assunto, n.criado_em,
+             n.texto, n.empresa_cliente_id, e.nome as empresa_nome, n.contato_id, k.numero as contato_numero, a.nome as contato_assunto, n.criado_em,
              count(*) over () as total
       from tickets.notificacoes n left join tickets.tickets t on t.id = n.ticket_id
       left join tickets.empresas_clientes e on e.id = n.empresa_cliente_id

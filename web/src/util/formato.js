@@ -56,7 +56,7 @@ export function relativo(iso, agora = Date.now()) {
     const h = Math.round(min / 60);
     if (h < 24)
         return `há ${h} h`;
-    const d = Math.round(h / 24);
+    const d = Math.max(1, Math.floor(min / 1440));
     return `há ${d} ${d === 1 ? "dia" : "dias"}`;
 }
 

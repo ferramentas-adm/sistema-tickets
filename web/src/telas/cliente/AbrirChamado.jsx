@@ -15,12 +15,12 @@ import { ListaFaq, useFaq } from "./Faq";
 export const DESCRICAO_MINIMA = 200;
 const ehMidia = (f) => f.type.startsWith("image/") || f.type.startsWith("video/") || /\.(png|jpe?g|gif|webp|heic|bmp|mp4|mov|webm|avi|mkv)$/i.test(f.name);
 
-export function AbrirChamado({ categoriaInicial }) {
+export function AbrirChamado({ categoriaInicial, empresaInicial }) {
     const { api, fuso, ir, voltar, me } = useSuporte();
     const time = me.perfil !== "cliente";
     const cats = useCarregar(() => api.get("/categorias"), []);
     const empresas = useCarregar(async () => (time ? (await api.get("/empresas-clientes")).dados : []), [time]);
-    const [empresaId, setEmpresaId] = useState("");
+    const [empresaId, setEmpresaId] = useState(empresaInicial ?? "");
     const [prioridade, setPrioridade] = useState("normal");
     const [passo, setPasso] = useState(categoriaInicial ? 2 : 1);
     const [categoriaId, setCategoriaId] = useState(categoriaInicial ?? "");

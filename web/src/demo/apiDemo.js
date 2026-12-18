@@ -16,6 +16,7 @@ import {
 import { ErroApi } from "../api/cliente";
 import { CAL, estadoInicial, VERSAO } from "./dados";
 import { gerarSistema } from "./dadosSistema";
+import { rotearClientes } from "./rotasClientes";
 import { cargosDe, permissoesDe, respondeDe, rotearSistema } from "./rotasSistema";
 
 const CHAVE = "suporte-demo-estado";
@@ -1577,6 +1578,12 @@ async function rotear(uid, metodo, caminho, corpo) {
     const docs = rotearDocumentos(u, metodo, partes, c, corpo);
     if (docs !== undefined)
         return docs;
+
+    // Aba Clientes: vem antes da ficha da empresa (/empresas-clientes/:id), para "painel" não virar um id.
+    const { papel, permissoes } = permissoesDe(estado.sistema, u);
+    const clientes = rotearClientes({ estado, s: estado.sistema, u, id, erro, papel, permissoes, visivel: (t) => visivel(u, t), fichaDe }, metodo, partes, url.searchParams, c);
+    if (clientes !== undefined)
+        return clientes;
 
     // CNPJ, acessos de clientes e conta assinante.
     const cnpj = rotearCnpj(u, metodo, partes, c);

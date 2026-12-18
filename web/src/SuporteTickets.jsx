@@ -29,7 +29,7 @@ import { Fila } from "./telas/time/Fila";
 import { Administracao } from "./sistema/Admin";
 import { AtividadeAtendente } from "./sistema/Atendente";
 import { ConsoleChat, HistoricoChat, WidgetChat } from "./sistema/Chat";
-import { Clientes, Empresas, ImportarClientes } from "./sistema/Clientes";
+import { Clientes } from "./sistema/Clientes";
 import { Contatos } from "./sistema/Contatos";
 import { FichaEmpresaCliente } from "./sistema/FichaEmpresa";
 import { Inicio } from "./sistema/Painel";
@@ -101,14 +101,14 @@ function TelasTime() {
     const { tela, me, pode, temModulo } = useSuporte();
     const MODULO_DA_TELA = {
         inicio: "inicio", central: "inicio", chat: "chat", "chat-historico": "chat",
-        clientes: "clientes", empresas: "clientes", importar: "clientes", artigos: "artigos", avaliacoes: "relatorios",
+        clientes: "clientes", artigos: "artigos", avaliacoes: "relatorios",
         indicadores: "relatorios", relatorios: "relatorios", relatorio: "relatorios", personalizados: "relatorios", exportar: "relatorios",
     };
     const bloqueado = <div className="pagina"><p className="aviso aviso-atencao">Seu papel não tem acesso a esta tela.</p></div>;
     const so = (perm, el) => (pode(perm) ? el : bloqueado);
     switch (tela.nome) {
         case "detalhe": return <div className="pagina"><DetalheTime key={tela.id} id={tela.id}/></div>;
-        case "abrir": return <div className="pagina"><AbrirChamado key={tela.categoriaId ?? "nova-time"} categoriaInicial={tela.categoriaId}/></div>;
+        case "abrir": return <div className="pagina"><AbrirChamado key={tela.categoriaId ?? "nova-time"} categoriaInicial={tela.categoriaId} empresaInicial={tela.empresaId}/></div>;
         // Chamados: abas Sem responsável e Com responsável (os atalhos "meus…" do Início abrem a segunda).
         case "chamados": return <Fila key={tela.preset ?? "todos"} preset={tela.preset}/>;
         case "fila": return <Fila />;
@@ -116,7 +116,7 @@ function TelasTime() {
         case "kanban": return <Fila key="quadro" visao="quadro"/>;
         case "configuracoes": return me.perfil === "gestor" ? <div className="pagina"><Configuracoes /></div> : <Fila />;
         case "admin": return <Administracao secao={tela.secao ?? ""}/>;
-        // Ficha da empresa cliente (Clientes › empresa e Códigos de clientes): dados da Receita e edição.
+        // Ficha da empresa cliente (Clientes › ficha completa e Administração › Acessos de clientes): dados da Receita e edição.
         case "empresa-cliente": return so("clientes.ver", <FichaEmpresaCliente key={tela.id} id={tela.id}/>);
         // Telas antigas que viraram seção da Administração.
         case "chatbots": return <Administracao secao="chatbots"/>;
@@ -133,8 +133,6 @@ function TelasTime() {
         case "chat": return so("chat.atender", <ConsoleChat />);
         case "chat-historico": return so("chat.atender", <HistoricoChat />);
         case "clientes": return so("clientes.ver", <Clientes />);
-        case "empresas": return so("clientes.ver", <Empresas />);
-        case "importar": return so("clientes.editar", <ImportarClientes />);
         case "artigos": return <Artigos />;
         // Indicadores, relatórios, avaliações e exportação: uma tela só (as telas antigas abrem nela).
         case "relatorios":

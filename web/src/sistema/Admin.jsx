@@ -14,7 +14,7 @@ import { EquipeChat } from "./Chat";
 import { Distribuicao } from "./Distribuicao";
 import { Icone } from "./icones";
 import { Chatbots } from "./Satisfacao";
-import { AcessosClientes } from "./Clientes";
+import { AcessosClientes } from "./AcessosClientes";
 import { FichaConta } from "./FichaEmpresa";
 import { ModeloPastas } from "./ModeloPastas";
 

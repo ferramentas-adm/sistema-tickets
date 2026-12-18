@@ -1,5 +1,5 @@
 // CNPJ nas telas internas (docs/designs/cadastro-cnpj.md):
-// - Clientes › empresa: ficha da empresa cliente (dados da Receita, origem do CNPJ, edição e "Atualizar da Receita"),
+// - Clientes › ficha do cliente › "Ficha completa e documentos": ficha da empresa cliente (dados da Receita, origem do CNPJ, edição e "Atualizar da Receita"),
 //   o colaborador responsável e a aba Documentos (docs/designs/meus-documentos.md);
 // - Administração › Conta: ficha da conta assinante (nicho, responsável, CNPJ), só do Operador da conta (papel Dono);
 // - "Nova empresa cliente": CNPJ primeiro, com a prévia dos dados da Receita antes de salvar, e o nome de usuário.
@@ -237,7 +237,7 @@ function ColaboradorResponsavel({ ficha, aoSalvar }) {
     </section>);
 }
 
-/** Clientes › empresa: ficha da empresa cliente (GET /empresas-clientes/:id), com a aba Documentos. */
+/** Clientes › ficha completa: ficha da empresa cliente (GET /empresas-clientes/:id), com a aba Documentos. */
 export function FichaEmpresaCliente({ id }) {
     const { api, me, pode, voltar } = useSuporte();
     const carga = useCarregar(() => cnpjApi.fichaEmpresa(api, id), [id]);

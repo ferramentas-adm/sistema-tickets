@@ -45,8 +45,9 @@ export function Contatos() {
     const [responsavel, setResponsavel] = useState(eu);
     const [origem, setOrigem] = useState("");
     const [ordenar, setOrdenar] = useState("-criado_em");
-    const [novo, setNovo] = useState(false);
-    const [rascunho, setRascunho] = useState(EM_BRANCO);
+    // "Novo contato" na ficha do cliente já abre o formulário com a pessoa escolhida.
+    const [novo, setNovo] = useState(!!tela.novo);
+    const [rascunho, setRascunho] = useState({ ...EM_BRANCO, ...tela.novo });
     // O atendimento aberto fica na navegação: "Contatos", no menu, também volta para a lista.
     const aberto = tela.contato ?? null;
     const abrir = (id) => ir({ nome: "contatos", contato: id });

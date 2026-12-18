@@ -1100,6 +1100,46 @@
 }
 @media (prefers-reduced-motion: reduce) { .suporte .escrever-tramite { transition: none; } }
 
+/* ================================================================ Clientes (aba e ficha) */
+.suporte .resumo-clientes { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.suporte .form-convite { margin-bottom: 16px; }
+.suporte .tabela-clientes td { vertical-align: top; }
+.suporte .tabela-clientes .col-cliente { min-width: 150px; max-width: 220px; }
+.suporte .tabela-clientes .col-cliente small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suporte .tabela-clientes select { width: 100%; min-width: 130px; max-width: 180px; min-height: 36px; padding: 4px 8px; }
+.suporte .tabela-clientes .cli-linha, .suporte .tabela-clientes .cli-motivo { display: block; }
+.suporte .tabela-clientes .col-situacao { min-width: 170px; max-width: 240px; }
+.suporte .tabela-clientes .cli-linha-convite { cursor: default; background: var(--cd-surface-alt); }
+.suporte .cli-motivo { margin-top: 4px; }
+.suporte select.cli-sem-pm { border-color: var(--cd-danger); color: var(--cd-danger); }
+.suporte .cli-novo { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; background: var(--cd-lime); color: var(--cd-ink); font-size: 12px; line-height: 18px; font-weight: 700; }
+.suporte .cli-cadastro { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.suporte .cli-cadastro progress { appearance: none; width: 72px; height: 6px; border: 0; border-radius: 999px; overflow: hidden; background: #ECEEE9; }
+.suporte .cli-cadastro progress::-webkit-progress-bar { background: #ECEEE9; }
+.suporte .cli-cadastro progress::-webkit-progress-value { background: var(--cd-green-deep); }
+.suporte .cli-cadastro progress::-moz-progress-bar { background: var(--cd-green-deep); }
+.suporte .gaveta.gaveta-cliente { width: min(820px, 100vw); }
+.suporte .gaveta-cliente .cli-topo { min-width: 0; overflow-wrap: anywhere; }
+.suporte .gaveta-cliente .cli-topo p { margin: 2px 0 0; }
+.suporte .gaveta-cliente .cli-abas { padding: 0 24px; margin: 0; flex-shrink: 0; }
+.suporte .gaveta-cliente .gaveta-corpo > * { flex-shrink: 0; }
+.suporte .cli-secao-topo { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.suporte .cli-secao-topo h2, .suporte .cli-secao-topo .acoes { margin: 0; }
+.suporte .cli-saude { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.suporte .cli-saude .cli-motivo { margin: 0; font-size: 14px; line-height: 20px; }
+.suporte .ficha-numeros dd.cli-numero-texto { font-size: 18px; }
+.suporte .cli-checklist, .suporte .cli-pessoas, .suporte .cli-tempo { list-style: none; margin: 0; padding: 0; }
+.suporte .cli-checklist li, .suporte .cli-pessoas li { display: flex; align-items: center; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--cd-border); }
+.suporte .cli-checklist li:last-child, .suporte .cli-pessoas li:last-child { border-bottom: 0; }
+.suporte .cli-pessoas small { display: block; color: var(--cd-ink-muted); overflow-wrap: anywhere; }
+.suporte .cli-tempo li { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; padding: 8px 0; font-size: 14px; line-height: 20px; }
+.suporte .cli-tempo .botao-link { text-align: left; overflow-wrap: anywhere; }
+@media (max-width: 1760px) { .suporte .tabela-clientes .col-larga { display: none; } }
+/* O último contato também aparece no motivo da situação e na ficha. */
+@media (max-width: 1440px) { .suporte .tabela-clientes .col-data { display: none; } .suporte .tabela-clientes th, .suporte .tabela-clientes td { padding-inline: 8px; } .suporte .tabela-clientes .col-situacao { min-width: 150px; } }
+@media (max-width: 900px) { .suporte .resumo-clientes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .suporte .gaveta-cliente .cli-abas { padding: 0 16px; } .suporte .cli-tempo li { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+
 /* ================================================================ Telas na largura do monitor
    Pedido do usuário em 17/12/2026: em tela grande tudo ficava pequeno e centralizado. As telas ocupam a largura
    disponível, com margem lateral que cresce com a tela. Formulários e textos corridos continuam com limite de

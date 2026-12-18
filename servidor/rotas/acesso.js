@@ -18,6 +18,7 @@ import { cnpjDoCorpo, consultarOuNulo } from "../cnpj.js";
 import { comConta, semConta } from "../db.js";
 import { bloqueioLigado, gravarReceita, notificarDono, telefoneDoCorpo, zerarLimitesCnpj } from "./cnpj.js";
 import { criarIdentidadeConfirmada, definirSenha, entrarComSenha, recuperarSenha, urlTelas } from "../supabaseAuth.js";
+import { mandarBoasVindas, prepararBoasVindas } from "../pmDaEmpresa.js";
 import { email as emailValido, texto, umDe, uuid } from "../util.js";
 
 // ---------------------------------------------------------------- limites por IP
@@ -331,10 +332,12 @@ export async function aceitarConvite(corpo, req) {
                 await tx `update tickets.usuarios set telefone = ${empresa.telefone}, cargo_na_empresa = ${empresa.cargo} where id = ${u.id}`;
             await tx `update tickets.convites_equipe set empresa_cliente_id = ${empresaId}, aceito_em = now(), aceito_por_id = ${u.id} where id = ${conv.id}`;
             await avisarPrimeiroAceite(tx, v.conta_id, empresaId, u.id);
-            return u;
+            // A PM pode ter sido definida antes do aceite: as boas-vindas saem agora.
+            return { ...u, boasVindas: await prepararBoasVindas(tx, v.conta_id, empresaId) };
         });
         if (!usuario)
             await recusarCnpjRepetido(v.conta_id, await comConta(v.conta_id, (tx) => empresaDoCnpj(tx, empresa.cnpj)));
+        await mandarBoasVindas([usuario.boasVindas]);
         const sessao = await sessaoDoVinculo(id.authId, { conta_id: v.conta_id, conta_nome: v.conta_nome, usuario_id: usuario.id }, req, "Login (convite de cliente aceito)");
         return { resultado: "sessao", sessao };
     }

@@ -2,10 +2,10 @@
 // back-end real vai seguir (docs/api.md, seção "Protótipo").
 import { executarBot, proximoBloco } from "../../../compartilhado/chatbot.js";
 import { buscarArtigos, validarArtigo, visivelParaCliente } from "../../../compartilhado/conhecimento.js";
-import { validarEmail } from "../../../compartilhado/email.js";
 import { PERMS_ADMINISTRACAO, PERMS_SO_OPERADOR } from "../../../compartilhado/permissoes.js";
 import * as M from "./metricas";
-import { carteiraPorIndice, rotearContatos } from "./rotasContatos.js";
+import { mudarPms, pmsDaEmpresa } from "./rotasClientes.js";
+import { rotearContatos } from "./rotasContatos.js";
 const agoraIso = () => new Date().toISOString();
 const DIA = 86_400_000;
 
@@ -35,13 +35,8 @@ export const respondeDe = (s, u) => {
     return { contatos: cargos.some((g) => g.atende_contatos), chamados: cargos.some((g) => g.atende_chamados) };
 };
 
-/** PMs de cada cliente na demonstração: quem tem o cargo Project Manager, dividido entre as empresas (rotasContatos.js). */
-export function pmsDoClienteDemo(s, e) {
-    const pms = e.usuarios.filter((x) => x.ativo && x.perfil !== "cliente" && cargosDe(s, x.id).some((g) => g.nome === "Project Manager"))
-        .sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR")).map((x) => x.id);
-    const daEmpresa = carteiraPorIndice(e.empresas.map((x) => x.id), pms);
-    return (clienteId) => daEmpresa(e.usuarios.find((x) => x.id === clienteId)?.empresa_cliente_id);
-}
+/** PMs do cliente: as da carteira da empresa dele. */
+export const pmsDoClienteDemo = (s, e) => (clienteId) => pmsDaEmpresa(s, e, e.usuarios.find((x) => x.id === clienteId)?.empresa_cliente_id).map((x) => x.id);
 
 const filtros = (q) => ({
     dias: Math.min(90, Math.max(1, Number(q.get("dias")) || 30)),
@@ -182,7 +177,7 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
             throw ctx.erro(400, "validacao", "Cargo não encontrado.", "cargo_ids");
         if (!e.usuarios.some((x) => x.id === b && x.perfil !== "cliente" && x.ativo))
             throw ctx.erro(404, "nao_encontrado", "Pessoa da equipe não encontrada.");
-        s.cargosDoUsuario[b] = ids;
+        mudarPms({ estado: e, s, u, id: ctx.id, erro: ctx.erro }, () => { s.cargosDoUsuario[b] = ids; });
         return { id: b, cargos: cargosDe(s, b).map(({ id, nome }) => ({ id, nome })) };
     }
     if (a === "contatos") {
@@ -686,88 +681,6 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
     }
 
     // ---------- clientes e empresas
-    if (a === "clientes") {
-        exigir(ctx, "clientes.ver");
-        if (b === "importar" && metodo === "POST") {
-            exigir(ctx, "clientes.editar");
-            const linhas = c.linhas ?? [];
-            let criados = 0, atualizados = 0;
-            const erros = [];
-            linhas.forEach((l, i) => {
-                const em = validarEmail(l.email);
-                if (!l.nome || !em.ok) {
-                    erros.push(`Linha ${i + 2}: nome e e-mail válidos são obrigatórios.`);
-                    return;
-                }
-                l.email = em.email;
-                let emp = e.empresas.find((x) => x.nome.toLowerCase() === (l.empresa ?? "").toLowerCase());
-                if (!emp) {
-                    emp = { id: ctx.id(), id_externo: ctx.id().slice(0, 8), nome: l.empresa || "Sem empresa", ativa: true };
-                    e.empresas.push(emp);
-                }
-                const ex = e.usuarios.find((x) => x.email.toLowerCase() === l.email.toLowerCase());
-                if (ex) {
-                    ex.nome = l.nome;
-                    ex.empresa_cliente_id = emp.id;
-                    atualizados++;
-                }
-                else {
-                    e.usuarios.push({ id: ctx.id(), id_externo: ctx.id().slice(0, 8), nome: l.nome, email: l.email, perfil: "cliente", ativo: true, empresa_cliente_id: emp.id });
-                    criados++;
-                }
-            });
-            return { criados, atualizados, erros };
-        }
-        if (!b && metodo === "GET") {
-            const busca = q.get("busca")?.toLowerCase();
-            const emp = q.get("empresa_id");
-            return { dados: e.usuarios.filter((x) => x.perfil === "cliente" && (!emp || x.empresa_cliente_id === emp) && (!busca || x.nome.toLowerCase().includes(busca) || x.email.toLowerCase().includes(busca)))
-                    .map((x) => ({ id: x.id, nome: x.nome, email: x.email, ativo: x.ativo, empresa_id: x.empresa_cliente_id, empresa: e.empresas.find((y) => y.id === x.empresa_cliente_id)?.nome ?? "—",
-                    chamados: e.tickets.filter((t) => t.aberto_por_id === x.id).length, abertos: e.tickets.filter((t) => t.aberto_por_id === x.id && !["resolvido", "fechado"].includes(t.status)).length,
-                    chats: s.chats.filter((ch) => ch.cliente_id === x.id).length, ultimo: e.tickets.filter((t) => t.aberto_por_id === x.id).map((t) => t.criado_em).sort().at(-1) ?? null })) };
-        }
-        exigir(ctx, "clientes.editar");
-        if (!b && metodo === "POST") {
-            if (!c.nome || !c.email)
-                throw ctx.erro(400, "validacao", "Nome e e-mail são obrigatórios.", "nome");
-            const novo = { id: ctx.id(), id_externo: ctx.id().slice(0, 8), nome: String(c.nome), email: String(c.email), perfil: "cliente", ativo: true, empresa_cliente_id: String(c.empresa_id ?? e.empresas[0].id) };
-            e.usuarios.push(novo);
-            return novo;
-        }
-        const cli = e.usuarios.find((x) => x.id === b && x.perfil === "cliente");
-        if (!cli)
-            throw ctx.erro(404, "nao_encontrado", "Cliente não encontrado.");
-        if (metodo === "PATCH") {
-            if (c.nome)
-                cli.nome = String(c.nome);
-            if (c.email)
-                cli.email = String(c.email);
-            if (c.empresa_id)
-                cli.empresa_cliente_id = String(c.empresa_id);
-            if (typeof c.ativo === "boolean")
-                cli.ativo = c.ativo;
-            return cli;
-        }
-    }
-    if (a === "empresas") {
-        exigir(ctx, "clientes.ver");
-        if (!b && metodo === "GET")
-            return { dados: e.empresas.map((x) => ({ ...x, produtos: s.produtosDaEmpresa[x.id] ?? [], clientes: e.usuarios.filter((y) => y.empresa_cliente_id === x.id && y.perfil === "cliente").length,
-                    chamados: e.tickets.filter((t) => t.empresa_cliente_id === x.id).length, abertos: e.tickets.filter((t) => t.empresa_cliente_id === x.id && !["resolvido", "fechado"].includes(t.status)).length })) };
-        exigir(ctx, "clientes.editar");
-        if (!b && metodo === "POST") {
-            const emp = { id: ctx.id(), id_externo: String(c.id_externo || ctx.id().slice(0, 8)), nome: String(c.nome), ativa: true };
-            e.empresas.push(emp);
-            return emp;
-        }
-        const emp = e.empresas.find((x) => x.id === b);
-        if (!emp)
-            throw ctx.erro(404, "nao_encontrado", "Empresa não encontrada.");
-        if (metodo === "PATCH") {
-            Object.assign(emp, c, { id: emp.id });
-            return emp;
-        }
-    }
 
     // ---------- administração
     if (a === "admin") {

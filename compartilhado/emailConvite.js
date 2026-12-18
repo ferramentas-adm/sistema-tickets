@@ -30,7 +30,7 @@ function linkPorExtenso(link) {
         + `<a href="${escapar(link)}" style="color:${COR.verde};word-break:break-all;">${escapar(link)}</a></p>`;
 }
 
-function documento({ titulo, previa, conteudo }) {
+function documento({ titulo, previa, conteudo, rodape = "Se você não esperava este convite, ignore esta mensagem." }) {
     return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -62,7 +62,7 @@ ${tabela(`<tr><td class="fora" align="center" style="padding:32px 16px;">
 ${conteudo}
 <tr><td class="lado" bgcolor="${COR.preto}" style="background-color:${COR.preto};padding:24px 48px;">
 <p style="${TEXTO}margin:0;font-size:13px;line-height:20px;color:${COR.claro};">ClivDesk, um produto <strong style="color:${COR.lime};">GS</strong> Grupo Silva</p>
-<p style="${TEXTO}margin:4px 0 0;font-size:13px;line-height:20px;color:${COR.neutro};">Se você não esperava este convite, ignore esta mensagem.</p>
+<p style="${TEXTO}margin:4px 0 0;font-size:13px;line-height:20px;color:${COR.neutro};">${rodape}</p>
 </td></tr>
 </table>
 </td></tr>`, ` bgcolor="${COR.fundo}" style="background-color:${COR.fundo};"`)}
@@ -168,5 +168,27 @@ ${linkPorExtenso(link)}
             ...PARA_O_CLIENTE.map(([t, d]) => `- ${t}: ${d}`), "", senha,
         ].join("\n") + rodapeTexto,
         html: documento({ titulo: "Seu convite para o suporte", previa: abertura, conteudo }),
+    };
+}
+
+/** Boas-vindas ao cliente: quem é a PM dele. `frase` vem pronta de compartilhado/clientes.js › textoBoasVindas. */
+export function boasVindasDaPm({ nome, empresa, frase, link }) {
+    const ola = nome ? `Olá, ${primeiroNome(nome)}!` : "Olá!";
+    const [destaque, ...resto] = frase.split(/(?<=\.) /);
+    const apoio = resto.join(" ");
+    const conteudo = `<tr><td class="lado" bgcolor="${COR.lime}" style="background-color:${COR.lime};padding:40px 48px 48px;">
+${logo(COR.tinta, COR.preto, COR.lime)}
+<h1 class="titulo" style="${TITULO}margin:40px 0 0;font-size:34px;line-height:46px;letter-spacing:-0.02em;color:${COR.tinta};">${escapar(destaque)}</h1>
+</td></tr>
+<tr><td class="lado" style="padding:40px 48px 48px;">
+<p style="${TEXTO}margin:0 0 8px;font-size:17px;line-height:28px;font-weight:600;color:${COR.tinta};">${escapar(ola)}</p>
+<p style="${TEXTO}margin:0 0 32px;font-size:16px;line-height:26px;color:${COR.tinta};">${escapar(apoio)} Para falar com ela antes, abra Contatos no ClivDesk.</p>
+${botao("Abrir o ClivDesk", link, COR.preto, COR.lime)}
+</td></tr>`;
+    const rodape = `Você recebeu esta mensagem porque é cliente da empresa ${empresa}.`;
+    return {
+        assunto: umaLinha(`Boas-vindas da empresa ${empresa}: conheça a sua PM`),
+        corpo: `${ola}\n\n${frase}\n\nPara falar com ela antes, abra Contatos no ClivDesk:\n${link}\n\n${rodape}\n\nClivDesk, um produto GS Grupo Silva`,
+        html: documento({ titulo: "Conheça a sua PM", previa: frase, conteudo, rodape: escapar(rodape) }),
     };
 }

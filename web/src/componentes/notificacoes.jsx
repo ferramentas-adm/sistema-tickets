@@ -32,6 +32,8 @@ const TEXTO = {
     cliente_aceitou_sem_pm: (n) => `${n.empresa_nome} aceitou o convite. Defina a PM responsável.`,
     cliente_aceitou: (n) => `${n.empresa_nome} aceitou o convite.`,
     cliente_cnpj_repetido: (n) => `Alguém tentou entrar com o CNPJ de ${n.empresa_nome}, que já está cadastrada. Se for da empresa, convide por ela.`,
+    // PM definida pela primeira vez (decisão 0026): o texto vem pronto da API.
+    boas_vindas_pm: (n) => n.texto,
 };
 
 const INTERVALO_MS = 60_000;
@@ -73,6 +75,10 @@ export function Sino() {
             ir({ nome: "detalhe", id: n.ticket_id });
         else if (n.contato_id)
             ir({ nome: "contatos", contato: n.contato_id });
+        else if (n.tipo === "boas_vindas_pm")
+            ir({ nome: "contatos" });
+        else if (n.tipo.startsWith("cliente_aceitou") && pode("clientes.ver"))
+            ir({ nome: "clientes", cliente: n.empresa_cliente_id });
         // Sem chamado (avisos de CNPJ): abre a ficha da empresa cliente.
         else if (n.empresa_cliente_id && pode("clientes.ver"))
             ir({ nome: "empresa-cliente", id: n.empresa_cliente_id });

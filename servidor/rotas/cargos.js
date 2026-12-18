@@ -1,10 +1,11 @@
 // Cargos fixos da conta, cargos de cada pessoa da equipe e carteira de clientes (quem atende cada empresa).
 // O papel diz o que a pessoa pode ver e fazer; o cargo diz o que ela responde (contatos, chamados ou os dois).
-// Só o Operador grava. Decisões: 0019 e 0021 (docs/decisoes).
+// Só o Operador grava. Cada empresa tem no máximo uma PM (../pmDaEmpresa.js). Decisões: 0019, 0021 e 0026 (docs/decisoes).
 import { podeGerirClientes } from "../../compartilhado/acesso.js";
 import { invalido, naoEncontrado, semPermissao } from "../../compartilhado/http.js";
 import { comConta } from "../db.js";
 import { autorId, ehTime, exigir, exigirPerm } from "../permissoes.js";
+import { aposMudarPms, mandarBoasVindas, pmsDasEmpresas } from "../pmDaEmpresa.js";
 import { UUID } from "../util.js";
 
 export function exigirOperador(c, mensagem) {
@@ -43,18 +44,23 @@ export async function listarCargos(c) {
 /** PUT /equipe/:id/cargos { cargo_ids } — troca a lista de cargos da pessoa. */
 export async function trocarCargos(c, id, corpo) {
     exigirOperador(c, "Só o Operador define os cargos da equipe.");
-    return await comConta(c.contaId, async (tx) => {
+    const { pessoa, mensagens } = await comConta(c.contaId, async (tx) => {
         const cargos = await cargosDoCorpo(tx, corpo);
         const [u] = await tx `select id from tickets.usuarios where id = ${id} and perfil <> 'cliente' and ativo for update`;
         if (!u)
             throw naoEncontrado("Pessoa da equipe não encontrada.");
         const ids = cargos.map((x) => x.id);
+        // Ganhar ou perder o cargo Project Manager muda a PM das empresas da carteira da pessoa.
+        const empresas = await tx `select empresa_cliente_id as id from tickets.carteira_clientes where usuario_id = ${id}`;
+        const antes = await pmsDasEmpresas(tx, empresas.map((e) => e.id));
         await tx `delete from tickets.usuario_cargos where usuario_id = ${id} and cargo_id <> all(${ids}::uuid[])`;
         await tx `
       insert into tickets.usuario_cargos (conta_id, usuario_id, cargo_id, atribuido_por_id)
       select ${c.contaId}, ${id}, x, ${autorId(c)} from unnest(${ids}::uuid[]) x on conflict do nothing`;
-        return { id, cargos };
+        return { pessoa: { id, cargos }, mensagens: await aposMudarPms(tx, { contaId: c.contaId, autorId: autorId(c) }, antes) };
     });
+    await mandarBoasVindas(mensagens);
+    return pessoa;
 }
 
 // ---------------------------------------------------------------- carteira
@@ -94,19 +100,23 @@ export async function listarAtendentes(c, empresaId) {
     });
 }
 
-/** PUT /empresas-clientes/:id/atendentes { usuario_ids } — troca a carteira da empresa (lista vazia limpa). */
+/** PUT /empresas-clientes/:id/atendentes { usuario_ids } — troca a carteira da empresa (lista vazia limpa). Duas PMs: 409 pm_unica. */
 export async function trocarAtendentes(c, empresaId, corpo) {
     exigirOperador(c, "Só o Operador define quem atende cada empresa.");
     const ids = listaDeIds(corpo, "usuario_ids", 0);
-    return await comConta(c.contaId, async (tx) => {
+    const { dados, mensagens } = await comConta(c.contaId, async (tx) => {
         await exigirEmpresa(tx, empresaId);
         const ok = await tx `select id from tickets.usuarios where id = any(${ids}::uuid[]) and perfil <> 'cliente' and ativo for share`;
         if (ok.length !== ids.length)
             throw invalido("usuario_ids", "Escolha só pessoas ativas da equipe.");
+        const antes = await pmsDasEmpresas(tx, [empresaId]);
         await tx `delete from tickets.carteira_clientes where empresa_cliente_id = ${empresaId} and usuario_id <> all(${ids}::uuid[])`;
         await tx `
       insert into tickets.carteira_clientes (conta_id, empresa_cliente_id, usuario_id, atribuido_por_id)
       select ${c.contaId}, ${empresaId}, x, ${autorId(c)} from unnest(${ids}::uuid[]) x on conflict do nothing`;
-        return { dados: await atendentesDaEmpresa(tx, empresaId) };
+        const mensagens = await aposMudarPms(tx, { contaId: c.contaId, autorId: autorId(c) }, antes);
+        return { dados: await atendentesDaEmpresa(tx, empresaId), mensagens };
     });
+    await mandarBoasVindas(mensagens);
+    return { dados };
 }

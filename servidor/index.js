@@ -17,6 +17,7 @@ import * as chat from "./rotas/chat.js";
 import * as emailEntrada from "./rotas/email-entrada.js";
 import * as cnpj from "./rotas/cnpj.js";
 import * as conhecimento from "./rotas/conhecimento.js";
+import * as clientes from "./rotas/clientes.js";
 import * as contatos from "./rotas/contatos.js";
 import * as documentos from "./rotas/documentos.js";
 import { processarEmails } from "./rotas/emails.js";
@@ -109,6 +110,12 @@ rota("PUT", "/configuracoes", async ({ c, req }) => gerais.salvarConfiguracoes(c
 // Sincronização com a plataforma de origem (token da conta)
 rota("POST", "/empresas-clientes", async ({ c, req }) => gerais.sincronizarEmpresas(c, await lerJson(req)));
 rota("GET", "/empresas-clientes", ({ c }) => gerais.listarEmpresas(c));
+// Aba Clientes (rotas/clientes.js). O caminho fixo vem antes de /empresas-clientes/:id.
+rota("GET", "/empresas-clientes/painel", ({ c, url }) => clientes.painelClientes(c, url));
+rota("GET", "/empresas-clientes/:id/ficha", ({ c, p }) => clientes.fichaCliente(c, p.id));
+rota("PATCH", "/empresas-clientes/:id/informacoes", async ({ c, p, req }) => clientes.editarInformacoes(c, p.id, await lerJson(req)));
+rota("PUT", "/empresas-clientes/:id/checklist", async ({ c, p, req }) => clientes.marcarChecklist(c, p.id, await lerJson(req)));
+rota("PUT", "/empresas-clientes/:id/pm", async ({ c, p, req }) => clientes.definirPm(c, p.id, await lerJson(req)));
 rota("GET", "/empresas-clientes/:id", ({ c, p }) => cnpj.fichaEmpresa(c, p.id));
 rota("PATCH", "/empresas-clientes/:id", async ({ c, p, req }) => cnpj.editarEmpresa(c, p.id, await lerJson(req)));
 rota("POST", "/empresas-clientes/:id/cnpj/atualizar", ({ c, p }) => cnpj.atualizarEmpresa(c, p.id));

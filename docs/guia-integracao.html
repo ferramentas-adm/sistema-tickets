@@ -982,6 +982,7 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td>409</td><td><code>transicao_invalida</code></td><td>Status não permite a ação</td><td>Recarregar o chamado ou a conversa</td></tr>
   <tr><td>409</td><td><code>codigo_em_uso</code></td><td>Já existe artigo com esse código</td><td>Usar outro código ou alterar o artigo existente</td></tr>
   <tr><td>409</td><td><code>conflito</code></td><td>Registro duplicado</td><td>Mostrar a mensagem</td></tr>
+  <tr><td>409</td><td><code>pm_unica</code></td><td>A carteira ou o cargo deixaria a empresa cliente com duas pessoas Project Manager</td><td>Trocar a PM em <code>PUT /empresas-clientes/:id/pm</code>, que tira a anterior</td></tr>
   <tr><td>409</td><td><code>equipe_em_outra_empresa</code></td><td>A pessoa já é equipe ativa de outra empresa (um vínculo de equipe por vez)</td><td>Pedir que a outra empresa a desvincule primeiro</td></tr>
   <tr><td>409</td><td><code>dono_protegido</code></td><td>Tentou desativar, desvincular, anonimizar ou trocar o papel do Dono (Operador), ou, por <code>POST /usuarios</code> ou SSO, desativá-lo ou torná-lo cliente</td><td>Transferir o papel de Dono antes (<code>POST /equipe/transferir-dono</code>)</td></tr>
   <tr><td>409</td><td><code>identidade_existente</code></td><td>Aceite de convite com "criar senha" para um e-mail que já tem login</td><td>Entrar com a senha que a pessoa já tem</td></tr>
