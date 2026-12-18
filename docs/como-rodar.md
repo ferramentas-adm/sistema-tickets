@@ -178,7 +178,7 @@ Saíram em 12/12/2026: `npm run functions:serve` (a API não é mais Edge Functi
 ## Banco e migrations
 
 - As migrations ficam em `supabase/migrations/`, em ordem: `base`, `contas_e_pessoas`, `configuracao`, `tickets`, `rls`, `motor_sla`, `jobs_pg_cron`, `api_autenticacao_e_anexos`, `emails`, `lgpd_limite_saude` e `nomes_dos_niveis`. A `jobs_pg_cron` agenda o job de SLA no `pg_cron` (a cada minuto), que passa a rodar assim que o banco local sobe. A `api_autenticacao_e_anexos` cria as funções de autenticação da API, a `criar_conta` e o bucket `ticket-anexos`. Depois vêm `papeis_politicas_avaliacoes`, `chat_chatbots`, `relatorios`, `base_conhecimento` `20261213000100_login_autonomo.sql` (login próprio: `auth_id`, Dono, convites e as funções de login), `20261214000100_cnpj.sql` (CNPJ) e, a mais nova, `20261214000200_cadastro_interno.sql` (gestor do produto, convites de cliente, papel Administrador removido; veja `docs/modelo-de-dados.md`).
-- As migrations do login autônomo e do CNPJ estão na homologação e no Supabase local. A `20261214000200_cadastro_interno.sql` também (homologação em 13/12/2026; pgTAP 111/111 no local). A `20261223000100_cnpj_no_aceite.sql` (CNPJ no aceite do convite, decisão 0025) **não foi aplicada na homologação**: espera ordem do usuário. Sem ela, convidar cliente, exportar e anonimizar pessoa falham na API ligada à homologação. O mesmo vale para a `20261224000100_aba_clientes.sql` (aba Clientes, decisão 0026): sem ela, as rotas `/empresas-clientes/painel`, `/ficha`, `/informacoes`, `/checklist` e `/pm`, o aceite de convite de cliente e `GET /notificacoes` falham.
+- As migrations do login autônomo e do CNPJ estão na homologação e no Supabase local. A `20261214000200_cadastro_interno.sql` também (homologação em 13/12/2026; pgTAP 111/111 no local). A `20261223000100_cnpj_no_aceite.sql` (CNPJ no aceite do convite, decisão 0025) e a `20261224000100_aba_clientes.sql` (aba Clientes, decisão 0026) foram aplicadas na homologação em 18/12/2026, por ordem do usuário; depois delas, `npm run test:db:nuvem` passou os 15 arquivos (283 testes).
 - `npm run db:reset` recria o banco local, aplica as migrations e roda o `supabase/seed.sql`.
 - Os seeds só rodam localmente. Em homologação e produção não rodam.
 
@@ -266,7 +266,7 @@ Cadastro com CNPJ, Etapa 1 (13/12/2026).
 
 #### Testes da aba Clientes
 
-Desde 18/12/2026 (migration `20261224000100_aba_clientes.sql`, decisão 0026). **A migration não foi aplicada na homologação**; os testes de banco e de API precisam dela. Não rodei estes testes ao documentar.
+Desde 18/12/2026 (migration `20261224000100_aba_clientes.sql`, decisão 0026). A migration foi aplicada na homologação em 18/12/2026. Rodada do mesmo dia na homologação: pgTAP 17 de 17 e API 7 de 7.
 
 - **pgTAP:** `supabase/tests/database/15_aba_clientes.test.sql` (17 testes planejados): cadência padrão de 7 dias, checks de produto, função, canal, cadência e datas do contrato, histórico só com inserção e leitura, checklist com itens válidos, e a outra conta sem ver nada (RLS).
 - **Integração:** `tests/api/clientes.test.mjs` (7 testes).
@@ -275,7 +275,7 @@ Desde 18/12/2026 (migration `20261224000100_aba_clientes.sql`, decisão 0026). *
 
 #### Testes do CNPJ no aceite do convite
 
-Desde 18/12/2026 (migration `20261223000100_cnpj_no_aceite.sql`, decisão 0025). **A migration não foi aplicada na homologação**; estes testes precisam dela.
+Desde 18/12/2026 (migration `20261223000100_cnpj_no_aceite.sql`, decisão 0025). A migration foi aplicada na homologação em 18/12/2026. Rodada do mesmo dia na homologação: pgTAP 14 de 14 e API 6 de 6.
 
 - **Integração:** `tests/api/cnpj-aceite.test.mjs` (6 testes): convite só com e-mail e aceite que cria a empresa com a razão social; CNPJ que a conta já tem (`409 cnpj_ja_cadastrado`, um aviso só, e nenhum login criado); Receita fora do ar (`502 servico_cnpj`, depois aceite com `empresa_nome`); bloqueio de CNPJ irregular ligado e desligado; convite pela empresa, que ignora o CNPJ do corpo; convite sem empresa revogado ao convidar de novo. Rodar com as variáveis dos testes de login (`TESTE_SUPABASE_URL`, `TESTE_SERVICE_ROLE_KEY` e `TESTE_DB_URL`, em `tests/api/_plataforma.mjs`) e a API com `CNPJ_PROVEDOR=falso` e `TICKETS_PROXY_CONFIAVEL=1`. No provedor falso, a raiz de CNPJ `97` imita a Receita fora do ar e a `99` volta BAIXADA.
 - **Unitário:** `tests/unit/email-convite.test.js` ganhou um teste: o convite de cliente sem empresa pede para ter o CNPJ em mãos e não cita "Sua empresa".

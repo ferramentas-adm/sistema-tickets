@@ -70,7 +70,7 @@ Empresas atendidas pela conta.
 | anotacoes_internas | text | Até 5000 caracteres. Nunca vai para o perfil cliente |
 | boas_vindas_enviadas_em | timestamptz | Quando o cliente recebeu "Sua PM é ...". Vai uma vez por empresa |
 
-> Atenção: a migration `20261224000100_aba_clientes.sql` **não foi aplicada na homologação**; espera ordem do usuário. Teste pgTAP: `supabase/tests/database/15_aba_clientes.test.sql` (17 testes planejados; não rodei ao documentar).
+> A migration `20261224000100_aba_clientes.sql` foi aplicada na homologação em 18/12/2026. Teste pgTAP: `supabase/tests/database/15_aba_clientes.test.sql` (17 testes).
 
 > Divergência do planejado: a etiqueta "Novo" e a gravação de `ficha_vista_em`, que a decisão 0025 deixou para a aba Clientes, estão prontas: a tela mostra "Novo" quando a empresa aceitou o convite e ainda não tem PM nem ficha vista.
 

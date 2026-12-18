@@ -28,7 +28,7 @@ Isso cria três riscos:
 
 ## Consequências
 
-- **Migration nova:** `supabase/migrations/20261223000100_cnpj_no_aceite.sql` (coluna `convites_equipe.tipo`, colunas `empresas_clientes.convite_aceito_em` e `ficha_vista_em`, colunas `usuarios.telefone` e `cargo_na_empresa`, e `convite_por_hash` recriada). Toda tabela continua com `conta_id`. **Não foi aplicada na homologação**: espera ordem do usuário. Até lá, convidar cliente, exportar e anonimizar pessoa falham na API ligada à homologação.
+- **Migration nova:** `supabase/migrations/20261223000100_cnpj_no_aceite.sql` (coluna `convites_equipe.tipo`, colunas `empresas_clientes.convite_aceito_em` e `ficha_vista_em`, colunas `usuarios.telefone` e `cargo_na_empresa`, e `convite_por_hash` recriada). Toda tabela continua com `conta_id`. Foi aplicada na homologação em 18/12/2026, por ordem do usuário.
 - **Princípios:** nenhum quebrado. As consultas passam por `comConta`; só a leitura do convite pelo hash usa `semConta`, como antes.
 - **Compatibilidade da API:** só acrescenta campos e deixa `empresa_cliente_id` opcional. As telas antigas continuam funcionando.
 - **A tela do Operador ainda convida por empresa.** O formulário "Convidar cliente" não foi mudado (fica para a Parte 2, aba Clientes). A tela de aceite já pede o CNPJ. Atualização de 18/12/2026 (decisão 0026): o formulário passou a oferecer "Empresa nova: o cliente informa o CNPJ", e a aba Clientes tem o botão "Enviar convite" sem empresa.

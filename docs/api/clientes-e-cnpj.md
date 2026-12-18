@@ -346,7 +346,7 @@ Objetos devolvidos:
 
 Desde 18/12/2026 (decisão `docs/decisoes/0026-aba-clientes-e-uma-pm-por-empresa.md`; código em `servidor/rotas/clientes.js` e `servidor/pmDaEmpresa.js`; contas puras em `compartilhado/clientes.js` e `compartilhado/saudeCliente.js`). A tela Clientes mostra uma linha por empresa cliente, com a PM, o cadastro e a situação, e abre a ficha numa gaveta. As cinco rotas abaixo servem essa tela. O cliente (perfil `cliente`) recebe `403` em todas.
 
-> Atenção: a migration `20261224000100_aba_clientes.sql` **não foi aplicada na homologação**; espera ordem do usuário. Sem ela, estas rotas falham na API ligada à homologação (as colunas e tabelas não existem lá).
+> A migration `20261224000100_aba_clientes.sql` foi aplicada na homologação em 18/12/2026.
 
 Regras que valem para as cinco:
 
