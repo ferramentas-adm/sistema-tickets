@@ -4,7 +4,8 @@
 // - sem forcar: usa o cache global (tickets.cnpj_consultas) se o dado tiver menos de 30 dias;
 // - com forcar, ou cache vencido: chama o provedor (limite de 3 segundos) e grava no cache.
 // Etapa 1: só o provedor principal (BrasilAPI, sem chave). "Os provedores falharam" = o principal falhou.
-// CNPJ_PROVEDOR=falso troca a rede por dados de exemplo (compartilhado/cnpj.js › dadosFalsos), para testes.
+// CNPJ_PROVEDOR=falso troca a rede por dados de exemplo (compartilhado/cnpj.js › dadosFalsos), para testes;
+// a raiz que começa com "97" imita a Receita fora do ar, como na demonstração.
 import { dadosDaBrasilApi, dadosFalsos, MSG_CNPJ_INVALIDO, normalizarCnpj } from "../compartilhado/cnpj.js";
 import { ErroApi } from "../compartilhado/http.js";
 import { semConta } from "./db.js";
@@ -78,7 +79,7 @@ export async function consultar(cnpj, { forcar = false, campo = "cnpj" } = {}) {
     }
     let r;
     if (provedor === "falso")
-        r = { dados: dadosFalsos(n) };
+        r = n.startsWith("97") ? { falhou: true } : { dados: dadosFalsos(n) };
     else if (provedor === "desligado")
         r = { falhou: true };
     else

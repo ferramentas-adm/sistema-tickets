@@ -11,10 +11,12 @@ import {
     criarLimitador, expirado, MSG_EQUIPE_EM_OUTRA_EMPRESA, perfilDoPapel, rotuloPapel, tokenConviteValido,
     validarSenha, vinculosDoTipo,
 } from "../../compartilhado/acesso.js";
+import { classificarSituacao, NOTIF_CLIENTE_ACEITOU, NOTIF_CLIENTE_ACEITOU_SEM_PM, NOTIF_CLIENTE_CNPJ_REPETIDO, NOTIF_CNPJ_IRREGULAR } from "../../compartilhado/cnpj.js";
 import { ErroApi, invalido, naoEncontrado, semPermissao } from "../../compartilhado/http.js";
 import { emitirIdentidade, emitirSessao, emitirSessaoPlataforma, lerIdentidade, sha256Hex } from "../auth.js";
+import { cnpjDoCorpo, consultarOuNulo } from "../cnpj.js";
 import { comConta, semConta } from "../db.js";
-import { zerarLimitesCnpj } from "./cnpj.js";
+import { bloqueioLigado, gravarReceita, notificarDono, telefoneDoCorpo, zerarLimitesCnpj } from "./cnpj.js";
 import { criarIdentidadeConfirmada, definirSenha, entrarComSenha, recuperarSenha, urlTelas } from "../supabaseAuth.js";
 import { email as emailValido, texto, umDe, uuid } from "../util.js";
 
@@ -184,9 +186,12 @@ async function conviteValido(token) {
     return v;
 }
 
+/** Convite de cliente não tem papel (a tabela garante). */
+const deCliente = (v) => !v.papel;
+
 /**
  * POST /auth/convite/consultar { token }
- * tipo: "equipe" (papel) ou "cliente" (empresa cliente). tem_login: a pessoa já tem senha no
+ * tipo: "equipe" (papel) ou "cliente". pede_cnpj: convite de cliente sem empresa (decisão 0025). tem_login: a pessoa já tem senha no
  * sistema (a tela pede só a senha) ou vai criar uma.
  */
 export async function consultarConvite(corpo, req) {
@@ -194,7 +199,8 @@ export async function consultarConvite(corpo, req) {
     const v = await conviteValido(corpo.token);
     const [x] = await semConta((tx) => tx `select tickets.identidade_existe(${v.email}) as sim`);
     return {
-        tipo: v.empresa_cliente_id ? "cliente" : "equipe",
+        tipo: deCliente(v) ? "cliente" : "equipe",
+        pede_cnpj: deCliente(v) && !v.empresa_cliente_id,
         conta: v.conta_nome,
         papel: v.papel ? rotuloPapel(v.papel) : null,
         empresa: v.empresa_nome ?? null,
@@ -215,8 +221,66 @@ async function travarConvite(tx, conviteId) {
     return conv;
 }
 
+// ---------------------------------------------------------------- empresa que nasce no aceite (decisão 0025)
+
+/** A conta já tem este CNPJ: ninguém entra sozinho na empresa de outra pessoa. O Operador fica sabendo. */
+async function recusarCnpjRepetido(contaId, empresaId) {
+    await comConta(contaId, (tx) => notificarDono(tx, contaId, NOTIF_CLIENTE_CNPJ_REPETIDO, empresaId));
+    throw new ErroApi(409, "cnpj_ja_cadastrado", "Esta empresa já está cadastrada. Peça a quem te convidou um convite pela empresa.", "cnpj");
+}
+
+const empresaDoCnpj = async (tx, cnpj) => (await tx `select id from tickets.empresas_clientes where cnpj = ${cnpj}`)[0]?.id ?? null;
+
+/**
+ * Confere a empresa que o cliente informou, antes de criar o login dele: uma recusa não deixa identidade para trás.
+ * Receita fora do ar: segue com o nome digitado, e a rotina de preenchimento completa os dados depois.
+ */
+async function empresaDoAceite(contaId, corpo) {
+    const cnpj = cnpjDoCorpo(corpo);
+    const telefone = telefoneDoCorpo(corpo, "telefone");
+    const cargo = texto(corpo, "cargo_na_empresa", { max: 120 }) ?? null;
+    const nomeDigitado = texto(corpo, "empresa_nome", { min: 2, max: 300 });
+    const repetida = await comConta(contaId, (tx) => empresaDoCnpj(tx, cnpj));
+    if (repetida)
+        await recusarCnpjRepetido(contaId, repetida);
+    const dados = (await consultarOuNulo(cnpj))?.dados ?? null;
+    const nome = dados?.razao_social ?? dados?.nome_fantasia ?? nomeDigitado;
+    if (!nome)
+        throw new ErroApi(502, "servico_cnpj", "Não conseguimos consultar a Receita agora. Informe o nome da sua empresa para continuar.", "empresa_nome");
+    const irregular = classificarSituacao(dados?.situacao_cadastral) === "irregular";
+    if (irregular && await comConta(contaId, bloqueioLigado))
+        throw new ErroApi(409, "cnpj_irregular", `A Receita mostra este CNPJ como ${String(dados.situacao_cadastral).toLowerCase()}. Fale com quem convidou você.`, "cnpj");
+    return { cnpj, telefone, cargo, nome: nome.slice(0, 300), dados, irregular };
+}
+
+/** Cria a empresa cliente na transação do aceite. Devolve o id, ou null se outra pessoa cadastrou o CNPJ no meio do caminho. */
+async function criarEmpresaDoAceite(tx, contaId, empresa, pessoa) {
+    const [e] = await tx `
+    insert into tickets.empresas_clientes (conta_id, id_externo, nome, cnpj, cnpj_origem, responsavel_nome, responsavel_email, responsavel_telefone)
+    select ${contaId}, ${`local:${crypto.randomUUID()}`}, ${empresa.nome}, ${empresa.cnpj}, 'cliente', ${pessoa.nome}, ${pessoa.email}, ${empresa.telefone}
+    on conflict (conta_id, cnpj) where cnpj is not null do nothing
+    returning id`;
+    if (!e)
+        return null;
+    if (empresa.dados)
+        await gravarReceita(tx, "empresas_clientes", e.id, empresa.dados);
+    if (empresa.irregular)
+        await notificarDono(tx, contaId, NOTIF_CNPJ_IRREGULAR, e.id);
+    return e.id;
+}
+
+/** Primeira pessoa da empresa a entrar: avisa o Operador, que define a PM se ainda não houver. */
+async function avisarPrimeiroAceite(tx, contaId, empresaId, usuarioId) {
+    const [x] = await tx `
+    select exists (select 1 from tickets.usuarios where empresa_cliente_id = ${empresaId} and perfil = 'cliente' and id <> ${usuarioId}) as ja_tinha,
+           exists (select 1 from tickets.pms_da_empresa(${empresaId})) as tem_pm`;
+    if (!x.ja_tinha)
+        await notificarDono(tx, contaId, x.tem_pm ? NOTIF_CLIENTE_ACEITOU : NOTIF_CLIENTE_ACEITOU_SEM_PM, empresaId);
+}
+
 /**
  * POST /auth/convite/aceitar { token, senha, criar_conta?, nome?, aceite_termos? }
+ * Convite de cliente sem empresa: também { cnpj, telefone?, cargo_na_empresa?, empresa_nome? (só com a Receita fora do ar) }.
  * Quem já tem login só informa a senha; quem não tem cria a senha (identidade já confirmada:
  * o link chegou no e-mail convidado). Convite de equipe recusa quem já é equipe ativa de outra
  * empresa; convite de cliente não (cliente pode ter várias empresas).
@@ -225,16 +289,20 @@ export async function aceitarConvite(corpo, req) {
     limitar("convite", req);
     const v = await conviteValido(corpo.token);
     const senha = senhaInformada(corpo);
-    let id;
-    if (corpo.criar_conta === true) {
+    const cria = corpo.criar_conta === true;
+    const nome = cria ? texto(corpo, "nome", { min: 2, max: 200 }) ?? v.nome : null;
+    if (cria) {
         const s = validarSenha(senha);
         if (!s.ok)
             throw invalido("senha", s.motivo);
-        const nome = texto(corpo, "nome", { min: 2, max: 200 }) ?? v.nome;
         if (!nome)
             throw invalido("nome", "Informe o seu nome.");
         if (corpo.aceite_termos !== true)
             throw invalido("aceite_termos", "Para continuar, aceite os termos de uso e a política de privacidade.");
+    }
+    const empresa = deCliente(v) && !v.empresa_cliente_id ? await empresaDoAceite(v.conta_id, corpo) : null;
+    let id;
+    if (cria) {
         const termos = new Date().toISOString();
         id = { ...(await criarIdentidadeConfirmada(v.email, senha, { nome, cadastro: "convite", termos_aceitos_em: termos })), termos };
     }
@@ -244,22 +312,29 @@ export async function aceitarConvite(corpo, req) {
     if (id.email !== v.email)
         throw new ErroApi(403, "email_diferente", "Este convite foi enviado para outro e-mail.");
 
-    if (v.empresa_cliente_id) {
-        const idExterno = `auth:${id.authId}:${v.empresa_cliente_id}`;
+    if (deCliente(v)) {
         const usuario = await comConta(v.conta_id, async (tx) => {
             const conv = await travarConvite(tx, v.convite_id);
             const nome = (id.nome || conv.nome || id.email.split("@")[0]).slice(0, 200);
+            const empresaId = empresa ? await criarEmpresaDoAceite(tx, v.conta_id, empresa, { nome, email: id.email }) : v.empresa_cliente_id;
+            if (!empresaId)
+                return null;
             // Convite novo da empresa reativa um acesso de cliente desativado antes.
             const [u] = await tx `
         insert into tickets.usuarios (conta_id, id_externo, auth_id, empresa_cliente_id, nome, email, perfil, termos_aceitos_em)
-        values (${v.conta_id}, ${idExterno}, ${id.authId}, ${v.empresa_cliente_id}, ${nome}, ${id.email}, 'cliente', ${id.termos ?? null})
+        values (${v.conta_id}, ${`auth:${id.authId}:${empresaId}`}, ${id.authId}, ${empresaId}, ${nome}, ${id.email}, 'cliente', ${id.termos ?? null})
         on conflict (conta_id, id_externo) do update set
           ativo = true, auth_id = excluded.auth_id, nome = excluded.nome, email = excluded.email,
           termos_aceitos_em = coalesce(tickets.usuarios.termos_aceitos_em, excluded.termos_aceitos_em)
         returning id`;
-            await tx `update tickets.convites_equipe set aceito_em = now(), aceito_por_id = ${u.id} where id = ${conv.id}`;
+            if (empresa)
+                await tx `update tickets.usuarios set telefone = ${empresa.telefone}, cargo_na_empresa = ${empresa.cargo} where id = ${u.id}`;
+            await tx `update tickets.convites_equipe set empresa_cliente_id = ${empresaId}, aceito_em = now(), aceito_por_id = ${u.id} where id = ${conv.id}`;
+            await avisarPrimeiroAceite(tx, v.conta_id, empresaId, u.id);
             return u;
         });
+        if (!usuario)
+            await recusarCnpjRepetido(v.conta_id, await comConta(v.conta_id, (tx) => empresaDoCnpj(tx, empresa.cnpj)));
         const sessao = await sessaoDoVinculo(id.authId, { conta_id: v.conta_id, conta_nome: v.conta_nome, usuario_id: usuario.id }, req, "Login (convite de cliente aceito)");
         return { resultado: "sessao", sessao };
     }

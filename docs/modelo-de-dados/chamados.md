@@ -123,7 +123,7 @@ O gatilho `ticket_eventos_imutavel` recusa `UPDATE` e `DELETE`, e `ticket_evento
 | id | uuid | PK |
 | conta_id, usuario_id | uuid | FK composta para `usuarios` |
 | ticket_id | uuid | FK composta para `tickets`. Opcional |
-| empresa_cliente_id | uuid | FK composta `(conta_id, empresa_cliente_id)` para `empresas_clientes`. Opcional. Preenchida nos avisos de CNPJ (`cnpj_informado_cliente` e `cnpj_irregular_cliente`), que não têm chamado |
+| empresa_cliente_id | uuid | FK composta `(conta_id, empresa_cliente_id)` para `empresas_clientes`. Opcional. Preenchida nos avisos de CNPJ (`cnpj_informado_cliente` e `cnpj_irregular_cliente`) e nos do aceite de convite de cliente (`cliente_aceitou`, `cliente_aceitou_sem_pm` e `cliente_cnpj_repetido`, desde 18/12/2026), que não têm chamado |
 | contato_id | uuid | FK composta `(conta_id, contato_id)` para `contatos`. Opcional. Preenchida nos avisos de Contatos (migration `20261222000100`), que também não têm chamado |
 | tipo | text | |
 | lida | boolean | Padrão `false` |

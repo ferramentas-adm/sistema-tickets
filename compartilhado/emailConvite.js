@@ -130,16 +130,17 @@ export function conviteCliente({ nome, empresa, empresaCliente, quem, link, dias
     const chamada = nome ? `${primeiroNome(nome)}, este convite é seu.` : "Este convite é seu.";
     const abertura = `${quem} convidou você para o suporte da empresa ${empresa}. Peça ajuda, acompanhe cada resposta e resolva tudo em um só lugar.`;
     const prazo = `Vale por ${dias} dias, até ${ate}.`;
-    const senha = "Na primeira vez, você cria a sua senha. Se já usa o ClivDesk, entre com a senha de sempre.";
+    const senha = (empresaCliente ? "" : "Tenha o CNPJ da sua empresa em mãos: ele é pedido ao aceitar. ")
+        + "Na primeira vez, você cria a sua senha. Se já usa o ClivDesk, entre com a senha de sempre.";
     const campo = (rotulo, valor) => `<p style="${TEXTO}margin:0;font-size:13px;line-height:20px;color:${COR.neutro};">${rotulo}</p>`
         + `<p style="${TEXTO}margin:0;font-size:16px;line-height:24px;font-weight:600;color:${COR.claro};">${escapar(valor)}</p>`;
     const recorte = (raio) => `<td width="14" height="28" bgcolor="${COR.lime}" style="width:14px;height:28px;background-color:${COR.lime};border-radius:${raio};font-size:0;line-height:0;">&nbsp;</td>`;
     const bilhete = tabela(`<tr><td style="padding:32px 32px 24px;">
 <h2 style="${TITULO}margin:0 0 24px;font-size:28px;line-height:36px;letter-spacing:-0.02em;color:${COR.lime};">Suporte ${escapar(empresa)}</h2>
-${tabela(`<tr>
+${nome || empresaCliente ? tabela(`<tr>
 ${nome ? `<td class="coluna" width="50%" valign="top" style="padding-right:16px;">${campo("Convite para", nome)}</td>` : ""}
-<td class="coluna${nome ? " coluna-2" : ""}" valign="top">${campo("Sua empresa", empresaCliente)}</td>
-</tr>`)}
+${empresaCliente ? `<td class="coluna${nome ? " coluna-2" : ""}" valign="top">${campo("Sua empresa", empresaCliente)}</td>` : ""}
+</tr>`) : ""}
 </td></tr>
 <tr><td>${tabela(`<tr>${recorte("0 14px 14px 0")}<td valign="middle" style="padding:0 8px;"><div style="border-top:2px dashed ${COR.pontilhado};font-size:0;line-height:0;height:0;">&nbsp;</div></td>${recorte("14px 0 0 14px")}</tr>`)}</td></tr>
 <tr><td style="padding:24px 32px 32px;">
@@ -163,7 +164,7 @@ ${linkPorExtenso(link)}
     return {
         assunto: umaLinha(nome ? `${primeiroNome(nome)}, seu convite para o suporte da empresa ${empresa}` : `Seu convite para o suporte da empresa ${empresa}`),
         corpo: [
-            chamada, "", abertura, "", `Sua empresa: ${empresaCliente}`, "", `Para aceitar, abra o link abaixo. ${prazo}`, link, "",
+            chamada, "", abertura, "", ...(empresaCliente ? [`Sua empresa: ${empresaCliente}`, ""] : []), `Para aceitar, abra o link abaixo. ${prazo}`, link, "",
             ...PARA_O_CLIENTE.map(([t, d]) => `- ${t}: ${d}`), "", senha,
         ].join("\n") + rodapeTexto,
         html: documento({ titulo: "Seu convite para o suporte", previa: abertura, conteudo }),

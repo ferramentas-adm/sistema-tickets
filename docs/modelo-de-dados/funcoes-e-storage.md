@@ -61,7 +61,7 @@ Funções do login autônomo (migration `20261213000100_login_autonomo.sql`). To
 | --- | --- |
 | `tickets.vinculos_da_identidade(p_auth)` | Vínculos ativos de uma identidade em contas ativas (para clientes, só de empresas cliente ativas): conta, papel, empresa cliente. Alimenta "Escolha a empresa" e a troca de empresa |
 | `tickets.equipe_em_outra_conta(p_email, p_auth, p_conta)` | A pessoa (por identidade ou por e-mail) já é equipe ativa em OUTRA conta ativa? A API usa ao convidar, para recusar antes de mandar o e-mail. O índice `usuarios_um_vinculo_equipe` é a garantia final |
-| `tickets.convite_por_hash(p_hash)` | Convite pelo hash do token, com conta, e-mail, nome, papel, empresa cliente (`empresa_cliente_id`, `empresa_nome`) e se já foi aceito ou revogado. Devolve também os vencidos, para a tela explicar o motivo. Convite de cliente só aparece se a empresa cliente está ativa. Quem decide se vale é a API. Recriada na migration `20261214000200` (colunas novas) |
+| `tickets.convite_por_hash(p_hash)` | Convite pelo hash do token, com conta, e-mail, nome, papel, empresa cliente (`empresa_cliente_id`, `empresa_nome`) e se já foi aceito ou revogado. Devolve também os vencidos, para a tela explicar o motivo. Convite de cliente só aparece se a empresa cliente está ativa. Quem decide se vale é a API. Recriada na migration `20261214000200` (colunas novas) e de novo na `20261223000100`: agora devolve também `tipo`, e o convite de cliente aparece mesmo sem empresa (com empresa, só se ela está ativa) |
 
 Apagadas na migration `20261214000200_cadastro_interno.sql`: `tickets.criar_conta_autonoma` (a empresa não nasce mais no primeiro login de quem se cadastrou) e `tickets.codigo_cliente_por_hash` (sem código de cliente).
 

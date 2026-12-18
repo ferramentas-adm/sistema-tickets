@@ -84,8 +84,8 @@ Todo e-mail recebido pela API passa por `validarEmail` (`compartilhado/email.js`
 | 409 | `transicao_invalida` | Status não permite a ação |
 | 409 | `conflito` | Registro duplicado |
 | 409 | `equipe_em_outra_empresa` | Login próprio: a pessoa já é equipe ativa de outra empresa (um vínculo de equipe por vez) |
-| 409 | `cnpj_ja_cadastrado` | Já existe outra empresa cliente com este CNPJ na conta (criar, editar e sincronização em lote; entre contas diferentes o mesmo CNPJ é aceito) ou, em `POST /plataforma/contas`, já existe uma empresa assinante com este CNPJ |
-| 409 | `cnpj_irregular` | Com `bloquear_cnpj_irregular` ligado: criar ou editar empresa cliente, ou convidar cliente de uma empresa cliente, com CNPJ baixado, inapto, suspenso ou nulo na Receita |
+| 409 | `cnpj_ja_cadastrado` | Já existe outra empresa cliente com este CNPJ na conta (criar, editar, sincronização em lote e aceite de convite de cliente sem empresa, que não vincula a pessoa; entre contas diferentes o mesmo CNPJ é aceito) ou, em `POST /plataforma/contas`, já existe uma empresa assinante com este CNPJ |
+| 409 | `cnpj_irregular` | Com `bloquear_cnpj_irregular` ligado: criar ou editar empresa cliente, convidar cliente de uma empresa cliente, ou aceitar convite de cliente sem empresa, com CNPJ baixado, inapto, suspenso ou nulo na Receita |
 | 409 | `dono_protegido` | Tentou desativar, desvincular, anonimizar, trocar o papel do Dono (Operador) ou, por `POST /usuarios` ou SSO, desativá-lo ou torná-lo cliente |
 | 409 | `identidade_existente` | Aceite de convite com "criar senha" para um e-mail que já tem login |
 | 409 | `prazo_reabertura_expirado` | Passou `dias_reabertura` |
@@ -108,7 +108,7 @@ Todo e-mail recebido pela API passa por `validarEmail` (`compartilhado/email.js`
 | 500 | `configuracao_ausente` | Falta variável de ambiente (ex.: `TICKETS_SESSAO_SEGREDO`, `SUPABASE_URL` ou as chaves do Supabase) |
 | 502 | `erro_storage` | Falha no armazenamento de anexos e de documentos |
 | 502 | `servico_autenticacao` | Login próprio: o Supabase Auth não respondeu ou recusou o pedido |
-| 502 | `servico_cnpj` | A consulta à Receita (BrasilAPI) falhou ou passou de 3 segundos. As telas liberam o preenchimento à mão |
+| 502 | `servico_cnpj` | A consulta à Receita (BrasilAPI) falhou ou passou de 3 segundos. As telas liberam o preenchimento à mão. No aceite de convite de cliente sem empresa, vem com `campo: "empresa_nome"` e a tela pede o nome da empresa |
 
 ### Limite de requisições
 

@@ -52,10 +52,14 @@ Empresas atendidas pela conta.
 | nome | text | Na criação pela tela, vem da razão social e pode ser editado. A sincronização em lote sobrescreve a cada envio |
 | ativa | boolean | Padrão `true` |
 | cnpj | text | Normalizado, mesmo formato de `contas.cnpj`. Opcional |
-| cnpj_origem | text | Quem informou o CNPJ: `administrador` (tela), `integracao` (sincronização em lote) ou `cliente` (valor de dados antigos: CNPJ informado pelo cliente ao entrar com código; o convite por e-mail não grava mais). Check. Nulo sem CNPJ |
+| cnpj_origem | text | Quem informou o CNPJ: `administrador` (tela), `integracao` (sincronização em lote) ou `cliente` (CNPJ informado pelo cliente: dados antigos, do código de acesso, e, desde 18/12/2026, a empresa que nasce no aceite de convite de cliente sem empresa). Check. Nulo sem CNPJ |
 | razao_social, nome_fantasia, situacao_cadastral, situacao_em, cnae_principal, porte, capital_social, natureza_juridica, endereco, telefone_receita, email_receita, dados_receita_em | | Os mesmos de `contas` (lista fixa de campos da Receita; mesmas regras para MEI e empresário individual) |
 | responsavel_nome, responsavel_email, responsavel_telefone | text | Contato do responsável **do lado do cliente**, digitado (nas telas, "Contato do cliente") |
 | colaborador_responsavel_id | uuid | FK composta `(conta_id, colaborador_responsavel_id)` para `usuarios`, `on delete set null`. Pessoa **da equipe** que sobe e organiza os documentos da empresa (Meus documentos). Opcional. Nome diferente de propósito, para não confundir com `responsavel_*` |
+| convite_aceito_em | timestamptz | Quando a primeira pessoa da empresa aceitou o convite. O gatilho `convites_equipe_marcar_empresa` preenche no aceite e nunca sobrescreve. A migration preencheu as empresas que já tinham convite aceito |
+| ficha_vista_em | timestamptz | Quando o Operador abriu a ficha depois do aceite (tira a etiqueta "Novo"). A migration preencheu as empresas antigas com a hora da migration |
+
+> A confirmar: nenhuma rota grava `ficha_vista_em` ainda, e nenhuma tela mostra a etiqueta "Novo". Isso fica para a aba Clientes (Parte 2).
 
 Únicos: `(conta_id, id_externo)`, `(conta_id, id)` e o índice único parcial `empresas_clientes_cnpj_unico (conta_id, cnpj)` onde `cnpj` não é nulo: **o CNPJ é único por conta**. Repetir na mesma conta dá `23505`, traduzido em `409 cnpj_ja_cadastrado`. Empresas clientes de contas diferentes podem ter o mesmo CNPJ.
 
@@ -78,6 +82,8 @@ Usuários por referência. O login vem da plataforma de origem (SSO) ou do login
 | pausa_motivo | text | Motivo da pausa atual. Opcional |
 | auth_id | uuid | Identidade no Supabase Auth (`auth.users.id`). Nulo para quem entra só pelo SSO. **Sem chave estrangeira** para `auth.users`: o banco do módulo não depende de tabela de outro sistema |
 | termos_aceitos_em | timestamptz | Quando a pessoa aceitou os termos de uso e a política de privacidade. Opcional |
+| telefone | text | Telefone ou WhatsApp que o cliente informou ao aceitar o convite (check: até 40 caracteres). Opcional. Gravado só quando a empresa nasce no aceite. A anonimização limpa |
+| cargo_na_empresa | text | Cargo da pessoa na empresa cliente, em texto livre (check: até 120 caracteres). **Não é** o cargo da equipe (`cargos`). Opcional, gravado como `telefone`. A anonimização limpa |
 | cnpj_informado | text | CNPJ que o cliente final informou ao entrar com o código (normalizado). **Não é mais gravado** desde o fim do código de cliente (decisão 0018); fica só nos dados antigos. Opcional |
 
 Únicos: `(conta_id, id_externo)`, `(conta_id, id)`.

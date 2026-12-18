@@ -82,29 +82,32 @@ Parte de `docs/api.md` (índice e convenções gerais).
                    "expira_em": "…", "aceito_em": null, "revogado_em": null, "criado_em": "…", "convidado_por": "Ana Operadora", "situacao": "pendente" }]
   }
   ```
-  `clientes` conta os clientes ativos da empresa. `situacao` da empresa é `regular`, `irregular` ou `null`; `situacao` do convite é `pendente`, `aceito`, `revogado` ou `vencido`. Até 300 convites, do mais novo para o mais antigo. Alimenta a tela Clientes › Acessos de clientes.
+  `clientes` conta os clientes ativos da empresa. `situacao` da empresa é `regular`, `irregular` ou `null`; `situacao` do convite é `pendente`, `aceito`, `revogado` ou `vencido`. Até 300 convites, do mais novo para o mais antigo. Só convites de cliente (sem papel). Convite sem empresa e ainda pendente vem com `empresa_cliente_id` e `empresa` nulos; depois do aceite, aponta para a empresa criada. Alimenta a tela Clientes › Acessos de clientes.
 - Erros: `403 sem_permissao`.
 
 ### POST /convites-clientes
 
 - Perfis: só o Operador (papel `Dono`) ou o token da conta.
-- Corpo: `empresa_cliente_id`, `email` e `nome` (opcional na API; a tela exige).
-- Requisição: `curl -X POST $BASE/convites-clientes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "empresa_cliente_id": "5c2d0000-0000-4000-8000-000000000005", "email": "maria@exemplo.com", "nome": "Maria Cliente" }'`
+- Corpo: `email`, `nome` (opcional na API; a tela exige) e `empresa_cliente_id` (**opcional desde 18/12/2026**, decisão 0025). Sem a empresa, o link pede o CNPJ no aceite e a empresa cliente nasce ali (veja `POST /auth/convite/aceitar`).
+- Requisição (convite pela empresa): `curl -X POST $BASE/convites-clientes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "empresa_cliente_id": "5c2d0000-0000-4000-8000-000000000005", "email": "maria@exemplo.com", "nome": "Maria Cliente" }'`
 - Resposta `201`:
   ```json
   { "id": "…", "email": "maria@exemplo.com", "nome": "Maria Cliente", "empresa_cliente_id": "…", "expira_em": "2026-12-20T12:00:00.000Z", "criado_em": "…",
     "empresa": "Padaria Exemplo", "situacao": "pendente",
     "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true }
   ```
-- Efeito: o link vale 7 dias e o token é guardado só como hash; o link aparece só nesta resposta. O e-mail sai na hora, em HTML e texto puro (`email_enviado`). Um convite pendente anterior do mesmo e-mail para a mesma empresa cliente é revogado. Quem aceita vira cliente **dessa empresa cliente** e vê só os chamados dela.
-- Bloqueio: com `bloquear_cnpj_irregular` ligado, não convida para empresa cliente com CNPJ irregular na Receita.
-- Erros: `400 validacao` (`email`, `empresa_cliente_id` ausente ou de empresa que não existe nesta conta), `403 sem_permissao`, `409 conflito` (a pessoa já tem acesso por essa empresa), `409 desativado` (empresa cliente inativa), `409 cnpj_irregular`.
+  Requisição sem empresa: `-d '{ "email": "maria@exemplo.com", "nome": "Maria Cliente" }'`. A resposta traz `"empresa_cliente_id": null` e `"empresa": null`.
+- Efeito: o link vale 7 dias e o token é guardado só como hash; o link aparece só nesta resposta. O e-mail sai na hora, em HTML e texto puro (`email_enviado`). Um convite pendente anterior do mesmo e-mail para o mesmo destino (a mesma empresa cliente, ou "sem empresa") é revogado. Quem aceita vira cliente **da empresa cliente do convite**, ou da que nasce no aceite, e vê só os chamados dela. No convite sem empresa, o e-mail avisa para ter o CNPJ da empresa em mãos.
+- Bloqueio: com `bloquear_cnpj_irregular` ligado, não convida para empresa cliente com CNPJ irregular na Receita. No convite sem empresa, a conferência é no aceite.
+- Erros: `400 validacao` (`email`, ou `empresa_cliente_id` de empresa que não existe nesta conta), `403 sem_permissao`, `409 conflito` (a pessoa já tem acesso por essa empresa), `409 desativado` (empresa cliente inativa), `409 cnpj_irregular`.
 
 ### DELETE /convites-clientes/{id}
 
 - Perfis: só o Operador (papel `Dono`) ou o token da conta.
 - Requisição: `curl -X DELETE $BASE/convites-clientes/<id> -H "Authorization: Bearer $TOKEN"`
-- Resposta `204`. O convite fica com `revogado_em` preenchido. Só revoga convite pendente: quem já aceitou continua com acesso.
+- Resposta `204`. O convite fica com `revogado_em` preenchido. Só revoga convite pendente: quem já aceitou continua com acesso. Serve também para o convite sem empresa.
 - Erros: `403 sem_permissao`, `404 nao_encontrado` (não existe, não é convite de cliente, já aceito ou já revogado).
+
+- Convite de equipe pendente: sem empresa, se o e-mail tem um convite de equipe pendente, responde `409 conflito` ("Este e-mail tem um convite de equipe pendente. Revogue esse convite antes."). O inverso funciona: convidar para a equipe revoga os convites pendentes do e-mail.
 
 > Divergência do planejado: o login autônomo original (decisão 0015) tinha o código de acesso de cliente. Ele saiu em 13/12/2026 (decisão 0018). Deixaram de existir `POST /auth/cadastro/empresa`, `POST /auth/cadastro/cliente`, `POST /auth/confirmacao`, `POST /auth/codigo`, `POST /auth/codigo/consultar`, `GET /codigos-clientes`, `POST /codigos-clientes/empresas`, `POST` e `DELETE /empresas-clientes/{id}/codigo`, o resultado `precisa_codigo` e os erros `codigo_invalido` e `cnpj_diferente`. Chamadas a essas rotas respondem `404 nao_encontrado`. A tabela `codigos_clientes` continua no banco como histórico, sem acesso da API.

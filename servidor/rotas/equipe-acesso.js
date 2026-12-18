@@ -225,8 +225,9 @@ export async function listarAcessosClientes(c) {
       select v.id, v.email, v.nome, v.empresa_cliente_id, e.nome as empresa, v.expira_em, v.aceito_em, v.revogado_em,
              v.criado_em, u.nome as convidado_por, ${SITUACAO_CONVITE} as situacao
       from tickets.convites_equipe v
-      join tickets.empresas_clientes e on e.id = v.empresa_cliente_id
+      left join tickets.empresas_clientes e on e.id = v.empresa_cliente_id
       left join tickets.usuarios u on u.id = v.convidado_por_id
+      where v.papel_id is null
       order by v.criado_em desc limit 300`);
         return {
             empresas: empresas.map((e) => ({ ...e, situacao: classificarSituacao(e.situacao_cadastral) })),
@@ -235,37 +236,54 @@ export async function listarAcessosClientes(c) {
     });
 }
 
-/** POST /convites-clientes { empresa_cliente_id, email, nome? } — e-mail com link de 7 dias. */
+/** Empresa cliente que pode receber convite: existe, está ativa, regular (se a conta bloqueia) e a pessoa ainda não tem acesso. */
+async function empresaParaConvite(tx, empresaId, email) {
+    const [e] = await tx `select id, nome, ativa, situacao_cadastral from tickets.empresas_clientes where id = ${empresaId}`;
+    if (!e)
+        throw invalido("empresa_cliente_id", "Empresa cliente não encontrada.");
+    if (!e.ativa)
+        throw new ErroApi(409, "desativado", "Empresa cliente inativa. Ative-a antes de convidar.");
+    // Bloqueio de CNPJ irregular (configuração da conta): não convida para empresa irregular.
+    exigirRegular(e, await bloqueioLigado(tx));
+    const [ja] = await tx `
+      select 1 from tickets.usuarios
+      where lower(email) = ${email} and empresa_cliente_id = ${empresaId} and perfil = 'cliente' and ativo`;
+    if (ja)
+        throw new ErroApi(409, "conflito", "Esta pessoa já tem acesso por esta empresa cliente.");
+    return e;
+}
+
+/**
+ * POST /convites-clientes { email, nome?, empresa_cliente_id? } — e-mail com link de 7 dias.
+ * Sem a empresa, o link pede o CNPJ e a empresa cliente nasce no aceite (decisão 0025).
+ */
 export async function convidarCliente(c, corpo) {
     exigirGestaoDeClientes(c);
     const email = emailValido(corpo.email);
     const nome = texto(corpo, "nome", { max: 200 }) ?? null;
-    const empresaId = uuid(corpo, "empresa_cliente_id", true);
+    const empresaId = uuid(corpo, "empresa_cliente_id") ?? null;
     const token = gerarTokenConvite(crypto.getRandomValues(new Uint8Array(32)));
     const hash = await sha256Hex(token);
 
     const r = await comConta(c.contaId, async (tx) => {
-        const [e] = await tx `select id, nome, ativa, situacao_cadastral from tickets.empresas_clientes where id = ${empresaId}`;
-        if (!e)
-            throw invalido("empresa_cliente_id", "Empresa cliente não encontrada.");
-        if (!e.ativa)
-            throw new ErroApi(409, "desativado", "Empresa cliente inativa. Ative-a antes de convidar.");
-        // Bloqueio de CNPJ irregular (configuração da conta): não convida para empresa irregular.
-        exigirRegular(e, await bloqueioLigado(tx));
-        const [ja] = await tx `
-      select 1 from tickets.usuarios
-      where lower(email) = ${email} and empresa_cliente_id = ${empresaId} and perfil = 'cliente' and ativo`;
-        if (ja)
-            throw new ErroApi(409, "conflito", "Esta pessoa já tem acesso por esta empresa cliente.");
+        const e = empresaId ? await empresaParaConvite(tx, empresaId, email) : null;
+        if (!empresaId) {
+            // O convite de equipe também não tem empresa: os dois pendentes bateriam no mesmo índice único.
+            const [equipe] = await tx `
+      select 1 from tickets.convites_equipe where email = ${email} and papel_id is not null and aceito_em is null and revogado_em is null`;
+            if (equipe)
+                throw new ErroApi(409, "conflito", "Este e-mail tem um convite de equipe pendente. Revogue esse convite antes.");
+        }
         await tx `
       update tickets.convites_equipe set revogado_em = now()
-      where email = ${email} and empresa_cliente_id = ${empresaId} and aceito_em is null and revogado_em is null`;
+      where email = ${email} and papel_id is null and empresa_cliente_id is not distinct from ${empresaId}::uuid
+        and aceito_em is null and revogado_em is null`;
         const [v] = await tx `
-      insert into tickets.convites_equipe (conta_id, email, nome, empresa_cliente_id, token_hash, convidado_por_id, expira_em)
-      values (${c.contaId}, ${email}, ${nome}, ${empresaId}, ${hash}, ${c.usuario?.id ?? null}, ${expiraEm(new Date(), DIAS_CONVITE)})
+      insert into tickets.convites_equipe (conta_id, email, nome, tipo, empresa_cliente_id, token_hash, convidado_por_id, expira_em)
+      values (${c.contaId}, ${email}, ${nome}, 'cliente', ${empresaId}, ${hash}, ${c.usuario?.id ?? null}, ${expiraEm(new Date(), DIAS_CONVITE)})
       returning id, email, nome, empresa_cliente_id, expira_em, criado_em`;
         const [conta] = await tx `select nome from tickets.contas`;
-        return { convite: { ...v, empresa: e.nome, situacao: "pendente" }, conta: conta.nome };
+        return { convite: { ...v, empresa: e?.nome ?? null, situacao: "pendente" }, conta: conta.nome };
     });
 
     const link = linkConvite(urlTelas(), token);
@@ -287,7 +305,7 @@ export async function revogarConviteCliente(c, id) {
     return await comConta(c.contaId, async (tx) => {
         const r = await tx `
       update tickets.convites_equipe set revogado_em = now()
-      where id = ${id} and empresa_cliente_id is not null and aceito_em is null and revogado_em is null returning id`;
+      where id = ${id} and papel_id is null and aceito_em is null and revogado_em is null returning id`;
         if (!r.length)
             throw naoEncontrado("Convite não encontrado ou já encerrado.");
         return { status: 204, corpo: null };

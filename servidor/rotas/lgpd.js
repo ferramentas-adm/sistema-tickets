@@ -11,7 +11,7 @@ export async function exportarUsuario(c, id) {
     return await comConta(c.contaId, async (tx) => {
         const [usuario] = await tx `
       select u.id, u.id_externo, u.nome, u.email, u.perfil, u.ativo, u.ultimo_acesso_em, u.criado_em,
-             e.nome as empresa_cliente
+             u.telefone, u.cargo_na_empresa, e.nome as empresa_cliente
       from tickets.usuarios u left join tickets.empresas_clientes e on e.id = u.empresa_cliente_id
       where u.id = ${id}`;
         if (!usuario)
@@ -91,9 +91,12 @@ export async function anonimizarUsuario(c, id) {
         const [r] = await tx `
       update tickets.usuarios set
         nome = ${`Usuário anonimizado ${curto}`}, email = ${email}, id_externo = ${`anonimizado-${id}`},
-        ativo = false
+        ativo = false, telefone = null, cargo_na_empresa = null
       where id = ${id}
       returning id, nome, email, ativo`;
+        // O contato da empresa cliente pode ser esta pessoa.
+        await tx `update tickets.empresas_clientes set responsavel_nome = null, responsavel_email = null, responsavel_telefone = null
+      where lower(responsavel_email) = lower(${u.email})`;
         await tx `update tickets.email_envios set para = ${email} where usuario_id = ${id}`;
         await tx `update tickets.emails_recebidos set de = ${email} where de = lower(${u.email})`;
         // Registro de quem pediu (sem dados pessoais).

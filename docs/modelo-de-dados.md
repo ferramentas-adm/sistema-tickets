@@ -1,6 +1,8 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261222000100`).
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261223000100`).
+
+> A migration `20261223000100_cnpj_no_aceite.sql` (decisão `docs/decisoes/0025-cnpj-no-aceite-do-cliente.md`, pedido do usuário em 18/12/2026) deixa o convite de cliente existir sem empresa e a empresa nascer no aceite. Acrescenta `convites_equipe.tipo`, `empresas_clientes.convite_aceito_em` e `ficha_vista_em`, `usuarios.telefone` e `cargo_na_empresa`, dois gatilhos e recria `convite_por_hash`. Nenhuma tabela nova, então nenhuma tabela sem `conta_id`. **Não foi aplicada na homologação**: espera ordem do usuário. Teste pgTAP: `supabase/tests/database/14_cnpj_no_aceite.test.sql`.
 
 > A migration `20261222000100_contatos.sql` (decisões 0021 e 0023; desenho em `docs/designs/contatos-atendimento.md`) cria `assuntos_contato`, `contato_contadores`, `contatos`, `contato_tramites` e `contato_anexos`, a coluna `notificacoes.contato_id`, as funções de entrega na PM e de quem responde, os gatilhos que conferem isso no banco e o bucket privado `contatos-anexos`. Veja a seção "Contatos". **Foi aplicada na homologação em 18/12/2026**, por ordem do usuário. Produção não existe.
 

@@ -28,6 +28,10 @@ const TEXTO = {
     // CNPJ (docs/designs/cadastro-cnpj.md): para o Operador da conta (papel Dono), com o nome da empresa cliente.
     cnpj_informado_cliente: "CNPJ informado pelo cliente, confira",
     cnpj_irregular_cliente: "Cliente com CNPJ irregular na Receita",
+    // Aceite do convite de cliente (decisão 0025): o texto já leva o nome da empresa.
+    cliente_aceitou_sem_pm: (n) => `${n.empresa_nome} aceitou o convite. Defina a PM responsável.`,
+    cliente_aceitou: (n) => `${n.empresa_nome} aceitou o convite.`,
+    cliente_cnpj_repetido: (n) => `Alguém tentou entrar com o CNPJ de ${n.empresa_nome}, que já está cadastrada. Se for da empresa, convide por ela.`,
 };
 
 const INTERVALO_MS = 60_000;
@@ -81,10 +85,10 @@ export function Sino() {
       {aberto && (<div className="sino-lista" role="menu">
           {itens.length === 0 && <p className="discreto">Nenhuma notificação nova.</p>}
           {itens.map((n) => (<button type="button" role="menuitem" key={n.id} className="sino-item" onClick={() => abrir(n)}>
-              <strong>{TEXTO[n.tipo] ?? n.tipo}</strong>
+              <strong>{typeof TEXTO[n.tipo] === "function" ? TEXTO[n.tipo](n) : TEXTO[n.tipo] ?? n.tipo}</strong>
               {n.ticket_numero && <span>#{n.ticket_numero} · {n.ticket_assunto}</span>}
               {n.contato_numero && <span>#{n.contato_numero} · {n.contato_assunto}</span>}
-              {!n.ticket_numero && n.empresa_nome && <span>{n.empresa_nome}</span>}
+              {!n.ticket_numero && n.empresa_nome && typeof TEXTO[n.tipo] !== "function" && <span>{n.empresa_nome}</span>}
               <span className="discreto">{relativo(n.criado_em)}</span>
             </button>))}
         </div>)}

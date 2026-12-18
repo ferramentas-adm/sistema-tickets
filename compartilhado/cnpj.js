@@ -241,3 +241,7 @@ export const MSG_CNPJ_INVALIDO = "CNPJ inválido. Confira os números.";
  * o convite por e-mail (decisão 0018); as notificações antigas continuam válidas.
  */
 export const NOTIF_CNPJ_IRREGULAR = "cnpj_irregular_cliente";
+/** Avisos do aceite do convite de cliente (decisão 0025), também para o Operador. */
+export const NOTIF_CLIENTE_ACEITOU = "cliente_aceitou";
+export const NOTIF_CLIENTE_ACEITOU_SEM_PM = "cliente_aceitou_sem_pm";
+export const NOTIF_CLIENTE_CNPJ_REPETIDO = "cliente_cnpj_repetido";

@@ -145,7 +145,8 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
   { "tipo": "equipe", "conta": "Empresa Exemplo", "papel": "Colaborador", "empresa": null,
     "email": "joao@exemplo.com", "nome": "João Colaborador", "expira_em": "2026-12-20T12:00:00.000Z", "tem_login": false }
   ```
-  - `tipo`: `equipe` (convite com papel, inclusive o do Operador de uma empresa nova, que chega com `"papel": "Operador"`) ou `cliente` (convite de um cliente final: `papel` é `null` e `empresa` traz o nome da empresa cliente).
+  - `tipo`: `equipe` (convite com papel, inclusive o do Operador de uma empresa nova, que chega com `"papel": "Operador"`) ou `cliente` (convite de um cliente final: `papel` é `null`). Desde 18/12/2026 o tipo vem de o convite não ter papel, e não mais de ter empresa.
+  - `pede_cnpj`: `true` no convite de cliente **sem empresa** (decisão `docs/decisoes/0025-cnpj-no-aceite-do-cliente.md`). Nesse caso `empresa` é `null` e a tela pede o CNPJ antes da senha. Nos outros convites é `false`; no de cliente pela empresa, `empresa` traz o nome da empresa cliente.
   - `tem_login`: o e-mail já tem senha no sistema. Se for `true`, a tela pede só a senha; se for `false`, a pessoa cria a senha. É a única informação sobre o e-mail que a rota revela, e só para quem tem o token do convite.
 - Erros: `400 convite_invalido` (formato errado, não existe, já aceito ou revogado, ou de conta ou empresa cliente inativa), `410 convite_expirado` (mais de 7 dias), `429 limite_tentativas`.
 
@@ -153,6 +154,11 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
 
 - Perfis: público. Limite: 20 por 15 minutos por IP.
 - Corpo: `token`, `senha` e, para quem **ainda não tem login**, `criar_conta: true`, `nome` (obrigatório se o convite não trouxe o nome) e `aceite_termos: true`. Quem já tem login manda só `token` e `senha`. A senha nova (`criar_conta`) exige letra, número e um caractere especial.
+- Corpo extra, só no convite de cliente **sem empresa** (`pede_cnpj: true`). Nos outros convites estes campos são ignorados:
+  - `cnpj` (obrigatório): numérico ou alfanumérico, com ou sem máscara.
+  - `telefone` (opcional): 8 a 40 caracteres, só números, espaços, parênteses, `+` e hífen.
+  - `cargo_na_empresa` (opcional): texto livre de até 120 caracteres. Não é o cargo da equipe.
+  - `empresa_nome` (2 a 300 caracteres): só vale quando a Receita está fora do ar. Com a Receita no ar, a razão social vence o nome digitado.
 - Requisição (quem não tem login):
   ```
   curl -X POST $BASE/auth/convite/aceitar -H "Content-Type: application/json" \
@@ -161,8 +167,17 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
 - Resposta `200`: `{ "resultado": "sessao", "sessao": { … } }`
 - Efeito: com `criar_conta`, a identidade é criada já confirmada (o link chegou no e-mail do convite). O convite fica aceito e a pessoa entra na hora. O e-mail é sempre o do convite.
   - **Convite de equipe** (inclusive o do Operador): nasce o vínculo de equipe com o papel do convite. Recusa quem já é equipe ativa de outra empresa. Os cargos do convite (`convite_cargos`) são copiados para a pessoa (`usuario_cargos`, com `atribuido_por_id` = quem convidou). Entrada em `log_acessos`: `Login (convite aceito)`.
-  - **Convite de cliente**: nasce o vínculo de cliente com a empresa cliente do convite. O cliente pode ter vínculos em várias empresas, então não há a recusa acima. Se havia um acesso desativado da mesma empresa, ele é reativado. Entrada em `log_acessos`: `Login (convite de cliente aceito)`.
-- Erros: `400 validacao` (`senha`, `nome`, `aceite_termos`), `400 convite_invalido`, `401 credenciais_invalidas` (quem já tem login errou a senha), `403 email_nao_confirmado`, `403 usuario_inativo`, `403 email_diferente`, `409 conflito` (a pessoa já faz parte da equipe desta empresa), `409 equipe_em_outra_empresa` (só convite de equipe: "Esta pessoa já faz parte de outra empresa. Ela precisa ser desvinculada lá primeiro."), `409 identidade_existente` (`criar_conta` para um e-mail que já tem login: use a senha dele), `410 convite_expirado`, `429 limite_tentativas`, `500 configuracao_ausente`, `502 servico_autenticacao`.
+  - **Convite de cliente**: nasce o vínculo de cliente com a empresa cliente do convite. O cliente pode ter vínculos em várias empresas, então não há a recusa acima. Se havia um acesso desativado da mesma empresa, ele é reativado. Entrada em `log_acessos`: `Login (convite de cliente aceito)`. Se a pessoa é a primeira da empresa, o Operador recebe o aviso `cliente_aceitou` (a empresa já tem PM na carteira) ou `cliente_aceitou_sem_pm` (não tem; ele precisa definir a PM). Vale também no convite pela empresa.
+  - **Convite de cliente sem empresa** (decisão 0025): a API confere tudo **antes de criar o login**, para uma recusa não deixar identidade para trás. Ordem: dados do corpo (`cnpj`, `telefone`), CNPJ já cadastrado na conta, consulta à Receita e bloqueio de irregular. Depois, na mesma transação do aceite:
+    - nasce a empresa cliente: `nome` = razão social da Receita (ou nome fantasia, ou o `empresa_nome` digitado), `cnpj`, `cnpj_origem = 'cliente'`, dados da Receita gravados e a pessoa que aceitou como contato (`responsavel_nome`, `responsavel_email` e `responsavel_telefone` = `telefone`);
+    - o vínculo de cliente nasce nessa empresa, com `telefone` e `cargo_na_empresa` gravados em `usuarios`;
+    - o convite passa a apontar para a empresa criada, e `GET /convites-clientes` mostra o nome dela;
+    - **CNPJ que a conta já tem**: não vincula. Responde `409 cnpj_ja_cadastrado`, e o Operador recebe o aviso `cliente_cnpj_repetido` (um só enquanto não for lido). O convite continua valendo. O mesmo vale se outra pessoa cadastrar o CNPJ no meio do caminho;
+    - **Receita fora do ar**: responde `502 servico_cnpj` com `campo: "empresa_nome"`. A pessoa envia de novo com `empresa_nome`, e o aceite segue sem os dados da Receita, que a rotina de preenchimento completa depois;
+    - **CNPJ irregular**: com `bloquear_cnpj_irregular` ligado, `409 cnpj_irregular` e nada é criado. Desligado, a empresa nasce e o Operador recebe o aviso `cnpj_irregular_cliente`.
+- Erros: `400 validacao` (`senha`, `nome`, `aceite_termos`; no convite sem empresa, também `cnpj` ausente, `telefone` inválido e `cargo_na_empresa` ou `empresa_nome` fora do tamanho), `400 cnpj_invalido`, `400 convite_invalido`, `401 credenciais_invalidas` (quem já tem login errou a senha), `403 email_nao_confirmado`, `403 usuario_inativo`, `403 email_diferente`, `409 conflito` (a pessoa já faz parte da equipe desta empresa), `409 cnpj_ja_cadastrado` e `409 cnpj_irregular` (só convite de cliente sem empresa), `409 equipe_em_outra_empresa` (só convite de equipe: "Esta pessoa já faz parte de outra empresa. Ela precisa ser desvinculada lá primeiro."), `409 identidade_existente` (`criar_conta` para um e-mail que já tem login: use a senha dele), `410 convite_expirado`, `429 limite_tentativas`, `500 configuracao_ausente`, `502 servico_autenticacao`, `502 servico_cnpj` (só convite de cliente sem empresa, com a Receita fora do ar e sem `empresa_nome`).
+
+> Atenção: a migration `20261223000100_cnpj_no_aceite.sql` ainda não foi aplicada na homologação. Até lá, convidar cliente (`POST /convites-clientes`), exportar e anonimizar pessoa (`/lgpd`) falham na API ligada à homologação.
 
 > Divergência do planejado: o código define `403 email_diferente` (convite aceito com login de outro e-mail), mas a rota sempre confere a senha do e-mail do convite, então esse erro não aparece hoje. Ele está na tabela do guia de integração.
 

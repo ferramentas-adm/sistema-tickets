@@ -37,6 +37,14 @@ function exigirDono(c) {
 
 // ---------------------------------------------------------------- campos digitados
 
+/** Telefone opcional do corpo, ou null. */
+export function telefoneDoCorpo(corpo, campo) {
+    const t = corpo[campo] === null ? null : texto(corpo, campo, { max: 40 }) ?? null;
+    if (t && !/^[\d\s()+-]{8,40}$/.test(t))
+        throw invalido(campo, "Telefone inválido. Use só números, espaços, parênteses e hífen.");
+    return t;
+}
+
 /** Contato do responsável (opcional). Devolve só os campos enviados; null apaga. */
 export function responsavelDoCorpo(corpo) {
     const r = {};
@@ -52,12 +60,8 @@ export function responsavelDoCorpo(corpo) {
             r.responsavel_email = e.email;
         }
     }
-    if (corpo.responsavel_telefone !== undefined) {
-        const t = corpo.responsavel_telefone === null ? null : texto(corpo, "responsavel_telefone", { max: 40 }) ?? null;
-        if (t && !/^[\d\s()+-]{8,40}$/.test(t))
-            throw invalido("responsavel_telefone", "Telefone inválido. Use só números, espaços, parênteses e hífen.");
-        r.responsavel_telefone = t;
-    }
+    if (corpo.responsavel_telefone !== undefined)
+        r.responsavel_telefone = telefoneDoCorpo(corpo, "responsavel_telefone");
     return r;
 }
 
@@ -92,13 +96,15 @@ export async function consultarFicha(corpo, req) {
 
 // ---------------------------------------------------------------- notificações e bloqueio
 
-/** Avisa o Dono ativo da conta da transação (tickets.notificacoes). */
+/** Avisa o Dono ativo da conta da transação (tickets.notificacoes). Aviso igual ainda não lido não se repete. */
 export async function notificarDono(tx, contaId, tipo, empresaId) {
     await tx `
     insert into tickets.notificacoes (conta_id, usuario_id, tipo, empresa_cliente_id)
     select u.conta_id, u.id, ${tipo}, ${empresaId}
     from tickets.usuarios u join tickets.papeis p on p.id = u.papel_id
-    where u.conta_id = ${contaId} and u.ativo and u.perfil <> 'cliente' and p.nome = 'Dono'`;
+    where u.conta_id = ${contaId} and u.ativo and u.perfil <> 'cliente' and p.nome = 'Dono'
+      and not exists (select 1 from tickets.notificacoes n
+        where n.usuario_id = u.id and n.tipo = ${tipo} and n.empresa_cliente_id = ${empresaId} and not n.lida)`;
 }
 
 export async function bloqueioLigado(tx) {

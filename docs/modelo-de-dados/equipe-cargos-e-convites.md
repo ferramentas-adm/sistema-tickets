@@ -105,7 +105,7 @@ Quem usa o painel da plataforma: os gestores do produto (Grupo Silva), que cadas
 
 ### convites_equipe
 
-Convites por e-mail, de dois tipos: **equipe** (`papel_id` preenchido; inclusive o convite do Operador de uma empresa nova, criado pelo painel da plataforma) e **cliente final** de uma empresa cliente (`empresa_cliente_id` preenchido). Só o Operador (papel Dono) convida pessoas; o convite do próprio Operador sai do painel da plataforma.
+Convites por e-mail, de dois tipos: **equipe** (`papel_id` preenchido; inclusive o convite do Operador de uma empresa nova, criado pelo painel da plataforma) e **cliente final** (`papel_id` nulo; desde a migration `20261223000100`, `empresa_cliente_id` pode ficar nulo: a empresa nasce no aceite e o convite passa a apontar para ela). Só o Operador (papel Dono) convida pessoas; o convite do próprio Operador sai do painel da plataforma.
 
 | Coluna | Tipo | Observação |
 | --- | --- | --- |
@@ -114,7 +114,8 @@ Convites por e-mail, de dois tipos: **equipe** (`papel_id` preenchido; inclusive
 | email | text | Em minúsculas (check) |
 | nome | text | Opcional |
 | papel_id | uuid | FK composta `(conta_id, papel_id)` para `papeis`. **Opcional** desde a migration `20261214000200`: nulo no convite de cliente |
-| empresa_cliente_id | uuid | FK composta `(conta_id, empresa_cliente_id)` para `empresas_clientes`. Preenchido só no convite de cliente |
+| tipo | text | `equipe` ou `cliente`. Not null. O gatilho `convites_equipe_tipo` (`tickets.convite_definir_tipo`) preenche quando o insert não diz: com empresa cliente e sem papel é `cliente`, senão `equipe`. Convite de cliente sem empresa precisa dizer `tipo = 'cliente'` |
+| empresa_cliente_id | uuid | FK composta `(conta_id, empresa_cliente_id)` para `empresas_clientes`. Só no convite de cliente. Nulo no convite de cliente sem empresa, até o aceite |
 | token_hash | text | Único. Hash SHA-256 (hex) do token do link. O token nunca é guardado |
 | convidado_por_id | uuid | FK composta para `usuarios`. Opcional (nulo se foi o token da conta) |
 | expira_em | timestamptz | Criação mais 7 dias |
@@ -122,7 +123,7 @@ Convites por e-mail, de dois tipos: **equipe** (`papel_id` preenchido; inclusive
 | revogado_em | timestamptz | Preenchido ao revogar (ou ao convidar de novo o mesmo e-mail) |
 | criado_em, atualizado_em | timestamptz | |
 
-Check `convites_equipe_tipo`: `papel_id` e `empresa_cliente_id` nunca os dois nem nenhum (um é nulo, o outro não). Índices: `unique (conta_id, id)`, `convites_equipe_conta_idx (conta_id, criado_em desc)` e o único parcial `convites_equipe_um_pendente (conta_id, email, empresa_cliente_id)` com `nulls not distinct`, onde `aceito_em` e `revogado_em` são nulos: um convite pendente por e-mail e destino em cada conta (a API revoga o anterior ao convidar de novo).
+Check `convites_equipe_tipo` (refeito em 18/12/2026): `tipo = 'equipe'` exige `papel_id` e proíbe `empresa_cliente_id`; `tipo = 'cliente'` proíbe `papel_id` (a empresa é opcional). Um convite de equipe sem papel continua recusado (`23514`). Índices: `unique (conta_id, id)`, `convites_equipe_conta_idx (conta_id, criado_em desc)` e o único parcial `convites_equipe_um_pendente (conta_id, email, empresa_cliente_id)` com `nulls not distinct`, onde `aceito_em` e `revogado_em` são nulos: um convite pendente por e-mail e destino em cada conta (a API revoga o anterior ao convidar de novo). Como o índice trata nulo como igual, só pode haver um convite pendente por e-mail **sem empresa**, seja de equipe ou de cliente.
 
 ### codigos_clientes
 

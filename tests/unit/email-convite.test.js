@@ -39,6 +39,15 @@ test("cliente: diz quem convidou, a empresa que atende, a empresa da pessoa e at
     }
 });
 
+test("cliente convidado só pelo e-mail: avisa do CNPJ e não cita empresa vazia", () => {
+    const e = cliente({ nome: null, empresaCliente: null });
+    for (const t of [e.corpo, visivel(e.html)]) {
+        assert.ok(t.includes("Tenha o CNPJ da sua empresa em mãos"), t);
+        assert.ok(!/Sua empresa|null|undefined/.test(t), t);
+    }
+    assert.ok(!cliente().corpo.includes("CNPJ"), "o convite pela empresa não fala de CNPJ");
+});
+
 test("todo convite leva o link no botão e por extenso, no HTML e no texto", () => {
     for (const e of [colaborador(), cliente()]) {
         assert.ok(e.corpo.includes(LINK));

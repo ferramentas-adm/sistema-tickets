@@ -56,7 +56,7 @@ Parte das ações depende também das **permissões do papel** (seção "Papéis
 | Convites de equipe (`/equipe/convites`: ver, convidar e revogar). Convidar exige pelo menos um cargo (`cargo_ids`) e sempre convida Colaborador | Não | Não | Sim, com `admin.equipe` (veja "Hierarquia da equipe") | Sim, só para Colaborador |
 | Desvincular alguém da equipe (`POST /equipe/{id}/desvincular`) | Não | Não | Sim, com `admin.equipe` | Sim, menos o Operador |
 | Transferir o papel de Operador (`POST /equipe/transferir-dono`) | Não | Não | Sim | Sim |
-| Acessos de clientes (`GET`, `POST /convites-clientes` e `DELETE /convites-clientes/{id}`) | Não | Não | Sim | Sim |
+| Acessos de clientes (`GET`, `POST /convites-clientes` e `DELETE /convites-clientes/{id}`). Desde 18/12/2026 o convite pode sair sem empresa, e a empresa cliente nasce no aceite (decisão 0025); quem aceita é o cliente, por link público, e não ganha permissão nova | Não | Não | Sim | Sim |
 | Cadastrar empresa cliente local (`POST /empresas-clientes/nova`, com CNPJ) | Não | Só com `clientes.editar` (padrão desligado) | Sim | Sim |
 | Consultar o CNPJ (`POST /cnpj/consultar`, ficha da Receita) | Não: precisa de sessão | Só com `clientes.editar` | Sim | Sim, e o gestor do produto (sessão da plataforma) |
 | Painel da plataforma (`/plataforma/*`: ver a lista e a ficha, cadastrar empresas assinantes, convidar o Operador) | Não | Não | Não | Não. **Só o gestor do produto**, com a sessão da plataforma |

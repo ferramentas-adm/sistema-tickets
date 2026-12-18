@@ -72,7 +72,7 @@ Ficha da **empresa cliente** (`GET /empresas-clientes/{id}`):
 }
 ```
 
-- `cnpj_origem`: quem informou o CNPJ da empresa cliente: `administrador` (tela), `integracao` (sincronização em lote) ou `cliente` (valor de dados antigos: o cliente que informava o CNPJ ao entrar com código; o convite por e-mail não gera mais este valor). `null` sem CNPJ.
+- `cnpj_origem`: quem informou o CNPJ da empresa cliente: `administrador` (tela), `integracao` (sincronização em lote) ou `cliente` (o cliente que informou o CNPJ: dados antigos, do tempo do código de acesso, e, desde 18/12/2026, a empresa que nasce no aceite de convite de cliente sem empresa). `null` sem CNPJ.
 - `situacao`: `regular` (ATIVA), `irregular` (BAIXADA, INAPTA, SUSPENSA ou NULA) ou `null`.
 - `dados_receita_em`: data da consulta que gerou os dados. `null` com CNPJ preenchido quer dizer "dados pendentes": a rotina de preenchimento (`POST /interno/cnpj/revalidar`) ou o botão "Atualizar da Receita" completa.
 - Os campos da Receita (`razao_social` até `email_receita`) vêm `null` enquanto não houver consulta.
@@ -387,7 +387,7 @@ Objetos devolvidos:
 - Resposta `200`:
   ```json
   { "gerado_em": "2026-12-01T12:00:00.000Z",
-    "usuario": { "id": "…", "id_externo": "u-100", "nome": "Maria Cliente", "email": "maria@exemplo.com", "perfil": "cliente", "ativo": true, "ultimo_acesso_em": null, "criado_em": "…", "empresa_cliente": "Empresa Exemplo" },
+    "usuario": { "id": "…", "id_externo": "u-100", "nome": "Maria Cliente", "email": "maria@exemplo.com", "perfil": "cliente", "ativo": true, "ultimo_acesso_em": null, "criado_em": "…", "telefone": "(11) 90000-0000", "cargo_na_empresa": "Sócio", "empresa_cliente": "Empresa Exemplo" },
     "chamados_abertos": [{ "id": "…", "numero": 12, "assunto": "…", "descricao": "…", "status": "novo", "campos_extras": {}, "criado_em": "…", "fechado_em": null }],
     "mensagens_escritas": [{ "id": "…", "chamado": 12, "tipo": "publica", "corpo": "…", "criado_em": "…" }],
     "anexos_enviados": [{ "id": "…", "chamado": 12, "nome_arquivo": "captura.png", "tamanho_bytes": 20480, "tipo_mime": "image/png", "criado_em": "…" }],
@@ -408,7 +408,7 @@ Objetos devolvidos:
 - Corpo: nenhum.
 - Requisição: `curl -X POST $BASE/usuarios/2b7e1c3a-0000-4000-8000-000000000002/anonimizar -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "id": "…", "nome": "Usuário anonimizado 2b7e1c3a", "email": "anonimizado+2b7e1c3a@anonimizado.invalid", "ativo": false, "observacao": "…" }`
-- O que faz: troca nome, e-mail e `id_externo` e desativa o usuário. Troca também o destinatário (`para`) em `email_envios` e o remetente (`de`) em `emails_recebidos`. O texto das mensagens e dos chamados **não** muda, e os chamados continuam no histórico. O log registra só conta, usuário e quem pediu, sem dados pessoais.
+- O que faz: troca nome, e-mail e `id_externo`, apaga `telefone` e `cargo_na_empresa` (desde 18/12/2026) e desativa o usuário. Se o contato de alguma empresa cliente (`responsavel_nome`, `responsavel_email` e `responsavel_telefone`) tem o mesmo e-mail, esse contato também é apagado. Troca também o destinatário (`para`) em `email_envios` e o remetente (`de`) em `emails_recebidos`. O texto das mensagens e dos chamados **não** muda, e os chamados continuam no histórico. O log registra só conta, usuário e quem pediu, sem dados pessoais.
 - Proteção do Operador (18/12/2026): anonimizar o Operador ativo responde `409 dono_protegido`. Transfira o papel de Operador antes.
 - Erros: `403 sem_permissao`, `404`, `409 transicao_invalida` (usuário já anonimizado), `409 dono_protegido` (o usuário é o Operador ativo).
 

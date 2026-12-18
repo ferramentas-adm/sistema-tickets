@@ -921,21 +921,23 @@ function rotearCnpj(u, metodo, partes, c) {
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
                 throw invalido("email", "E-mail inválido.");
             const nome = typeof c.nome === "string" && c.nome.trim() ? c.nome.trim().slice(0, 200) : null;
-            const emp = estado.empresas.find((x) => x.id === c.empresa_cliente_id);
-            if (!emp)
+            // Sem empresa, o link pede o CNPJ e a empresa nasce no aceite (decisão 0025).
+            const emp = c.empresa_cliente_id ? estado.empresas.find((x) => x.id === c.empresa_cliente_id) : null;
+            if (c.empresa_cliente_id && !emp)
                 throw invalido("empresa_cliente_id", "Empresa cliente não encontrada.");
-            if (!emp.ativa)
+            if (emp && !emp.ativa)
                 throw erro(409, "desativado", "Empresa cliente inativa. Ative-a antes de convidar.");
-            exigirRegular(emp);
-            if (estado.usuarios.some((x) => x.email?.toLowerCase() === email && x.empresa_cliente_id === emp.id && x.perfil === "cliente" && x.ativo))
+            if (emp)
+                exigirRegular(emp);
+            if (emp && estado.usuarios.some((x) => x.email?.toLowerCase() === email && x.empresa_cliente_id === emp.id && x.perfil === "cliente" && x.ativo))
                 throw erro(409, "conflito", "Esta pessoa já tem acesso por esta empresa cliente.");
             for (const v of convites)
-                if (v.email === email && v.empresa_cliente_id === emp.id && !v.aceito_em && !v.revogado_em)
+                if (v.email === email && v.empresa_cliente_id === (emp?.id ?? null) && !v.aceito_em && !v.revogado_em)
                     v.revogado_em = agoraIso();
-            const v = { id: id(), email, nome, empresa_cliente_id: emp.id, expira_em: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+            const v = { id: id(), email, nome, empresa_cliente_id: emp?.id ?? null, expira_em: new Date(Date.now() + 7 * 86_400_000).toISOString(),
                 aceito_em: null, revogado_em: null, criado_em: agoraIso(), convidado_por_id: u.id };
             convites.push(v);
-            return { id: v.id, email, nome, empresa_cliente_id: emp.id, expira_em: v.expira_em, criado_em: v.criado_em, empresa: emp.nome,
+            return { id: v.id, email, nome, empresa_cliente_id: v.empresa_cliente_id, expira_em: v.expira_em, criado_em: v.criado_em, empresa: emp?.nome ?? null,
                 situacao: "pendente", link: linkDemo(`demo-${v.id}`), email_enviado: false };
         }
         if (b && !d && metodo === "DELETE") {
