@@ -5,7 +5,7 @@ import { buscarArtigos, validarArtigo, visivelParaCliente } from "../../../compa
 import { validarEmail } from "../../../compartilhado/email.js";
 import { PERMS_ADMINISTRACAO } from "../../../compartilhado/permissoes.js";
 import * as M from "./metricas";
-import { designaContatos, rotearContatos } from "./rotasContatos.js";
+import { carteiraPorIndice, rotearContatos } from "./rotasContatos.js";
 const agoraIso = () => new Date().toISOString();
 const DIA = 86_400_000;
 
@@ -34,6 +34,14 @@ export const respondeDe = (s, u) => {
     const cargos = u.ativo && u.perfil !== "cliente" ? cargosDe(s, u.id) : [];
     return { contatos: cargos.some((g) => g.atende_contatos), chamados: cargos.some((g) => g.atende_chamados) };
 };
+
+/** PMs de cada cliente na demonstração: quem tem o cargo Project Manager, dividido entre as empresas (rotasContatos.js). */
+export function pmsDoClienteDemo(s, e) {
+    const pms = e.usuarios.filter((x) => x.ativo && x.perfil !== "cliente" && cargosDe(s, x.id).some((g) => g.nome === "Project Manager"))
+        .sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR")).map((x) => x.id);
+    const daEmpresa = carteiraPorIndice(e.empresas.map((x) => x.id), pms);
+    return (clienteId) => daEmpresa(e.usuarios.find((x) => x.id === clienteId)?.empresa_cliente_id);
+}
 
 const filtros = (q) => ({
     dias: Math.min(90, Math.max(1, Number(q.get("dias")) || 30)),
@@ -178,11 +186,11 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
         return { id: b, cargos: cargosDe(s, b).map(({ id, nome }) => ({ id, nome })) };
     }
     if (a === "contatos") {
-        const { papel, permissoes } = permissoesDe(s, u);
+        const { permissoes } = permissoesDe(s, u);
         const equipe = e.usuarios.filter((x) => x.perfil !== "cliente");
         return rotearContatos({
-            st: s.contatos, id: ctx.id, erro: ctx.erro,
-            u: { id: u.id, nome: u.nome, cliente: !time, responde: respondeDe(s, u).contatos, designa: designaContatos(papel, cargosDe(s, u.id).map((g) => g.nome)),
+            st: s.contatos, id: ctx.id, erro: ctx.erro, pmsDoCliente: pmsDoClienteDemo(s, e),
+            u: { id: u.id, nome: u.nome, cliente: !time, responde: respondeDe(s, u).contatos,
                 administra: time && PERMS_ADMINISTRACAO.some((p) => permissoes.includes(p)) },
             arquivos: ctx.arquivos, limiteMb: e.config.tamanho_max_anexo_mb,
             clientes: e.usuarios.filter((x) => x.perfil === "cliente" && x.ativo).map((x) => ({ id: x.id, nome: x.nome, email: x.email, empresa: e.empresas.find((y) => y.id === x.empresa_cliente_id)?.nome ?? null })),

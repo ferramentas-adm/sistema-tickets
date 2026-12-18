@@ -159,7 +159,7 @@ export function Equipe() {
         <button type="button" className={acesso ? "botao-secundario" : "botao-principal"} onClick={() => setNovo({ nome: "", email: "", papel_id: "papel-atendente", filas: [] })}><Icone nome="mais"/> {acesso ? "Novo usuário (SSO)" : "Novo usuário"}</button>
       </div>
       {feedback}
-      {semQuem("atende_chamados") && <p className="aviso aviso-atencao" role="status">Ninguém da equipe responde chamados. {souDono ? "Dê o cargo Auditoria ou Responsável a alguém, em Mais, Mudar cargos." : "Peça ao Operador para dar o cargo Auditoria ou Responsável a alguém."}</p>}
+      {semQuem("atende_chamados") && <p className="aviso aviso-atencao" role="status">Ninguém da equipe responde chamados. {souDono ? "Dê o cargo Encarregado a alguém, em Mais, Mudar cargos." : "Peça ao Operador para dar o cargo Encarregado a alguém."}</p>}
       {acesso && souDono && <Convites cargos={cargos} aoMudar={lista.recarregar}/>}
       {editando && (<form className="cartao" onSubmit={(e) => { e.preventDefault(); rodar(async () => { await api.put(`/equipe/${editando.id}/cargos`, { cargo_ids: editando.cargo_ids }); setEditando(null); }, "Cargos atualizados."); }}>
           <h2>Cargos de {editando.nome}</h2>

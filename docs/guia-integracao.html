@@ -356,7 +356,7 @@ export function Layout({ children }) {
 <pre><code>200 { "conta": { "id", "nome", "slug", "marca_logo_url", "marca_cor", "fuso_padrao": "America/Sao_Paulo" },
       "perfil": "atendente", "papel": "Atendente",
       "permissoes_sistema": ["chamados.atender", "chat.atender", "clientes.ver"],
-      "cargos": ["Auditoria"], "responde": { "contatos": true, "chamados": true },
+      "cargos": ["Encarregado"], "responde": { "contatos": false, "chamados": true },
       "status": "offline",
       "modulos": ["chamados", "chat", "chatbots", "inicio", "relatorios", "…"],
       "usuario": { "id", "nome", "email", "empresa_cliente_id": null },
@@ -454,7 +454,7 @@ export function Layout({ children }) {
 </table>
 <pre><code>201 { "id": "…", "numero": 12, "status": "novo", "nivel": "N1", "prioridade": "normal",
       "fila": { "id", "nome": "Básico" }, "sla_vence_em": "2026-12-05T16:00:00Z", "criado_em": "…" }</code></pre>
-<p><b>Efeitos:</b> inicia o prazo e entrega o chamado: a quem tem cargo de chamados (Auditoria ou Responsável) na carteira da empresa (regra <code>carteira</code>, mesmo com a distribuição desligada); sem ninguém lá, a quem a distribuição da fila escolher, só entre quem tem o cargo (regra <code>fila</code>). Se ninguém recebe, notifica os membros da fila que respondem chamados, ou todos com cargo de chamados se nenhum membro responde. Notifica também o cliente. <b>Erros:</b> <code>400 validacao</code>, <code>409 configuracao_incompleta</code> (nível sem política de SLA).</p>
+<p><b>Efeitos:</b> inicia o prazo e entrega o chamado: a quem tem cargo de chamados (Encarregado) na carteira da empresa (regra <code>carteira</code>, mesmo com a distribuição desligada); sem ninguém lá, a quem a distribuição da fila escolher, só entre quem tem o cargo (regra <code>fila</code>). Se ninguém recebe, notifica os membros da fila que respondem chamados, ou todos com cargo de chamados se nenhum membro responde. Notifica também o cliente. <b>Erros:</b> <code>400 validacao</code>, <code>409 configuracao_incompleta</code> (nível sem política de SLA).</p>
 <div class="aviso">As telas do produto exigem <b>no mínimo 200 caracteres</b> na descrição e, para o cliente, <b>pelo menos uma foto ou vídeo</b>. A API ainda aceita a partir de 10 caracteres e sem anexo. Se você fizer telas próprias, aplique as mesmas regras.</div></div>
 
 <div class="rota"><h4><span class="m GET">GET</span>/tickets</h4>
@@ -477,12 +477,12 @@ curl "$BASE/tickets?cliente_id_externo=u-100&amp;situacao=abertos" -H "Authoriza
 <ul>
   <li><code>status</code>: <code>em_atendimento</code> (de Novo), <code>aguardando_cliente</code> (de Em atendimento; pausa o prazo) ou <code>fechado</code> (exige <code>motivo</code> e a permissão <code>chamados.encerrar</code>).</li>
   <li><code>nivel</code>: escala (exige <code>motivo</code>). <code>prioridade</code>: só ordena a fila, não muda o prazo.</li>
-  <li><code>responsavel_id</code>: alguém ativo da equipe com cargo de chamados (Auditoria ou Responsável), ou <code>null</code>; quem não tem o cargo recebe <code>400</code>. O atendente só mexe em chamado dele, sem responsável ou da sua fila ou carteira (senão <code>403</code>). Gestor e token da conta atribuem a qualquer pessoa com o cargo. O atendente sem cargo de chamados recebe <code>403</code> em qualquer <code>PATCH</code>, e mudar o status para Em atendimento ou Aguardando cliente exige o cargo de qualquer perfil (exceto o token da conta).</li>
+  <li><code>responsavel_id</code>: alguém ativo da equipe com cargo de chamados (Encarregado), ou <code>null</code>; quem não tem o cargo recebe <code>400</code>. O atendente só mexe em chamado dele, sem responsável ou da sua fila ou carteira (senão <code>403</code>). Gestor e token da conta atribuem a qualquer pessoa com o cargo. O atendente sem cargo de chamados recebe <code>403</code> em qualquer <code>PATCH</code>, e mudar o status para Em atendimento ou Aguardando cliente exige o cargo de qualquer perfil (exceto o token da conta).</li>
 </ul>
 <p><b>Resposta:</b> objeto chamado. <b>Erros:</b> <code>400</code>, <code>403</code>, <code>409 transicao_invalida</code>.</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/assumir</h4>
-<p class="q"><b>Quem:</b> atendente ou gestor com cargo de chamados (Auditoria ou Responsável; sem ele, <code>403</code>), não o token da conta. Se o chamado tem outro responsável, o atendente assume só se for da fila do chamado ou da carteira do cliente. Vira responsável; se Novo, passa a Em atendimento.</p></div>
+<p class="q"><b>Quem:</b> atendente ou gestor com cargo de chamados (Encarregado; sem ele, <code>403</code>), não o token da conta. Se o chamado tem outro responsável, o atendente assume só se for da fila do chamado ou da carteira do cliente. Vira responsável; se Novo, passa a Em atendimento.</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/escalar</h4>
 <p class="q"><b>Quem:</b> time (o atendente precisa de cargo de chamados). <b>Corpo:</b> <code>nivel</code>* (<code>N1</code>, <code>N2</code>, <code>N3</code>), <code>motivo</code>* (até 2.000).</p>
@@ -747,7 +747,7 @@ POST   /documentos/modelo/pastas/{id}/arquivar                   tira a pasta (e
 <div class="rota"><h4><span class="m GET">GET</span>/cargos</h4>
 <p class="q"><b>Quem:</b> todo o time (o cliente recebe <code>403</code>).</p>
 <pre><code>200 { "dados": [{ "id", "nome": "Project Manager", "descricao": null, "ordem": 1, "atende_contatos": true, "atende_chamados": false }, … ] }</code></pre>
-<p>Cinco cargos fixos por conta: Project Manager, Auditoria, TI, Analista de CRM e Responsável. Não há rota para criar, renomear ou apagar cargo. O cargo diz o que a pessoa atende e em qual canal responde ao cliente: Project Manager, TI e Analista de CRM respondem contatos; Auditoria responde contatos e chamados; Responsável responde chamados. Só quem tem cargo de chamados responde chamados, seja qual for o papel. O papel diz o que a pessoa pode fazer. Contatos ainda não existem no servidor.</p></div>
+<p>Cinco cargos fixos por conta: Project Manager, Auditoria, TI, Analista de CRM e Encarregado. Não há rota para criar, renomear ou apagar cargo. O cargo diz o que a pessoa atende e em qual canal responde ao cliente: Project Manager, Auditoria, TI e Analista de CRM respondem contatos; Encarregado responde chamados. Só quem tem cargo de chamados responde chamados, seja qual for o papel. O papel diz o que a pessoa pode fazer. Contatos ainda não existem no servidor.</p></div>
 
 <div class="rota"><h4><span class="m PUT">PUT</span>/equipe/{id}/cargos</h4>
 <p class="q"><b>Quem:</b> só o Operador (papel Dono) e o token da conta. <b>Corpo:</b> <code>cargo_ids</code>* (a lista inteira, de 1 a 100 ids).</p>
@@ -995,7 +995,7 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td>409</td><td><code>pasta_do_modelo</code></td><td>Meus documentos: tentou renomear, mover ou mandar para a lixeira, dentro da empresa cliente, uma pasta que vem do modelo de pastas</td><td>Alterar no modelo de pastas (só o Operador)</td></tr>
   <tr><td>409</td><td><code>movimento_invalido</code></td><td>Meus documentos: mover uma pasta (do modelo ou extra) para dentro dela mesma ou de uma subpasta dela</td><td>Escolher outro destino</td></tr>
   <tr><td>409</td><td><code>fora_da_lixeira</code></td><td>Meus documentos: restaurar ou apagar de vez um item que não está na lixeira</td><td>Mandar para a lixeira antes de apagar de vez; recarregar a lista</td></tr>
-  <tr><td>409</td><td><code>distribuicao_desativada</code></td><td>Pediu "Distribuir agora" com a distribuição automática desligada e sem ninguém com cargo de chamados (Auditoria ou Responsável) em nenhuma carteira de clientes</td><td>Ligar a distribuição em Administração › Distribuição ou pôr alguém com cargo de chamados na carteira dos clientes</td></tr>
+  <tr><td>409</td><td><code>distribuicao_desativada</code></td><td>Pediu "Distribuir agora" com a distribuição automática desligada e sem ninguém com cargo de chamados (Encarregado) em nenhuma carteira de clientes</td><td>Ligar a distribuição em Administração › Distribuição ou pôr alguém com cargo de chamados na carteira dos clientes</td></tr>
   <tr><td>410</td><td><code>convite_expirado</code></td><td>Link de convite com mais de 7 dias</td><td>Pedir um novo convite</td></tr>
   <tr><td>413</td><td><code>anexo_grande_demais</code> / <code>muito_grande</code></td><td>Arquivo ou exportação acima do limite</td><td>Reduzir o tamanho</td></tr>
   <tr><td>429</td><td><code>limite_requisicoes</code></td><td>Passou o limite por minuto</td><td>Esperar <code>Retry-After</code></td></tr>

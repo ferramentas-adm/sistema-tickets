@@ -537,7 +537,7 @@ function escalar(u, t, nivel, motivoBruto) {
         notificarFila(t, fila.id, "escalado", u.id);
 }
 
-function exigirRespondeChamados(u, m = "Só quem tem o cargo Auditoria ou Responsável responde chamados.") {
+function exigirRespondeChamados(u, m = "Só quem tem o cargo Encarregado responde chamados.") {
     if (!respondeChamados(u))
         throw semPermissao(m);
 }
@@ -552,7 +552,7 @@ function atribuir(u, t, novo) {
         throw transicao("Só é possível atribuir chamados abertos.");
     if (novo) {
         if (!respondeChamados(estado.usuarios.find((x) => x.id === novo)))
-            throw invalido("responsavel_id", "Escolha alguém ativo da equipe com o cargo Auditoria ou Responsável.");
+            throw invalido("responsavel_id", "Escolha alguém ativo da equipe com o cargo Encarregado.");
     }
     exigirMeuOuDaFila(u, t);
     evento(t, u.id, "responsavel", t.responsavel_id, novo);
@@ -566,7 +566,7 @@ function acaoTicket(u, t, acao, c) {
         case "assumir": {
             if (!ehTime(u))
                 throw semPermissao("Só atendentes e gestores assumem chamados.");
-            exigirRespondeChamados(u, "Só quem tem o cargo Auditoria ou Responsável assume chamados.");
+            exigirRespondeChamados(u, "Só quem tem o cargo Encarregado assume chamados.");
             if (!ABERTOS.includes(t.status))
                 throw transicao("Só é possível assumir chamados abertos.");
             exigirMeuOuDaFila(u, t);

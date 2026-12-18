@@ -470,7 +470,7 @@ async function atribuir(tx, c, t, novo) {
     if (novo) {
         const [u] = await tx `select tickets.responde_chamados(id) as ok from tickets.usuarios where id = ${novo}`;
         if (!u?.ok)
-            throw invalido("responsavel_id", "Escolha alguém ativo da equipe com o cargo Auditoria ou Responsável.");
+            throw invalido("responsavel_id", "Escolha alguém ativo da equipe com o cargo Encarregado.");
     }
     await exigirMeuOuDaFila(tx, c, t);
     await tx `update tickets.tickets set responsavel_id = ${novo} where id = ${t.id}`;
@@ -571,7 +571,7 @@ export async function alterarTicket(c, id, corpo) {
 
 export async function assumirTicket(c, id) {
     exigir(!!c.usuario && ehTime(c), "Só atendentes e gestores assumem chamados.");
-    exigirRespondeChamados(c, "Só quem tem o cargo Auditoria ou Responsável assume chamados.");
+    exigirRespondeChamados(c, "Só quem tem o cargo Encarregado assume chamados.");
     return await comConta(c.contaId, async (tx) => {
         const t = await carregarTicket(tx, c, id, true);
         if (!ABERTOS.includes(t.status))

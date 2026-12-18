@@ -14,7 +14,7 @@ insert into tickets.contas (id, nome, slug) values
 -- ---------------------------------------------------------------- cargos fixos
 select results_eq(
   $$ select nome from tickets.cargos where conta_id = 'da000000-0000-4000-8000-000000000001' and ativo order by ordem $$,
-  $$ values ('Project Manager'::text), ('Auditoria'), ('TI'), ('Analista de CRM'), ('Responsável') $$,
+  $$ values ('Project Manager'::text), ('Auditoria'), ('TI'), ('Analista de CRM'), ('Encarregado') $$,
   'conta nova nasce com os 5 cargos, na ordem');
 select lives_ok($$ select tickets.criar_cargos_padrao('da000000-0000-4000-8000-000000000001') $$, 'criar os cargos de novo não falha');
 select is((select count(*)::int from tickets.cargos where conta_id = 'da000000-0000-4000-8000-000000000001'), 5, 'e não duplica');

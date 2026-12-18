@@ -1,8 +1,8 @@
 // Aba "Contatos" do time: pedidos de contato do cliente ou do time. Clicar na linha abre a conversa em chat
 // (ContatoConversa.jsx). A tela abre em "Meus contatos"; "Todos" fica a um clique.
 // Só front por enquanto: no sistema real, os dados são de exemplo e ficam no navegador (contatosExemplo.js).
+import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
-import { designaContatos } from "../demo/rotasContatos.js";
 import { Cabecalho, MensagemErro, ThOrdenar } from "../componentes/comuns";
 import { useCarregar, useSuporte } from "../contexto";
 import { dataHora, relativo } from "../util/formato";
@@ -59,8 +59,9 @@ export function Contatos() {
     const assuntos = apoio.dados?.assuntos ?? [];
     const equipe = apoio.dados?.equipe ?? [];
     const meus = situacao === "abertos" && responsavel === eu;
-    const designa = designaContatos(me.papel, me.cargos);
-    const podeAbrir = designa || !!me.responde?.contatos;
+    // Só a PM do cliente escolhe outra pessoa (a API confere se o cliente é da carteira dela).
+    const designa = !!me.responde?.contatos && (me.cargos ?? []).includes("Project Manager");
+    const podeAbrir = !!me.responde?.contatos;
     // "Meus contatos" é um atalho de filtro: limpar continua nela, e sair dela tira o responsável.
     const filtrando = !!(busca || assunto || origem || (responsavel && !meus));
     const limpar = () => { setBusca(""); setAssunto(""); setOrigem(""); setResponsavel(meus ? eu : ""); };
@@ -164,7 +165,9 @@ export function Contatos() {
                 <td className="col-data" title={dataHora(c.ultimo_tramite_em, me.conta.fuso_padrao)}>
                   {relativo(c.ultimo_tramite_em)}<br/><small>{c.tramites_qtd} {c.tramites_qtd === 1 ? "mensagem" : "mensagens"}</small>
                 </td>
-                <td>{c.responsavel?.nome ?? <span className="discreto">Sem responsável</span>}</td>
+                <td>{c.responsavel?.nome ?? (c.sem_pm
+                    ? <span className="etiqueta etiqueta-sem-pm" title="O Operador põe uma PM na carteira deste cliente."><TriangleAlert size={12} strokeWidth={2} aria-hidden="true"/> Cliente sem PM</span>
+                    : <span className="discreto">Sem responsável</span>)}</td>
                 <td><EtiquetaSituacao s={c.status}/></td>
               </tr>))}
             {lista.dados?.total === 0 && (<tr><td colSpan={8} className="discreto vazio-tabela">
@@ -243,11 +246,11 @@ function NovoContato({ api, assuntos, equipe, eu, designa, f, setF, aoFechar, ao
           </label>
           <p className="dica">{assunto ? <>Prioridade definida pelo assunto: <EtiquetaPrioridade p={assunto.prioridade}/></> : "O assunto define a prioridade do contato."}</p>
           <label className="campo"><span>Responsável</span>
-            <select value={responsavel} onChange={(e) => setF({ ...f, responsavel_id: e.target.value })}>
-              <option value="">Sem responsável</option>
+            <select value={responsavel} disabled={!designa} onChange={(e) => setF({ ...f, responsavel_id: e.target.value })}>
               {equipe.filter((p) => designa || p.id === eu).map((p) => <option key={p.id} value={p.id}>{p.id === eu ? `${p.nome} (eu)` : p.nome}</option>)}
             </select>
           </label>
+          <p className="dica">{designa ? "Outra pessoa só nos clientes da sua carteira." : "Quem abre fica com o contato. Só a PM do cliente passa para outra pessoa."}</p>
         </fieldset>
         <fieldset>
           <legend>O que será escrito</legend>

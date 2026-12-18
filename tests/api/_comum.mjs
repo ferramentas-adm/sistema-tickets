@@ -36,12 +36,12 @@ export async function api(metodo, caminho, token, corpo) {
   return { status: r.status, corpo: texto ? JSON.parse(texto) : null };
 }
 
-let cargoResponsavel;
-/** Dá à pessoa o cargo Responsável, que responde chamados (decisão 0021). */
+let cargoEncarregado;
+/** Dá à pessoa o cargo Encarregado, que responde chamados (decisão 0021). */
 async function darCargoDeChamados(token) {
-  cargoResponsavel ??= (await api("GET", "/cargos", TOKEN_CONTA)).corpo.dados.find((c) => c.nome === "Responsável").id;
+  cargoEncarregado ??= (await api("GET", "/cargos", TOKEN_CONTA)).corpo.dados.find((c) => c.nome === "Encarregado").id;
   const { usuario } = (await api("GET", "/me", token)).corpo;
-  const r = await api("PUT", `/equipe/${usuario.id}/cargos`, TOKEN_CONTA, { cargo_ids: [cargoResponsavel] });
+  const r = await api("PUT", `/equipe/${usuario.id}/cargos`, TOKEN_CONTA, { cargo_ids: [cargoEncarregado] });
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
 }
 

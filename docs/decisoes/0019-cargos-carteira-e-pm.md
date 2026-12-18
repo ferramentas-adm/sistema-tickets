@@ -1,7 +1,7 @@
 # 0019 – Cargos, carteira de clientes e chamado que chega na PM
 
 - Data: 2026-12-17
-- Status: Aceita, **substituída em parte pela decisão 0021** (17/12/2026): são cinco cargos, só Auditoria e Responsável respondem chamados, e o chamado novo vai para quem tem esse cargo na carteira, não mais para a PM. O que está abaixo sobre a PM receber, designar e ver chamados não vale mais; cargos, carteira e assunto livre valem. Amplia a decisão 0013 (distribuição automática e visibilidade do atendente): a distribuição por fila continua, mas passa a vir depois da PM do cliente. O memo que registra de onde a decisão veio é `docs/memos/cargos-e-carteira.md`.
+- Status: Aceita, **substituída em parte pela decisão 0021** (17/12/2026): são cinco cargos, só Auditoria e Responsável respondem chamados (hoje só o Encarregado: veja a seção "Alteração de 17/12/2026" no fim), e o chamado novo vai para quem tem esse cargo na carteira, não mais para a PM. O que está abaixo sobre a PM receber, designar e ver chamados não vale mais; cargos, carteira e assunto livre valem. Amplia a decisão 0013 (distribuição automática e visibilidade do atendente): a distribuição por fila continua, mas passa a vir depois da PM do cliente. O memo que registra de onde a decisão veio é `docs/memos/cargos-e-carteira.md`.
 
 ## Contexto
 
@@ -54,5 +54,9 @@ As regras 1 e 2 valem mesmo com a distribuição automática desligada. Com duas
 - `POST /admin/distribuicao/executar` ("Distribuir agora") entrega à PM mesmo com a distribuição desligada; só responde `409 distribuicao_desativada` quando também não há PM na conta. A tela de Distribuição lista só os membros das filas, não as PMs.
 - O back-end de Contatos que existia ficou guardado na branch `guardado/contatos-pm`. A aba Contatos atual (só front) será substituída pelo chamado em trâmites na Parte C, que ainda não foi feita.
 - Tabelas novas (`cargos`, `convite_cargos`, `usuario_cargos`, `carteira_clientes`): todas com `conta_id`, RLS e a política `isolamento_conta`. Nenhum princípio de arquitetura foi quebrado.
-- A migration `20261217000100_cargos_e_carteira.sql` **não foi aplicada na homologação**: espera a aprovação do usuário. Foi aplicada só em um banco local de teste (Postgres 17 nativo, com Auth, Storage e e-mail simulados, porque o Docker travou). Resultado nessa máquina: pgTAP 163 testes ok em 10 arquivos, API 14 arquivos ok, unitários 99 ok.
+- A migration `20261217000100_cargos_e_carteira.sql` **foi aplicada na homologação em 17/12/2026**, por ordem do usuário (`supabase db push`, sem erro; todas as contas ficaram com os cargos padrão). Os testes pgTAP e de API não rodaram na homologação. Antes disso foi aplicada só em um banco local de teste (Postgres 17 nativo, com Auth, Storage e e-mail simulados, porque o Docker travou). Resultado nessa máquina: pgTAP 163 testes ok em 10 arquivos, API 14 arquivos ok, unitários 99 ok.
 - A demonstração (`web/src/demo/apiDemo.js`) não implementa estas regras.
+
+## Alteração de 17/12/2026: cargo Encarregado
+
+No mesmo dia, a pedido do usuário, o quinto cargo (criado pela decisão 0021 com o nome Responsável) passou a se chamar **Encarregado**, e a **Auditoria deixou de responder chamados**: responde só contatos. Quem responde chamados hoje é só o Encarregado. A migration `20261220000100_encarregado.sql` foi aplicada na homologação em 17/12/2026, por ordem do usuário. O texto acima fica como foi escrito na época: onde diz "Auditoria" como cargo de chamados, vale o que está na decisão 0021 e na nota dela. A lista de quatro cargos acima continua sendo a da migration `20261217000100`.

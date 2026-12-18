@@ -115,7 +115,7 @@ Todo e-mail recebido pela API passa por `validarEmail` (`compartilhado/email.js`
 | 409 | `pasta_do_modelo` | Meus documentos: tentou renomear, mover ou mandar para a lixeira, dentro da empresa cliente, uma pasta que vem do modelo de pastas |
 | 409 | `movimento_invalido` | Meus documentos: mover uma pasta (do modelo ou extra) para dentro dela mesma ou de uma subpasta dela |
 | 409 | `fora_da_lixeira` | Meus documentos: restaurar ou apagar de vez um item que não está na lixeira |
-| 409 | `distribuicao_desativada` | `POST /admin/distribuicao/executar` com a distribuição automática desligada e sem ninguém que responde chamados (cargo Auditoria ou Responsável) em alguma carteira de clientes |
+| 409 | `distribuicao_desativada` | `POST /admin/distribuicao/executar` com a distribuição automática desligada e sem ninguém que responde chamados (cargo Encarregado) em alguma carteira de clientes |
 | 410 | `convite_expirado` | Link de convite com mais de 7 dias |
 | 429 | `limite_requisicoes` | Conta passou do limite de requisições por minuto. Vem com `Retry-After` |
 | 429 | `limite_tentativas` | Login próprio: muitas tentativas de login, senha ou convite vindas do mesmo IP. Também: consulta de CNPJ (30 a cada 15 minutos por sessão do painel ou por conta) e "Atualizar da Receita" (5 por hora por conta). Vem com `Retry-After` |
@@ -901,11 +901,13 @@ Objetos devolvidos:
 
 Desde 17/12/2026 (migration `20261217000100_cargos_e_carteira.sql`, código em `servidor/rotas/cargos.js`; decisão `docs/decisoes/0019-cargos-carteira-e-pm.md`). O **cargo** diz o que a pessoa atende e em qual canal ela responde ao cliente (contatos, chamados ou os dois, desde 17/12/2026, decisão `docs/decisoes/0021-quem-responde-contatos-e-chamados.md`); o **papel** diz o que ela pode fazer. A **carteira** diz quais colaboradores atendem cada empresa cliente. O chamado novo chega em quem tem cargo de chamados na carteira do cliente (veja "GET, PUT /admin/distribuicao e POST /admin/distribuicao/executar").
 
-> Atenção: a migration `20261219000100_quem_responde.sql` (colunas `atende_contatos` e `atende_chamados`, cargo Responsável e regra de quem responde) **não foi aplicada em nenhum banco compartilhado**: espera a aprovação do usuário. Foi testada só em um Postgres 17 local.
+> Atenção: a migration `20261219000100_quem_responde.sql` (colunas `atende_contatos` e `atende_chamados`, cargo Responsável, hoje Encarregado, e regra de quem responde) **foi aplicada na homologação em 17/12/2026**. Os testes dela rodaram só em um Postgres 17 local; na homologação não rodaram. As contas que já existiam continuam sem cargos atribuídos às pessoas.
 
-> Quebra de compatibilidade (17/12/2026): responder ao cliente, assumir, resolver ou mudar status de chamado sem ter cargo de chamados devolve `403 sem_permissao`. Veja "POST /tickets/{id}/mensagens" e as outras rotas de chamado. Depois da migration, ninguém tem o cargo Responsável: o Operador precisa dar os cargos (`PUT /equipe/{id}/cargos`).
+> Alteração de 17/12/2026 (migration `20261220000100_encarregado.sql`, **aplicada na homologação em 17/12/2026**, por ordem do usuário): o cargo "Responsável" passou a se chamar **Encarregado** e a Auditoria deixou de responder chamados (`atende_chamados` falso). Chamados: só o Encarregado responde e pode ser o responsável. Contatos: Project Manager, Auditoria, TI e Analista de CRM. A palavra "responsável" continua sendo quem cuida de um chamado (`responsavel_id`). O chamado que já está com alguém da Auditoria continua com a pessoa até alguém transferir; ela só não responde mais ao cliente. Quem tinha só o cargo Auditoria deixa de responder chamados: o Operador precisa dar o cargo Encarregado. Os testes dessa migration não rodaram na homologação. > A confirmar: o resultado dos testes pgTAP e de API dessa migration; este documento não registra nenhuma rodada.
 
-> Atenção: a migration não foi aplicada na homologação. As rotas abaixo foram testadas só em um banco local de teste.
+> Quebra de compatibilidade (17/12/2026): responder ao cliente, assumir, resolver ou mudar status de chamado sem ter cargo de chamados devolve `403 sem_permissao`. Veja "POST /tickets/{id}/mensagens" e as outras rotas de chamado. Depois da migration, ninguém tem o cargo de chamados (hoje Encarregado): o Operador precisa dar os cargos (`PUT /equipe/{id}/cargos`).
+
+> Atenção: a migration foi aplicada na homologação em 17/12/2026, mas as rotas abaixo foram testadas só em um banco local de teste (na homologação os testes de API não rodaram).
 
 ### GET /cargos
 
@@ -916,13 +918,13 @@ Desde 17/12/2026 (migration `20261217000100_cargos_e_carteira.sql`, código em `
   ```json
   { "dados": [
     { "id": "0b1f0c52-0000-4000-8000-0000000000c1", "nome": "Project Manager", "descricao": null, "ordem": 1, "atende_contatos": true, "atende_chamados": false },
-    { "id": "0b1f0c52-0000-4000-8000-0000000000c2", "nome": "Auditoria", "descricao": null, "ordem": 2, "atende_contatos": true, "atende_chamados": true },
+    { "id": "0b1f0c52-0000-4000-8000-0000000000c2", "nome": "Auditoria", "descricao": null, "ordem": 2, "atende_contatos": true, "atende_chamados": false },
     { "id": "0b1f0c52-0000-4000-8000-0000000000c3", "nome": "TI", "descricao": null, "ordem": 3, "atende_contatos": true, "atende_chamados": false },
     { "id": "0b1f0c52-0000-4000-8000-0000000000c4", "nome": "Analista de CRM", "descricao": null, "ordem": 4, "atende_contatos": true, "atende_chamados": false },
-    { "id": "0b1f0c52-0000-4000-8000-0000000000c5", "nome": "Responsável", "descricao": null, "ordem": 5, "atende_contatos": false, "atende_chamados": true }
+    { "id": "0b1f0c52-0000-4000-8000-0000000000c5", "nome": "Encarregado", "descricao": null, "ordem": 5, "atende_contatos": false, "atende_chamados": true }
   ] }
   ```
-- Só cargos ativos, por `ordem` e nome. Os cinco cargos são fixos em toda conta (o Responsável entrou em 17/12/2026). `atende_contatos` e `atende_chamados` dizem em qual canal quem tem o cargo responde ao cliente: Project Manager, TI e Analista de CRM só contatos; Auditoria os dois; Responsável só chamados. Os ids do exemplo são fictícios. **Não existe rota para criar, renomear ou apagar cargo**: `POST /cargos`, `PATCH` e `DELETE /cargos/{id}` respondem `404`.
+- Só cargos ativos, por `ordem` e nome. Os cinco cargos são fixos em toda conta (o Encarregado entrou em 17/12/2026 com o nome Responsável e foi renomeado no mesmo dia). `atende_contatos` e `atende_chamados` dizem em qual canal quem tem o cargo responde ao cliente: Project Manager, Auditoria, TI e Analista de CRM só contatos; Encarregado só chamados. Os ids do exemplo são fictícios. **Não existe rota para criar, renomear ou apagar cargo**: `POST /cargos`, `PATCH` e `DELETE /cargos/{id}` respondem `404`.
 - Erros: `401`, `403 sem_permissao`.
 
 ### PUT /equipe/{id}/cargos
@@ -981,11 +983,12 @@ Contato é a conversa leve do dia a dia entre o cliente e o time; o chamado é o
 Regras de quem pode o quê (conferidas pela demonstração):
 
 - **Cliente**: só vê e escreve nos contatos dele. Contato de outro cliente responde `404`.
-- **Time responde** quem tem cargo de contatos (`responde.contatos` em `GET /me`): em contato dele, em contato sem responsável (responder faz a pessoa assumir e grava o aviso "entrou na conversa") ou em qualquer contato, se designa. Sem o cargo: `403` ("Seu cargo não responde contatos."). Contato de outra pessoa: `403` ("Este contato é de outra pessoa da equipe.").
-- **Designa**: Operador (papel `Dono`), Gestor e quem tem o cargo Project Manager. As outras pessoas só passam adiante o próprio contato.
+- **Entrega**: o contato do cliente chega na **PM da carteira do cliente**. Com duas PMs, vai para a que tem menos contatos abertos; no empate, vale a ordem da carteira. Cliente sem PM: o contato fica sem responsável e o objeto traz `sem_pm: true`. Quando a carteira ganha uma PM, o contato vai para ela na próxima leitura, com o aviso "<nome> entrou na conversa". Na demonstração, `carteiraPorIndice(empresaIds, pmIds)` divide as empresas entre as PMs pelo índice e deixa a última sem PM.
+- **Time responde** quem tem cargo de contatos (`responde.contatos` em `GET /me`) e é o responsável pelo contato ou a PM do cliente dele. Sem o cargo: `403` ("Seu cargo não responde contatos."). Contato sem responsável, por falta de PM na carteira: `403` ("Este cliente ainda não tem PM: o Operador põe uma na carteira dele."). Contato de outra pessoa: `403` ("Este contato é de outra pessoa da equipe.").
+- **Transfere**: só a PM do cliente do contato. Operador, Gestor, outra PM (de outro cliente) e o próprio responsável recebem `403` ("Só a PM do cliente transfere este contato."). A regra "Operador, Gestor e Project Manager designam" saiu em 17/12/2026 (a função `designaContatos` foi removida).
 - **Administra** a lista de assuntos: quem tem alguma permissão de administração (`admin.equipe`, `admin.estrutura`, `admin.conta`, `admin.logs`, `chatbot.editar` ou `chat.supervisionar`).
 
-Objeto contato: `{ "id", "numero", "origem" ("cliente" ou "time"), "status", "assunto": { "id", "nome", "prioridade", "ordem" }, "cliente": { "id", "nome", "email", "empresa" }, "responsavel": { "id", "nome" } ou null, "mensagem" (a primeira), "tramites_qtd", "criado_em", "resolvido_em", "ultimo_tramite_em", "respondido" (alguém do time já escreveu), "pode_responder", "pode_designar" }`. `status`: `novo` (o cliente abriu e ninguém do time escreveu), `aguardando_time`, `aguardando_cliente` ou `resolvido`. `prioridade` do assunto: `urgente`, `alta`, `normal` ou `baixa`.
+Objeto contato: `{ "id", "numero", "origem" ("cliente" ou "time"), "status", "assunto": { "id", "nome", "prioridade", "ordem" }, "cliente": { "id", "nome", "email", "empresa" }, "responsavel": { "id", "nome" } ou null, "mensagem" (a primeira), "tramites_qtd", "criado_em", "resolvido_em", "ultimo_tramite_em", "respondido" (alguém do time já escreveu), "pode_responder", "pode_designar" }`. `status`: `novo` (o cliente abriu e ninguém do time escreveu), `aguardando_time`, `aguardando_cliente` ou `resolvido`. `prioridade` do assunto: `urgente`, `alta`, `normal` ou `baixa`. `pode_designar` é verdadeiro só para a PM do cliente do contato. `sem_pm` é verdadeiro quando o contato está sem responsável porque o cliente não tem PM na carteira.
 
 | Método e rota | Perfis | O que faz |
 | --- | --- | --- |
@@ -1000,18 +1003,18 @@ Objeto contato: `{ "id", "numero", "origem" ("cliente" ou "time"), "status", "as
 | `POST /contatos` | Cliente e time | Abre o contato (veja abaixo) |
 | `GET /contatos/{id}` | Cliente (só o dele) e time | `{ "contato": <contato>, "tramites": [...] }`, da mais antiga para a mais nova |
 | `GET /contatos/{id}/anexos/{anexo_id}` | Cliente (só o dele) e time | `{ "url", "nome_arquivo" }`. Na demonstração, o arquivo só existe na sessão do navegador em que foi enviado |
-| `PATCH /contatos/{id}` | Quem designa, ou o responsável | Corpo: `responsavel_id` (alguém de `GET /contatos/responsaveis`, ou `null` para deixar sem responsável). Grava o aviso de sistema "entrou", "saiu" ou "transferiu". `409 transicao_invalida` se o contato está resolvido |
+| `PATCH /contatos/{id}` | Só a PM do cliente do contato | Corpo: `responsavel_id` (obrigatório, alguém de `GET /contatos/responsaveis`). `null` ou vazio devolve `400 validacao` no campo `responsavel_id` ("Escolha quem fica com o contato."): o contato não fica mais sem responsável por escolha. Grava o aviso de sistema "transferiu" (ou "entrou", se o contato estava sem responsável). Quem não é a PM do cliente recebe `403`. `409 transicao_invalida` se o contato está resolvido |
 | `POST /contatos/{id}/tramites` | Cliente (o dele) e time que responde | Corpo: `corpo` (obrigatório) e, só do time, `resolver` (`true` envia e resolve). Senhas e chaves são mascaradas (a resposta traz `aviso`). `409 transicao_invalida` se o contato está resolvido |
 | `POST /contatos/{id}/resolver` | Time que responde | Marca como resolvido. `409 transicao_invalida` se já está |
 | `POST /contatos/{id}/reabrir` | Time que responde | Volta para `aguardando_time`. `409 transicao_invalida` se já está em aberto |
 
 Abrir o contato (`POST /contatos`):
 
-- **Cliente** (corpo JSON ou `multipart/form-data`): `assunto_id` (assunto ativo). Se o assunto `pede_briefing`, `briefing` (mínimo de 10 caracteres) vira a primeira mensagem e pode vir um `arquivo` (um anexo; extensões como exe, bat, js e svg são recusadas, e o tamanho segue o limite de anexo da conta, `413 anexo_grande_demais`). Se o assunto não pede briefing, o contato nasce sem mensagem. Status inicial: `novo`.
-- **Time**: `cliente_id`, `assunto_id`, `mensagem` (obrigatória, mínimo de 10 caracteres), `responsavel_id` (opcional; só quem designa escolhe outra pessoa, senão só a si mesmo: `403`) e `avisar_email` (padrão `true`). Status inicial: `aguardando_cliente`.
+- **Cliente** (corpo JSON ou `multipart/form-data`): `assunto_id` (assunto ativo). Se o assunto `pede_briefing`, `briefing` (mínimo de 10 caracteres) vira a primeira mensagem e pode vir um `arquivo` (um anexo; extensões como exe, bat, js e svg são recusadas, e o tamanho segue o limite de anexo da conta, `413 anexo_grande_demais`). Se o assunto não pede briefing, o contato nasce sem mensagem. Status inicial: `novo`. O contato chega na PM do cliente (veja "Entrega").
+- **Time**: `cliente_id`, `assunto_id`, `mensagem` (obrigatória, mínimo de 10 caracteres), `responsavel_id` (opcional; o contato fica com quem abriu, e só a PM do cliente escolhe outra pessoa: `403`, "Só a PM do cliente escolhe outra pessoa para o contato.") e `avisar_email` (padrão `true`). Status inicial: `aguardando_cliente`. Quem não tem cargo de contatos não abre contato: `403` ("Seu cargo não responde contatos.").
 - Resposta: o objeto contato (com `aviso` se algum segredo foi mascarado).
 
-Trâmite: `{ "id", "contato_id", "criado_em", "tipo" ("mensagem" ou "sistema"), "lado" ("cliente", "time" ou `null` no aviso de sistema), "autor_id", "autor_nome", "corpo", "anexos": [{ "id", "nome_arquivo", "tamanho_bytes", "tipo_mime" }], "avisado_email" }`. Os avisos de sistema trazem `evento`: `entrou`, `saiu`, `transferiu`, `resolvido` ou `reaberto`.
+Trâmite: `{ "id", "contato_id", "criado_em", "tipo" ("mensagem" ou "sistema"), "lado" ("cliente", "time" ou `null` no aviso de sistema), "autor_id", "autor_nome", "corpo", "anexos": [{ "id", "nome_arquivo", "tamanho_bytes", "tipo_mime" }], "avisado_email" }`. Os avisos de sistema trazem `evento`: `entrou`, `transferiu`, `resolvido` ou `reaberto`. (O aviso `saiu` deixou de ser gerado em 17/12/2026, porque o contato não fica mais sem responsável por escolha.)
 
 Situação depois de cada mensagem: do time, `aguardando_cliente`; do cliente, `aguardando_time` (enquanto ninguém do time respondeu, o contato continua `novo`).
 
@@ -1036,8 +1039,8 @@ Erros (todos do mesmo formato da API): `400 validacao` (com `campo`: `nome`, `pr
     "perfil": "atendente",
     "papel": "Atendente",
     "permissoes_sistema": ["chamados.atender", "chat.atender", "clientes.ver"],
-    "cargos": ["Auditoria"],
-    "responde": { "contatos": true, "chamados": true },
+    "cargos": ["Encarregado"],
+    "responde": { "contatos": false, "chamados": true },
     "status": "offline",
     "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos", "distribuicao", "acesso", "cargos"],
     "usuario": { "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "empresa_cliente_id": null },
@@ -1106,7 +1109,7 @@ Erros (todos do mesmo formato da API): `400 validacao` (com `campo`: `nome`, `pr
     "fila": { "id": "…", "nome": "Básico" }, "responsavel": null, "sla_vence_em": "2026-12-03T16:00:00Z", "criado_em": "2026-12-01T12:00:00Z" }
   ```
 - `responsavel` é `{ "id", "nome" }` quando a distribuição automática da conta já escolheu alguém, ou `null`.
-- Efeitos: inicia o SLA, grava o evento `criado` e notifica o cliente que abriu (`chamado_aberto`). Se alguém que responde chamados (cargo Auditoria ou Responsável) está na carteira da empresa cliente, o chamado já nasce com essa pessoa como responsável, mesmo com a distribuição desligada (regra `carteira`). Senão, com a distribuição automática ligada e alguém apto na fila, nasce com responsável da fila (regra `fila`). Nos dois casos a API grava o evento `responsavel` e notifica só essa pessoa (`atribuido`). Se ninguém recebe, notifica os membros da fila que respondem chamados (`chamado_aberto`) ou, se nenhum membro da fila responde, todas as pessoas da conta com cargo de chamados. Só entre os que respondem chamados: quem não tem o cargo não é avisado. O status continua `novo`. O status continua `novo`. Veja "GET, PUT /admin/distribuicao e POST /admin/distribuicao/executar".
+- Efeitos: inicia o SLA, grava o evento `criado` e notifica o cliente que abriu (`chamado_aberto`). Se alguém que responde chamados (cargo Encarregado) está na carteira da empresa cliente, o chamado já nasce com essa pessoa como responsável, mesmo com a distribuição desligada (regra `carteira`). Senão, com a distribuição automática ligada e alguém apto na fila, nasce com responsável da fila (regra `fila`). Nos dois casos a API grava o evento `responsavel` e notifica só essa pessoa (`atribuido`). Se ninguém recebe, notifica os membros da fila que respondem chamados (`chamado_aberto`) ou, se nenhum membro da fila responde, todas as pessoas da conta com cargo de chamados. Só entre os que respondem chamados: quem não tem o cargo não é avisado. O status continua `novo`. O status continua `novo`. Veja "GET, PUT /admin/distribuicao e POST /admin/distribuicao/executar".
 - Erros: `400 validacao` (campos, categoria, empresa; `expectativa_cliente_em` fora do formato, inexistente, anterior a hoje ou além de 1 ano, com `campo: "expectativa_cliente_em"`), `409 configuracao_incompleta` (sem política de SLA do nível).
 
 > Divergência do planejado: por padrão o cliente não escolhe prioridade e todo chamado dele nasce `normal`. A conta pode liberar com a política `cliente.pode_definir_prioridade`.
@@ -1138,9 +1141,9 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
   - `anexos`: `[{ "id", "mensagem_id", "nome_arquivo", "tamanho_bytes", "tipo_mime", "criado_em" }]`
   - `eventos` (só para o time): `[{ "id", "tipo", "de", "para", "dados", "autor_id", "autor_nome", "criado_em" }]`. Na atribuição automática, `dados.regra` diz quem escolheu: `carteira` (quem tem cargo de chamados na carteira do cliente) ou `fila`. Os eventos antigos, gravados antes de 17/12/2026, podem ter `pm_da_carteira` ou `pm`
   - `responsavel.cargos` (só para o time): os nomes dos cargos do responsável, quando há responsável
-  - `pode_responder` (só para o time): `true` quando quem consulta responde chamados: tem cargo de chamados (Auditoria ou Responsável), seja qual for o papel, ou é o token da conta. É o que a tela deve usar para mostrar ou esconder responder, assumir e resolver
+  - `pode_responder` (só para o time): `true` quando quem consulta responde chamados: tem cargo de chamados (Encarregado), seja qual for o papel, ou é o token da conta. É o que a tela deve usar para mostrar ou esconder responder, assumir e resolver
   - `pode_designar` (só para o time): `true` quando o chamado está aberto (Novo, Em atendimento ou Aguardando cliente) e quem consulta pode escolher o responsável: Gestor, Operador e token da conta (mesmo sem cargo) ou o atendente que tem cargo de chamados. O atendente sem o cargo recebe `false`
-  - `designaveis` (só para o time): com `pode_designar` verdadeiro, as pessoas ativas da equipe com cargo de chamados, as da carteira da empresa primeiro e depois por nome: `[{ "id", "nome", "na_carteira": true, "cargos": ["Auditoria"] }]` (`cargos` são nomes). Sem `pode_designar`, lista vazia. Substitui o campo `carteira` (que existiu só entre 17/12/2026 e esta mudança, sem e-mail e com cargos como objetos)
+  - `designaveis` (só para o time): com `pode_designar` verdadeiro, as pessoas ativas da equipe com cargo de chamados, as da carteira da empresa primeiro e depois por nome: `[{ "id", "nome", "na_carteira": true, "cargos": ["Encarregado"] }]` (`cargos` são nomes). Sem `pode_designar`, lista vazia. Substitui o campo `carteira` (que existiu só entre 17/12/2026 e esta mudança, sem e-mail e com cargos como objetos)
 - O cliente nunca recebe notas internas, nem os anexos delas, nem `eventos`, nem `pode_responder`, `pode_designar` e `designaveis`, nem `autor_cargos` e `responsavel.cargos`. Do cliente, só vê anexos ligados a mensagens e os que ele mesmo enviou e ainda não ligou.
 - Erros: `404`.
 
@@ -1168,7 +1171,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
 
 ### PATCH /tickets/{id}
 
-- Perfis: atendente, gestor, sistema. Cliente: `409 transicao_invalida` se enviar `status`; `403` nos demais casos. **Cargo de chamados** (desde 17/12/2026): o atendente (perfil `atendente`: papel sem permissão de administração) precisa de cargo de chamados em qualquer PATCH, senão `403 sem_permissao` ("Só quem tem o cargo Auditoria ou Responsável responde chamados."). Gestor, Operador e token da conta mudam nível, prioridade, responsável e fecham o chamado sem o cargo; mas **mudar o status** para Em atendimento ou Aguardando cliente exige o cargo de qualquer um deles (token da conta passa).
+- Perfis: atendente, gestor, sistema. Cliente: `409 transicao_invalida` se enviar `status`; `403` nos demais casos. **Cargo de chamados** (desde 17/12/2026): o atendente (perfil `atendente`: papel sem permissão de administração) precisa de cargo de chamados em qualquer PATCH, senão `403 sem_permissao` ("Só quem tem o cargo Encarregado responde chamados."). Gestor, Operador e token da conta mudam nível, prioridade, responsável e fecham o chamado sem o cargo; mas **mudar o status** para Em atendimento ou Aguardando cliente exige o cargo de qualquer um deles (token da conta passa).
 - Corpo (todos opcionais, pode combinar):
 
 | Campo | Regra |
@@ -1176,7 +1179,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
 | `status` | Só `em_atendimento` (de Novo), `aguardando_cliente` (de Em atendimento) ou `fechado` (de aberto ou Resolvido; exige `motivo` e a permissão `chamados.encerrar`, que o token da conta tem) |
 | `nivel` | Escala o chamado. Exige `motivo`. Mesmas regras de `POST /tickets/{id}/escalar` |
 | `prioridade` | Só ordena a fila; não muda o prazo. Quem quer mais prazo usa `POST /tickets/{id}/prorrogar` |
-| `responsavel_id` | Alguém ativo da equipe **com cargo de chamados**, ou `null` para tirar. Quem não tem o cargo recebe `400` no campo `responsavel_id` ("Escolha alguém ativo da equipe com o cargo Auditoria ou Responsável."). O atendente só mexe se o chamado é dele, está sem responsável, ou é da fila ou da carteira do cliente (senão `403`: "Este chamado não é da sua fila nem da sua carteira de clientes."). Gestor, Operador e token da conta atribuem a qualquer pessoa com cargo de chamados. A lista de quem pode ser escolhido vem em `designaveis`, em `GET /tickets/{id}`. O banco também confere (gatilho): se o chamado já tinha responsável sem o cargo, ele continua até alguém passar adiante |
+| `responsavel_id` | Alguém ativo da equipe **com cargo de chamados**, ou `null` para tirar. Quem não tem o cargo recebe `400` no campo `responsavel_id` ("Escolha alguém ativo da equipe com o cargo Encarregado."). O atendente só mexe se o chamado é dele, está sem responsável, ou é da fila ou da carteira do cliente (senão `403`: "Este chamado não é da sua fila nem da sua carteira de clientes."). Gestor, Operador e token da conta atribuem a qualquer pessoa com cargo de chamados. A lista de quem pode ser escolhido vem em `designaveis`, em `GET /tickets/{id}`. O banco também confere (gatilho): se o chamado já tinha responsável sem o cargo, ele continua até alguém passar adiante |
 | `motivo` | Até 2000 caracteres |
 
 Campos que não estão na tabela são ignorados. Em especial, `expectativa_cliente_em` e as datas do SLA não mudam por aqui.
@@ -1189,7 +1192,7 @@ Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `doc
 
 ### POST /tickets/{id}/assumir
 
-- Perfis: atendente e gestor **com cargo de chamados** (Auditoria ou Responsável); quem não tem recebe `403 sem_permissao` ("Só quem tem o cargo Auditoria ou Responsável assume chamados."). Se o chamado tem outro responsável, o atendente assume só se for membro da fila do chamado ou estiver na carteira do cliente; se o chamado é dele ou está sem responsável, assume (desde que o veja). Token da conta não pode (precisa de usuário): `403`.
+- Perfis: atendente e gestor **com cargo de chamados** (Encarregado); quem não tem recebe `403 sem_permissao` ("Só quem tem o cargo Encarregado assume chamados."). Se o chamado tem outro responsável, o atendente assume só se for membro da fila do chamado ou estiver na carteira do cliente; se o chamado é dele ou está sem responsável, assume (desde que o veja). Token da conta não pode (precisa de usuário): `403`.
 - Corpo: nenhum.
 - Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/assumir -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: objeto chamado, com o usuário como responsável. Se estava Novo, vai para Em atendimento.
@@ -1239,7 +1242,7 @@ Desde 17/12/2026. Muda o prazo do chamado para uma data maior, guardando o prazo
 
 ### POST /tickets/{id}/mensagens
 
-- Perfis: cliente (só pública), atendente, gestor, sistema. **Resposta pública do time exige cargo de chamados** (Auditoria ou Responsável, seja qual for o papel; token da conta responde): sem o cargo, `403 sem_permissao`. Nota interna: qualquer pessoa do time escreve.
+- Perfis: cliente (só pública), atendente, gestor, sistema. **Resposta pública do time exige cargo de chamados** (Encarregado, seja qual for o papel; token da conta responde): sem o cargo, `403 sem_permissao`. Nota interna: qualquer pessoa do time escreve.
 - Corpo: `corpo` (obrigatório, 1 a 20000), `tipo` (`publica` padrão, ou `nota_interna`; só time), `aguardar_cliente` (booleano; só resposta pública do time), `anexo_ids` (lista de até 10 ids de anexos já enviados).
 - Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/mensagens -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "corpo": "Pode me enviar uma captura de tela?", "aguardar_cliente": true }'`
 - Resposta `201`: `{ "mensagem": { "id", "tipo", "corpo", "corpo_mascarado", "autor_id", "origem", "criado_em" }, "status_ticket": "aguardando_cliente" }`. `origem` é `tela` (usuário) ou `api` (token da conta)
@@ -1620,7 +1623,7 @@ Sistema completo, fase 1 (decisão 0009). Código em `servidor/rotas/fase1.js`. 
 | `limite_por_atendente` | Inteiro de 0 a 500. É o máximo de chamados abertos (Novo, Em atendimento, Aguardando cliente) por pessoa. `0` = sem limite. Padrão `0` |
 | `ao_escalar` | Booleano. Se verdadeiro, ao escalar o chamado já vai para alguém da nova fila. Padrão `true` |
 
-- **Quem cuida do cliente vem antes da fila** (desde 17/12/2026; decisões `docs/decisoes/0019-cargos-carteira-e-pm.md` e `docs/decisoes/0021-quem-responde-contatos-e-chamados.md`). Só recebe chamado quem tem **cargo de chamados** (Auditoria ou Responsável). Ao abrir um chamado, a API tenta, nesta ordem:
+- **Quem cuida do cliente vem antes da fila** (desde 17/12/2026; decisões `docs/decisoes/0019-cargos-carteira-e-pm.md` e `docs/decisoes/0021-quem-responde-contatos-e-chamados.md`). Só recebe chamado quem tem **cargo de chamados** (Encarregado). Ao abrir um chamado, a API tenta, nesta ordem:
   1. **A carteira** da empresa cliente: pessoas ativas da equipe, na carteira, com cargo de chamados. Regra `carteira`.
   2. **A fila**, como descrito abaixo, só entre membros com cargo de chamados. Regra `fila`.
   - A regra `carteira` vale **mesmo com `modo` `desativada`**, e estar offline não tira a vez de quem cuida do cliente. Entre duas ou mais pessoas da carteira, `menos_ocupado` escolhe a menos ocupada e qualquer outro modo (inclusive `desativada`) usa o rodízio.

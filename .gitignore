@@ -25,3 +25,9 @@ web/dist-demo/
 
 # Taste Skill: histórico, gate, fotos e perfis do Chrome (pesado)
 web/.taste-skill/
+
+# Logins e senhas de teste (só nesta máquina)
+*.local.md
+
+# Rascunho dos planos (superpowers)
+.superpowers/

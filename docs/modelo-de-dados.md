@@ -2,11 +2,13 @@
 
 Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261219000100`).
 
-> A migration `20261219000100_quem_responde.sql` (decisão `docs/decisoes/0021-quem-responde-contatos-e-chamados.md`) acrescenta `atende_contatos` e `atende_chamados` em `cargos`, o cargo Responsável, a função `responde_chamados` e três gatilhos que só deixam responder chamados (e ser o responsável por um) quem tem cargo de chamados. Veja "Cargos e carteira de clientes". **Não foi aplicada em nenhum banco compartilhado**: espera a aprovação do usuário. O teste pgTAP `12_quem_responde.test.sql` planeja 14 testes. > A confirmar: o resultado da execução; este documento não registra nenhuma rodada.
+> A migration `20261219000100_quem_responde.sql` (decisão `docs/decisoes/0021-quem-responde-contatos-e-chamados.md`) acrescenta `atende_contatos` e `atende_chamados` em `cargos`, o cargo Responsável (renomeado Encarregado pela migration `20261220000100`), a função `responde_chamados` e três gatilhos que só deixam responder chamados (e ser o responsável por um) quem tem cargo de chamados. Veja "Cargos e carteira de clientes". **Foi aplicada na homologação em 17/12/2026**, por ordem do usuário (`supabase db push`, sem erro; todas as contas ficaram com os 5 cargos). O teste pgTAP `12_quem_responde.test.sql` planeja 14 testes e **não rodou na homologação**. > A confirmar: o resultado da execução; este documento não registra nenhuma rodada.
 
-> A migration `20261218000100_tramites_prazos_email.sql` (decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-email.md`) acrescenta a data esperada pelo cliente, a prorrogação do prazo e a resposta por e-mail: colunas novas em `tickets`, `ticket_mensagens`, `email_envios` e `configuracoes_conta`; tabelas `prazo_prorrogacoes` e `emails_recebidos`; o valor `prazo_prorrogado` em `tipo_evento`; e o job `tickets-limpar-emails-recebidos`. **Não foi aplicada em nenhum banco compartilhado**: espera a aprovação do usuário. O teste pgTAP `11_tramites_prazos_email.test.sql` planeja 36 testes. Em 17/12/2026 a função `sla_prorrogar` mudou: prorrogar depois do vencimento mantém `sla_vencido` verdadeiro (veja `docs/sla.md`). > A confirmar: o resultado da execução; este documento não registra nenhuma rodada.
+> A migration `20261220000100_encarregado.sql` (17/12/2026, decisões 0019 e 0021) só muda **dados** de `cargos`, sem coluna, tabela nem índice novo: renomeia o cargo "Responsável" para "Encarregado" (`update … where nome = 'Responsável'`), põe `atende_chamados` falso na Auditoria e recria `tickets.criar_cargos_padrao` com os valores novos. Os gatilhos de `20261219000100` não mudaram: conferem o cargo só na troca do responsável e na resposta pública, então o chamado que já está com alguém da Auditoria continua com ela até alguém transferir. **Foi aplicada na homologação em 17/12/2026**, por ordem do usuário. Os testes `10_cargos_e_carteira`, `11_tramites_prazos_email` e `12_quem_responde` foram ajustados para o nome novo. > A confirmar: o resultado deles, que este documento não registra.
 
-> A migration `20261217000100_cargos_e_carteira.sql` (cargos, carteira de clientes e chamado sem categoria; decisão `docs/decisoes/0019-cargos-carteira-e-pm.md`) cria `cargos`, `convite_cargos`, `usuario_cargos` e `carteira_clientes` e tira o `not null` de `tickets.categoria_id`. **Não foi aplicada na homologação**: espera a aprovação do usuário. Foi aplicada só em um banco local de teste (Postgres 17 nativo, sem Docker), onde o teste pgTAP `10_cargos_e_carteira.test.sql` (25 testes) passou. No total, pgTAP 163 ok em 10 arquivos.
+> A migration `20261218000100_tramites_prazos_email.sql` (decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-email.md`) acrescenta a data esperada pelo cliente, a prorrogação do prazo e a resposta por e-mail: colunas novas em `tickets`, `ticket_mensagens`, `email_envios` e `configuracoes_conta`; tabelas `prazo_prorrogacoes` e `emails_recebidos`; o valor `prazo_prorrogado` em `tipo_evento`; e o job `tickets-limpar-emails-recebidos`. **Foi aplicada na homologação em 17/12/2026**, por ordem do usuário (`supabase db push`, sem erro). O teste pgTAP `11_tramites_prazos_email.test.sql` planeja 36 testes e **não rodou na homologação**. Em 17/12/2026 a função `sla_prorrogar` mudou: prorrogar depois do vencimento mantém `sla_vencido` verdadeiro (veja `docs/sla.md`). > A confirmar: o resultado da execução; este documento não registra nenhuma rodada.
+
+> A migration `20261217000100_cargos_e_carteira.sql` (cargos, carteira de clientes e chamado sem categoria; decisão `docs/decisoes/0019-cargos-carteira-e-pm.md`) cria `cargos`, `convite_cargos`, `usuario_cargos` e `carteira_clientes` e tira o `not null` de `tickets.categoria_id`. **Foi aplicada na homologação em 17/12/2026**, por ordem do usuário (`supabase db push`, sem erro; todas as contas ficaram com os 5 cargos). Os testes pgTAP não rodaram lá. Antes disso foi aplicada só em um banco local de teste (Postgres 17 nativo, sem Docker), onde o teste pgTAP `10_cargos_e_carteira.test.sql` (25 testes) passou. No total, pgTAP 163 ok em 10 arquivos.
 
 > A migration `20261213000100_login_autonomo.sql` (colunas novas em `contas` e `usuarios`, tabelas `convites_equipe` e `codigos_clientes`, papel Dono e cinco funções de login) foi aplicada na homologação e no Supabase local em 13/12/2026, e o teste pgTAP `07_login_autonomo.test.sql` passa nos dois. Decisão em `docs/decisoes/0003-schema-tickets-e-rls.md`.
 
@@ -919,7 +921,7 @@ Migration `20261217000100_cargos_e_carteira.sql`. Decisão em `docs/decisoes/001
 
 O **cargo** diz o que a pessoa atende e, desde a migration `20261219000100_quem_responde.sql` (decisão `docs/decisoes/0021-quem-responde-contatos-e-chamados.md`), em qual canal ela responde ao cliente: contatos, chamados ou os dois. O **papel** (tabela `papeis`) diz o que ela pode fazer. Um não muda o outro: nenhum papel dispensa o cargo de chamados.
 
-> A migration `20261219000100_quem_responde.sql` **não foi aplicada em nenhum banco compartilhado**: espera a aprovação do usuário. Foi testada só em um Postgres 17 local (pgTAP `12_quem_responde.test.sql` e testes de API; decisão 0021).
+> A migration `20261219000100_quem_responde.sql` **foi aplicada na homologação em 17/12/2026**. Os testes dela (pgTAP `12_quem_responde.test.sql` e testes de API; decisão 0021) rodaram só em um Postgres 17 local. As contas que já existiam na homologação continuam sem cargos atribuídos às pessoas.
 
 ### cargos
 
@@ -929,7 +931,7 @@ Os cargos da conta. São fixos: a API só lê.
 | --- | --- | --- |
 | id | uuid | PK |
 | conta_id | uuid | FK `contas` |
-| nome | text | De 1 a 60 caracteres. Os cinco padrão: Project Manager, Auditoria, TI, Analista de CRM e Responsável (este desde a migration `20261219000100`) |
+| nome | text | De 1 a 60 caracteres. Os cinco padrão: Project Manager, Auditoria, TI, Analista de CRM e Encarregado (o quinto entrou na migration `20261219000100` como Responsável e foi renomeado na `20261220000100`) |
 | descricao | text | Opcional |
 | ordem | integer | Padrão 0. Os cinco padrão têm 1, 2, 3, 4 e 5 |
 | atende_contatos | boolean | Padrão `false`, não nulo (migration `20261219000100`). Quem tem este cargo responde aos contatos |
@@ -944,10 +946,10 @@ Valores dos cinco cargos padrão:
 | Cargo | `atende_contatos` | `atende_chamados` |
 | --- | --- | --- |
 | Project Manager | sim | não |
-| Auditoria | sim | sim |
+| Auditoria | sim | não (desde a migration `20261220000100`) |
 | TI | sim | não |
 | Analista de CRM | sim | não |
-| Responsável | não | sim |
+| Encarregado | não | sim |
 
 ### convite_cargos
 
@@ -994,7 +996,7 @@ Chave primária `(empresa_cliente_id, usuario_id)`. Índice `carteira_clientes_u
 
 | Item | O que faz |
 | --- | --- |
-| `tickets.criar_cargos_padrao(p_conta)` | Cria os cargos padrão, sem repetir. Desde a migration `20261219000100` são cinco (entra o Responsável) e, se o cargo já existe, atualiza `atende_contatos` e `atende_chamados` (`on conflict … do update`). `security definer`, `revoke` de `public`: a API não executa. A migration a rodou para todas as contas que já existiam |
+| `tickets.criar_cargos_padrao(p_conta)` | Cria os cargos padrão, sem repetir. Desde a migration `20261219000100` são cinco (entra o Responsável, hoje Encarregado) e, se o cargo já existe, atualiza `atende_contatos` e `atende_chamados` (`on conflict … do update`). `security definer`, `revoke` de `public`: a API não executa. A migration a rodou para todas as contas que já existiam |
 | `tickets.responde_chamados(p_usuario)` | Devolve `true` se a pessoa é da equipe (perfil diferente de `cliente`), está ativa e tem um cargo ativo com `atende_chamados`. `stable`, `execute` para `tickets_api`. A API a usa em `servidor/auth.js` (`atendeChamados`), na distribuição, na visibilidade e nos avisos |
 | `tickets_responsavel_com_cargo_novo` (`before insert` em `tickets`) e `tickets_responsavel_com_cargo` (`before update of responsavel_id`), função `tickets.exigir_responsavel_de_chamado` | Recusam (`23514`, "o responsável precisa ter um cargo que responde chamados") um responsável sem cargo de chamados. O de insert vale quando `responsavel_id` não é nulo; o de update só quando o responsável **muda** e o novo não é nulo: o chamado que já tinha responsável sem o cargo continua com ele até alguém passar adiante |
 | `ticket_mensagens_cargo` (`before insert` em `ticket_mensagens`), função `tickets.exigir_cargo_na_resposta` | Recusa (`23514`, "só quem tem cargo de chamados responde ao cliente") mensagem **pública** de um autor da equipe sem cargo de chamados. Ficam de fora a nota interna, a mensagem do cliente e a mensagem do sistema (sem autor) |
@@ -1004,7 +1006,7 @@ Chave primária `(empresa_cliente_id, usuario_id)`. Índice `carteira_clientes_u
 
 A migration também copiou o `colaborador_responsavel_id` de cada empresa cliente (Meus documentos) para a carteira dela, quando a pessoa está ativa e é da equipe. A coluna `empresas_clientes.colaborador_responsavel_id` continua existindo; daí em diante, carteira e colaborador responsável são independentes.
 
-> Atenção: quem já estava na equipe antes da migration começa **sem cargo**. Depois da migration `20261219000100`, ninguém tem o cargo Responsável, e quem só tinha Project Manager, TI ou Analista de CRM deixa de responder chamados. Sem ninguém com cargo de chamados, o chamado novo fica sem responsável.
+> Atenção: quem já estava na equipe antes da migration começa **sem cargo**. Depois da migration `20261219000100`, ninguém tem o cargo de chamados (Encarregado desde a migration `20261220000100`), e quem só tinha Project Manager, TI ou Analista de CRM deixa de responder chamados. Sem ninguém com cargo de chamados, o chamado novo fica sem responsável.
 
 ## Funções de apoio à API
 

@@ -1,6 +1,6 @@
 import { colunasDaReceita, dadosFalsos, digitosCnpj } from "../../../compartilhado/cnpj.js";
 import { PERMISSOES } from "../api/tiposSistema";
-import { contatosIniciais } from "./rotasContatos.js";
+import { carteiraPorIndice, contatosIniciais } from "./rotasContatos.js";
 import FAQ from "../../../dados/faq-grupo-silva.json";
 
 /** PRNG com semente (mulberry32). */
@@ -63,8 +63,14 @@ const PAPEIS = [
 ];
 
 // Cargos fixos da conta: o que cada pessoa responde (contatos, chamados ou os dois). Decisão 0021.
-const CARGOS = [["Project Manager", true, false], ["Auditoria", true, true], ["TI", true, false], ["Analista de CRM", true, false], ["Responsável", false, true]]
+const CARGOS = [["Project Manager", true, false], ["Auditoria", true, false], ["TI", true, false], ["Analista de CRM", true, false], ["Encarregado", false, true]]
     .map(([nome, atende_contatos, atende_chamados], i) => ({ id: `cargo-${i + 1}`, nome, descricao: null, ordem: i + 1, atende_contatos, atende_chamados }));
+/** PMs de cada cliente no começo (mesma regra de pmsDoClienteDemo em rotasSistema.js). */
+function pmsIniciais(estado) {
+    const pms = estado.usuarios.filter((u) => CARGOS_DO_USUARIO[u.id]?.includes("cargo-1")).sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR")).map((u) => u.id);
+    const daEmpresa = carteiraPorIndice(estado.empresas.map((x) => x.id), pms);
+    return (clienteId) => daEmpresa(estado.usuarios.find((u) => u.id === clienteId)?.empresa_cliente_id);
+}
 const CARGOS_DO_USUARIO = {
     [EQUIPE.gabriela]: ["cargo-1", "cargo-5"], [EQUIPE.patricia]: ["cargo-2"], [EQUIPE.andre]: ["cargo-4", "cargo-5"],
     [EQUIPE.juliana]: ["cargo-1"], [EQUIPE.marcos]: ["cargo-3"], [EQUIPE.rafael]: ["cargo-5"],
@@ -327,7 +333,8 @@ export function gerarSistema(estado, slaVence) {
         cargosDoUsuario: structuredClone(CARGOS_DO_USUARIO),
         contatos: contatosIniciais({
             clientes: estado.usuarios.filter((u) => u.perfil === "cliente"),
-            equipe: [EQUIPE.andre, EQUIPE.gabriela, EQUIPE.marcos].map((id) => estado.usuarios.find((u) => u.id === id)),
+            equipe: [EQUIPE.andre, EQUIPE.gabriela, EQUIPE.marcos, EQUIPE.juliana].map((id) => estado.usuarios.find((u) => u.id === id)),
+            pmsDoCliente: pmsIniciais(estado),
         }),
         status: { [EQUIPE.andre]: "online", [EQUIPE.juliana]: "online", [EQUIPE.marcos]: "pausa", [EQUIPE.patricia]: "online", [EQUIPE.gabriela]: "offline", [EQUIPE.rafael]: "offline" },
         pausaMotivo: { [EQUIPE.marcos]: "Almoço" },

@@ -38,6 +38,9 @@
   --cor-cartao: var(--cd-surface);
   --cor-nota: #FFF8E1;
   --cor-nota-borda: #E2B93B;
+  /* Nota interna nos trâmites do chamado (prévia docs/designs/previas/chamado-tramites.html). */
+  --cd-nota-fundo: #FFF8E8;
+  --cd-nota-borda: #F0DDB0;
   --verde: var(--cd-green-deep);  --verde-fundo: var(--cd-green-claro);
   --amarelo: var(--cd-warning);   --amarelo-fundo: var(--cd-warning-fundo);
   --vermelho: var(--cd-danger);   --vermelho-fundo: var(--cd-danger-fundo);
@@ -320,6 +323,7 @@
 .suporte .etiqueta-prio-normal, .suporte .etiqueta-prio-baixa, .suporte .contato-aguardando_cliente { background: var(--cd-surface-alt); color: var(--cd-ink-muted); border-color: var(--cd-border); }
 .suporte .contato-novo { background: var(--cd-black); color: var(--cd-lime); }
 .suporte .contato-aguardando_time { background: var(--cd-warning-fundo); color: var(--cd-warning); }
+.suporte .etiqueta-sem-pm { display: inline-flex; align-items: center; gap: 4px; background: var(--cd-warning-fundo); color: var(--cd-warning); }
 .suporte .contato-resolvido { background: var(--cd-highlight); color: var(--cd-ink); }
 .suporte .tabela-contatos .etiqueta, .suporte .gaveta-contato .etiqueta { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .suporte .tabela-contatos tbody tr[tabindex] { cursor: pointer; }
@@ -927,3 +931,78 @@
   .suporte .menu-areas { gap: 14px; }
   .suporte .marca-sistema { padding-bottom: 14px; margin-bottom: 14px; }
 }
+
+/* ---------------------------------------------------------------- trâmites do chamado
+   Troca de e-mails: sem cartões, linhas finas entre os trâmites. Prévia: docs/designs/previas/chamado-tramites.html */
+.suporte .tramites { margin-top: 8px; }
+.suporte .tramites-cab { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 28px 0 4px; }
+.suporte .tramites-cab h2 { font: 700 18px/28px var(--cd-titulo, Manrope), system-ui, sans-serif; margin: 0; }
+.suporte .tramites-ordem { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.suporte .tramites-lista { list-style: none; margin: 0; padding: 0; }
+.suporte .tramite { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0 16px; padding: 22px 0; border-top: 1px solid var(--cd-border); }
+.suporte .tramite-avatar { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; font: 800 14px/1 Manrope, system-ui, sans-serif; }
+.suporte .tramite-avatar.do-cliente { background: var(--cd-highlight); color: var(--cd-ink); }
+.suporte .tramite-avatar.da-equipe { background: var(--cd-black); color: var(--cd-lime); }
+.suporte .tramite-corpo { min-width: 0; }
+.suporte .tramite-linha1 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.suporte .tramite-nome { font: 700 15px/24px Manrope, system-ui, sans-serif; }
+.suporte .tramite-quando { margin-left: auto; color: var(--cd-ink-muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.suporte .tramite-para { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--cd-ink-muted); font-size: 13px; line-height: 20px; }
+.suporte .tramite-canal { display: inline-flex; color: var(--cd-olive); }
+.suporte .tramite-texto { margin: 10px 0 0; max-width: 75ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+.suporte .tramite-dica { margin: 6px 0 0; color: var(--cd-warning); font-size: 13px; }
+.suporte .tramite-anexos { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 10px 0 0; padding: 0; }
+.suporte .anexo-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--cd-border); border-radius: 4px; padding: 3px 10px;
+  background: var(--cd-surface); color: var(--cd-green-deep); font-size: 13px; cursor: pointer; }
+.suporte .anexo-chip:hover { border-color: var(--cd-olive); }
+.suporte .tramite-interna { background: var(--cd-nota-fundo); border: 1px solid var(--cd-nota-borda); border-radius: 16px; padding: 18px; margin: 10px 0; }
+.suporte .tramites-lista > li:has(.tramite-interna) + li .tramite { border-top: 0; }
+.suporte .tramite-selo-nota { display: inline-flex; align-items: center; gap: 4px; color: var(--cd-warning); font-size: 12px; font-weight: 600; }
+.suporte .tramite-campos { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 16px; margin: 10px 0 0; font-size: 14px; }
+.suporte .tramite-campos > div { display: contents; }
+.suporte .tramite-campos dt { color: var(--cd-ink-muted); }
+.suporte .tramite-campos dd { margin: 0; font-weight: 600; }
+.suporte .tramite-evento { display: flex; align-items: center; gap: 6px; padding: 10px 0 10px 56px; border-top: 1px solid var(--cd-border);
+  color: var(--cd-ink-muted); font-size: 13px; }
+.suporte .tramite-evento svg { color: var(--cd-olive); flex: none; }
+
+.suporte .escrever-tramite-espaco { margin: 20px 0 0; }
+.suporte .escrever-tramite { border: 1px solid var(--cd-border); border-radius: 16px; background: var(--cd-surface); transition: border-color .15s; }
+.suporte .escrever-tramite.fechada { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 18px; color: var(--cd-ink-muted);
+  font: inherit; text-align: left; cursor: text; }
+.suporte .escrever-tramite.fechada:hover, .suporte .escrever-tramite:focus-within { border-color: var(--cd-olive); }
+.suporte .escrever-tramite.aberta { margin: 20px 0 0; padding: 10px 18px 16px; }
+.suporte .escrever-tramite.modo-nota { background: var(--cd-nota-fundo); border-color: var(--cd-nota-borda); }
+.suporte .escrever-tipos { display: flex; gap: 4px; margin: 4px 0 10px; }
+.suporte .escrever-tipos button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; border-radius: 999px; padding: 3px 12px;
+  background: none; color: var(--cd-ink-muted); font: 600 13px/20px "Open Sans", system-ui, sans-serif; cursor: pointer; }
+.suporte .escrever-tipos button.ativo { border-color: var(--cd-border); background: var(--cd-surface-alt); color: var(--cd-ink); }
+.suporte .escrever-aviso-nota { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--cd-warning); font-size: 13px; }
+.suporte .escrever-campo textarea { width: 100%; min-height: 120px; margin-top: 8px; border: 0; padding: 0; background: transparent; color: var(--cd-ink);
+  font: 15px/24px "Open Sans", system-ui, sans-serif; resize: vertical; box-shadow: none; }
+.suporte .escrever-campo textarea:focus { outline: none; }
+.suporte .escrever-rodape { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--cd-border); }
+.suporte .escrever-rodape .campo-check { font-size: 13px; }
+.suporte .escrever-acoes { margin-left: auto; display: flex; gap: 8px; }
+.suporte .escrever-acoes .botao-principal { display: inline-flex; align-items: center; gap: 8px; }
+
+@media (max-width: 640px) {
+  .suporte .tramite { grid-template-columns: 32px minmax(0, 1fr); gap: 0 12px; }
+  .suporte .tramite-avatar { width: 32px; height: 32px; font-size: 12px; }
+  .suporte .tramite-quando { margin-left: 0; flex-basis: 100%; }
+  .suporte .tramite-evento { padding-left: 44px; flex-wrap: wrap; }
+  .suporte .tramite-evento > span { flex: 1 1 0; min-width: 0; }
+  .suporte .tramite-evento .tramite-quando { padding-left: 20px; }
+  .suporte .escrever-acoes { margin-left: 0; width: 100%; justify-content: flex-end; }
+}
+@media (prefers-reduced-motion: reduce) { .suporte .escrever-tramite { transition: none; } }
+
+/* ================================================================ Telas na largura do monitor
+   Pedido do usuário em 17/12/2026: em tela grande tudo ficava pequeno e centralizado. As telas ocupam a largura
+   disponível, com margem lateral que cresce com a tela. Formulários e textos corridos continuam com limite de
+   leitura (cerca de 75 caracteres por linha). Fica no fim do arquivo para vencer estilos.css e sistema.css. */
+.suporte .tela, .suporte .tela-larga, .suporte .pagina, .suporte .tela-documentos { max-width: none; width: 100%; padding-inline: clamp(16px, 3vw, 48px); }
+.suporte .ficha-empresa, .suporte .resumo-lista { max-width: none; }
+.suporte .solicitacao-texto, .suporte .cabecalho-tela p { max-width: 75ch; }
+/* Tela dentro de página (detalhe do chamado no sistema): a margem lateral é uma só, a da página. */
+.suporte .pagina .tela, .suporte .pagina .pagina, .suporte .tela .tela { padding-inline: 0; }

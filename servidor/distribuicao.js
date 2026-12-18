@@ -1,4 +1,4 @@
-// Distribuição automática de chamados. Só recebe quem responde chamados (cargo Auditoria ou Responsável). O
+// Distribuição automática de chamados. Só recebe quem responde chamados (cargo Encarregado). O
 // chamado novo chega em quem cuida do cliente (carteira da empresa); sem ninguém lá, vai para os membros da
 // fila. A regra de escolha fica em compartilhado/distribuicao.js (a mesma da demonstração). Aqui: ler a
 // configuração da conta, carregar os candidatos do banco, gravar a atribuição e as rotas
@@ -163,7 +163,7 @@ export async function executarDistribuicao(c, corpo = {}) {
         if (cfg.modo === "desativada") {
             const [ha] = await tx `select 1 from tickets.carteira_clientes where tickets.responde_chamados(usuario_id) limit 1`;
             if (!ha)
-                throw new ErroApi(409, "distribuicao_desativada", "Ative a distribuição automática ou ponha alguém de Auditoria ou Responsável na carteira dos clientes antes de distribuir.");
+                throw new ErroApi(409, "distribuicao_desativada", "Ative a distribuição automática ou ponha alguém com o cargo Encarregado na carteira dos clientes antes de distribuir.");
         }
         const pendentes = await tx `
       select * from tickets.tickets

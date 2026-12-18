@@ -293,7 +293,7 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
                       <span className="celula-titulo">{t.assunto}</span>
                       <span className="celula-meta">
                         {(t.prioridade === "alta" || t.prioridade === "urgente") && <EtiquetaPrioridade prioridade={t.prioridade}/>}
-                        <small>{t.categoria.nome}</small>
+                        {t.categoria && <small>{t.categoria.nome}</small>}
                       </span>
                     </td>
                     <td className="col-mensagem"><span className="trecho-mensagem">{t.descricao}</span></td>

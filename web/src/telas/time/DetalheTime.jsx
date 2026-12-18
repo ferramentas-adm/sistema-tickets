@@ -1,12 +1,12 @@
 // Detalhe do chamado para o time (escopo 11.2). No topo, a solicitação do cliente explicada (motivo,
 // quem pediu, por onde, a descrição inteira, o que ele preencheu e as provas) e o relógio do SLA.
 // Depois, o resumo com prioridade e responsável e as ações (assumir, escalar, resolver, encerrar).
-// Embaixo, abas: Conversa (com "Resposta ao cliente" e "Nota interna"), Cliente (quem é, empresa,
+// Embaixo, abas: Trâmites (a troca de e-mails, com "Resposta ao cliente" e "Nota interna"), Cliente (quem é, empresa,
 // produtos, números e chamados recentes) e Histórico.
 import { Image, Paperclip, Video } from "lucide-react";
 import { useState } from "react";
 import { Aviso, Cabecalho, Carregando, EtiquetaSla, EtiquetaStatus, MensagemErro, TempoCorrendo } from "../../componentes/comuns";
-import { CaixaResposta, Conversa } from "../../componentes/conversa";
+import { EscreverTramite, itensDoChamado, Tramites } from "../../componentes/conversa";
 import { useCarregar, useSuporte } from "../../contexto";
 import { dataHora, NIVEIS, NIVEL_TEXTO, nomeNivel, previsao, relativo, STATUS_TEXTO, tamanho, tempoRestante } from "../../util/formato";
 
@@ -61,7 +61,7 @@ function SolicitacaoCliente({ c, categoria }) {
       <dl className="solicitacao-fatos">
         <div className="fato-motivo">
           <dt>Motivo do chamado</dt>
-          <dd><strong>{c.categoria.nome}</strong>{categoria?.descricao && <span className="discreto"> — {categoria.descricao}</span>}</dd>
+          <dd><strong>{c.categoria?.nome ?? "Sem categoria"}</strong>{categoria?.descricao && <span className="discreto"> — {categoria.descricao}</span>}</dd>
         </div>
         <div><dt>Quem pediu</dt><dd>{c.aberto_por?.nome ?? "Sistema (API)"}<span className="discreto"> · {c.empresa_cliente.nome}</span></dd></div>
         <div><dt>Por onde</dt><dd>{ORIGEM_TEXTO[c.origem] ?? c.origem}</dd></div>
@@ -212,9 +212,12 @@ export function DetalheTime({ id }) {
     const c = t.dados;
     const aberto = ["novo", "em_atendimento", "aguardando_cliente"].includes(c.status);
     const souResponsavel = c.responsavel?.id === me.usuario?.id;
-    const categoria = apoio.dados?.categorias.find((x) => x.id === c.categoria.id);
+    const categoria = apoio.dados?.categorias.find((x) => x.id === c.categoria?.id);
     const nomeDe = (uid) => (uid ? apoio.dados?.time.find((u) => u.id === uid)?.nome ?? (uid === c.responsavel?.id ? c.responsavel.nome : "outra pessoa") : "ninguém");
     const eventos = (c.eventos ?? []).filter((e) => e.tipo !== "mensagem");
+    const nomeEquipe = (uid) => apoio.dados?.time.find((u) => u.id === uid)?.nome ?? (uid === c.responsavel?.id ? c.responsavel.nome : null);
+    const rotuloCampo = (chave) => categoria?.campos_extras_schema.find((s) => s.chave === chave)?.rotulo ?? chave.replaceAll("_", " ");
+    const totalTramites = itensDoChamado(c, { visaoCliente: false, nomeDe: nomeEquipe, rotuloCampo }).total;
 
     return (<div className="tela tela-larga">
       <Cabecalho titulo={`#${c.numero} · ${c.assunto}`} aoVoltar={voltar}/>
@@ -280,14 +283,14 @@ export function DetalheTime({ id }) {
       <Aviso texto={aviso} tipo="atencao"/>
 
       <div className="abas" role="tablist" aria-label="Seções do chamado">
-        <button type="button" role="tab" aria-selected={aba === "conversa"} onClick={() => setAba("conversa")}>Conversa</button>
+        <button type="button" role="tab" aria-selected={aba === "conversa"} onClick={() => setAba("conversa")}>Trâmites <span className="aba-contador">{totalTramites}</span></button>
         <button type="button" role="tab" aria-selected={aba === "cliente"} onClick={() => setAba("cliente")}>Cliente</button>
         <button type="button" role="tab" aria-selected={aba === "historico"} onClick={() => setAba("historico")}>Histórico <span className="aba-contador">{eventos.length}</span></button>
       </div>
 
-      {aba === "conversa" && (<div role="tabpanel" aria-label="Conversa">
-          <Conversa ticket={c} visaoCliente={false}/>
-          {c.status !== "fechado" && <CaixaResposta ticket={c} modoTime aoEnviar={t.recarregar}/>}
+      {aba === "conversa" && (<div role="tabpanel" aria-label="Trâmites">
+          {c.status !== "fechado" && <EscreverTramite ticket={c} modoTime aoEnviar={t.recarregar}/>}
+          <Tramites ticket={c} visaoCliente={false} nomeDe={nomeEquipe} rotuloCampo={rotuloCampo}/>
         </div>)}
       {aba === "cliente" && <div role="tabpanel" aria-label="Cliente"><ClienteDoChamado id={c.id}/></div>}
       {aba === "historico" && (<section className="bloco" role="tabpanel" aria-label="Histórico">

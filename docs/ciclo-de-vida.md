@@ -30,7 +30,7 @@ As transições manuais estão na API (etapa 4) e as automáticas no job de SLA 
 Regras:
 
 - `PATCH` só aceita as transições Novo para Em atendimento, Em atendimento para Aguardando cliente e o fechamento pelo gestor. Qualquer outra responde `409 transicao_invalida`.
-- **Cargo de chamados (desde 17/12/2026, decisão 0021).** Passar para Em atendimento ou Aguardando cliente, assumir e resolver exigem cargo de chamados (Auditoria ou Responsável), seja qual for o papel; o token da conta passa. Sem o cargo, `403 sem_permissao`, e o status não muda. O fechamento manual não exige o cargo (só a permissão `chamados.encerrar`; o atendente sem cargo recebe `403` em qualquer `PATCH`). Responder ao cliente em Aguardando cliente (`aguardar_cliente`) também exige o cargo.
+- **Cargo de chamados (desde 17/12/2026, decisão 0021).** Passar para Em atendimento ou Aguardando cliente, assumir e resolver exigem cargo de chamados (Encarregado), seja qual for o papel; o token da conta passa. Sem o cargo, `403 sem_permissao`, e o status não muda. O fechamento manual não exige o cargo (só a permissão `chamados.encerrar`; o atendente sem cargo recebe `403` em qualquer `PATCH`). Responder ao cliente em Aguardando cliente (`aguardar_cliente`) também exige o cargo.
 - Cliente que envia `status` no `PATCH` recebe `409 transicao_invalida`. Ele só confirma ou reabre pelas rotas próprias.
 - Resolver só vale a partir de Em atendimento.
 - Chamado Fechado não recebe mensagem nem anexo (`409`). Cliente não responde em chamado Resolvido: precisa reabrir ou confirmar.

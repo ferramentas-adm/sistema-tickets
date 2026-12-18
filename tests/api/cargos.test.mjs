@@ -51,7 +51,7 @@ test("a conta tem os 5 cargos fixos, o que cada um responde, e o cliente não os
   const r = await api("GET", "/cargos", g.resp.token);
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
   assert.deepEqual(r.corpo.dados.map((c) => [c.nome, c.atende_contatos, c.atende_chamados]), [
-    ["Project Manager", true, false], ["Auditoria", true, true], ["TI", true, false], ["Analista de CRM", true, false], ["Responsável", false, true],
+    ["Project Manager", true, false], ["Auditoria", true, false], ["TI", true, false], ["Analista de CRM", true, false], ["Encarregado", false, true],
   ]);
   assert.equal((await api("GET", "/cargos", g.cliA.token)).status, 403);
 });
@@ -113,7 +113,7 @@ test("carteira: só o Operador troca, e só com equipe ativa da conta", async ()
 
 test("GET /me diz o que a pessoa responde, pelo cargo", async () => {
   const eu = async () => { const { cargos, responde } = (await api("GET", "/me", g.resp.token)).corpo; return { cargos, responde }; };
-  for (const [cargos, contatos, chamados] of [[["TI"], true, false], [["Responsável"], false, true], [["Auditoria"], true, true], [["Project Manager", "Responsável"], true, true]]) {
+  for (const [cargos, contatos, chamados] of [[["TI"], true, false], [["Encarregado"], false, true], [["Auditoria"], true, false], [["Project Manager", "Encarregado"], true, true]]) {
     await cargosDe(g.resp.id, cargos);
     assert.deepEqual(await eu(), { cargos, responde: { contatos, chamados } });
   }
@@ -122,8 +122,8 @@ test("GET /me diz o que a pessoa responde, pelo cargo", async () => {
 });
 
 test("sem ninguém na carteira, o chamado segue a fila, e todos que respondem veem", async () => {
-  await cargosDe(g.resp.id, ["Responsável"]);
-  await cargosDe(g.aud.id, ["Auditoria"]);
+  await cargosDe(g.resp.id, ["Encarregado"]);
+  await cargosDe(g.aud.id, ["Encarregado"]);
   await cargosDe(g.pm.id, ["Project Manager"]);
   await cargosDe(g.fora.id, ["TI"]);
   const t = await abrir(g.cliA.token, "Sem carteira");
@@ -151,7 +151,7 @@ test("PM, TI, CRM e Gestor sem o cargo não respondem, não assumem e não resol
     ]) {
       const r = await api(metodo, `/tickets/${id}/${caminho}`, quem.token, corpo);
       assert.equal(r.status, 403, `${caminho}: ${JSON.stringify(r.corpo)}`);
-      assert.match(r.corpo.erro.mensagem, /Auditoria ou Responsável/);
+      assert.match(r.corpo.erro.mensagem, /cargo Encarregado/);
     }
     assert.equal((await api("PATCH", `/tickets/${id}`, quem.token, { status: "em_atendimento" })).status, 403);
     assert.equal((await api("POST", `/tickets/${id}/mensagens`, quem.token, { tipo: "nota_interna", corpo: "Combinado com o cliente." })).status, 201, "nota interna pode");

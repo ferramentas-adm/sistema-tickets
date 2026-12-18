@@ -1,7 +1,7 @@
 # 0021 – Quem responde contatos e quem responde chamados
 
 - Data: 2026-12-17
-- Status: Aceita. Substitui em parte a decisão 0019: a PM deixa de receber o chamado novo. Cargos e carteira continuam como lá.
+- Status: Aceita. Substitui em parte a decisão 0019: a PM deixa de receber o chamado novo. Cargos e carteira continuam como lá. **Alterada em 17/12/2026** (cargo Encarregado e regras de Contatos): veja a seção no fim.
 
 ## Contexto
 
@@ -45,4 +45,32 @@ Ao escalar, a fila do nível novo vem primeiro e a carteira depois. As regras `p
 - **Quebra de compatibilidade da API.** Responder, assumir ou resolver chamado sem cargo de chamados devolve `403`. `GET /tickets/{id}` troca `carteira` por `designaveis` e ganha `pode_responder`. `GET /cargos` ganha `atende_contatos` e `atende_chamados`. Nenhum código de erro novo.
 - **O Operador precisa dar os cargos.** Depois da migration ninguém tem o cargo Responsável, e quem só tinha Project Manager, TI ou Analista de CRM deixa de responder chamados. Sem ninguém com cargo de chamados, o chamado novo fica sem responsável.
 - **A aba Chamados não mudou** (pedido do usuário: só a aba Contatos mudava nesta etapa). Os botões de responder aparecem para quem não tem o cargo, e a API responde `403` com a explicação. As telas ainda leem `categoria.nome` sem conferir o nulo, como já registrado na decisão 0019.
-- A migration `20261219000100_quem_responde.sql` **não foi aplicada em nenhum banco compartilhado**. Espera a aprovação do usuário. Foi testada em um Postgres 17 local (pgTAP `12_quem_responde.test.sql` e os testes de API).
+- A migration `20261219000100_quem_responde.sql` **foi aplicada na homologação em 17/12/2026**, por ordem do usuário (`supabase db push`, sem erro; todas as contas ficaram com os 5 cargos). Os testes pgTAP e de API não rodaram na homologação; só em um Postgres 17 local (pgTAP `12_quem_responde.test.sql` e os testes de API). As contas que já existiam continuam sem cargos atribuídos às pessoas: o Operador dá os cargos em Administração › Equipe.
+
+## Alteração de 17/12/2026: cargo Encarregado e regras de Contatos
+
+Pedido do usuário no mesmo dia (desenho em `docs/superpowers/specs/2026-12-17-tramites-pm-encarregado-design.md`). O texto acima fica como foi escrito; onde ele diverge, vale esta seção.
+
+**O cargo "Responsável" virou Encarregado, e a Auditoria só responde contatos.** A palavra "responsável" continua sendo quem cuida de um chamado (`responsavel_id`). O quadro de quem responde fica assim:
+
+| Cargo | Contatos | Chamados |
+|---|---|---|
+| Project Manager | Sim | Não |
+| Auditoria | Sim | Não |
+| TI | Sim | Não |
+| Analista de CRM | Sim | Não |
+| Encarregado | Não | Sim |
+
+- Migration `20261220000100_encarregado.sql`: renomeia o cargo, põe `atende_chamados` falso na Auditoria e recria `tickets.criar_cargos_padrao`. É só mudança de dados, sem coluna nova. **Foi aplicada na homologação em 17/12/2026**, por ordem do usuário.
+- Os gatilhos da migration `20261219000100` não mudaram: conferem o cargo só na troca do responsável e na resposta pública. O chamado que já está com alguém da Auditoria continua com ela até alguém transferir; ela só não responde mais ao cliente.
+- Mensagens da API: "Só quem tem o cargo Encarregado responde chamados.", "Só quem tem o cargo Encarregado assume chamados.", "Escolha alguém ativo da equipe com o cargo Encarregado." e, em "Distribuir agora", "Ative a distribuição automática ou ponha alguém com o cargo Encarregado na carteira dos clientes antes de distribuir." Os códigos de erro são os de antes (`sem_permissao`, `validacao` e `distribuicao_desativada`); nenhum código novo.
+- **Compatibilidade:** quem procurava o cargo pelo nome "Responsável" em `GET /cargos` ou em `GET /me` passa a ver "Encarregado", e a Auditoria vem com `atende_chamados` falso.
+- O Operador precisa dar o cargo Encarregado a quem vai responder chamados. Quem só tinha Auditoria deixa de responder chamados.
+
+**Contatos: quem recebe, quem responde e quem transfere (só front, contrato em `web/src/demo/rotasContatos.js`).** A decisão acima dizia que Operador, Gestor e PM designam. Mudou:
+
+- O contato do cliente chega na **PM da carteira do cliente**. Com duas PMs, na que tem menos contatos abertos; no empate, vale a ordem da carteira. Cliente sem PM: contato sem responsável, com `sem_pm: true`; quando a carteira ganha uma PM, o contato vai para ela na próxima leitura.
+- **Só a PM do cliente transfere.** Operador, Gestor, outra PM e o próprio responsável recebem `403` ("Só a PM do cliente transfere este contato."). Passar `responsavel_id` nulo agora dá `400` (o contato não fica mais sem responsável por escolha).
+- Respondem o responsável e a PM do cliente. O contato aberto pelo time fica com quem abriu; só a PM do cliente escolhe outra pessoa ("Só a PM do cliente escolhe outra pessoa para o contato."). Quem não tem cargo de contatos não abre contato.
+- A função `designaContatos` foi removida; entrou `carteiraPorIndice(empresaIds, pmIds)`, que a demonstração e os dados de exemplo usam para montar a carteira.
+- Continua valendo o que a decisão diz: não há tabela nem rota de contatos no servidor. Quando existir, a regra da carteira vai vir de `carteira_clientes` (que já tem `conta_id`, RLS e `isolamento_conta`).

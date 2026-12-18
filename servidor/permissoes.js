@@ -20,9 +20,9 @@ export function exigir(condicao, mensagem) {
         throw semPermissao(mensagem);
 }
 
-/** Responde chamados? Pelo cargo (Auditoria ou Responsável), seja qual for o papel. O token da conta responde. */
+/** Responde chamados? Pelo cargo (Encarregado), seja qual for o papel. O token da conta responde. */
 export const respondeChamados = (c) => c.sistema || !!c.usuario?.atendeChamados;
-export function exigirRespondeChamados(c, mensagem = "Só quem tem o cargo Auditoria ou Responsável responde chamados.") {
+export function exigirRespondeChamados(c, mensagem = "Só quem tem o cargo Encarregado responde chamados.") {
     exigir(respondeChamados(c), mensagem);
 }
 

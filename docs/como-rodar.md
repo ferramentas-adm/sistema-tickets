@@ -241,7 +241,7 @@ O script roda `supabase test db`. Sem Docker, use `npm run test:db:nuvem`: ele l
 
 `11_tramites_prazos_email.test.sql` (36 testes planejados) cobre a migration `20261218000100` (17/12/2026): a data esperada (passada e além de 1 ano recusadas, hoje aceito, opcional), a prorrogação (prazo original guardado e mantido na segunda prorrogação, alerta refeito e sem repetir, histórico e evento, recusa de prazo menor), a pausa depois de prorrogar e prorrogando durante a pausa, o prazo nunca antes da data prometida, escalar ou reabrir limpando o original e mantendo a contagem, o e-mail do prazo alterado, a conversa única por pessoa, `emails_recebidos` sem duplicar (mesmo aviso e mesmo `Message-ID`), o token do chamado, o isolamento por conta e que a prorrogação não se altera nem se apaga. > A confirmar: o resultado da execução; este documento não registra nenhuma rodada.
 
-`12_quem_responde.test.sql` (14 testes planejados) cobre a migration `20261219000100` (17/12/2026, decisão 0021): os cinco cargos padrão com `atende_contatos` e `atende_chamados`, a função `responde_chamados`, e os gatilhos que recusam responsável e resposta pública de quem não tem cargo de chamados. Nenhuma rodada está registrada aqui. > A confirmar: o resultado. A migration não foi aplicada na homologação.
+`12_quem_responde.test.sql` (14 testes planejados) cobre a migration `20261219000100` (17/12/2026, decisão 0021): os cinco cargos padrão com `atende_contatos` e `atende_chamados`, a função `responde_chamados`, e os gatilhos que recusam responsável e resposta pública de quem não tem cargo de chamados. Nenhuma rodada está registrada aqui. > A confirmar: o resultado. A migration foi aplicada na homologação em 17/12/2026, mas este teste não rodou lá. Desde a migration `20261220000100` o teste confere o cargo Encarregado no lugar do Responsável e que a Auditoria não é mais responsável por chamado nem responde ao cliente (a troca é recusada com o código `23514`).
 
 Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depender do relógio.
 
@@ -401,6 +401,10 @@ A função cria a conta, as configurações padrão, o calendário seg–sex 9h�
 A empresa assinante criada pelo painel da plataforma **não** usa essa função: ela nasce de `tickets.plataforma_criar_conta`, chamada por `POST /plataforma/contas` (sem token da conta e sem segredo SSO), e o Operador entra por convite. A API grava o CNPJ e os dados da Receita logo depois.
 
 A conta criada por `criar_conta` (como a do Grupo Silva) nasce **sem CNPJ**. O Dono informa o CNPJ depois, em Administração › Sua empresa › Conta (`PATCH /conta`), ou o token da conta chama a mesma rota.
+
+> Conta fictícia na homologação (17/12/2026): existe a conta "Empresa Fictícia ClivDesk" (slug `empresa-ficticia-clivdesk`, e-mails `@clivdesk.example`, domínio reservado), criada para teste manual. Tem só dados inventados: 4 pessoas da equipe, 3 empresas clientes, 3 clientes e 7 chamados. O `scripts/limpar-contas-teste.mjs` **não** a apaga, porque o nome dela não começa com "Teste automatizado". Para removê-la, é preciso apagar à mão. Esta documentação não guarda as senhas dela.
+
+> Cargos nas contas antigas (17/12/2026): as migrations de cargos foram aplicadas na homologação e todas as contas ficaram com os 5 cargos, mas as pessoas das contas que já existiam não têm cargo atribuído. O Operador de cada uma dá os cargos em Administração › Equipe antes de alguém responder chamados.
 
 ### Criar o gestor do produto
 

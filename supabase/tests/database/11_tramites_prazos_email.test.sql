@@ -26,7 +26,7 @@ insert into tickets.usuarios (id, conta_id, id_externo, nome, email, perfil, emp
 
 insert into tickets.usuario_cargos (conta_id, usuario_id, cargo_id)
 select conta_id, 'db000000-0000-4000-8000-0000000000a1', id from tickets.cargos
-where conta_id = 'db000000-0000-4000-8000-000000000001' and nome = 'Responsável';
+where conta_id = 'db000000-0000-4000-8000-000000000001' and nome = 'Encarregado';
 
 -- ---------------------------------------------------------------- data esperada pelo cliente
 create function pg_temp.abrir(p_id uuid, p_data date) returns void language sql as $$

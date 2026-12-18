@@ -7,13 +7,22 @@ import { AVISO_SEGREDO, mascararSegredos } from "../../../compartilhado/mascarar
 
 const HORA = 3_600_000;
 const DIA = 24 * HORA;
-const CARGO_PM = "Project Manager";
 const MIN_BRIEFING = 10;
 const EXTENSAO_RECUSADA = /\.(exe|bat|cmd|com|msi|scr|dll|ps1|vbs|js|jar|sh|apk|html?|svg)$/i;
 export const PRIORIDADES_CONTATO = ["urgente", "alta", "normal", "baixa"];
 
-/** Quem designa contatos: Operador (papel Dono), Gestor ou PM (decisão 0021). */
-export const designaContatos = (papel, cargos = []) => papel === "Dono" || papel === "Gestor" || cargos.includes(CARGO_PM);
+/** Só a PM do cliente transfere (pedido do usuário em 17/12/2026): Operador e Gestor não. */
+export const SO_A_PM = "Só a PM do cliente transfere este contato.";
+
+/**
+ * Carteira de contatos da demonstração e dos dados de exemplo (o sistema real usa a carteira da API):
+ * as empresas se dividem entre as PMs pelo índice, e a última fica sem PM para mostrar o aviso "Cliente sem PM".
+ * Devolve `pmsDaEmpresa(id) -> ids das PMs`.
+ */
+export function carteiraPorIndice(empresaIds, pmIds) {
+    const mapa = new Map(empresaIds.map((id, i) => [id, i === empresaIds.length - 1 || !pmIds.length ? [] : [pmIds[i % pmIds.length]]]));
+    return (empresaId) => mapa.get(empresaId) ?? [];
+}
 
 /** "Felipe Silva" vira "Felipe S.": é assim que as pessoas aparecem nos avisos da conversa. */
 export function nomeCurto(nome) {
@@ -52,8 +61,11 @@ const sistema = (evento, corpo) => ({ tipo: "sistema", evento, lado: null, autor
 const entrou = (para) => sistema("entrou", `${nomeCurto(para)} entrou na conversa`);
 const transferiu = (quem, de, para) => sistema("transferiu", `${nomeCurto(quem) || "A PM"} transferiu este contato de ${nomeCurto(de)} para ${nomeCurto(para)}`);
 
-/** Estado inicial. `clientes` e `equipe`: [{ id, nome }]; índices maiores que a lista dão a volta. */
-export function contatosIniciais({ clientes, equipe, agora = Date.now() }) {
+/**
+ * Estado inicial. `clientes` e `equipe`: [{ id, nome }]; índices maiores que a lista dão a volta.
+ * `pmsDoCliente(id)`: ids das PMs da carteira do cliente; quem transfere nos exemplos é a PM do cliente.
+ */
+export function contatosIniciais({ clientes, equipe, pmsDoCliente = () => [], agora = Date.now() }) {
     const st = {
         assuntos: ASSUNTOS.map(([id, nome, prioridade, pede_briefing], i) => ({ id, nome, prioridade, pede_briefing, ordem: i + 1, ativo: true })),
         contatos: [], tramites: [], seq: 0,
@@ -65,6 +77,7 @@ export function contatosIniciais({ clientes, equipe, agora = Date.now() }) {
         const id = `ct-${numero}`;
         const cliente = clientes[ci % clientes.length];
         const resp = pessoa(ri), antes = transferencia ? pessoa(transferencia[0]) : resp;
+        const pm = equipe.find((p) => p.id === pmsDoCliente(cliente.id)[0]);
         const criado = agora - horas * HORA;
         // A conversa cabe entre a abertura e agora (nenhuma mensagem no futuro).
         const passo = Math.min(2 * HORA, (horas * HORA) / (falas.length + 1));
@@ -76,7 +89,7 @@ export function contatosIniciais({ clientes, equipe, agora = Date.now() }) {
             const autor = lado === "cliente" ? cliente : k === primeiraDoTime ? antes : resp;
             por(k, { tipo: "mensagem", lado, corpo, autor_id: autor?.id ?? null, autor_nome: autor?.nome ?? "Equipe", avisado_email: lado === "time", anexos: [] });
             if (antes !== resp && k === primeiraDoTime)
-                por(k + 0.4, transferiu(pessoa(transferencia[1]).nome, antes.nome, resp.nome));
+                por(k + 0.4, transferiu((pm ?? pessoa(transferencia[1])).nome, antes.nome, resp.nome));
         });
         if (resolvido)
             por(falas.length, sistema("resolvido", "Contato resolvido"));
@@ -95,8 +108,9 @@ const porOrdem = (x, y) => x.ordem - y.ordem;
 /**
  * Responde às rotas /contatos. `ctx`:
  * - `st`: estado de contatosIniciais (é alterado aqui);
- * - `u`: quem pede: { id, nome, cliente, responde, designa, administra };
+ * - `u`: quem pede: { id, nome, cliente, responde, administra };
  * - `clientes`: [{ id, nome, email, empresa }]; `equipe`: quem responde contatos, [{ id, nome }];
+ * - `pmsDoCliente(id)`: ids das PMs da carteira do cliente (a ordem desempata a entrega);
  * - `nomes`: id → nome de toda a equipe (o responsável pode ter perdido o cargo);
  * - `arquivos`: Map id do anexo → URL do arquivo (só nesta sessão do navegador); `limiteMb`;
  * - `erro(status, codigo, mensagem, campo?)`; `id()`; `agora()` opcional.
@@ -118,12 +132,29 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
         tipo: "mensagem", lado: u.cliente ? "cliente" : "time", autor_id: u.id, autor_nome: u.nome, corpo: texto, anexos,
         avisado_email: !u.cliente && c.avisar_email,
     });
-    const podeResponder = (c) => u.cliente || (u.responde && (!c.responsavel_id || c.responsavel_id === u.id || u.designa));
-    const podeDesignar = (c) => !u.cliente && (u.designa || (u.responde && c.responsavel_id === u.id));
+    // Quem responde: o responsável e a PM do cliente. Só a PM do cliente transfere.
+    const pmsDe = (clienteId) => ctx.pmsDoCliente?.(clienteId) ?? [];
+    const ehPmDe = (clienteId) => !u.cliente && pmsDe(clienteId).includes(u.id);
+    const podeResponder = (c) => u.cliente || (u.responde && (c.responsavel_id === u.id || ehPmDe(c.cliente_id)));
+    const podeDesignar = (c) => ehPmDe(c.cliente_id);
     const exigirResponder = (c) => {
         if (!podeResponder(c))
-            throw semPermissao(u.responde ? "Este contato é de outra pessoa da equipe." : "Seu cargo não responde contatos.");
+            throw semPermissao(!u.responde ? "Seu cargo não responde contatos." : !c.responsavel_id ? "Este cliente ainda não tem PM: o Operador põe uma na carteira dele." : "Este contato é de outra pessoa da equipe.");
     };
+
+    // Contato do cliente chega na PM da carteira: com duas ou mais, na que tem menos contatos abertos
+    // (empate: a ordem da carteira). Sem PM, fica sem responsável até a carteira ganhar uma.
+    const abertosDe = (pid) => st.contatos.filter((c) => c.status !== "resolvido" && c.responsavel_id === pid).length;
+    function entregarNaPm(c) {
+        const pm = pmsDe(c.cliente_id).reduce((menor, p) => (menor === null || abertosDe(p) < abertosDe(menor) ? p : menor), null);
+        if (pm) {
+            c.responsavel_id = pm;
+            gravar(c, entrou(ctx.nomes[pm]));
+        }
+    }
+    for (const c of st.contatos)
+        if (c.status !== "resolvido" && !c.responsavel_id)
+            entregarNaPm(c);
 
     // ---------------------------------------------------------------- assuntos (lista do Operador)
     function assuntos() {
@@ -180,6 +211,7 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
             mensagem: falas[0]?.corpo ?? null, tramites_qtd: falas.length, criado_em: c.criado_em, resolvido_em: c.resolvido_em,
             ultimo_tramite_em: falas.at(-1)?.criado_em ?? c.criado_em, respondido: falas.some((t) => t.lado === "time"),
             pode_responder: podeResponder(c), pode_designar: podeDesignar(c),
+            sem_pm: !c.responsavel_id && !pmsDe(c.cliente_id).length,
         };
     }
 
@@ -240,7 +272,7 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
     }
 
     function criar() {
-        if (!u.cliente && !u.responde && !u.designa)
+        if (!u.cliente && !u.responde)
             throw semPermissao("Seu cargo não responde contatos.");
         const cliente_id = u.cliente ? u.id : corpo.cliente_id;
         if (!ctx.clientes.some((x) => x.id === cliente_id))
@@ -255,9 +287,10 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
         if (pede && texto.length < MIN_BRIEFING)
             throw invalido(campo, `Escreva ${u.cliente ? "o briefing" : "a mensagem"} (mínimo de ${MIN_BRIEFING} caracteres).`);
         const msg = mascararSegredos(texto);
-        const responsavel = u.cliente ? null : escolherResponsavel(corpo.responsavel_id);
-        if (responsavel && responsavel !== u.id && !u.designa)
-            throw semPermissao("Só a PM ou a gestão designa outra pessoa.");
+        // Time: quem abre fica com o contato; só a PM do cliente escolhe outra pessoa.
+        const responsavel = u.cliente ? null : escolherResponsavel(corpo.responsavel_id) ?? u.id;
+        if (responsavel !== null && responsavel !== u.id && !ehPmDe(cliente_id))
+            throw semPermissao("Só a PM do cliente escolhe outra pessoa para o contato.");
         const anexos = u.cliente && pede ? guardarAnexo(corpo.arquivo) : [];
         const c = {
             id: ctx.id(), numero: ++st.seq, origem: u.cliente ? "cliente" : "time", cliente_id, assunto_id: assunto.id, responsavel_id: responsavel,
@@ -265,7 +298,9 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
         };
         st.contatos.push(c);
         if (responsavel)
-            gravar(c, entrou(ctx.nomes[responsavel]));
+            gravar(c, entrou(ctx.nomes[responsavel] ?? u.nome));
+        else
+            entregarNaPm(c);
         if (pede)
             falar(c, msg.texto, anexos);
         return { ...saida(c), ...(msg.mascarado ? { aviso: AVISO_SEGREDO } : {}) };
@@ -300,15 +335,18 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
 
     function designar(c) {
         if (!podeDesignar(c))
-            throw semPermissao("Só a PM ou a gestão muda o responsável de um contato de outra pessoa.");
+            throw semPermissao(SO_A_PM);
         if (c.status === "resolvido")
             throw transicao("Contato resolvido. Reabra para mudar o responsável.");
+        // Sem responsável o contato voltaria para a PM na leitura seguinte: escolher alguém é obrigatório.
         const novo = escolherResponsavel(corpo.responsavel_id), antes = c.responsavel_id;
+        if (!novo)
+            throw invalido("responsavel_id", "Escolha quem fica com o contato.");
         if (novo === antes)
             return saida(c);
         c.responsavel_id = novo;
         const de = ctx.nomes[antes], para = ctx.nomes[novo];
-        gravar(c, !novo ? sistema("saiu", `${nomeCurto(de)} saiu da conversa`) : !antes ? entrou(para) : transferiu(u.nome, de, para));
+        gravar(c, !antes ? entrou(para) : transferiu(u.nome, de, para));
         return saida(c);
     }
 

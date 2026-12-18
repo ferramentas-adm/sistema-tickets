@@ -48,7 +48,7 @@ export function escolherResponsavel(candidatos, cfg) {
 }
 
 // ---------------------------------------------------------------- carteira do cliente
-// Só quem tem cargo de chamados (Auditoria ou Responsável) recebe e responde chamados. O chamado novo vai
+// Só quem tem cargo de chamados (Encarregado) recebe e responde chamados. O chamado novo vai
 // primeiro para quem cuida do cliente. Decisão: docs/decisoes/0021-quem-responde-contatos-e-chamados.md.
 
 /**

@@ -3,7 +3,7 @@
 import { Star } from "lucide-react";
 import { useState } from "react";
 import { Aviso, Cabecalho, Carregando, EtiquetaStatus, MensagemErro } from "../../componentes/comuns";
-import { CaixaResposta, Conversa } from "../../componentes/conversa";
+import { EscreverTramite, Tramites } from "../../componentes/conversa";
 import { useCarregar, useSuporte } from "../../contexto";
 import { previsao } from "../../util/formato";
 
@@ -82,12 +82,13 @@ export function DetalheCliente({ id }) {
       <Cabecalho titulo={`#${c.numero} · ${c.assunto}`} aoVoltar={voltar}/>
       <section className="bloco resumo-chamado">
         <EtiquetaStatus status={c.status} cliente/>
-        <span>{c.categoria.nome}</span>
+        {c.categoria && <span>{c.categoria.nome}</span>}
         {aberto && !c.sla.pausado && c.sla.vence_em && <span className="destaque">Previsão de retorno até {previsao(c.sla.vence_em, fuso)}</span>}
         {c.status === "aguardando_cliente" && <span className="destaque">O time aguarda a sua resposta para continuar.</span>}
       </section>
 
-      <Conversa ticket={c} visaoCliente/>
+      {aberto && <EscreverTramite ticket={c} modoTime={false} aoEnviar={t.recarregar}/>}
+      <Tramites ticket={c} visaoCliente/>
       <MensagemErro erro={erro}/>
       <Aviso texto={aviso} tipo="atencao"/>
 
@@ -110,13 +111,12 @@ export function DetalheCliente({ id }) {
 
       {c.status === "fechado" && (<section className="bloco">
           <p>Este chamado está encerrado. Precisa de mais ajuda?</p>
-          <button type="button" className="botao-principal" onClick={() => ir({ nome: "abrir", categoriaId: c.categoria.id })}>
+          <button type="button" className="botao-principal" onClick={() => ir({ nome: "abrir", categoriaId: c.categoria?.id })}>
             Abrir novo chamado
           </button>
         </section>)}
 
       {(me.demonstracao || me.modulos?.includes("avaliacoes")) && (c.status === "fechado" || c.status === "resolvido") && <AvaliarChamado id={id}/>}
-      {aberto && <CaixaResposta ticket={c} modoTime={false} aoEnviar={t.recarregar}/>}
     </div>);
 }
 

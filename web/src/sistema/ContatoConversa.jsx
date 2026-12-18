@@ -81,7 +81,7 @@ export function Gaveta({ rotulo, idTitulo, className = "", aoFechar, children })
     </>);
 }
 
-/** Lista da equipe para designar. `aoEscolher` recebe o id, ou null para deixar sem responsável. */
+/** Lista da equipe para designar (só a PM do cliente). `aoEscolher` recebe o id; o contato sempre fica com alguém. */
 export function Designar({ contato, equipe, eu, className, disabled, aoEscolher }) {
     const atual = contato.responsavel?.id ?? null;
     return (<MenuPopover className={className} disabled={disabled} rotulo={`Designar responsável pelo contato #${contato.numero}`} gatilho="Designar">
@@ -89,7 +89,6 @@ export function Designar({ contato, equipe, eu, className, disabled, aoEscolher 
           {equipe.map((p) => (<button key={p.id} type="button" role="menuitemradio" aria-checked={p.id === atual} onClick={() => { fechar(); aoEscolher(p.id); }}>
               <span className="avatar mini" aria-hidden="true">{iniciais(p.nome)}</span> {p.id === eu ? `${p.nome} (eu)` : p.nome}
             </button>))}
-          {atual && <button type="button" role="menuitem" className="menu-popover-fim" onClick={() => { fechar(); aoEscolher(null); }}>Deixar sem responsável</button>}
         </>)}
     </MenuPopover>);
 }

@@ -1,32 +1,39 @@
 // Contatos na API de demonstração (web/src/demo/rotasContatos.js): o contrato que o back-end vai seguir.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { contatosIniciais, designaContatos, nomeCurto, rotearContatos } from "../../web/src/demo/rotasContatos.js";
+import { carteiraPorIndice, contatosIniciais, nomeCurto, rotearContatos } from "../../web/src/demo/rotasContatos.js";
 
 const CLIENTES = ["Ana", "Bia", "Caio"].map((nome) => ({ id: `cli-${nome}`, nome, email: `${nome}@exemplo.com`, empresa: `Empresa ${nome}` }));
-const EQUIPE = [{ id: "pm", nome: "Paula Melo" }, { id: "ti", nome: "Felipe Silva" }, { id: "crm", nome: "Juliana Rocha" }];
+const EQUIPE = [{ id: "pm", nome: "Paula Melo" }, { id: "ti", nome: "Felipe Silva" }, { id: "crm", nome: "Juliana Rocha" }, { id: "pm2", nome: "Priscila Nunes" }];
 const PESSOAS = {
-  pm: { id: "pm", nome: "Paula Melo", responde: true, designa: true },
-  operador: { id: "op", nome: "Olga Dias", responde: false, designa: true, administra: true },
-  ti: { id: "ti", nome: "Felipe Silva", responde: true, designa: false },
-  crm: { id: "crm", nome: "Juliana Rocha", responde: true, designa: false },
-  responsavel: { id: "resp", nome: "Rui Reis", responde: false, designa: false },
+  pm: { id: "pm", nome: "Paula Melo", responde: true },
+  pm2: { id: "pm2", nome: "Priscila Nunes", responde: true },
+  operador: { id: "op", nome: "Olga Dias", responde: false, administra: true },
+  gestor: { id: "gs", nome: "Gil Souza", responde: false, administra: true },
+  ti: { id: "ti", nome: "Felipe Silva", responde: true },
+  crm: { id: "crm", nome: "Juliana Rocha", responde: true },
+  responsavel: { id: "resp", nome: "Rui Reis", responde: false },
   cliente: { id: "cli-Ana", nome: "Ana", cliente: true },
+  clienteBia: { id: "cli-Bia", nome: "Bia", cliente: true },
+  clienteCaio: { id: "cli-Caio", nome: "Caio", cliente: true },
 };
 
-let st, relogio, seq, arquivos;
+// Carteira: as PMs de cada cliente (Ana tem a Paula; Bia, a Paula e a Priscila; Caio, nenhuma).
+let st, relogio, seq, arquivos, carteira;
+const pmsDoCliente = (id) => carteira[id] ?? [];
 beforeEach(() => {
   relogio = Date.parse("2026-12-17T15:00:00Z");
   seq = 0;
   arquivos = new Map();
-  st = contatosIniciais({ clientes: CLIENTES, equipe: EQUIPE, agora: relogio });
+  carteira = { "cli-Ana": ["pm"], "cli-Bia": ["pm", "pm2"], "cli-Caio": [] };
+  st = contatosIniciais({ clientes: CLIENTES, equipe: EQUIPE, pmsDoCliente, agora: relogio });
 });
 
 function pedir(quem, metodo, url, corpo) {
   const [caminho, query = ""] = url.split("?");
   relogio += 1000;
   return rotearContatos({
-    st, u: PESSOAS[quem], clientes: CLIENTES, equipe: EQUIPE, nomes: Object.fromEntries(EQUIPE.map((p) => [p.id, p.nome])),
+    st, u: PESSOAS[quem], clientes: CLIENTES, equipe: EQUIPE, pmsDoCliente, nomes: Object.fromEntries(EQUIPE.map((p) => [p.id, p.nome])),
     arquivos, limiteMb: 1, id: () => `id-${++seq}`, agora: () => relogio,
     erro: (status, codigo, mensagem, campo) => Object.assign(new Error(mensagem), { status, codigo, campo }),
   }, metodo, caminho.split("/").filter(Boolean), new URLSearchParams(query), corpo);
@@ -34,15 +41,16 @@ function pedir(quem, metodo, url, corpo) {
 const novo = (quem = "pm", extra = {}) => pedir(quem, "POST", "/contatos", { cliente_id: "cli-Ana", assunto_id: "as-reuniao", mensagem: "Segue a pauta da reunião.", ...extra });
 const avisos = (id, quem = "pm") => pedir(quem, "GET", `/contatos/${id}`).tramites.filter((t) => t.tipo === "sistema").map((t) => t.corpo);
 const falha = (status, campo) => (e) => e.status === status && (campo === undefined || e.campo === campo);
+const SO_A_PM = (e) => e.status === 403 && e.message === "Só a PM do cliente transfere este contato.";
+const doCliente = (quem = "cliente") => pedir(quem, "POST", "/contatos", { assunto_id: "as-duvida" });
 
-test("aviso de atribuição: entrou, transferiu (com o nome de quem trocou) e saiu", () => {
+test("aviso de atribuição: entrou e transferiu, com o nome de quem trocou", () => {
   const { id } = novo();
-  assert.deepEqual(avisos(id), []);
+  assert.deepEqual(avisos(id), ["Paula M. entrou na conversa"]);
   pedir("pm", "PATCH", `/contatos/${id}`, { responsavel_id: "ti" });
   pedir("pm", "PATCH", `/contatos/${id}`, { responsavel_id: "ti" }); // a mesma pessoa não repete o aviso
-  pedir("operador", "PATCH", `/contatos/${id}`, { responsavel_id: "crm" });
-  pedir("pm", "PATCH", `/contatos/${id}`, { responsavel_id: null });
-  const esperado = ["Felipe S. entrou na conversa", "Olga D. transferiu este contato de Felipe S. para Juliana R.", "Juliana R. saiu da conversa"];
+  pedir("pm", "PATCH", `/contatos/${id}`, { responsavel_id: "crm" });
+  const esperado = ["Paula M. entrou na conversa", "Paula M. transferiu este contato de Paula M. para Felipe S.", "Paula M. transferiu este contato de Felipe S. para Juliana R."];
   assert.deepEqual(avisos(id), esperado);
   assert.deepEqual(avisos(id, "cliente"), esperado, "o cliente também vê os avisos");
   assert.equal(nomeCurto("Maria"), "Maria");
@@ -58,7 +66,7 @@ test("resolver e reabrir geram aviso e mexem no resumo", () => {
   assert.throws(() => pedir("cliente", "POST", `/contatos/${id}/reabrir`), falha(403));
   const r = pedir("pm", "POST", `/contatos/${id}/reabrir`);
   assert.deepEqual([r.status, r.resolvido_em], ["aguardando_time", null]);
-  assert.deepEqual(avisos(id), ["Contato resolvido", "Contato reaberto"]);
+  assert.deepEqual(avisos(id), ["Paula M. entrou na conversa", "Contato resolvido", "Contato reaberto"]);
 });
 
 test("pede_briefing: o briefing é obrigatório e vira a primeira mensagem", () => {
@@ -69,7 +77,7 @@ test("pede_briefing: o briefing é obrigatório e vira a primeira mensagem", () 
   assert.deepEqual([c.status, c.origem, c.mensagem, c.respondido], ["novo", "cliente", "Queremos rever o horário do SDR.", false]);
   const semBriefing = abrir({ assunto_id: "as-duvida", briefing: "ignorado, o assunto não pede" });
   assert.deepEqual([semBriefing.mensagem, semBriefing.tramites_qtd, semBriefing.ultimo_tramite_em], [null, 0, semBriefing.criado_em]);
-  assert.equal(pedir("ti", "POST", `/contatos/${semBriefing.id}/tramites`, { corpo: "Oi, Ana!" }).respondido, true);
+  assert.equal(pedir("pm", "POST", `/contatos/${semBriefing.id}/tramites`, { corpo: "Oi, Ana!" }).respondido, true);
 });
 
 test("briefing com anexo: guarda o arquivo e recusa o que não pode", () => {
@@ -81,7 +89,7 @@ test("briefing com anexo: guarda o arquivo e recusa o que não pode", () => {
     return f;
   };
   const { id } = pedir("cliente", "POST", "/contatos", form(new File(["a,b"], "leads.csv", { type: "text/csv" })));
-  const [anexo] = pedir("pm", "GET", `/contatos/${id}`).tramites[0].anexos;
+  const [anexo] = pedir("pm", "GET", `/contatos/${id}`).tramites.find((t) => t.tipo === "mensagem").anexos;
   assert.equal(anexo.nome_arquivo, "leads.csv");
   assert.match(pedir("pm", "GET", `/contatos/${id}/anexos/${anexo.id}`).url, /^blob:/);
   const antes = st.contatos.length;
@@ -147,15 +155,52 @@ test("contato do time: validações e status de cada mensagem", () => {
   assert.ok(!JSON.stringify(st.tramites).includes("abc12345"));
 });
 
-test("quem responde um contato sem responsável fica com ele; designar segue a regra de antes", () => {
-  const { id } = novo();
-  assert.throws(() => pedir("ti", "PATCH", `/contatos/${id}`, { responsavel_id: "ti" }), falha(403));
-  assert.equal(pedir("crm", "POST", `/contatos/${id}/tramites`, { corpo: "Oi!" }).responsavel.id, "crm");
-  assert.deepEqual(avisos(id), ["Juliana R. entrou na conversa"]);
-  assert.throws(() => pedir("ti", "POST", `/contatos/${id}/tramites`, { corpo: "Oi!" }), falha(403));
-  assert.throws(() => pedir("responsavel", "POST", `/contatos/${id}/tramites`, { corpo: "Oi!" }), falha(403));
-  assert.equal(pedir("crm", "PATCH", `/contatos/${id}`, { responsavel_id: "ti" }).responsavel.id, "ti");
-  assert.deepEqual([designaContatos("Atendente", ["Project Manager"]), designaContatos("Gestor"), designaContatos("Atendente", ["TI"])], [true, true, false]);
+test("contato do cliente chega na PM; com duas PMs, na que tem menos abertos (empate: a primeira)", () => {
+  const a = doCliente();
+  assert.deepEqual([a.responsavel.id, a.sem_pm, a.status], ["pm", false, "novo"]);
+  assert.deepEqual(avisos(a.id), ["Paula M. entrou na conversa"]);
+  st.contatos = [];
+  st.tramites = [];
+  assert.deepEqual([1, 2, 3].map(() => doCliente("clienteBia").responsavel.id), ["pm", "pm2", "pm"]);
+});
+
+test("cliente sem PM: o contato fica sem responsável e vai para a PM quando a carteira ganhar uma", () => {
+  const c = doCliente("clienteCaio");
+  assert.deepEqual([c.responsavel, c.sem_pm], [null, true]);
+  assert.throws(() => pedir("pm", "POST", `/contatos/${c.id}/tramites`, { corpo: "Oi, Caio!" }), falha(403));
+  carteira["cli-Caio"] = ["pm2"];
+  const depois = pedir("pm2", "GET", `/contatos/${c.id}`).contato;
+  assert.deepEqual([depois.responsavel.id, depois.sem_pm], ["pm2", false]);
+  assert.deepEqual(avisos(c.id, "pm2"), ["Priscila N. entrou na conversa"]);
+});
+
+test("só a PM do cliente transfere: Operador, Gestor, outra PM e o próprio responsável não", () => {
+  const { id } = doCliente();
+  for (const quem of ["operador", "gestor", "pm2", "ti"])
+    assert.throws(() => pedir(quem, "PATCH", `/contatos/${id}`, { responsavel_id: "crm" }), SO_A_PM, quem);
+  const r = pedir("pm", "PATCH", `/contatos/${id}`, { responsavel_id: "ti" });
+  assert.deepEqual([r.responsavel.id, r.pode_designar], ["ti", true]);
+  assert.equal(pedir("ti", "GET", `/contatos/${id}`).contato.pode_designar, false);
+  assert.throws(() => pedir("ti", "PATCH", `/contatos/${id}`, { responsavel_id: "crm" }), SO_A_PM, "TI não passa adiante nem o próprio contato");
+  assert.throws(() => pedir("pm", "PATCH", `/contatos/${id}`, { responsavel_id: null }), falha(400, "responsavel_id"));
+  assert.deepEqual(avisos(id), ["Paula M. entrou na conversa", "Paula M. transferiu este contato de Paula M. para Felipe S."]);
+});
+
+test("responde: o responsável e a PM do cliente, e só eles", () => {
+  const { id } = doCliente();
+  pedir("pm", "PATCH", `/contatos/${id}`, { responsavel_id: "ti" });
+  assert.equal(pedir("ti", "POST", `/contatos/${id}/tramites`, { corpo: "Oi, Ana! Já vejo isso." }).respondido, true);
+  assert.equal(pedir("pm", "POST", `/contatos/${id}/tramites`, { corpo: "Complementando a resposta." }).responsavel.id, "ti", "a PM responde sem tomar o contato");
+  for (const quem of ["crm", "pm2", "operador"])
+    assert.throws(() => pedir(quem, "POST", `/contatos/${id}/tramites`, { corpo: "Oi!" }), falha(403), quem);
+});
+
+test("contato aberto pelo time: quem abre fica com ele, e só a PM do cliente escolhe outra pessoa", () => {
+  assert.equal(novo("ti").responsavel.id, "ti");
+  assert.throws(() => novo("ti", { responsavel_id: "crm" }), falha(403));
+  assert.throws(() => novo("pm2", { responsavel_id: "crm" }), falha(403), "PM de outro cliente");
+  assert.equal(novo("pm", { responsavel_id: "crm" }).responsavel.id, "crm");
+  assert.throws(() => novo("operador"), falha(403), "sem cargo de contatos não abre");
 });
 
 test("ordenações e filtros da lista", () => {
@@ -187,4 +232,10 @@ test("exemplos: sem assunto de chamado, nada no futuro e avisos na ordem", () =>
   const transferido = st.tramites.find((t) => t.evento === "transferiu");
   const ordem = pedir("pm", "GET", `/contatos/${transferido.contato_id}`).tramites.map((t) => t.evento ?? t.lado);
   assert.deepEqual(ordem, ["cliente", "entrou", "time", "transferiu", "cliente"]);
+});
+
+test("carteira da demonstração: as empresas se dividem entre as PMs e a última fica sem PM", () => {
+  const pms = carteiraPorIndice(["e1", "e2", "e3", "e4"], ["pa", "pb"]);
+  assert.deepEqual(["e1", "e2", "e3", "e4", "outra"].map(pms), [["pa"], ["pb"], ["pa"], [], []]);
+  assert.deepEqual(carteiraPorIndice(["e1", "e2"], [])("e1"), [], "sem PM na equipe, ninguém recebe");
 });
