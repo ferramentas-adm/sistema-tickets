@@ -1,0 +1,110 @@
+# API: equipe e convites
+
+Parte de `docs/api.md` (índice e convenções gerais).
+
+## Login autônomo e equipe
+
+### GET /equipe/convites
+
+- Perfis: permissão `admin.equipe`. Quem não é o Operador (nem o token da conta) recebe `papeis_convidaveis` vazio.
+- Requisição: `curl $BASE/equipe/convites -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  {
+    "dados": [{ "id": "…", "email": "joao@exemplo.com", "nome": "João Colaborador", "papel": "Atendente", "papel_rotulo": "Colaborador",
+                "cargos": [{ "id": "…", "nome": "Project Manager" }],
+                "expira_em": "…", "aceito_em": null, "revogado_em": null, "criado_em": "…", "convidado_por": "Ana Operadora", "situacao": "pendente" }],
+    "papeis_convidaveis": [{ "id": "…", "nome": "Atendente", "rotulo": "Colaborador" }]
+  }
+  ```
+  `situacao`: `pendente`, `aceito`, `revogado` ou `vencido`. Só convites de **equipe** (os de cliente estão em `GET /convites-clientes`), até 200, do mais novo para o mais antigo. `papeis_convidaveis` são os papéis que **quem pede** pode convidar: para o Operador e o token da conta, só o Colaborador (`Atendente`); para o Colaborador, a lista vem vazia (veja `docs/permissoes.md`).
+- Erros: `403 sem_permissao`.
+
+### POST /equipe/convites
+
+- Perfis: permissão `admin.equipe` **e** ser o Operador da conta (papel `Dono`) ou o token da conta. O Operador convida só **Colaborador** (papel `Atendente`). Não existem mais Gestor, Supervisor nem papéis criados pela conta (decisão 0022). Ninguém convida um Operador: o papel só muda por transferência.
+- Corpo: `email`, `cargo_ids` (lista com pelo menos um id de `GET /cargos`, até 100, sem repetir), `nome` (opcional na API; a tela exige) e `papel_id` (opcional; quem já integrava continua mandando, mas só vale o id do Colaborador. Sem ele, o convite é para Colaborador). A pessoa recebe esses cargos ao aceitar o convite.
+- Requisição:
+  ```
+  curl -X POST $BASE/equipe/convites -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{ "email": "joao@exemplo.com", "nome": "João Colaborador", "cargo_ids": ["0b1f0c52-0000-4000-8000-0000000000c1"] }'
+  ```
+- Resposta `201`:
+  ```json
+  { "id": "…", "email": "joao@exemplo.com", "nome": "João Colaborador", "expira_em": "2026-12-20T12:00:00.000Z", "criado_em": "…",
+    "cargos": [{ "id": "0b1f0c52-0000-4000-8000-0000000000c1", "nome": "Project Manager" }],
+    "papel": "Atendente", "papel_rotulo": "Colaborador", "situacao": "pendente",
+    "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true }
+  ```
+- Efeito: o link vale 7 dias e o token é guardado só como hash. **O link aparece só nesta resposta** (guarde-o só se for mandar por outro canal). O e-mail sai na hora pelo provedor do sistema (`EMAIL_PROVEDOR`), em HTML com a versão em texto puro (`compartilhado/emailConvite.js`); com o provedor desligado, `email_enviado` é `false` e quem convidou copia o link. Convites pendentes anteriores para o mesmo e-mail são revogados.
+- Erros: `400 validacao` (`email`, `papel_id` com id que não existe; `cargo_ids` ausente, que não é lista de ids, vazio ("Escolha pelo menos um cargo.") ou com cargo que não existe, está inativo ou é de outra conta ("Cargo não encontrado.")), `403 sem_permissao` (quem chama não é o Operador, papel Dono, ou mandou o `papel_id` do Operador: "O papel de Operador não é convidado: ele muda só por transferência."), `409 conflito` (a pessoa já é equipe ativa desta empresa), `409 equipe_em_outra_empresa` (já é equipe ativa de outra empresa).
+
+> Quebra de compatibilidade (17/12/2026): `cargo_ids` passou a ser obrigatório. A tela de Convites (Administração › Usuários e acessos, `Admin.jsx`) já envia `cargo_ids`: ela mostra as caixas de cargos e só habilita "Enviar convite" com pelo menos um cargo marcado. O convite do próprio Operador (painel da plataforma) não tem cargo. Decisão: `docs/decisoes/0019-cargos-carteira-e-pm.md`.
+
+> A confirmar: a revogação dos convites pendentes usa só o e-mail, na conta inteira. Convidar alguém para a equipe também revoga um convite de **cliente** pendente do mesmo e-mail na mesma conta. Não foi conferido se isso é intencional.
+
+### DELETE /equipe/convites/{id}
+
+- Perfis: permissão `admin.equipe`, e a mesma regra de convidar (só o Operador ou o token da conta; o convite é sempre de Colaborador).
+- Requisição: `curl -X DELETE $BASE/equipe/convites/<id> -H "Authorization: Bearer $TOKEN"`
+- Resposta `204`. O convite fica com `revogado_em` preenchido (não é apagado).
+- Erros: `403 sem_permissao`, `404 nao_encontrado` (não existe, de outra conta, de cliente, já aceito ou já revogado).
+
+### POST /equipe/{id}/desvincular
+
+- Perfis: permissão `admin.equipe` e ser o Operador (ou o token da conta). O Operador desvincula os colaboradores. O Colaborador recebe `403`. Ninguém desvincula a si mesmo, e o Operador nunca é desvinculado.
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/equipe/<id>/desvincular -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "id": "…", "ativo": false }`
+- Efeito: o vínculo vira `ativo = false`, o status vira `offline` e a pausa aberta é fechada. A pessoa fica livre para entrar na equipe de outra empresa. Repetir a chamada não dá erro.
+- Erros: `403 sem_permissao` (quem chama não é o Operador), `404 nao_encontrado` (id de cliente ou inexistente), `409 dono_protegido`, `409 conflito` (desvincular a si mesmo).
+
+> A confirmar: a desvinculação não tira a pessoa das filas (`fila_membros`) nem reatribui os chamados abertos dela. O código só desativa o vínculo.
+
+### POST /equipe/transferir-dono
+
+- Perfis: só o Operador (papel `Dono`) ou o token da conta.
+- Corpo: `usuario_id` (alguém ativo da equipe).
+- Requisição: `curl -X POST $BASE/equipe/transferir-dono -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "usuario_id": "3b7e0000-0000-4000-8000-000000000003" }'`
+- Resposta `200`: `{ "dono": { "id": "…", "nome": "Bia Operadora" } }`
+- Efeito: a pessoa escolhida vira Operador (papel `Dono`). O Operador anterior vira **Colaborador** (papel `Atendente`, perfil `atendente`), com os cargos que já tinha. Com o token da conta, serve para nomear o primeiro Operador de contas que já existiam sem ninguém no papel. A rota trava as linhas dos papéis Dono e Atendente (`for update`) durante a transferência: duas transferências ao mesmo tempo (por exemplo, clique duplo) entram na fila uma atrás da outra, e a conta não fica com dois Operadores.
+- Erros: `400 validacao` (`usuario_id`), `403 sem_permissao` (quem chama não é o Operador), `404 nao_encontrado` (a pessoa não é da equipe ativa), `409 conflito` (já é o Operador), `409 configuracao_incompleta` (a conta não tem os papéis Dono e Atendente).
+
+### GET /convites-clientes
+
+- Perfis: só o Operador (papel `Dono`) ou o token da conta.
+- Requisição: `curl $BASE/convites-clientes -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  {
+    "empresas": [{ "id": "…", "nome": "Padaria Exemplo", "ativa": true, "cnpj": "11222333000181", "situacao_cadastral": "ATIVA", "situacao": "regular", "clientes": 3 }],
+    "convites": [{ "id": "…", "email": "maria@exemplo.com", "nome": "Maria Cliente", "empresa_cliente_id": "…", "empresa": "Padaria Exemplo",
+                   "expira_em": "…", "aceito_em": null, "revogado_em": null, "criado_em": "…", "convidado_por": "Ana Operadora", "situacao": "pendente" }]
+  }
+  ```
+  `clientes` conta os clientes ativos da empresa. `situacao` da empresa é `regular`, `irregular` ou `null`; `situacao` do convite é `pendente`, `aceito`, `revogado` ou `vencido`. Até 300 convites, do mais novo para o mais antigo. Alimenta a tela Clientes › Acessos de clientes.
+- Erros: `403 sem_permissao`.
+
+### POST /convites-clientes
+
+- Perfis: só o Operador (papel `Dono`) ou o token da conta.
+- Corpo: `empresa_cliente_id`, `email` e `nome` (opcional na API; a tela exige).
+- Requisição: `curl -X POST $BASE/convites-clientes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "empresa_cliente_id": "5c2d0000-0000-4000-8000-000000000005", "email": "maria@exemplo.com", "nome": "Maria Cliente" }'`
+- Resposta `201`:
+  ```json
+  { "id": "…", "email": "maria@exemplo.com", "nome": "Maria Cliente", "empresa_cliente_id": "…", "expira_em": "2026-12-20T12:00:00.000Z", "criado_em": "…",
+    "empresa": "Padaria Exemplo", "situacao": "pendente",
+    "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true }
+  ```
+- Efeito: o link vale 7 dias e o token é guardado só como hash; o link aparece só nesta resposta. O e-mail sai na hora, em HTML e texto puro (`email_enviado`). Um convite pendente anterior do mesmo e-mail para a mesma empresa cliente é revogado. Quem aceita vira cliente **dessa empresa cliente** e vê só os chamados dela.
+- Bloqueio: com `bloquear_cnpj_irregular` ligado, não convida para empresa cliente com CNPJ irregular na Receita.
+- Erros: `400 validacao` (`email`, `empresa_cliente_id` ausente ou de empresa que não existe nesta conta), `403 sem_permissao`, `409 conflito` (a pessoa já tem acesso por essa empresa), `409 desativado` (empresa cliente inativa), `409 cnpj_irregular`.
+
+### DELETE /convites-clientes/{id}
+
+- Perfis: só o Operador (papel `Dono`) ou o token da conta.
+- Requisição: `curl -X DELETE $BASE/convites-clientes/<id> -H "Authorization: Bearer $TOKEN"`
+- Resposta `204`. O convite fica com `revogado_em` preenchido. Só revoga convite pendente: quem já aceitou continua com acesso.
+- Erros: `403 sem_permissao`, `404 nao_encontrado` (não existe, não é convite de cliente, já aceito ou já revogado).
+
+> Divergência do planejado: o login autônomo original (decisão 0015) tinha o código de acesso de cliente. Ele saiu em 13/12/2026 (decisão 0018). Deixaram de existir `POST /auth/cadastro/empresa`, `POST /auth/cadastro/cliente`, `POST /auth/confirmacao`, `POST /auth/codigo`, `POST /auth/codigo/consultar`, `GET /codigos-clientes`, `POST /codigos-clientes/empresas`, `POST` e `DELETE /empresas-clientes/{id}/codigo`, o resultado `precisa_codigo` e os erros `codigo_invalido` e `cnpj_diferente`. Chamadas a essas rotas respondem `404 nao_encontrado`. A tabela `codigos_clientes` continua no banco como histórico, sem acesso da API.

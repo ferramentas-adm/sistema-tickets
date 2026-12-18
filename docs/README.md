@@ -21,25 +21,26 @@ O que ainda não foi construído aparece como **Planejado**. Onde o código dife
 
 ## Por onde começar
 
-- Quer entender o produto: [funcionalidades.md](funcionalidades.md), depois [telas.md](telas.md). Para ver funcionando sem instalar nada, use a demonstração em HTML único (seção "Demonstração" de [telas.md](telas.md)).
+- Quer entender o produto: [funcionalidades.md](funcionalidades.md), depois [telas.md](telas.md). Para ver funcionando sem instalar nada, use a demonstração em HTML único (seção "Demonstração" de [telas/embutir-e-demonstracao.md](telas/embutir-e-demonstracao.md)).
 - Vai programar: [como-rodar.md](como-rodar.md) (a API sobe com `npm run dev`; veja também o que roda sem Supabase), depois [arquitetura.md](arquitetura.md) e [decisoes/](decisoes/).
-- Vai integrar outra plataforma (ex.: Silva Connect): [api.md](api.md) e a seção de embutir as telas em [telas.md](telas.md).
+- Vai integrar outra plataforma (ex.: Silva Connect): [api.md](api.md) e a seção de embutir as telas em [telas/embutir-e-demonstracao.md](telas/embutir-e-demonstracao.md).
 
 ## Documentos
 
 | Documento | Conteúdo |
 | --- | --- |
+| [contexto-do-projeto.md](contexto-do-projeto.md) | Histórico, datas, migrations aplicadas e detalhes de cada parte (saiu do `CLAUDE.md`) |
 | [ESCOPO_Sistema_de_Tickets.md](ESCOPO_Sistema_de_Tickets.md) | Especificação original aprovada (não é alterada; mudanças viram decisões) |
 | [funcionalidades.md](funcionalidades.md) | Funções por fase e o status de cada uma |
 | [arquitetura.md](arquitetura.md) | Como o sistema é montado: banco, API, jobs, e-mails, telas e monitoramento |
-| [modelo-de-dados.md](modelo-de-dados.md) | Tabelas, campos, índices e funções do banco |
-| [api.md](api.md) | Rotas, autenticação, permissões por rota, erros e limite de requisições |
+| [modelo-de-dados.md](modelo-de-dados.md) | Índice, regras gerais e tipos; as tabelas ficam em [modelo-de-dados/](modelo-de-dados/) |
+| [api.md](api.md) | Índice, convenções, erros e limite de requisições; as rotas ficam em [api/](api/) |
 | [sla.md](sla.md) | Níveis, prazos em horas úteis, pausa, alertas e encerramento automático |
 | [ciclo-de-vida.md](ciclo-de-vida.md) | Status do chamado e transições (manuais e automáticas) |
-| [telas.md](telas.md) | Telas do cliente, do Colaborador e do Operador, como embutir e a demonstração |
+| [telas.md](telas.md) | Índice e funcionamento geral; as telas ficam em [telas/](telas/) |
 | [permissoes.md](permissoes.md) | Perfis e o que cada um pode fazer |
 | [como-rodar.md](como-rodar.md) | Ambiente local, variáveis, testes, demonstração e deploy em homologação |
 | [escopo-integracao-silva-connect.html](escopo-integracao-silva-connect.html) ([PDF](escopo-integracao-silva-connect.pdf)) | Escopo, para validação, da integração com o Silva Connect: cliente na aba "Chamados" e no botão flutuante; time de suporte na Central de Suporte |
-| [CHANGELOG.md](CHANGELOG.md) | Histórico de mudanças e pendências |
+| [CHANGELOG.md](CHANGELOG.md) | Histórico de mudanças e pendências (até 14/12/2026: [changelog/](changelog/)) |
 | [decisoes/](decisoes/) | Registros de decisões (0001 a 0024) |
 | [memos/](memos/) | Memos de discovery aprovados (hoje: [login autônomo](memos/login-autonomo.md)) |
