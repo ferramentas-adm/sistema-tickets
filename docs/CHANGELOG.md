@@ -2,6 +2,8 @@
 
 ## [Não publicado]
 
+- Menu do time (18/12/2026, a pedido do usuário): o botão "Novo chamado" saiu da barra lateral de todo o time e fica só para o cliente, na tela Meus chamados (antes "Abrir chamado"). O grupo "Suporte" passa a ser Clientes, Contatos e Chamados, nesta ordem; "Gestão" fica com Relatórios. Só tela (`sistema/Shell.jsx`, `telas/cliente/MeusChamados.jsx`): a API continua aceitando chamado aberto pelo time, e a ficha do cliente mantém o atalho "Abrir chamado".
+
 - Chamados para todos os Encarregados (18/12/2026, a pedido do usuário). Alteração da decisão `docs/decisoes/0021-quem-responde-contatos-e-chamados.md` (seção "Alteração de 18/12/2026"). **Sem migration.** Mudança ainda sem commit. Documentado em `docs/permissoes.md`, `docs/api/chamados.md`, `docs/ciclo-de-vida.md`, `docs/telas/sistema-completo.md`, `docs/telas/time.md`, `docs/arquitetura.md`, `docs/contexto-do-projeto.md`, `docs/funcionalidades.md`, `docs/README.md`, `docs/como-rodar.md`, `docs/guia-integracao.html` e `CLAUDE.md`.
   - Regra: quem tem o cargo Encarregado vê, assume, responde, repassa e resolve **qualquer chamado da conta**, sem depender de carteira ou fila. A carteira e a fila seguem decidindo só para quem o chamado **novo** vai e quem é avisado. O Colaborador sem o cargo mantém a regra de antes (os dele e os sem responsável das filas e da carteira dele). O cliente só vê a empresa dele.
   - Código: `filtroVisibilidade` (`servidor/permissoes.js`) confere o cliente, depois o cargo (ou `chamados.ver_todos`) e só então fila e carteira. Saíram `exigirMeuOuDaFila` (`servidor/rotas/tickets.js`), `naCarteira` (`servidor/distribuicao.js`) e `ehMembroDaFila` (`servidor/permissoes.js`).

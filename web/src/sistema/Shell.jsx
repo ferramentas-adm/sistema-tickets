@@ -32,11 +32,11 @@ export const MENU = [
 ];
 
 // Distribuição do menu (mesmo desenho do menu do cliente): Início sozinho, o dia a dia do suporte, a gestão e,
-// no pé, o que se abre de vez em quando.
+// no pé, o que se abre de vez em quando. "Novo chamado" não fica aqui: é só do cliente, na tela Meus chamados.
 const GRUPOS_MENU = [
     { id: "inicio", itens: ["inicio"] },
-    { id: "suporte", rotulo: "Suporte", itens: ["chamados", "contatos", "chat"] },
-    { id: "gestao", rotulo: "Gestão", itens: ["clientes", "relatorios"] },
+    { id: "suporte", rotulo: "Suporte", itens: ["clientes", "contatos", "chamados", "chat"] },
+    { id: "gestao", rotulo: "Gestão", itens: ["relatorios"] },
 ];
 const ITENS_PE = ["artigos", "admin"];
 
@@ -154,9 +154,6 @@ export function Shell({ children }) {
             <NomeEmpresa nome={nomeConta} razaoSocial={me.conta.razao_social}/>
           </span>
         </div>
-        <button type="button" className="botao-novo" onClick={() => abrir({ nome: "abrir" })}>
-          <Icone nome="mais"/> Novo chamado
-        </button>
         <nav className="menu-areas" aria-label="Áreas">
           {GRUPOS_MENU.map((grupo) => ({ ...grupo, itens: itensDe(grupo.itens) })).filter((grupo) => grupo.itens.length).map((grupo) => (<div key={grupo.id} className="menu-areas-grupo">
               {grupo.rotulo && <span className="menu-areas-rotulo" id={`menu-${grupo.id}`}>{grupo.rotulo}</span>}

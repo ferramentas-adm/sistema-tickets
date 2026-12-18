@@ -177,7 +177,7 @@
 /* ================================================================ estrutura do time: menu lateral preto */
 .suporte .sistema { background: var(--cd-surface); grid-template-columns: 256px minmax(0, 1fr); }
 /* Lateral do time (Shell.jsx) e do cliente (ShellCliente.jsx): marca no alto, áreas em grupos e, no pé, o que se abre de vez em quando.
-   O verde-limão cheio marca um lugar só: onde a pessoa está. Ícone parado fica neutro; "Novo chamado" é contorno.
+   O verde-limão cheio marca um lugar só: onde a pessoa está. Ícone parado fica neutro.
    Ritmo: 2px entre itens do mesmo grupo, 24px entre grupos. */
 .suporte .lateral-menu { background: var(--cd-black); color: var(--cd-neutral); padding: 22px 12px 12px; gap: 0; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .2) transparent; }
 .suporte .lateral-menu :focus-visible { outline-color: var(--cd-lime); }
@@ -185,11 +185,6 @@
 .suporte .marca-conta { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 20px; color: var(--cd-neutral); min-width: 0; }
 .suporte .marca-conta > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suporte .marca-conta img { border-radius: 4px; }
-.suporte .botao-novo { flex: none; justify-content: flex-start; min-height: 44px; margin-bottom: 20px; padding: 9px 13px; gap: 12px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 8px; background: transparent; color: var(--cd-ink-on-black); font-size: 15px; font-weight: 600; transition: background-color .15s ease-out, border-color .15s ease-out, color .15s ease-out; }
-.suporte .botao-novo svg { color: var(--cd-lime); flex: none; }
-.suporte .botao-novo:hover { background: var(--cd-lime); border-color: var(--cd-lime); color: var(--cd-ink); filter: none; }
-.suporte .botao-novo:hover svg { color: var(--cd-ink); }
-.suporte .botao-novo:active { background: var(--cd-lime-hover); border-color: var(--cd-lime-hover); }
 .suporte .menu-areas { display: flex; flex-direction: column; gap: 24px; }
 .suporte .menu-areas-grupo { display: flex; flex-direction: column; gap: 6px; }
 .suporte .menu-areas-rotulo { padding: 0 14px; font-family: var(--cd-titulo); font-size: 12px; line-height: 16px; font-weight: 600; color: var(--cd-neutral); }

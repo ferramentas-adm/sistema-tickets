@@ -10,7 +10,7 @@ Desde 14/12/2026 a área do cliente final tem **menu lateral** (`web/src/telas/c
 | --- | --- | --- |
 | Início | `inicio` (`InicioCliente.jsx`) | Boas-vindas com o nome de usuário da empresa cliente (definido pelo Operador; sem ele, a razão social) e a razão social embaixo, mais atalhos para as outras seções |
 | Solicitar serviço | `servico` (`TelasGenericas.jsx`) | Tela genérica por enquanto: "Em breve você vai poder solicitar serviços por aqui." Pedido do usuário em 14/12/2026 |
-| Solicitar chamado | `meus`, `abrir` e `detalhe` | Os chamados que já existiam: Meus chamados, Abrir chamado e Detalhe do chamado (abaixo). O item fica ativo nas três telas |
+| Solicitar chamado | `meus`, `abrir` e `detalhe` | Os chamados que já existiam: Meus chamados (com o botão "Novo chamado", que desde 18/12/2026 só o cliente tem), Abrir chamado e Detalhe do chamado (abaixo). O item fica ativo nas três telas |
 | Contatos | `contatos` (`ContatosCliente.jsx`) | Aparece quando o módulo `contatos` está na lista de `GET /me` (`moduloLigado`; na demonstração, sempre). Fica no grupo "Pedidos", depois de Solicitar chamado. Desde 18/12/2026 usa a API de Contatos também no sistema real. Veja "Contatos do cliente" |
 | Meus documentos | `documentos` (`MeusDocumentos.jsx`) | As pastas da empresa cliente e os arquivos de cada uma (veja abaixo) |
 | FAQ | `central` (`CentralAjuda.jsx`) | A Central de ajuda (abaixo), com o nome de FAQ no menu |

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { consulta } from "../../api/cliente";
 import { Cabecalho, Carregando, EtiquetaStatus, MensagemErro } from "../../componentes/comuns";
 import { useCarregar, useSuporte } from "../../contexto";
+import { Icone } from "../../sistema/icones";
 import { relativo } from "../../util/formato";
 
 export function MeusChamados() {
@@ -15,7 +16,7 @@ export function MeusChamados() {
 
     return (<div className="tela">
       <Cabecalho titulo="Meus chamados" aoVoltar={voltar}>
-        <button type="button" className="botao-principal" onClick={() => ir({ nome: "abrir" })}>Abrir chamado</button>
+        <button type="button" className="botao-principal" onClick={() => ir({ nome: "abrir" })}><Icone nome="mais"/> Novo chamado</button>
       </Cabecalho>
       <div className="abas" role="tablist" aria-label="Filtro">
         {["abertos", "fechados"].map((s) => (<button key={s} type="button" role="tab" aria-selected={situacao === s} onClick={() => { setSituacao(s); setPagina(1); }}>

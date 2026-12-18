@@ -113,7 +113,7 @@ O h1 era 32/40 no design original e passou para 40/48 no passe "bolder" de 13/12
 - **Forma orgânica decorativa** (verde-limão ou verde-sálvia): só nas telas de entrada (login).
 - **Telas de entrada, layout dividido (aplicado, 13/12/2026):** `PainelMarca` (`web/src/publico/comum.jsx`) é um painel preto com canto de 28px e a mancha verde-limão orgânica (240 x 220 px) no canto superior direito. Mostra a frase "Cada chamado com dono, prazo e histórico." e o card do número-chave (`.cd-card-chave`) com os prazos 24h, 48h e 72h, que saem em verde-limão com 40px. À direita fica o formulário, sem moldura de cartão. Abaixo de 960px, uma coluna só, com o painel compacto. Estilos `.publico-dividido`, `.publico-painel`, `.publico-painel-frase`, `.publico-painel-prazos` e `.publico-coluna-form` em `web/src/publico/publico.css`.
 - **Layout das telas internas (aplicado):**
-  - barra lateral fixa preta (`#0D0D0D`) com o logo e o menu, igual para o time e o cliente: áreas em grupos com rótulo, pé separado por uma linha, itens de 44px com canto de 8px. O verde-limão cheio marca só o item da tela atual; ícone parado fica em neutral e "Novo chamado" é um botão de contorno, que fica verde-limão ao passar o mouse (16/12/2026);
+  - barra lateral fixa preta (`#0D0D0D`) com o logo e o menu, igual para o time e o cliente: áreas em grupos com rótulo, pé separado por uma linha, itens de 44px com canto de 8px. O verde-limão cheio marca só o item da tela atual; ícone parado fica em neutral (16/12/2026). Não há botão de ação na barra: "Novo chamado" é só do cliente, na tela Meus chamados (18/12/2026);
   - item ativo em verde-limão com texto preto;
   - área de trabalho branca;
   - no celular, a barra lateral vira um menu.
