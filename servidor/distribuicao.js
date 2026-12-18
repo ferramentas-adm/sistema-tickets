@@ -61,13 +61,6 @@ async function daCarteira(tx, empresaId) {
     where cc.empresa_cliente_id = ${empresaId} and tickets.responde_chamados(u.id)`).map(pessoa);
 }
 
-/** A pessoa está na carteira da empresa? */
-export async function naCarteira(tx, usuarioId, empresaId) {
-    const [x] = await tx `
-    select 1 from tickets.carteira_clientes where empresa_cliente_id = ${empresaId} and usuario_id = ${usuarioId}`;
-    return !!x;
-}
-
 /**
  * Tenta dar um responsável ao chamado (que precisa estar aberto e sem responsável).
  * Devolve o id escolhido ou null (ninguém na carteira e, na fila, distribuição desligada ou ninguém pode receber agora).

@@ -228,6 +228,8 @@ Colaboradores que atendem cada empresa cliente (um ou mais).
 
 Chave primária `(empresa_cliente_id, usuario_id)`. Índice `carteira_clientes_usuario_idx (conta_id, usuario_id)`. Permissão: `select, insert, delete`.
 
+> Desde 18/12/2026 (decisão 0026) cada empresa tem no máximo uma PM: a pessoa da carteira com o cargo Project Manager (`tickets.pms_da_empresa`). A regra roda na API (`servidor/pmDaEmpresa.js`, `409 pm_unica`); o banco **não** impede duas PMs na mesma carteira. A troca de PM fica em `empresas_eventos` (veja `docs/modelo-de-dados/contas-e-configuracao.md`).
+
 ### Gatilhos e funções de cargos e carteira
 
 | Item | O que faz |

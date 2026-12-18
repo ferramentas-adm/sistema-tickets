@@ -174,9 +174,26 @@ test("quem administra passa o chamado, mas só para quem responde", async () => 
   assert.equal((await atribuir(id, g.operador.token, g.resp.id)).corpo.responsavel.id, g.resp.id);
   assert.equal((await api("POST", `/tickets/${id}/assumir`, g.resp.token)).corpo.status, "em_atendimento");
   assert.equal((await api("POST", `/tickets/${id}/mensagens`, g.resp.token, { corpo: "Já estou vendo." })).status, 201);
-  // Sem carteira e sem fila em comum, outro Responsável não vê o chamado que já tem dono.
-  assert.equal((await api("GET", `/tickets/${id}`, g.aud.token)).status, 404);
   assert.equal((await atribuir(id, g.resp.token, g.aud.id)).corpo.responsavel.id, g.aud.id, "quem responde repassa a quem também responde");
+});
+
+test("todo Encarregado vê, assume, responde e resolve qualquer chamado, sem carteira e sem fila", async () => {
+  await carteira(g.empresaB, []);
+  const { id } = await abrir(g.cliB.token, "De outro Encarregado");
+  assert.equal((await atribuir(id, g.operador.token, g.resp.id)).corpo.responsavel.id, g.resp.id);
+  const visto = await ver(id, g.aud.token);
+  assert.equal(visto.pode_responder, true);
+  assert.equal(visto.pode_designar, true);
+  const lista = await api("GET", `/tickets?busca=${encodeURIComponent("De outro Encarregado")}`, g.aud.token);
+  assert.ok(lista.corpo.dados.some((t) => t.id === id), "aparece na lista");
+  assert.equal((await api("POST", `/tickets/${id}/mensagens`, g.aud.token, { corpo: "Posso ajudar por aqui." })).status, 201, "responde sem ser o responsável");
+  const assumido = await api("POST", `/tickets/${id}/assumir`, g.aud.token);
+  assert.equal(assumido.status, 200, JSON.stringify(assumido.corpo));
+  assert.equal(assumido.corpo.responsavel.id, g.aud.id);
+  assert.equal((await api("POST", `/tickets/${id}/resolver`, g.aud.token, { mensagem: "Resolvido, pode conferir." })).corpo.status, "resolvido");
+  // Sem o cargo, vale a regra de antes; o cliente continua só na empresa dele.
+  for (const quem of [g.pm, g.fora, g.cliA])
+    assert.equal((await api("GET", `/tickets/${id}`, quem.token)).status, 404);
 });
 
 test("o chamado novo chega em quem cuida do cliente, mesmo com a distribuição desligada", async () => {

@@ -18,7 +18,7 @@ Stack: JavaScript (ESM) e JSX, **sem TypeScript**. Node + Express em `servidor/`
 
 - **Papéis:** Operador (`Dono` no banco) faz a gestão; Colaborador (`Atendente`) trabalha pelos cargos. Não há outros. Todos entram por convite.
 - **Cargos:** Project Manager, Auditoria, TI e Analista de CRM respondem só contatos; Encarregado, só chamados.
-- **Carteira:** quem atende cada empresa cliente; só o Operador define. O contato chega na PM do cliente; ela e o Operador respondem e transferem. O chamado chega no Encarregado.
+- **Carteira:** quem atende cada empresa cliente; só o Operador define. Uma PM por empresa. O contato chega na PM do cliente; ela e o Operador respondem e transferem. O chamado novo chega no Encarregado da carteira ou da fila; todo Encarregado vê e age em qualquer chamado da conta.
 - **Níveis e SLA** (horas úteis): Básico (N1) 24h, Intermediário (N2) 48h, Avançado (N3) 72h. Nas telas, só os nomes.
 - **Status:** Novo → Em atendimento ⇄ Aguardando cliente (pausa o SLA) → Resolvido → Fechado. Resolvido pode ser reaberto.
 

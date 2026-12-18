@@ -37,7 +37,7 @@ O que **ainda não** existe:
 
 > Correção (17/12/2026): `Fila.jsx`, `DetalheTime.jsx` (mostra "Sem categoria") e `DetalheCliente.jsx` agora conferem se a categoria é nula, então um chamado aberto pela API sem categoria (`categoria: null`) não deixa mais a tela em branco. O botão "Abrir novo chamado" do cliente também usa `categoria?.id`. A tela de abrir chamado ainda exige categoria.
 
-> A confirmar: a demonstração (`web/src/demo/apiDemo.js`) tem os cargos e a regra de quem responde chamados (`responde`, `pode_responder`, `pode_designar`, `designaveis`), mas **não tem carteira de clientes**: `na_carteira` é sempre falso e a visibilidade do atendente só usa as filas.
+> Atualização de 18/12/2026: a demonstração (`web/src/demo/apiDemo.js`) tem os cargos e a regra de quem responde chamados (`responde`, `pode_responder`, `pode_designar`, `designaveis`) e agora lê a carteira (`estado.sistema.carteira`) para `na_carteira` e para a visibilidade de quem não tem o cargo. Quem tem o cargo Encarregado vê todos os chamados, como na API (decisão 0021). Na tela Chamados o Encarregado tem as abas "Meus chamados", "Sem responsável" e "Todos" (`Fila.jsx`).
 
 ## Tela do gestor: Configurações
 

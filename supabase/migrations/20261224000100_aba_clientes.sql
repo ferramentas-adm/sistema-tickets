@@ -3,7 +3,7 @@
 -- 2. Histórico da empresa (troca de PM e itens do checklist): a API só insere e lê.
 -- 3. Checklist de entrada: só os itens que a pessoa marca; os outros a API calcula na hora.
 -- 4. Aviso no sino com texto pronto (a mensagem de boas-vindas).
--- Uma PM por empresa: a regra fica na API (servidor/rotas/cargos.js); a PM continua vindo da carteira e do cargo.
+-- Uma PM por empresa: a regra fica na API (servidor/pmDaEmpresa.js); a PM continua vindo da carteira e do cargo.
 
 -- ---------------------------------------------------------------- informações do time
 

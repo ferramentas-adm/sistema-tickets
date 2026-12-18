@@ -47,7 +47,7 @@ Desde 17/12/2026 (migration `20261217000100_cargos_e_carteira.sql`, código em `
   { "id": "3b7e0000-0000-4000-8000-000000000003",
     "cargos": [{ "id": "0b1f0c52-0000-4000-8000-0000000000c1", "nome": "Project Manager" }, { "id": "0b1f0c52-0000-4000-8000-0000000000c3", "nome": "TI" }] }
   ```
-- Erros: `400 validacao` (campo `cargo_ids`: não é lista de ids, vazia ("Escolha pelo menos um cargo."), ou com cargo que não existe, está inativo ou é de outra conta), `403 sem_permissao` (quem chama não é o Operador), `404 nao_encontrado` (a pessoa não existe, é de outra conta, é cliente ou está inativa).
+- Erros: `400 validacao` (campo `cargo_ids`: não é lista de ids, vazia ("Escolha pelo menos um cargo."), ou com cargo que não existe, está inativo ou é de outra conta), `403 sem_permissao` (quem chama não é o Operador), `404 nao_encontrado` (a pessoa não existe, é de outra conta, é cliente ou está inativa), `409 pm_unica` (desde 18/12/2026: a pessoa ganharia o cargo Project Manager e está na carteira de uma empresa que já tem outra PM; a mensagem diz qual empresa).
 
 ### GET /empresas-clientes/{id}/atendentes
 
@@ -72,7 +72,9 @@ Desde 17/12/2026 (migration `20261217000100_cargos_e_carteira.sql`, código em `
     -d '{ "usuario_ids": ["3b7e0000-0000-4000-8000-000000000003"] }'
   ```
 - Resposta `200`: `{ "dados": [ … ] }`, a carteira nova, no mesmo formato do `GET`.
-- Erros: `400 validacao` (campo `usuario_ids`: não é lista de ids, ou com pessoa inexistente, de outra conta, cliente ou inativa: "Escolha só pessoas ativas da equipe."), `403 sem_permissao`, `404 nao_encontrado` (empresa).
+- Erros: `400 validacao` (campo `usuario_ids`: não é lista de ids, ou com pessoa inexistente, de outra conta, cliente ou inativa: "Escolha só pessoas ativas da equipe."), `403 sem_permissao`, `404 nao_encontrado` (empresa), `409 pm_unica` (desde 18/12/2026: a lista deixaria a empresa com duas pessoas que têm o cargo Project Manager e uma delas é nova na carteira; a mensagem é "<empresa> só pode ter uma PM. Troque a PM na aba Clientes."). Para trocar a PM sem mexer no resto da carteira, use `PUT /empresas-clientes/{id}/pm` (`docs/api/clientes-e-cnpj.md`, seção "Aba Clientes").
+
+> Atualização de 18/12/2026 (decisão 0026): cada empresa cliente tem no máximo uma PM. Uma carteira antiga com duas PMs pode diminuir aos poucos (tirar uma PM é aceito); receber outra, não. Qualquer troca de PM por estas duas rotas (ou pelo cargo) grava o histórico da empresa e, na primeira vez que a empresa tem PM e alguém do cliente com acesso, manda as boas-vindas "Sua PM é ..." ao cliente. A regra roda na API (`servidor/pmDaEmpresa.js`); o banco não a confere. A migration `20261224000100_aba_clientes.sql` **não foi aplicada na homologação**: até lá, trocar a PM falha por falta de `empresas_eventos`.
 
 > Atenção: quem sai da equipe (desativado, desvinculado ou que virou cliente) perde os cargos e sai de todas as carteiras, por gatilho no banco, na mesma transação.
 

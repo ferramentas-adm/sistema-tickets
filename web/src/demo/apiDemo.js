@@ -355,11 +355,10 @@ function visivel(u, t) {
         return true;
     if (u.perfil === "cliente")
         return t.empresa_cliente_id === u.empresa_cliente_id;
-    // Atendente sem "ver todos": os dele, os sem responsável das filas dele e, se ele responde chamados, os sem
-    // responsável das filas em que ninguém responde (igual à API; a demonstração não tem carteira de clientes).
-    if (permissoesDe(estado.sistema, u).permissoes.includes("chamados.ver_todos"))
+    // Quem responde chamados (cargo Encarregado) vê todos; sem o cargo, os dele e os sem responsável das filas e da carteira dele (igual à API).
+    if (respondeChamados(u) || permissoesDe(estado.sistema, u).permissoes.includes("chamados.ver_todos"))
         return true;
-    return t.responsavel_id === u.id || (!t.responsavel_id && (membro(u.id, t.fila_id) || (respondeChamados(u) && !respondemNaFila(t.fila_id).length)));
+    return t.responsavel_id === u.id || (!t.responsavel_id && (membro(u.id, t.fila_id) || !!estado.sistema.carteira[t.empresa_cliente_id]?.includes(u.id)));
 }
 function ticket(u, tid) {
     const t = estado.tickets.find((x) => x.id === tid);
@@ -406,7 +405,7 @@ function detalhe(u, t) {
     const pode_responder = respondeChamados(u);
     const pode_designar = ABERTOS.includes(t.status) && (u.perfil !== "atendente" || pode_responder);
     const designaveis = !pode_designar ? [] : estado.usuarios.filter(respondeChamados)
-        .map((x) => ({ id: x.id, nome: x.nome, na_carteira: false, cargos: cargosDe(estado.sistema, x.id).map((g) => g.nome) })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+        .map((x) => ({ id: x.id, nome: x.nome, na_carteira: !!estado.sistema.carteira[t.empresa_cliente_id]?.includes(x.id), cargos: cargosDe(estado.sistema, x.id).map((g) => g.nome) })).sort((a, b) => Number(b.na_carteira) - Number(a.na_carteira) || a.nome.localeCompare(b.nome, "pt-BR"));
     return { ...base, eventos, pode_responder, pode_designar, designaveis };
 }
 
@@ -542,12 +541,6 @@ function exigirRespondeChamados(u, m = "Só quem tem o cargo Encarregado respond
     if (!respondeChamados(u))
         throw semPermissao(m);
 }
-/** Atendente só mexe no chamado de outra pessoa se for da fila do chamado. */
-function exigirMeuOuDaFila(u, t) {
-    if (u.perfil === "atendente" && t.responsavel_id && t.responsavel_id !== u.id && !membro(u.id, t.fila_id))
-        throw semPermissao("Este chamado não é da sua fila nem da sua carteira de clientes.");
-}
-
 function atribuir(u, t, novo) {
     if (!ABERTOS.includes(t.status))
         throw transicao("Só é possível atribuir chamados abertos.");
@@ -555,7 +548,6 @@ function atribuir(u, t, novo) {
         if (!respondeChamados(estado.usuarios.find((x) => x.id === novo)))
             throw invalido("responsavel_id", "Escolha alguém ativo da equipe com o cargo Encarregado.");
     }
-    exigirMeuOuDaFila(u, t);
     evento(t, u.id, "responsavel", t.responsavel_id, novo);
     t.responsavel_id = novo;
     notificar(novo, t, "atribuido", u.id);
@@ -570,7 +562,6 @@ function acaoTicket(u, t, acao, c) {
             exigirRespondeChamados(u, "Só quem tem o cargo Encarregado assume chamados.");
             if (!ABERTOS.includes(t.status))
                 throw transicao("Só é possível assumir chamados abertos.");
-            exigirMeuOuDaFila(u, t);
             if (t.responsavel_id !== u.id) {
                 evento(t, u.id, "responsavel", t.responsavel_id, u.id);
                 t.responsavel_id = u.id;

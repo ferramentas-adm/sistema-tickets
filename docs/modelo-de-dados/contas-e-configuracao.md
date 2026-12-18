@@ -57,11 +57,60 @@ Empresas atendidas pela conta.
 | responsavel_nome, responsavel_email, responsavel_telefone | text | Contato do responsável **do lado do cliente**, digitado (nas telas, "Contato do cliente") |
 | colaborador_responsavel_id | uuid | FK composta `(conta_id, colaborador_responsavel_id)` para `usuarios`, `on delete set null`. Pessoa **da equipe** que sobe e organiza os documentos da empresa (Meus documentos). Opcional. Nome diferente de propósito, para não confundir com `responsavel_*` |
 | convite_aceito_em | timestamptz | Quando a primeira pessoa da empresa aceitou o convite. O gatilho `convites_equipe_marcar_empresa` preenche no aceite e nunca sobrescreve. A migration preencheu as empresas que já tinham convite aceito |
-| ficha_vista_em | timestamptz | Quando o Operador abriu a ficha depois do aceite (tira a etiqueta "Novo"). A migration preencheu as empresas antigas com a hora da migration |
+| ficha_vista_em | timestamptz | Quando o Operador abriu a ficha depois do aceite (tira a etiqueta "Novo"). A migration preencheu as empresas antigas com a hora da migration. Desde a aba Clientes, `GET /empresas-clientes/{id}/ficha` grava este campo quando o Operador abre a ficha |
+| produto | text | "Informações do time" (migration `20261224000100_aba_clientes.sql`, decisão 0026). `terceirizacao_comercial` ou `terceirizacao_marketing`. Check. Opcional |
+| funcao_contratada | text | `sdr`, `closer` ou `vendedor`. Check. Opcional |
+| contrato_inicio_em, contrato_renovacao_em | date | Início e renovação do contrato. A restrição `empresas_clientes_contrato_datas` exige renovação igual ou depois do início. Opcionais |
+| whatsapp_comercial | text | Até 40 caracteres. Opcional |
+| link_grupo_projeto | text | Até 500 caracteres. A API só aceita endereço `http://` ou `https://` |
+| canal_preferido | text | `whatsapp`, `email`, `ligacao` ou `reuniao`. Check. Opcional. Entra na frase de boas-vindas |
+| horario_preferido | text | Até 120 caracteres |
+| cadencia_contato_dias | integer | Não nulo, padrão 7, de 1 a 90. De quantos em quantos dias o time fala com o cliente; base da situação Em dia, Atenção ou Em risco |
+| proxima_reuniao_em | timestamptz | Opcional |
+| anotacoes_internas | text | Até 5000 caracteres. Nunca vai para o perfil cliente |
+| boas_vindas_enviadas_em | timestamptz | Quando o cliente recebeu "Sua PM é ...". Vai uma vez por empresa |
 
-> A confirmar: nenhuma rota grava `ficha_vista_em` ainda, e nenhuma tela mostra a etiqueta "Novo". Isso fica para a aba Clientes (Parte 2).
+> Atenção: a migration `20261224000100_aba_clientes.sql` **não foi aplicada na homologação**; espera ordem do usuário. Teste pgTAP: `supabase/tests/database/15_aba_clientes.test.sql` (17 testes planejados; não rodei ao documentar).
+
+> Divergência do planejado: a etiqueta "Novo" e a gravação de `ficha_vista_em`, que a decisão 0025 deixou para a aba Clientes, estão prontas: a tela mostra "Novo" quando a empresa aceitou o convite e ainda não tem PM nem ficha vista.
 
 Únicos: `(conta_id, id_externo)`, `(conta_id, id)` e o índice único parcial `empresas_clientes_cnpj_unico (conta_id, cnpj)` onde `cnpj` não é nulo: **o CNPJ é único por conta**. Repetir na mesma conta dá `23505`, traduzido em `409 cnpj_ja_cadastrado`. Empresas clientes de contas diferentes podem ter o mesmo CNPJ.
+
+### empresas_eventos
+
+Histórico da empresa cliente: troca de PM e item do checklist marcado ou desmarcado. Migration `20261224000100_aba_clientes.sql`. Só inserção e leitura. A ficha da aba Clientes mostra tudo na linha do tempo.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK, `gen_random_uuid()` |
+| conta_id | uuid | FK `contas` |
+| empresa_cliente_id | uuid | FK composta `(conta_id, empresa_cliente_id)` para `empresas_clientes` |
+| tipo | text | `pm` ou `checklist`. Check |
+| autor_id | uuid | FK composta para `usuarios`. Nulo = token da conta |
+| de_id, para_id | uuid | FK compostas para `usuarios`. Troca de PM: de quem para quem (nulo = sem PM) |
+| item | text | Checklist: qual item |
+| feito | boolean | Checklist: marcado (`true`) ou desmarcado (`false`) |
+| criado_em | timestamptz | `clock_timestamp()` |
+
+Checks: `tipo = 'pm'` se e só se `de_id` ou `para_id` não é nulo; `tipo = 'checklist'` se e só se `item` e `feito` não são nulos. Índice `empresas_eventos_empresa_idx (conta_id, empresa_cliente_id, criado_em desc)`. Permissão: `select, insert` (alterar ou apagar dá `42501`). RLS `isolamento_conta`.
+
+> Divergência do planejado: `empresas_eventos` não tem `atualizado_em` (é registro) nem `unique (conta_id, id)`, porque nenhuma outra tabela aponta para ela.
+
+### empresas_checklist
+
+Itens do checklist de entrada que a pessoa marca (PM ou Operador). Os itens que o sistema calcula (`convite_aceito`, `cnpj_conferido` e `pm_definida`) não têm linha aqui.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| conta_id | uuid | FK `contas` |
+| empresa_cliente_id | uuid | FK composta `(conta_id, empresa_cliente_id)` para `empresas_clientes` |
+| item | text | `reuniao_boas_vindas`, `whatsapp_conectado` ou `primeiro_relatorio`. Check |
+| feito_por_id | uuid | FK composta para `usuarios`. Nulo = token da conta |
+| feito_em | timestamptz | Padrão `now()` |
+
+Chave primária `(empresa_cliente_id, item)`. Desmarcar apaga a linha (o histórico fica em `empresas_eventos`). Permissão: `select, insert, delete`. RLS `isolamento_conta`.
+
+> Divergência do planejado: `empresas_checklist` não tem `id` próprio, `criado_em`, `atualizado_em` nem `unique (conta_id, id)`; a chave é o par empresa e item. Tem `conta_id`.
 
 ### usuarios
 

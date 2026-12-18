@@ -16,7 +16,7 @@ As transições manuais estão na API (etapa 4) e as automáticas no job de SLA 
 
 | De | Para | Quem | Como |
 | --- | --- | --- | --- |
-| Novo | Em atendimento | Time | `PATCH /tickets/{id}` com `status`, ou `POST .../assumir` (só quem tem cargo de chamados; o atendente, se o chamado é dele, está sem responsável, ou é da fila ou da carteira do cliente; ou o Operador com o cargo) |
+| Novo | Em atendimento | Time | `PATCH /tickets/{id}` com `status`, ou `POST .../assumir` (só quem tem cargo de chamados, em qualquer chamado aberto que vê, mesmo com outro responsável; o Operador também só com o cargo) |
 | Novo | Em atendimento | Time | Primeira resposta pública do time (gatilho `primeira_resposta`) |
 | Em atendimento | Aguardando cliente | Time | `PATCH` com `status`, ou mensagem pública com `aguardar_cliente: true`. O SLA pausa |
 | Aguardando cliente | Em atendimento | Cliente | Cliente responde em `POST .../mensagens` (gatilho `mensagem_cliente`). O SLA retoma |

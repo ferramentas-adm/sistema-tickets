@@ -342,6 +342,92 @@ Objetos devolvidos:
 
 > Verificação (14/12/2026): `npm run test:unit` 92/92 (14 testes em `tests/unit/documentos.test.js`). pgTAP `09_documentos.test.sql` (27 testes) na homologação: 138/138 no total, rodando a migration dentro de uma transação desfeita, antes da aplicação definitiva. `tests/api/documentos.test.mjs` contra a homologação: o teste principal (modelo, envio, isolamento, lixeira, apagar de vez e eventos) passou. A recusa do token da conta deu `401` na homologação, porque o token de teste só existe no banco local: a recusa `403` não foi provada lá. O resto da suíte de API e os testes no Docker local não rodaram (falta de memória).
 
+## Aba Clientes
+
+Desde 18/12/2026 (decisão `docs/decisoes/0026-aba-clientes-e-uma-pm-por-empresa.md`; código em `servidor/rotas/clientes.js` e `servidor/pmDaEmpresa.js`; contas puras em `compartilhado/clientes.js` e `compartilhado/saudeCliente.js`). A tela Clientes mostra uma linha por empresa cliente, com a PM, o cadastro e a situação, e abre a ficha numa gaveta. As cinco rotas abaixo servem essa tela. O cliente (perfil `cliente`) recebe `403` em todas.
+
+> Atenção: a migration `20261224000100_aba_clientes.sql` **não foi aplicada na homologação**; espera ordem do usuário. Sem ela, estas rotas falham na API ligada à homologação (as colunas e tabelas não existem lá).
+
+Regras que valem para as cinco:
+
+- **Uma PM por empresa.** A PM é quem está na carteira da empresa e tem o cargo Project Manager. A tela mostra uma só. Quem dá a segunda PM à empresa (pela carteira ou pelo cargo) recebe `409 pm_unica`; veja "PUT /empresas-clientes/{id}/atendentes" em `docs/api/cargos-e-carteira.md`.
+- **Situação do cliente** (`situacao` e `motivos`): `em_dia`, `atencao`, `em_risco` ou `inativa` (empresa desativada). Em risco: chamado com prazo vencido, ou o dobro da cadência de contato sem falar com o cliente. Atenção: sem PM, cadastro abaixo de 70% ou cadência passada. `motivos` diz o porquê em texto. O convite que ainda não virou empresa vem com `situacao: "convite"`.
+- **Cadastro** (`cadastro_pct`): percentual de 14 campos preenchidos (CNPJ, dados da Receita, nome, e-mail e telefone do contato, produto, função contratada, início e renovação do contrato, WhatsApp comercial, link do grupo, canal e horário preferidos e próxima reunião).
+
+### GET /empresas-clientes/painel
+
+- Perfis: o time com `clientes.ver` (Colaborador com a permissão, Operador e token da conta). Cliente: `403`.
+- Parâmetros (todos opcionais): `aba` (`todos`, `carteira` [as empresas em que quem pede está na carteira], `novos`, `sem_pm`, `convite_pendente`), `indicador` (`aceitaram`, `sem_pm`, `atencao`, `convite_pendente`, `ativos`), `busca` (empresa, razão social, CNPJ com ou sem máscara, nome ou e-mail do contato), `pm_id` (id da PM ou `sem`), `produto` (`terceirizacao_comercial` ou `terceirizacao_marketing`), `situacao` (`em_dia`, `atencao`, `em_risco` ou `inativa`), `ordenar` (`aceite`, o padrão, `sem_contato`, `nome` ou `-nome`), `pagina` e `por_pagina`.
+- Requisição: `curl "$BASE/empresas-clientes/painel?aba=sem_pm&ordenar=nome" -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`:
+  ```json
+  { "dados": [{
+      "id": "c1500000-0000-4000-8000-0000000000e1", "tipo": "empresa", "nome": "Padaria Exemplo", "razao_social": "PADARIA EXEMPLO LTDA", "cnpj": "11222333000181",
+      "ativa": true, "novo": true, "contato": { "nome": "Maria Souza", "email": "maria@exemplo.com" },
+      "pm": null, "encarregados": [{ "id": "c1500000-0000-4000-8000-0000000000a2", "nome": "Carlos Lima" }], "na_minha_carteira": false,
+      "produto": "terceirizacao_comercial", "cadastro_pct": 43, "convite_aceito_em": "2026-12-18T12:00:00.000Z", "pessoas_com_acesso": 1, "convite_pendente": false,
+      "chamados_abertos": 2, "contatos_abertos": 0, "ultimo_contato_em": null,
+      "situacao": "atencao", "motivos": ["Sem PM", "Cadastro em 43%"] }],
+    "total": 1, "pagina": 1, "por_pagina": 25,
+    "indicadores": { "aceitaram": 1, "sem_pm": 1, "atencao": 1, "convite_pendente": 0, "ativos": 1 },
+    "pms": [{ "id": "c1500000-0000-4000-8000-0000000000a1", "nome": "Ana Prado" }], "pode_definir_pm": true }
+  ```
+- `dados` traz uma linha por empresa **e** uma linha por convite de cliente que ainda não virou empresa (`tipo: "convite"`, `id` no formato `convite:<id>`, `convite_enviado_em`, `convite_expira_em`, sem `pm` nem contagens). `novo` é verdadeiro quando a empresa aceitou o convite e o Operador ainda não abriu a ficha nem definiu a PM. `encarregados` são as pessoas da carteira com o cargo Encarregado. `ultimo_contato_em` é a última mensagem pública do time num chamado ou num contato da empresa.
+- `indicadores` contam a conta inteira, sem os filtros. `pms` lista quem pode ser PM (ativos, da equipe, com o cargo Project Manager). `pode_definir_pm` é verdadeiro só para o Operador e o token da conta.
+- Erros: `400 validacao` (`aba`, `indicador`, `produto`, `situacao` ou `ordenar` fora da lista; `pm_id` que não é id nem `sem`), `403 sem_permissao`.
+
+### GET /empresas-clientes/{id}/ficha
+
+- Perfis: o time com `clientes.ver`. Cliente: `403`. Quando o Operador abre a ficha de uma empresa que aceitou o convite, a API grava `ficha_vista_em` e a etiqueta "Novo" some.
+- Parâmetros: `id` da empresa cliente, na rota.
+- Requisição: `curl $BASE/empresas-clientes/<id>/ficha -H "Authorization: Bearer $TOKEN"`
+- Resposta `200` (resumida; `cliente` tem o mesmo formato de uma linha do painel):
+  ```json
+  { "cliente": { "id": "c1500000-0000-4000-8000-0000000000e1", "nome": "Padaria Exemplo", "pm": { "id": "c1500000-0000-4000-8000-0000000000a1", "nome": "Ana Prado" }, "situacao": "em_dia", "motivos": ["Último contato há 2 dias"] },
+    "cadastro": { "pct": 71, "faltam": ["Produto", "Função contratada", "Link do grupo do projeto", "Horário preferido"] },
+    "empresa": { "id": "c1500000-0000-4000-8000-0000000000e1", "nome": "Padaria Exemplo", "cnpj_origem": "cliente", "cnpj": "11222333000181", "razao_social": "PADARIA EXEMPLO LTDA" },
+    "informacoes": { "produto": null, "funcao_contratada": null, "contrato_inicio_em": "2026-11-01", "contrato_renovacao_em": "2027-11-01", "whatsapp_comercial": "(11) 99999-0000",
+      "link_grupo_projeto": null, "canal_preferido": "whatsapp", "horario_preferido": null, "cadencia_contato_dias": 7, "proxima_reuniao_em": null, "anotacoes_internas": null },
+    "checklist": [{ "item": "convite_aceito", "rotulo": "Convite aceito", "automatico": true, "feito": true, "feito_por": null, "feito_em": null },
+                  { "item": "reuniao_boas_vindas", "rotulo": "Reunião de boas-vindas", "automatico": false, "feito": true, "feito_por": "Ana Prado", "feito_em": "2026-12-18T15:00:00.000Z" }],
+    "linha_do_tempo": [{ "tipo": "pm", "em": "2026-12-18T14:00:00.000Z", "texto": "Joana Alves definiu Ana Prado como PM", "chamado_id": null, "contato_id": null }],
+    "pessoas": [{ "id": "c1500000-0000-4000-8000-0000000000b1", "nome": "Maria Souza", "email": "maria@exemplo.com", "telefone": "11999990000", "cargo_na_empresa": "Sócia", "ativo": true, "criado_em": "2026-12-18T12:00:00.000Z", "ultimo_acesso_em": null }],
+    "convites": [], "pode_editar": true, "pode_definir_pm": true, "pms": [{ "id": "c1500000-0000-4000-8000-0000000000a1", "nome": "Ana Prado" }] }
+  ```
+- `empresa` traz os dados da Receita no mesmo formato de `GET /empresas-clientes/{id}`. `informacoes` é a parte que o time preenche e o cliente nunca vê. `checklist` tem seis itens: `convite_aceito`, `cnpj_conferido` e `pm_definida` (o sistema calcula, `automatico: true`) e `reuniao_boas_vindas`, `whatsapp_conectado` e `primeiro_relatorio` (a pessoa marca). `linha_do_tempo` traz até 60 acontecimentos, do mais novo para o mais velho: `aceite`, `pm`, `checklist`, `chamado_aberto`, `chamado_encerrado`, `contato_aberto` e `contato_encerrado`. **Os chamados seguem a visibilidade de quem pede** (a mesma regra de `GET /tickets`); os contatos aparecem para todo o time. `pode_editar` é verdadeiro para o Operador, o token da conta e a PM da empresa. `pms` só vem preenchida para quem pode definir a PM.
+- Erros: `403 sem_permissao`, `404 nao_encontrado` (não existe ou é de outra conta).
+
+### PATCH /empresas-clientes/{id}/informacoes
+
+- Perfis: o Operador, o token da conta e a PM da empresa. Os outros do time recebem `403` ("Só o Operador e a PM desta empresa mudam estas informações.").
+- Corpo: só os campos que mudam; `null` ou texto vazio apaga. `produto` (`terceirizacao_comercial` ou `terceirizacao_marketing`), `funcao_contratada` (`sdr`, `closer` ou `vendedor`), `contrato_inicio_em` e `contrato_renovacao_em` (`AAAA-MM-DD`; a renovação não pode ser antes do início), `whatsapp_comercial` (telefone), `link_grupo_projeto` (começa com `https://` ou `http://`, até 500 caracteres), `canal_preferido` (`whatsapp`, `email`, `ligacao` ou `reuniao`), `horario_preferido` (até 120), `cadencia_contato_dias` (inteiro de 1 a 90), `proxima_reuniao_em` (data e hora ISO 8601) e `anotacoes_internas` (até 5000).
+- Requisição:
+  ```
+  curl -X PATCH $BASE/empresas-clientes/<id>/informacoes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{ "produto": "terceirizacao_marketing", "cadencia_contato_dias": 15 }'
+  ```
+- Resposta `200`: a ficha inteira, no formato de `GET /empresas-clientes/{id}/ficha`.
+- Erros: `400 validacao` (`campo` com o nome do campo; corpo sem nenhum campo: `campo: "corpo"`, "Nada para alterar."), `403 sem_permissao`, `404 nao_encontrado`.
+
+### PUT /empresas-clientes/{id}/checklist
+
+- Perfis: o Operador, o token da conta e a PM da empresa. Os outros do time recebem `403`.
+- Corpo: `item` (`reuniao_boas_vindas`, `whatsapp_conectado` ou `primeiro_relatorio`) e `feito` (`true` ou `false`). Os itens que o sistema calcula não se marcam.
+- Requisição: `curl -X PUT $BASE/empresas-clientes/<id>/checklist -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "item": "reuniao_boas_vindas", "feito": true }'`
+- Resposta `200`: a ficha inteira. Marcar e desmarcar ficam no histórico da empresa (linha do tempo). Repetir o mesmo valor não grava de novo.
+- Erros: `400 validacao` (`item` fora da lista ou `feito` que não é booleano), `403 sem_permissao`, `404 nao_encontrado`.
+
+### PUT /empresas-clientes/{id}/pm
+
+- Perfis: só o Operador (papel `Dono`) e o token da conta. O Colaborador recebe `403` ("Só o Operador define a PM do cliente.").
+- Corpo: `usuario_id`, o id da nova PM, ou `null` para deixar a empresa sem PM. Troca só a PM: o resto da carteira continua, e a PM anterior sai da carteira.
+- Requisição: `curl -X PUT $BASE/empresas-clientes/<id>/pm -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "usuario_id": "c1500000-0000-4000-8000-0000000000a1" }'`
+- Resposta `200`: a linha da empresa, no formato do painel, com o campo `pm` novo.
+- Efeitos: grava a troca no histórico da empresa. Na **primeira vez** que a empresa tem PM e alguém do cliente com acesso, o cliente recebe "Sua PM é <nome>. Ela vai entrar em contato <canal>." no sino (`boas_vindas_pm`) e por e-mail; trocar a PM depois não manda de novo. O e-mail sai depois de gravar: se falhar, a troca vale. Os contatos já abertos continuam com a PM antiga; só os novos chegam na nova.
+- Erros: `400 validacao` (`usuario_id`: "Escolha alguém ativo da equipe com o cargo Project Manager."), `403 sem_permissao`, `404 nao_encontrado` (empresa).
+
+> Divergência do planejado: a importação de clientes por CSV e a edição dos produtos do FAQ por empresa deixaram de ter tela. As rotas da API que existem (`POST /empresas-clientes` e `PUT /empresas-clientes/{id}/produtos`) não mudaram.
+
 ## Sincronização com a plataforma de origem
 
 `POST` só com o token da conta. Aceitam um objeto ou `{ "dados": [ ... ] }` com 1 a 500 itens. Criam ou atualizam pelo `id_externo`.

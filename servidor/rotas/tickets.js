@@ -4,9 +4,9 @@ import { AVISO_SEGREDO, mascararSegredos } from "../../compartilhado/mascarar.js
 import { ErroApi, invalido, semPermissao, transicaoInvalida } from "../../compartilhado/http.js";
 import { hojeNoFuso, motivoDataEsperada } from "../../compartilhado/prazos.js";
 import { comConta } from "../db.js";
-import { distribuirTicket, naCarteira } from "../distribuicao.js";
+import { distribuirTicket } from "../distribuicao.js";
 import { evento, notificar, notificarCliente, notificarFila, notificarResponsavelOuFila } from "../eventos.js";
-import { autorId, carregarTicket, ehAtendente, ehCliente, ehMembroDaFila, ehTime, exigir, exigirRespondeChamados, filtroVisibilidade, respondeChamados, tem, } from "../permissoes.js";
+import { autorId, carregarTicket, ehAtendente, ehCliente, ehTime, exigir, exigirRespondeChamados, filtroVisibilidade, respondeChamados, tem, } from "../permissoes.js";
 import { exigirOperador, quemRespondeChamados } from "./cargos.js";
 import { politicas } from "./fase1.js";
 import { NIVEIS, paginacao, PRIORIDADES, STATUS, texto, umDe, UUID, uuid } from "../util.js";
@@ -457,13 +457,6 @@ export async function clienteDoTicket(c, id) {
 
 // ---------------------------------------------------------------- ações do time
 
-/** Atendente só mexe no chamado de outra pessoa se for da fila do chamado ou da carteira do cliente. */
-async function exigirMeuOuDaFila(tx, c, t) {
-    if (!ehAtendente(c) || !t.responsavel_id || t.responsavel_id === c.usuario.id)
-        return;
-    exigir(await ehMembroDaFila(tx, c.usuario.id, t.fila_id) || await naCarteira(tx, c.usuario.id, t.empresa_cliente_id), "Este chamado não é da sua fila nem da sua carteira de clientes.");
-}
-
 async function atribuir(tx, c, t, novo) {
     if (!ABERTOS.includes(t.status))
         throw transicaoInvalida("Só é possível atribuir chamados abertos.");
@@ -472,7 +465,6 @@ async function atribuir(tx, c, t, novo) {
         if (!u?.ok)
             throw invalido("responsavel_id", "Escolha alguém ativo da equipe com o cargo Encarregado.");
     }
-    await exigirMeuOuDaFila(tx, c, t);
     await tx `update tickets.tickets set responsavel_id = ${novo} where id = ${t.id}`;
     await evento(tx, c, t, "responsavel", t.responsavel_id, novo);
     await notificar(tx, t, novo, "atribuido", autorId(c));
@@ -576,7 +568,6 @@ export async function assumirTicket(c, id) {
         const t = await carregarTicket(tx, c, id, true);
         if (!ABERTOS.includes(t.status))
             throw transicaoInvalida("Só é possível assumir chamados abertos.");
-        await exigirMeuOuDaFila(tx, c, t);
         if (t.responsavel_id !== c.usuario.id) {
             await tx `update tickets.tickets set responsavel_id = ${c.usuario.id} where id = ${t.id}`;
             await evento(tx, c, t, "responsavel", t.responsavel_id, c.usuario.id);

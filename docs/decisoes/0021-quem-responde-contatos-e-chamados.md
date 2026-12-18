@@ -1,7 +1,7 @@
 # 0021 – Quem responde contatos e quem responde chamados
 
 - Data: 2026-12-17
-- Status: Aceita. Substitui em parte a decisão 0019: a PM deixa de receber o chamado novo. Cargos e carteira continuam como lá. **Alterada em 17/12/2026** (cargo Encarregado e regras de Contatos): veja a seção no fim. **Em 18/12/2026, a decisão 0022 a substitui onde ela fala em Gestor, Supervisor ou papéis criados pela conta:** a equipe tem só Operador (Dono) e Colaborador (Atendente). O texto abaixo fica como foi escrito. **Parte de contatos alterada em 18/12/2026 pela decisão 0023:** antes só a PM do cliente transferia e o Operador não; agora a PM do cliente e o Operador respondem, transferem e abrem contato novo, e os outros só respondem o atendimento recebido por transferência.
+- Status: Aceita. Substitui em parte a decisão 0019: a PM deixa de receber o chamado novo. Cargos e carteira continuam como lá. **Alterada em 17/12/2026** (cargo Encarregado e regras de Contatos): veja a seção no fim. **Em 18/12/2026, a decisão 0022 a substitui onde ela fala em Gestor, Supervisor ou papéis criados pela conta:** a equipe tem só Operador (Dono) e Colaborador (Atendente). O texto abaixo fica como foi escrito. **Parte de contatos alterada em 18/12/2026 pela decisão 0023:** antes só a PM do cliente transferia e o Operador não; agora a PM do cliente e o Operador respondem, transferem e abrem contato novo, e os outros só respondem o atendimento recebido por transferência. **Parte de chamados alterada em 18/12/2026:** todo Encarregado vê e age em qualquer chamado da conta; veja a seção "Alteração de 18/12/2026: chamados para todos os Encarregados" no fim.
 
 ## Contexto
 
@@ -78,3 +78,21 @@ Pedido do usuário no mesmo dia (desenho em `docs/superpowers/specs/2026-12-17-t
 - Respondem o responsável e a PM do cliente. O contato aberto pelo time fica com quem abriu; só a PM do cliente escolhe outra pessoa ("Só a PM do cliente escolhe outra pessoa para o contato."). Quem não tem cargo de contatos não abre contato.
 - A função `designaContatos` foi removida; entrou `carteiraPorIndice(empresaIds, pmIds)`, que a demonstração e os dados de exemplo usam para montar a carteira.
 - Continua valendo o que a decisão diz: não há tabela nem rota de contatos no servidor. Quando existir, a regra da carteira vai vir de `carteira_clientes` (que já tem `conta_id`, RLS e `isolamento_conta`).
+
+## Alteração de 18/12/2026: chamados para todos os Encarregados
+
+Pedido do usuário em 18/12/2026. O texto acima fica como foi escrito; onde ele diverge, vale esta seção. Sem migration.
+
+**O que mudou.** Quem tem o cargo Encarregado **vê, assume, responde, repassa e resolve qualquer chamado da conta**, sem depender de carteira ou de fila. Antes o cargo só ampliava a visão para os chamados da carteira da pessoa e para os sem responsável em que nem a carteira nem a fila tinham quem respondesse. O Operador e o token da conta continuam vendo tudo. O cliente continua vendo só a empresa dele.
+
+- **Quem não tem o cargo** (Colaborador com Project Manager, Auditoria, TI ou Analista de CRM, por exemplo) fica com a regra de antes da decisão: vê os chamados dele e os sem responsável das filas de que é membro e das empresas da carteira dele. O Colaborador sem o cargo continua sem responder, assumir nem repassar (`403`).
+- **A carteira e a fila decidem só duas coisas:** para quem o chamado **novo** vai (regras `carteira` e `fila`, sem mudança) e quem recebe o aviso de chamado novo. Elas deixaram de limitar o que o Encarregado vê e faz.
+- **Regra tirada:** o `403` "Este chamado não é da sua fila nem da sua carteira de clientes." deixou de existir. No código saíram `exigirMeuOuDaFila` (`servidor/rotas/tickets.js`), `naCarteira` (`servidor/distribuicao.js`) e `ehMembroDaFila` (`servidor/permissoes.js`). `filtroVisibilidade` agora confere primeiro o cliente, depois o cargo de chamados (ou `chamados.ver_todos`) e só então a regra de fila e carteira.
+- **Tela Chamados do Encarregado** (`web/src/telas/time/Fila.jsx`): abas "Meus chamados", "Sem responsável" e "Todos", nessa ordem, e abre em "Meus chamados" (os chamados com ele como responsável). O filtro Responsável aparece só em "Todos". Quem tem `chamados.ver_todos` e quem não tem o cargo mantêm as abas de antes. A demonstração (`web/src/demo/apiDemo.js`) segue a mesma regra e agora lê a carteira.
+
+**Consequências.**
+
+- **Mudança de comportamento da API, sem código de erro novo.** `GET /tickets` e `GET /tickets/{id}` passam a devolver, para o Encarregado, chamados que antes davam lista vazia ou `404`. `POST /tickets/{id}/assumir` e `PATCH /tickets/{id}` (`responsavel_id`) deixam de dar `403` por fila ou carteira. `pode_designar` é verdadeiro para o Encarregado em qualquer chamado aberto.
+- **Privacidade interna:** todo Encarregado lê as notas internas de todos os chamados. A nota interna continua sem aparecer para o cliente, na tela e na API.
+- **Princípios:** nenhum quebrado. Todas as consultas continuam por `comConta` e o isolamento entre contas (`conta_id`, RLS) não mudou.
+- **Testes:** `tests/api/cargos.test.mjs` ganhou o teste "todo Encarregado vê, assume, responde e resolve qualquer chamado, sem carteira e sem fila" e o de `tests/api/distribuicao.test.mjs` mudou para "Encarregado vê também os chamados de outro Encarregado". Não rodei os testes ao documentar.

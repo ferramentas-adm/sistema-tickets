@@ -178,7 +178,7 @@ Saíram em 12/12/2026: `npm run functions:serve` (a API não é mais Edge Functi
 ## Banco e migrations
 
 - As migrations ficam em `supabase/migrations/`, em ordem: `base`, `contas_e_pessoas`, `configuracao`, `tickets`, `rls`, `motor_sla`, `jobs_pg_cron`, `api_autenticacao_e_anexos`, `emails`, `lgpd_limite_saude` e `nomes_dos_niveis`. A `jobs_pg_cron` agenda o job de SLA no `pg_cron` (a cada minuto), que passa a rodar assim que o banco local sobe. A `api_autenticacao_e_anexos` cria as funções de autenticação da API, a `criar_conta` e o bucket `ticket-anexos`. Depois vêm `papeis_politicas_avaliacoes`, `chat_chatbots`, `relatorios`, `base_conhecimento` `20261213000100_login_autonomo.sql` (login próprio: `auth_id`, Dono, convites e as funções de login), `20261214000100_cnpj.sql` (CNPJ) e, a mais nova, `20261214000200_cadastro_interno.sql` (gestor do produto, convites de cliente, papel Administrador removido; veja `docs/modelo-de-dados.md`).
-- As migrations do login autônomo e do CNPJ estão na homologação e no Supabase local. A `20261214000200_cadastro_interno.sql` também (homologação em 13/12/2026; pgTAP 111/111 no local). A `20261223000100_cnpj_no_aceite.sql` (CNPJ no aceite do convite, decisão 0025) **não foi aplicada na homologação**: espera ordem do usuário. Sem ela, convidar cliente, exportar e anonimizar pessoa falham na API ligada à homologação.
+- As migrations do login autônomo e do CNPJ estão na homologação e no Supabase local. A `20261214000200_cadastro_interno.sql` também (homologação em 13/12/2026; pgTAP 111/111 no local). A `20261223000100_cnpj_no_aceite.sql` (CNPJ no aceite do convite, decisão 0025) **não foi aplicada na homologação**: espera ordem do usuário. Sem ela, convidar cliente, exportar e anonimizar pessoa falham na API ligada à homologação. O mesmo vale para a `20261224000100_aba_clientes.sql` (aba Clientes, decisão 0026): sem ela, as rotas `/empresas-clientes/painel`, `/ficha`, `/informacoes`, `/checklist` e `/pm`, o aceite de convite de cliente e `GET /notificacoes` falham.
 - `npm run db:reset` recria o banco local, aplica as migrations e roda o `supabase/seed.sql`.
 - Os seeds só rodam localmente. Em homologação e produção não rodam.
 
@@ -263,6 +263,15 @@ Cadastro com CNPJ, Etapa 1 (13/12/2026).
   - O teste "CNPJ vindo da sincronização" (a rotina completa os dados da Receita) exige também `TESTE_CRON_SEGREDO`, igual ao `TICKETS_CRON_SEGREDO` do servidor. Sem ele, é pulado.
   - `npm run test:api` (que roda `tests/api/*.test.mjs`) inclui este arquivo. Com o servidor sem `CNPJ_PROVEDOR=falso`, as consultas vão à BrasilAPI de verdade e os testes, que esperam dados fictícios, falham.
   - Não use essas variáveis nem `CNPJ_PROVEDOR=falso` contra um banco com dados reais (veja a nota sobre o cache em "Variáveis de ambiente").
+
+#### Testes da aba Clientes
+
+Desde 18/12/2026 (migration `20261224000100_aba_clientes.sql`, decisão 0026). **A migration não foi aplicada na homologação**; os testes de banco e de API precisam dela. Não rodei estes testes ao documentar.
+
+- **pgTAP:** `supabase/tests/database/15_aba_clientes.test.sql` (17 testes planejados): cadência padrão de 7 dias, checks de produto, função, canal, cadência e datas do contrato, histórico só com inserção e leitura, checklist com itens válidos, e a outra conta sem ver nada (RLS).
+- **Integração:** `tests/api/clientes.test.mjs` (7 testes).
+- **Unitários:** `tests/unit/clientes.test.js` (12 testes: linhas, filtros, ordem, checklist e textos) e `tests/unit/saude-cliente.test.js` (6 testes).
+- **Chamados do Encarregado (18/12/2026):** `tests/api/cargos.test.mjs` (teste novo "todo Encarregado vê, assume, responde e resolve qualquer chamado, sem carteira e sem fila") e `tests/api/distribuicao.test.mjs` (teste ajustado). Não precisam de migration nova.
 
 #### Testes do CNPJ no aceite do convite
 
@@ -377,7 +386,7 @@ O script mostra, no fim, quantos artigos e produtos foram importados e quantos e
 - **Reimportar é seguro.** O script atualiza pelo código da pergunta (`C-01`, `M-01`...), sem duplicar.
 - **Reimportar sobrescreve** título, resposta, seção, produtos, `publicado` e `a_validar` com o que está no arquivo. Uma pergunta que você publicou ou editou pela tela volta ao estado do arquivo.
 - As 32 perguntas marcadas "a validar" entram como rascunho (`publicado` falso e `a_validar` verdadeiro). O cliente não as vê até alguém publicar.
-- Depois de importar, ligue cada empresa aos produtos dela (tela Empresas, `PUT /empresas-clientes/{id}/produtos` ou o campo `produtos` de `POST /empresas-clientes`). Empresa sem produto só vê perguntas gerais (sem produto).
+- Depois de importar, ligue cada empresa aos produtos dela (`PUT /empresas-clientes/{id}/produtos` ou o campo `produtos` de `POST /empresas-clientes`; a tela Empresas saiu em 18/12/2026, decisão 0026). Empresa sem produto só vê perguntas gerais (sem produto).
 
 ## Deploy em homologação
 

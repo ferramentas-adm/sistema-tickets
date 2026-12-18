@@ -30,28 +30,18 @@ export const autorId = (c) => c.usuario?.id ?? null;
 /**
  * Filtro de visibilidade de chamados (alias "t"):
  * - cliente: só da própria empresa cliente;
- * - atendente (sem chamados.ver_todos): os atribuídos a ele e os sem responsável das filas de que é membro e das
- *   empresas da carteira dele. Quem responde chamados vê também todos os dos clientes da carteira dele e os sem
- *   responsável em que nem a carteira do cliente nem a fila têm quem responda (senão o chamado ficaria parado sem
- *   ninguém ver; é a mesma regra de quem recebe o aviso em notificarFila);
- * - Operador e sistema: todos da conta (o RLS já limita à conta).
+ * - quem responde chamados (cargo Encarregado), Operador e sistema: todos da conta (o RLS já limita à conta);
+ * - atendente sem o cargo: os atribuídos a ele e os sem responsável das filas de que é membro e das empresas da carteira.
  */
 export function filtroVisibilidade(tx, c) {
-    if (c.sistema || c.usuario?.permissoes.includes("chamados.ver_todos"))
-        return tx ``;
     if (c.usuario?.perfil === "cliente")
         return tx `and t.empresa_cliente_id = ${c.usuario.empresaClienteId}`;
+    if (respondeChamados(c) || tem(c, "chamados.ver_todos"))
+        return tx ``;
     const id = c.usuario.id;
-    const naCarteira = tx `exists (select 1 from tickets.carteira_clientes cc
-      where cc.empresa_cliente_id = t.empresa_cliente_id and cc.usuario_id = ${id})`;
-    return tx `and (t.responsavel_id = ${id}
-    or (t.responsavel_id is null and (${naCarteira} or t.fila_id in (
-      select fm.fila_id from tickets.fila_membros fm where fm.usuario_id = ${id} and fm.ativo)))
-    ${c.usuario.atendeChamados ? tx `or ${naCarteira} or (t.responsavel_id is null and not exists (
-      select 1 from tickets.carteira_clientes cc
-      where cc.empresa_cliente_id = t.empresa_cliente_id and tickets.responde_chamados(cc.usuario_id))
-      and not exists (select 1 from tickets.fila_membros fm
-      where fm.fila_id = t.fila_id and fm.ativo and tickets.responde_chamados(fm.usuario_id)))` : tx ``})`;
+    return tx `and (t.responsavel_id = ${id} or (t.responsavel_id is null and (
+      exists (select 1 from tickets.carteira_clientes cc where cc.empresa_cliente_id = t.empresa_cliente_id and cc.usuario_id = ${id})
+      or exists (select 1 from tickets.fila_membros fm where fm.fila_id = t.fila_id and fm.usuario_id = ${id} and fm.ativo))))`;
 }
 
 /**
@@ -76,11 +66,5 @@ export async function carregarTicket(tx, c, id, travar = false) {
     if (!t)
         throw naoEncontrado("Chamado não encontrado.");
     return t;
-}
-
-/** Atendente é membro ativo da fila? */
-export async function ehMembroDaFila(tx, usuarioId, filaId) {
-    const [m] = await tx `select 1 from tickets.fila_membros where fila_id = ${filaId} and usuario_id = ${usuarioId} and ativo`;
-    return !!m;
 }
 

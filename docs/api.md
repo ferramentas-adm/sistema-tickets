@@ -13,7 +13,7 @@ Base: `https://<seu-servidor>/api/v1`. Local: `http://127.0.0.1:3000/api/v1`. To
 | [api/autenticacao.md](api/autenticacao.md) | Autenticação; Públicos; Login autônomo e equipe |
 | [api/chamados.md](api/chamados.md) | Objeto chamado; Chamados; Resposta por e-mail |
 | [api/equipe-e-convites.md](api/equipe-e-convites.md) | Login autônomo e equipe |
-| [api/clientes-e-cnpj.md](api/clientes-e-cnpj.md) | Públicos; Login autônomo e equipe; Dados da empresa e CNPJ; Meus documentos; Sincronização com a plataforma de origem |
+| [api/clientes-e-cnpj.md](api/clientes-e-cnpj.md) | Públicos; Login autônomo e equipe; Dados da empresa e CNPJ; Meus documentos; Aba Clientes; Sincronização com a plataforma de origem |
 | [api/cargos-e-carteira.md](api/cargos-e-carteira.md) | Cargos e carteira de clientes |
 | [api/configuracoes.md](api/configuracoes.md) | Usuário e categorias; Configuração; Papéis, equipe, políticas e avaliações |
 | [api/outros.md](api/outros.md) | Públicos; Painel da plataforma; Contatos; Notificações; Chat ao vivo e chatbots; Base de conhecimento (FAQ) por produto; Indicadores e relatórios; Rotas internas; Contrato proposto (protótipo); Webhooks (fase 2) |
@@ -83,6 +83,7 @@ Todo e-mail recebido pela API passa por `validarEmail` (`compartilhado/email.js`
 | 404 | `nao_encontrado` | Não existe, é de outra conta ou o perfil não pode ver |
 | 409 | `transicao_invalida` | Status não permite a ação |
 | 409 | `conflito` | Registro duplicado |
+| 409 | `pm_unica` | A carteira (`PUT /empresas-clientes/{id}/atendentes`) ou o cargo (`PUT /equipe/{id}/cargos`) deixaria a empresa cliente com duas pessoas Project Manager. Troque a PM em `PUT /empresas-clientes/{id}/pm` |
 | 409 | `equipe_em_outra_empresa` | Login próprio: a pessoa já é equipe ativa de outra empresa (um vínculo de equipe por vez) |
 | 409 | `cnpj_ja_cadastrado` | Já existe outra empresa cliente com este CNPJ na conta (criar, editar, sincronização em lote e aceite de convite de cliente sem empresa, que não vincula a pessoa; entre contas diferentes o mesmo CNPJ é aceito) ou, em `POST /plataforma/contas`, já existe uma empresa assinante com este CNPJ |
 | 409 | `cnpj_irregular` | Com `bloquear_cnpj_irregular` ligado: criar ou editar empresa cliente, convidar cliente de uma empresa cliente, ou aceitar convite de cliente sem empresa, com CNPJ baixado, inapto, suspenso ou nulo na Receita |

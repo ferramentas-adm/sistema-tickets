@@ -80,7 +80,7 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
 
 ### GET /tickets
 
-- Perfis: cliente (só da própria empresa), atendente sem `chamados.ver_todos` (os atribuídos a ele; os sem responsável das filas de que é membro e das empresas da carteira dele; se tem cargo de chamados, também **todos** os chamados das empresas da carteira dele e os sem responsável em que nem a carteira do cliente nem a fila têm quem responda, senão o chamado ficaria parado sem ninguém ver; não vê chamado de outro atendente fora disso, mesmo da mesma fila), gestor (Operador) e sistema (todos). Veja `docs/permissoes.md`.
+- Perfis: cliente (só da própria empresa), atendente com cargo de chamados (Encarregado) vê **todos** os chamados da conta, sem depender de carteira ou fila (desde 18/12/2026, decisão 0021); atendente sem o cargo e sem `chamados.ver_todos` vê os atribuídos a ele e os sem responsável das filas de que é membro e das empresas da carteira dele, e não vê chamado de outro atendente fora disso, mesmo da mesma fila; gestor (Operador) e sistema veem todos. Veja `docs/permissoes.md`.
 - Parâmetros (todos opcionais): `status`, `nivel` (N1, N2, N3), `prioridade`, `sla` (`no_prazo`, `alerta`, `vencido`), `fila_id`, `responsavel_id`, `atribuicao` (`sem_responsavel` ou `com_responsavel`), `empresa_cliente_id`, `numero` (número exato do chamado; aceita `123` ou `#123`), `cliente_id_externo` (`id_externo` de quem abriu o chamado), `empresa_id_externo` (`id_externo` da empresa cliente), `categoria_id`, `situacao` (`abertos`: tudo que não está Fechado, inclusive Resolvido; `fechados`: só Fechado), `criado_de` e `criado_ate` (data ISO 8601), `expectativa_de` e `expectativa_ate` (data `AAAA-MM-DD`; filtram por `expectativa_cliente_em`, com os dois extremos incluídos), `busca` (trecho do assunto ou número, com ou sem `#`), `ordenar` (aceita também `expectativa_cliente_em`), `pagina`, `por_pagina`.
 - Requisição: `curl "$BASE/tickets?status=novo&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "dados": [<objeto chamado>], "pagina": 1, "por_pagina": 25, "total": 1 }`
@@ -130,7 +130,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
   }
   ```
 - `cliente` é `null` quando o chamado foi aberto pelo time ou pela API. Nesse caso `chats` vem vazio e o `resumo` e a nota média contam a empresa inteira, não uma pessoa.
-- `chamados`: até 10 chamados recentes da mesma pessoa (ou da empresa), sem repetir o atual. Respeitam a visibilidade de quem consulta (atendente sem `chamados.ver_todos` vê só o que a regra de `GET /tickets` permite). Os números do `resumo` são só contagens e não passam por esse filtro. `chats`: até 5 conversas recentes. `produtos` traz só produtos ativos.
+- `chamados`: até 10 chamados recentes da mesma pessoa (ou da empresa), sem repetir o atual. Respeitam a visibilidade de quem consulta (quem não tem cargo de chamados nem `chamados.ver_todos` vê só o que a regra de `GET /tickets` permite). Os números do `resumo` são só contagens e não passam por esse filtro. `chats`: até 5 conversas recentes. `produtos` traz só produtos ativos.
 - Erros: `403 sem_permissao` (cliente), `404`.
 
 ### PATCH /tickets/{id}
@@ -143,20 +143,20 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
 | `status` | Só `em_atendimento` (de Novo), `aguardando_cliente` (de Em atendimento) ou `fechado` (de aberto ou Resolvido; exige `motivo` e a permissão `chamados.encerrar`, que o token da conta tem) |
 | `nivel` | Escala o chamado. Exige `motivo`. Mesmas regras de `POST /tickets/{id}/escalar` |
 | `prioridade` | Só ordena a fila; não muda o prazo. Quem quer mais prazo usa `POST /tickets/{id}/prorrogar` |
-| `responsavel_id` | Alguém ativo da equipe **com cargo de chamados**, ou `null` para tirar. Quem não tem o cargo recebe `400` no campo `responsavel_id` ("Escolha alguém ativo da equipe com o cargo Encarregado."). O atendente só mexe se o chamado é dele, está sem responsável, ou é da fila ou da carteira do cliente (senão `403`: "Este chamado não é da sua fila nem da sua carteira de clientes."). Operador e token da conta atribuem a qualquer pessoa com cargo de chamados. A lista de quem pode ser escolhido vem em `designaveis`, em `GET /tickets/{id}`. O banco também confere (gatilho): se o chamado já tinha responsável sem o cargo, ele continua até alguém passar adiante |
+| `responsavel_id` | Alguém ativo da equipe **com cargo de chamados**, ou `null` para tirar. Quem não tem o cargo recebe `400` no campo `responsavel_id` ("Escolha alguém ativo da equipe com o cargo Encarregado."). O atendente com cargo de chamados atribui em qualquer chamado aberto que vê, sem depender de fila ou carteira (desde 18/12/2026; antes valia `403` com "Este chamado não é da sua fila nem da sua carteira de clientes.", mensagem que saiu). Operador e token da conta atribuem a qualquer pessoa com cargo de chamados. A lista de quem pode ser escolhido vem em `designaveis`, em `GET /tickets/{id}`. O banco também confere (gatilho): se o chamado já tinha responsável sem o cargo, ele continua até alguém passar adiante |
 | `motivo` | Até 2000 caracteres |
 
 Campos que não estão na tabela são ignorados. Em especial, `expectativa_cliente_em` e as datas do SLA não mudam por aqui.
 
 - Requisição: `curl -X PATCH $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "status": "aguardando_cliente" }'`
 - Resposta `200`: objeto chamado. Passar para `aguardando_cliente` pausa o SLA e notifica o cliente. Fechar notifica o cliente (`fechado`).
-- Erros: `400 validacao` (campo, `motivo` ausente, responsável sem cargo de chamados ou inválido, nível igual ao atual), `403 sem_permissao` (atendente sem cargo de chamados, fora da fila e da carteira, ou fechando sem a permissão `chamados.encerrar`), `404`, `409 transicao_invalida`, `409 configuracao_incompleta`.
+- Erros: `400 validacao` (campo, `motivo` ausente, responsável sem cargo de chamados ou inválido, nível igual ao atual), `403 sem_permissao` (atendente sem cargo de chamados, ou fechando sem a permissão `chamados.encerrar`), `404`, `409 transicao_invalida`, `409 configuracao_incompleta`.
 
 Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `docs/ciclo-de-vida.md`.
 
 ### POST /tickets/{id}/assumir
 
-- Perfis: atendente e gestor **com cargo de chamados** (Encarregado); quem não tem recebe `403 sem_permissao` ("Só quem tem o cargo Encarregado assume chamados."). Se o chamado tem outro responsável, o atendente assume só se for membro da fila do chamado ou estiver na carteira do cliente; se o chamado é dele ou está sem responsável, assume (desde que o veja). Token da conta não pode (precisa de usuário): `403`.
+- Perfis: atendente e gestor **com cargo de chamados** (Encarregado); quem não tem recebe `403 sem_permissao` ("Só quem tem o cargo Encarregado assume chamados."). Quem tem o cargo assume qualquer chamado aberto que vê, mesmo com outro responsável; a fila e a carteira não limitam (desde 18/12/2026, decisão 0021; a mensagem "Este chamado não é da sua fila nem da sua carteira de clientes." saiu). Token da conta não pode (precisa de usuário): `403`.
 - Corpo: nenhum.
 - Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/assumir -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: objeto chamado, com o usuário como responsável. Se estava Novo, vai para Em atendimento.

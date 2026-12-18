@@ -13,7 +13,7 @@ const NA_BARRA = [
 const DICA = {
     [U.carla]: "Cliente da Empresa Demonstração: abre chamados e contatos, avalia, confirma ou reabre.",
     [U.bruno]: "Cliente de outra empresa: não vê os chamados da Carla.",
-    [U.andre]: "Colaborador, com os cargos Analista de CRM e Encarregado, nas filas Básico e Intermediário: chamados, quadro, contatos e clientes. Sem relatórios nem administração.",
+    [U.andre]: "Colaborador, com os cargos Analista de CRM e Encarregado: vê e responde todos os chamados, contatos e clientes. Sem relatórios nem administração.",
     "u-patricia": "Colaboradora com o cargo Auditoria: responde contatos e acompanha chamados, sem responder ao cliente neles.",
     [U.gabriela]: "Operadora: a conta principal da empresa. Tudo, inclusive convidar a equipe e os clientes, a ficha da conta, permissões, e-mail, API e webhooks.",
 };

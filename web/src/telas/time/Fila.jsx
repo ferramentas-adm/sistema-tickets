@@ -1,6 +1,5 @@
-// Chamados do time (escopo 11.2): um bloco só, separado em duas abas — "Sem responsável" (a fila, esperando
-// alguém) e "Com responsável". Atendente vê só os dele na aba Com responsável (a API garante); quem tem
-// chamados.ver_todos vê todos e filtra pelo responsável. Os filtros ficam dentro da tela (situação, fila,
+// Chamados do time (escopo 11.2): um bloco só, com abas. O Encarregado vê todos e começa por "Meus chamados"; quem tem
+// chamados.ver_todos tem "Sem responsável" e "Com responsável"; sem o cargo, cada um vê os dele (a API garante). Os filtros ficam dentro da tela (situação, fila,
 // nível, prioridade, categoria, empresa, responsável, prazo e período) e a visualização (Lista ou Quadro) também.
 // Lista: cartões de resumo que filtram, e tabela com colunas que ordenam (número, cliente e empresa, motivo (o assunto do cliente) com
 // categoria e prioridade, trecho da mensagem, datas, responsável, prazo e situação). Padrão: vencimento mais
@@ -66,13 +65,13 @@ const PRESETS = {
 
 const STATUS_DA_SITUACAO = ["novo", "em_atendimento", "aguardando_cliente", "resolvido", "fechado"];
 
-/** Converte os filtros da tela nos parâmetros de GET /tickets. */
-function parametros(f, aba) {
+/** Converte os filtros da tela nos parâmetros de GET /tickets. `soDe`: de quem é a aba "Meus chamados" do Encarregado. */
+function parametros(f, aba, soDe) {
     const { situacao, criado_de, criado_ate, responsavel_id, ...resto } = f;
     return {
         ...resto,
         atribuicao: aba === "sem" ? "sem_responsavel" : aba === "com" ? "com_responsavel" : undefined,
-        responsavel_id: aba === "sem" ? undefined : responsavel_id,
+        responsavel_id: aba === "sem" ? undefined : (aba === "com" && soDe) || responsavel_id,
         status: STATUS_DA_SITUACAO.includes(situacao) ? situacao : undefined,
         situacao: situacao === "abertos" || situacao === "fechados" ? situacao : undefined,
         // Datas do filtro são dias inteiros no fuso do navegador.
@@ -91,13 +90,18 @@ function EtiquetaPrioridade({ prioridade }) {
 export function Fila({ preset, visao: visaoInicial } = {}) {
     const { api, me, ir, pode } = useSuporte();
     const verTodos = pode("chamados.ver_todos");
+    // O Encarregado vê todos os chamados (decisão 0021), mas começa pelos dele.
+    const encarregado = !verTodos && !!me.responde?.chamados;
+    const soDe = encarregado ? me.usuario?.id : undefined;
     const filtrosDoPreset = (p) => ({
         ...FILTROS_VAZIOS, ...(p ? PRESETS[p] : {}),
         // "Meus" (atalho do Início) para quem vê todos: fixa o responsável em quem está logado.
         ...(p?.startsWith("meus") && verTodos && me.usuario ? { responsavel_id: me.usuario.id } : {}),
     });
+    const ABAS = encarregado ? ["com", "sem", "todos"] : ["sem", "com", "todos"];
+    const ROTULO_ABA = { sem: "Sem responsável", com: verTodos ? "Com responsável" : encarregado ? "Meus chamados" : "Comigo", todos: "Todos" };
     const [filtros, setFiltros] = useState(() => filtrosDoPreset(preset));
-    const [aba, setAbaEstado] = useState(() => (preset ? ABA_DO_PRESET[preset] : undefined) ?? (localStorage.getItem(CHAVE_ABA) ?? "sem"));
+    const [aba, setAbaEstado] = useState(() => (preset ? ABA_DO_PRESET[preset] : undefined) ?? (localStorage.getItem(CHAVE_ABA) ?? (encarregado ? "com" : "sem")));
     const [pagina, setPagina] = useState(1);
     const [ordenar, setOrdenarEstado] = useState(ORDEM_PADRAO);
     const setOrdenar = (o) => { setOrdenarEstado(o); setPagina(1); };
@@ -127,7 +131,7 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
     const lista = useCarregar(() => {
         if (visao === "quadro")
             return Promise.resolve(null);
-        return api.get(`/tickets${consulta({ ...parametros(filtros, aba), pagina, por_pagina: 50, ordenar })}`);
+        return api.get(`/tickets${consulta({ ...parametros(filtros, aba, soDe), pagina, por_pagina: 50, ordenar })}`);
     }, [JSON.stringify(filtros), pagina, visao, aba, ordenar]);
     // Quantos há em cada aba com os filtros atuais (o número aparece na aba).
     const totais = useCarregar(async () => {
@@ -135,7 +139,7 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
         // Cartões e abas repetem consultas quando não há filtro: cada uma vai à API uma vez só.
         const pedidos = new Map();
         const contar = (filtro, a) => {
-            const url = `/tickets${consulta({ ...parametros(filtro, a), por_pagina: 1 })}`;
+            const url = `/tickets${consulta({ ...parametros(filtro, a, soDe), por_pagina: 1 })}`;
             if (!pedidos.has(url))
                 pedidos.set(url, api.get(url).then((r) => r.total));
             return pedidos.get(url);
@@ -191,19 +195,13 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
         </div>)}
 
       <div className="abas" role="tablist" aria-label="Responsável">
-        <button type="button" role="tab" aria-selected={aba === "sem"} onClick={() => setAba("sem")}>
-          Sem responsável{totais.dados && <span className="aba-contador">{totais.dados.sem}</span>}
-        </button>
-        <button type="button" role="tab" aria-selected={aba === "com"} onClick={() => setAba("com")}>
-          {verTodos ? "Com responsável" : "Comigo"}{totais.dados && <span className="aba-contador">{totais.dados.com}</span>}
-        </button>
-        <button type="button" role="tab" aria-selected={aba === "todos"} onClick={() => setAba("todos")}>
-          Todos{totais.dados && <span className="aba-contador">{totais.dados.todos}</span>}
-        </button>
+        {ABAS.map((a) => (<button key={a} type="button" role="tab" aria-selected={aba === a} onClick={() => setAba(a)}>
+            {ROTULO_ABA[a]}{totais.dados && <span className="aba-contador">{totais.dados[a]}</span>}
+          </button>))}
       </div>
       <p className="discreto dica-aba">{aba === "sem"
-            ? "Chamados esperando alguém assumir, nas filas que você atende."
-            : aba === "todos" ? "Com e sem responsável, na mesma lista."
+            ? encarregado ? "Chamados esperando alguém assumir. Qualquer Encarregado pode pegar." : "Chamados esperando alguém assumir, nas filas que você atende."
+            : aba === "todos" ? encarregado ? "Todos os chamados, inclusive os de outros Encarregados: você pode assumir, responder e resolver." : "Com e sem responsável, na mesma lista."
             : verTodos ? "Chamados que já têm responsável. Filtre pelo responsável para ver os de uma pessoa." : "Chamados que estão com você."}</p>
 
       <form className="filtros" onSubmit={(e) => e.preventDefault()} aria-label="Filtros">
@@ -231,7 +229,7 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
           <option value="alerta">Perto de vencer</option>
           <option value="vencido">Vencido</option>
         </select>
-        {aba !== "sem" && verTodos && (<select aria-label="Responsável" {...filtro("responsavel_id")}>
+        {aba !== "sem" && (verTodos || (encarregado && aba === "todos")) && (<select aria-label="Responsável" {...filtro("responsavel_id")}>
             <option value="">Responsável</option>
             {me.usuario && <option value={me.usuario.id}>Eu</option>}
             {apoio.dados?.time.filter((u) => u.id !== me.usuario?.id).map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
@@ -263,7 +261,7 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
           </div>)}
       </form>
 
-      {visao === "quadro" ? (<Kanban parametros={parametros({ ...filtros, situacao: "todos" }, aba)}/>) : (<>
+      {visao === "quadro" ? (<Kanban parametros={parametros({ ...filtros, situacao: "todos" }, aba, soDe)}/>) : (<>
           {lista.carregando && !dados && <Carregando />}
           <MensagemErro erro={lista.erro ?? apoio.erro} aoTentar={lista.recarregar}/>
           <div className="tabela-rolagem">

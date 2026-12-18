@@ -125,6 +125,7 @@ O gatilho `ticket_eventos_imutavel` recusa `UPDATE` e `DELETE`, e `ticket_evento
 | ticket_id | uuid | FK composta para `tickets`. Opcional |
 | empresa_cliente_id | uuid | FK composta `(conta_id, empresa_cliente_id)` para `empresas_clientes`. Opcional. Preenchida nos avisos de CNPJ (`cnpj_informado_cliente` e `cnpj_irregular_cliente`) e nos do aceite de convite de cliente (`cliente_aceitou`, `cliente_aceitou_sem_pm` e `cliente_cnpj_repetido`, desde 18/12/2026), que não têm chamado |
 | contato_id | uuid | FK composta `(conta_id, contato_id)` para `contatos`. Opcional. Preenchida nos avisos de Contatos (migration `20261222000100`), que também não têm chamado |
+| texto | text | Até 500 caracteres. Texto pronto do aviso, quando ele não cabe num tipo fixo. Hoje só o `boas_vindas_pm` ("Sua PM é ...", migration `20261224000100_aba_clientes.sql`, **não aplicada na homologação**). Nulo nos outros tipos |
 | tipo | text | |
 | lida | boolean | Padrão `false` |
 
