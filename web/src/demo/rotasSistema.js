@@ -194,7 +194,7 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
                 administra: time && PERMS_ADMINISTRACAO.some((p) => permissoes.includes(p)) },
             arquivos: ctx.arquivos, limiteMb: e.config.tamanho_max_anexo_mb,
             clientes: e.usuarios.filter((x) => x.perfil === "cliente" && x.ativo).map((x) => ({ id: x.id, nome: x.nome, email: x.email, empresa: e.empresas.find((y) => y.id === x.empresa_cliente_id)?.nome ?? null })),
-            equipe: equipe.filter((x) => respondeDe(s, x).contatos).map((x) => ({ id: x.id, nome: x.nome })).sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR")),
+            equipe: equipe.filter((x) => respondeDe(s, x).contatos).map((x) => ({ id: x.id, nome: x.nome, cargos: cargosDe(s, x.id).filter((g) => g.atende_contatos).map((g) => g.nome) })).sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR")),
             nomes: Object.fromEntries(equipe.map((x) => [x.id, x.nome])),
         }, metodo, partes, q, ctx.corpo);
     }

@@ -92,7 +92,7 @@ export function TelasCliente() {
         case "inicio": return <InicioCliente />;
         case "servico": return <SolicitarServico />;
         case "documentos": return <MeusDocumentos />;
-        case "contatos": return me.demonstracao ? <ContatosCliente /> : <CentralAjuda />;
+        case "contatos": return moduloLigado(me, "contatos") ? <ContatosCliente /> : <CentralAjuda />;
         default: return <CentralAjuda />;
     }
 }

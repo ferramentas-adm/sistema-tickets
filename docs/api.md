@@ -974,53 +974,110 @@ Desde 17/12/2026 (migration `20261217000100_cargos_e_carteira.sql`, código em `
 > Atenção: `POST` e `PATCH /admin/equipe` (pessoa criada ou alterada pela equipe do SSO) não pedem nem definem cargo. Use `PUT /equipe/{id}/cargos`.
 
 
-## Contatos (contrato, ainda não implementado no servidor)
+## Contatos
 
-> Atenção: **o servidor não tem nenhuma destas rotas.** Não há tabela, migration, rota Express nem e-mail de contatos. Quem responde a elas é só a demonstração (`web/src/demo/rotasContatos.js`, chamada por `rotasSistema.js`) e, no sistema real, os dados de exemplo no navegador (`web/src/sistema/contatosExemplo.js`, que usa o mesmo `rotearContatos`; nada vai para o banco e nenhum e-mail sai). O texto abaixo é o **contrato** que o servidor vai seguir, tirado do código da demonstração. O back-end antigo de Contatos está guardado na branch `guardado/contatos-pm`. Decisão: `docs/decisoes/0021-quem-responde-contatos-e-chamados.md`.
+Desde 18/12/2026 o servidor tem estas rotas (`servidor/rotas/contatos.js`, registradas em `servidor/index.js`). As regras puras ficam em `compartilhado/contatos.js` e `compartilhado/anexosContato.js`; o banco, na migration `20261222000100_contatos.sql` (veja `docs/modelo-de-dados.md`, seção "Contatos"). A demonstração tem as mesmas rotas em memória (`web/src/demo/rotasContatos.js`): ao mudar uma, confira a outra. O back-end antigo de Contatos está guardado na branch `guardado/contatos-pm` e não foi usado. Decisões: `docs/decisoes/0021-quem-responde-contatos-e-chamados.md` e `docs/decisoes/0023-atendimento-de-contatos.md` (quem responde, transfere e abre contato; anexos). Desenho: `docs/designs/contatos-atendimento.md`.
+
+> Atenção: a migration `20261222000100_contatos.sql` **foi aplicada na homologação em 18/12/2026**, por ordem do usuário. Produção não existe. Os testes de integração (`tests/api/contatos.test.mjs`) e o pgTAP (`13_contatos.test.sql`) estão escritos; este documento não registra rodada deles. > A confirmar: o resultado.
 
 Contato é a conversa leve do dia a dia entre o cliente e o time; o chamado é o suporte com nível e prazo. Na API as mensagens se chamam `tramites`; nas telas, "mensagens". O assunto não muda quem atende: define a prioridade (a ordem da lista de assuntos) e serve de filtro.
 
-Regras de quem pode o quê (conferidas pela demonstração):
+**A conversa é gravada na hora**, a cada mensagem, e nunca muda. Encerrar só troca a situação: a conversa inteira continua no banco e a API não apaga contato, mensagem nem arquivo. A única coluna de mensagem que muda é `avisado_email`, gravada depois do envio do e-mail.
 
-- **Cliente**: só vê e escreve nos contatos dele. Contato de outro cliente responde `404`.
-- **Entrega**: o contato do cliente chega na **PM da carteira do cliente**. Com duas PMs, vai para a que tem menos contatos abertos; no empate, vale a ordem da carteira. Cliente sem PM: o contato fica sem responsável e o objeto traz `sem_pm: true`. Quando a carteira ganha uma PM, o contato vai para ela na próxima leitura, com o aviso "<nome> entrou na conversa". Na demonstração, `carteiraPorIndice(empresaIds, pmIds)` divide as empresas entre as PMs pelo índice e deixa a última sem PM.
-- **Time responde** quem tem cargo de contatos (`responde.contatos` em `GET /me`) e é o responsável pelo contato ou a PM do cliente dele. Sem o cargo: `403` ("Seu cargo não responde contatos."). Contato sem responsável, por falta de PM na carteira: `403` ("Este cliente ainda não tem PM: o Operador põe uma na carteira dele."). Contato de outra pessoa: `403` ("Este contato é de outra pessoa da equipe.").
-- **Transfere**: só a PM do cliente do contato. Operador, outra PM (de outro cliente) e o próprio responsável recebem `403` ("Só a PM do cliente transfere este contato."). A regra "Operador, Gestor e Project Manager designam" saiu em 17/12/2026 (a função `designaContatos` foi removida).
-- **Administra** a lista de assuntos: quem tem alguma permissão de administração (`admin.equipe`, `admin.estrutura`, `admin.conta`, `admin.logs`, `chatbot.editar` ou `chat.supervisionar`).
+Regras de quem pode o quê (o servidor confere, e o banco confere de novo nos gatilhos):
 
-Objeto contato: `{ "id", "numero", "origem" ("cliente" ou "time"), "status", "assunto": { "id", "nome", "prioridade", "ordem" }, "cliente": { "id", "nome", "email", "empresa" }, "responsavel": { "id", "nome" } ou null, "mensagem" (a primeira), "tramites_qtd", "criado_em", "resolvido_em", "ultimo_tramite_em", "respondido" (alguém do time já escreveu), "pode_responder", "pode_designar" }`. `status`: `novo` (o cliente abriu e ninguém do time escreveu), `aguardando_time`, `aguardando_cliente` ou `resolvido`. `prioridade` do assunto: `urgente`, `alta`, `normal` ou `baixa`. `pode_designar` é verdadeiro só para a PM do cliente do contato. `sem_pm` é verdadeiro quando o contato está sem responsável porque o cliente não tem PM na carteira.
+- **Cliente**: só vê e escreve nos contatos dele. Contato de outro cliente responde `404`, nunca revela que existe. Cliente só abre contato com ele mesmo.
+- **Time**: vê a lista inteira da conta (a lista não filtra por carteira). Quem pode responder está em "Time responde".
+- **Token da conta**: tratado como Operador (`c.sistema`). As mensagens dele ficam sem autor e aparecem como "Equipe".
+- **Entrega**: o contato do cliente chega na **PM da carteira do cliente** (`tickets.entregar_contatos`, no banco, na mesma transação da criação). Com duas PMs, vai para a que tem menos contatos abertos; no empate, vale a ordem em que entraram na carteira. Cliente sem PM: o contato fica sem responsável, o objeto traz `sem_pm: true` e todos os Operadores recebem o aviso `contato_sem_pm`. Quando uma PM entra na carteira do cliente (`carteira_clientes`) ou quando uma pessoa da carteira ganha o cargo Project Manager, gatilhos do banco entregam os contatos que esperavam, com o aviso "<Nome curto> entrou na conversa" e a notificação `contato_atribuido`. Se a PM sai da equipe, os contatos abertos dela voltam para a PM do cliente do mesmo jeito.
+- **Cuida do cliente**: a PM da carteira do cliente e o **Operador** (em qualquer cliente, mesmo sem cargo de contatos). Eles respondem, transferem, encerram, reabrem e abrem contato novo. Desde 18/12/2026 (decisão `docs/decisoes/0023-atendimento-de-contatos.md`, que altera a parte de contatos da 0021: antes só a PM transferia e o Operador não).
+- **Time responde**: quem cuida do cliente (acima) ou quem tem cargo de contatos (`responde.contatos` em `GET /me`) **e** recebeu o atendimento por transferência (é o responsável atual). Quem não cuida do cliente e não é o responsável recebe `403 sem_permissao`, com a mensagem certa: sem cargo de contatos, "Seu cargo não responde contatos."; contato sem responsável por falta de PM na carteira, "Este cliente ainda não tem PM: o Operador responde ou põe uma na carteira dele."; nos outros casos, "A resposta é liberada quando a PM do cliente ou o Operador transferir o atendimento para você." A PM do cliente continua respondendo depois de transferir.
+- **Responder não muda o responsável.** Só a transferência (`PATCH /contatos/{id}`) troca quem é o responsável.
+- **Transfere**: a PM do cliente do contato e o Operador. Outra PM (de outro cliente) e o próprio responsável, quando não cuidam do cliente, recebem `403` ("Só a PM do cliente ou o Operador transfere este atendimento.").
+- **Abre contato novo**: a PM do cliente (só para os clientes da carteira dela) e o Operador (qualquer cliente). Os outros, mesmo com cargo de contatos, recebem `403` ("Só a PM do cliente ou o Operador abre um contato com ele."); sem cargo e sem ser o Operador: "Seu cargo não responde contatos.".
+- **Encerrar** (nas telas "Encerrar atendimento") e **reabrir**: só o time que pode responder; o cliente recebe `403` ("Só a equipe encerra e reabre atendimentos."). As rotas e o valor `resolvido` do `status` não mudaram de nome; nas telas a situação é "Encerrado".
+- **Administra** a lista de assuntos: só o Operador (e o token da conta). Os outros recebem `403` ("Só o Operador edita os assuntos."). Antes do servidor, o contrato dizia "quem tem alguma permissão de administração"; como só o Operador tem as chaves `admin.*`, o efeito é o mesmo, mas a conferência é pelo papel.
+
+> Atenção: quem recebe uma transferência precisa ter cargo de contatos (`GET /contatos/responsaveis`). O Operador sem cargo não aparece na lista, então não recebe transferência (`400 validacao` em `responsavel_id`); ele só fica com o contato que abre, ou o que a entrega lhe der pelo banco.
+
+Objeto contato: `{ "id", "numero", "origem" ("cliente" ou "time"), "status", "assunto": { "id", "nome", "prioridade", "ordem" }, "cliente": { "id", "nome", "email", "empresa" }, "responsavel": { "id", "nome" } ou null, "mensagem" (a primeira), "tramites_qtd", "criado_em", "resolvido_em", "ultimo_tramite_em", "respondido" (alguém do time já escreveu), "pode_responder", "pode_designar", "sem_pm", "pms" }`. `status`: `novo` (o cliente abriu e ninguém do time escreveu), `aguardando_time`, `aguardando_cliente` ou `resolvido` (nas telas, "Encerrado"). `prioridade` do assunto: `urgente`, `alta`, `normal` ou `baixa`. `mensagem` é o texto da primeira mensagem; se ela só tem arquivo, é o nome do primeiro arquivo; sem mensagem, `null`. `pode_designar` é verdadeiro para a PM do cliente do contato e para o Operador. `pode_responder` é verdadeiro para o cliente do contato, para quem cuida do cliente (PM e Operador) e para o responsável atual que tem cargo de contatos. `sem_pm` é verdadeiro quando o contato está sem responsável porque o cliente não tem PM na carteira. `pms` (**só para o time**; o cliente não recebe o campo) lista as PMs da carteira do cliente: `[{ "id", "nome" }]`, vazia quando o cliente não tem PM. Para o cliente, `assunto` traz só `id` e `nome` (sem prioridade nem ordem).
 
 | Método e rota | Perfis | O que faz |
 | --- | --- | --- |
-| `GET /contatos/assuntos` | Cliente e time | Assuntos ativos, por `ordem`: `{ "dados": [{ "id", "nome", "prioridade", "pede_briefing", "ordem", "ativo" }] }`. Com `incluir_inativos=true`, só quem administra vê os desativados |
-| `POST /contatos/assuntos` | Quem administra | Cria assunto no fim da lista. Corpo: `nome` (3 a 60 caracteres, sem repetir), `prioridade` (padrão `normal`), `pede_briefing` (padrão `false`) |
-| `PATCH /contatos/assuntos/{id}` | Quem administra | Muda `nome`, `prioridade`, `pede_briefing` ou `ativo`. Assunto reativado vai para o fim da lista |
-| `PUT /contatos/assuntos/ordem` | Quem administra | Corpo: `ids`, **todos** os assuntos ativos, uma vez cada, na nova ordem. A ordem é a prioridade |
-| `GET /contatos` | Cliente (só os dele) e time | Lista `{ "dados": [<contato>], "total" }`. Filtros: `situacao` (`abertos`, padrão, `resolvidos` ou `todos`), `busca` (número com `#`, nome, empresa ou assunto), `assunto_id`, `origem`, `responsavel_id` (um id ou `sem`). `ordenar`: `numero`, `nome`, `assunto`, `prioridade`, `criado_em`, `ultimo_tramite_em` ou `responsavel`, com `-` na frente para decrescente (padrão `-criado_em`). Sem responsável fica por último nas duas direções |
-| `GET /contatos/resumo` | Time | `{ "em_aberto", "aguardando_time", "resolvidos_30d", "tempo_medio_resolucao_h" }` (a média, em horas inteiras, é `null` sem resolvidos) |
-| `GET /contatos/responsaveis` | Time | `{ "dados": [{ "id", "nome" }] }`: quem tem cargo de contatos |
-| `GET /contatos/clientes` | Time | `{ "dados": [{ "id", "nome", "email", "empresa" }] }`: de quem o time pode abrir contato |
-| `POST /contatos` | Cliente e time | Abre o contato (veja abaixo) |
-| `GET /contatos/{id}` | Cliente (só o dele) e time | `{ "contato": <contato>, "tramites": [...] }`, da mais antiga para a mais nova |
-| `GET /contatos/{id}/anexos/{anexo_id}` | Cliente (só o dele) e time | `{ "url", "nome_arquivo" }`. Na demonstração, o arquivo só existe na sessão do navegador em que foi enviado |
-| `PATCH /contatos/{id}` | Só a PM do cliente do contato | Corpo: `responsavel_id` (obrigatório, alguém de `GET /contatos/responsaveis`). `null` ou vazio devolve `400 validacao` no campo `responsavel_id` ("Escolha quem fica com o contato."): o contato não fica mais sem responsável por escolha. Grava o aviso de sistema "transferiu" (ou "entrou", se o contato estava sem responsável). Quem não é a PM do cliente recebe `403`. `409 transicao_invalida` se o contato está resolvido |
-| `POST /contatos/{id}/tramites` | Cliente (o dele) e time que responde | Corpo: `corpo` (obrigatório) e, só do time, `resolver` (`true` envia e resolve). Senhas e chaves são mascaradas (a resposta traz `aviso`). `409 transicao_invalida` se o contato está resolvido |
-| `POST /contatos/{id}/resolver` | Time que responde | Marca como resolvido. `409 transicao_invalida` se já está |
-| `POST /contatos/{id}/reabrir` | Time que responde | Volta para `aguardando_time`. `409 transicao_invalida` se já está em aberto |
+| `GET /contatos/assuntos` | Cliente e time | Assuntos ativos, por `ordem`: `{ "dados": [{ "id", "nome", "prioridade", "pede_briefing", "ordem", "ativo" }] }`. O cliente recebe só `id`, `nome` e `pede_briefing`. Com `incluir_inativos=true`, só o Operador vê os desativados (para os outros o parâmetro é ignorado) |
+| `POST /contatos/assuntos` | Operador | Cria assunto no fim da lista. Corpo: `nome` (3 a 60 caracteres, sem repetir, sem diferenciar maiúsculas), `prioridade` (padrão `normal`), `pede_briefing` (padrão `false`). `201` com o assunto |
+| `PATCH /contatos/assuntos/{id}` | Operador | Muda `nome`, `prioridade`, `pede_briefing` ou `ativo`. Assunto não se apaga: desativa-se. O reativado vai para o fim da lista. Corpo vazio: `400 validacao` ("Envie o que deve mudar."). Desativar o único ativo: `409 conflito` ("Deixe pelo menos um assunto ativo: sem assunto, o cliente não abre contato.") |
+| `PUT /contatos/assuntos/ordem` | Operador | Corpo: `ids`, **todos** os assuntos ativos, uma vez cada, na nova ordem. A ordem é a prioridade. Resposta `{ "dados": [<assunto>] }` |
+| `GET /contatos` | Cliente (só os dele) e time | Lista `{ "dados": [<contato>], "pagina", "por_pagina", "total" }`. Filtros: `situacao` (`abertos`, padrão, `resolvidos` ou `todos`), `busca` (até 100 caracteres, procura no número com `#`, nome do cliente, empresa e assunto), `assunto_id`, `origem` (`cliente` ou `time`), `responsavel_id` (um id ou `sem`). `ordenar`: `numero`, `nome`, `assunto`, `prioridade`, `criado_em`, `ultimo_tramite_em` ou `responsavel`, com `-` na frente para decrescente (padrão `-criado_em`). Sem responsável fica por último nas duas direções. Páginas: `pagina` (padrão 1) e `por_pagina` (padrão 25, máximo 100); as telas pedem 50 |
+| `GET /contatos/resumo` | Time | `{ "em_aberto", "aguardando_time", "resolvidos_30d", "tempo_medio_resolucao_h" }`. `aguardando_time` conta `novo` e `aguardando_time`. A média, em horas inteiras, é `null` sem resolvidos nos últimos 30 dias. O cliente recebe `403` |
+| `GET /contatos/responsaveis` | Time | `{ "dados": [{ "id", "nome", "cargos": ["TI"] }] }`: quem tem cargo de contatos, ativo, com os nomes dos cargos que atendem contatos, por nome |
+| `GET /contatos/clientes` | Time | `{ "dados": [{ "id", "nome", "email", "empresa" }] }`: **só** os clientes ativos, de empresa ativa, com quem a pessoa pode abrir contato: os da carteira dela, se é PM, ou todos, se é o Operador. Quem não é PM nem Operador recebe lista vazia |
+| `POST /contatos` | Cliente e time | Abre o contato (veja abaixo). `201` |
+| `GET /contatos/{id}` | Cliente (só o dele) e time | `{ "contato": <contato>, "tramites": [...] }`, da mais antiga para a mais nova. **Abrir marca como lidos** os avisos do sino deste contato para quem abriu |
+| `GET /contatos/{id}/anexos/{anexo_id}` | Cliente (só o dele) e time | `{ "url", "expira_em", "nome_arquivo" }`. O link é assinado e vale 5 minutos. Arquivo que não é do contato: `404` |
+| `PATCH /contatos/{id}` | A PM do cliente do contato e o Operador | Corpo: `responsavel_id` (obrigatório, alguém de `GET /contatos/responsaveis`). Vazio ou `null`: `400 validacao` no campo `responsavel_id` ("Escolha quem fica com o atendimento."); pessoa sem cargo de contatos: `400 validacao` ("Escolha alguém da equipe que responde contatos."). Grava o aviso de sistema "transferiu" (ou "entrou", se o contato estava sem responsável) e a notificação `contato_atribuido` para quem recebe. Quem recebe passa a poder responder. Transferir para quem já é o responsável não grava nada. Os outros perfis recebem `403`. `409 transicao_invalida` se o contato está encerrado ("Atendimento encerrado. Reabra para transferir.") |
+| `POST /contatos/{id}/tramites` | Cliente (o dele) e time que pode responder (veja as regras acima) | Corpo JSON: `corpo` (até 20.000 caracteres; obrigatório se não houver arquivo) e, só do time, `resolver` (`true` envia e encerra). Ou `multipart/form-data`, com os mesmos campos e até 5 campos `arquivo` (veja "Anexos da mensagem" abaixo). Senhas e chaves são mascaradas (a resposta traz `aviso`). Não muda o responsável. `201` com o objeto contato. `409 transicao_invalida` se o contato está encerrado (cliente: "Atendimento encerrado. Abra um novo contato para continuar."; time: "Atendimento encerrado. Reabra para continuar a conversa.") |
+| `POST /contatos/{id}/resolver` | Time que pode responder | Encerra o atendimento (`status` `resolvido`, `resolvido_em` preenchido), grava o aviso "Atendimento encerrado" e avisa o cliente (`contato_resolvido`). `409 transicao_invalida` se já está encerrado ("O atendimento já está encerrado."). O cliente recebe `403` |
+| `POST /contatos/{id}/reabrir` | Time que pode responder | Volta para `aguardando_time`, grava o aviso "Atendimento reaberto" e avisa o responsável e o cliente (`contato_reaberto`). Se quem atendia não responde mais contatos (e não é Operador), o atendimento volta para uma PM do cliente. `409 transicao_invalida` se já está em aberto ("O atendimento já está em aberto."). O cliente recebe `403` |
 
-Abrir o contato (`POST /contatos`):
+Abrir o contato (`POST /contatos`, JSON ou `multipart/form-data`):
 
-- **Cliente** (corpo JSON ou `multipart/form-data`): `assunto_id` (assunto ativo). Se o assunto `pede_briefing`, `briefing` (mínimo de 10 caracteres) vira a primeira mensagem e pode vir um `arquivo` (um anexo; extensões como exe, bat, js e svg são recusadas, e o tamanho segue o limite de anexo da conta, `413 anexo_grande_demais`). Se o assunto não pede briefing, o contato nasce sem mensagem. Status inicial: `novo`. O contato chega na PM do cliente (veja "Entrega").
-- **Time**: `cliente_id`, `assunto_id`, `mensagem` (obrigatória, mínimo de 10 caracteres), `responsavel_id` (opcional; o contato fica com quem abriu, e só a PM do cliente escolhe outra pessoa: `403`, "Só a PM do cliente escolhe outra pessoa para o contato.") e `avisar_email` (padrão `true`). Status inicial: `aguardando_cliente`. Quem não tem cargo de contatos não abre contato: `403` ("Seu cargo não responde contatos.").
-- Resposta: o objeto contato (com `aviso` se algum segredo foi mascarado).
+- **Cliente**: `assunto_id` (assunto ativo). Se o assunto `pede_briefing`, `briefing` (mínimo de 10 caracteres, até 20.000) vira a primeira mensagem e podem vir `arquivo` (até 5; regras em "Anexos da mensagem"). O briefing continua obrigatório mesmo com arquivo. Se o assunto não pede briefing, o contato nasce sem mensagem e o texto e os arquivos enviados são ignorados. Status inicial: `novo`. O contato chega na PM do cliente (veja "Entrega").
+- **Time** (só a PM do cliente e o Operador): `cliente_id` (da carteira da PM; qualquer um para o Operador), `assunto_id`, `mensagem` (obrigatória, mínimo de 10 caracteres, até 20.000), `responsavel_id` (opcional; o padrão é quem abre, e quem abre pode escolher outra pessoa da equipe que responde contatos, que já passa a poder responder), `avisar_email` (padrão `true`; só `false` desliga) e, se vier `multipart/form-data`, até 5 `arquivo`. Status inicial: `aguardando_cliente`. O cliente recebe o aviso `contato_mensagem_time` e, se `avisar_email` e o e-mail estiver ligado, um e-mail (veja "Avisos"). Quem não é a PM do cliente nem o Operador recebe `403` (veja "Abre contato novo").
+- Resposta `201`: o objeto contato (com `aviso` se algum segredo foi mascarado).
+- Erros de validação: `400 validacao` com `campo` `cliente_id` ("Escolha o cliente."; pessoa que não é cliente ativo de empresa ativa), `assunto_id` ("Escolha o assunto."), `briefing` ou `mensagem` ("Escreva o briefing / a mensagem (mínimo de 10 caracteres)."), `responsavel_id` e `arquivo`.
 
-Trâmite: `{ "id", "contato_id", "criado_em", "tipo" ("mensagem" ou "sistema"), "lado" ("cliente", "time" ou `null` no aviso de sistema), "autor_id", "autor_nome", "corpo", "anexos": [{ "id", "nome_arquivo", "tamanho_bytes", "tipo_mime" }], "avisado_email" }`. Os avisos de sistema trazem `evento`: `entrou`, `transferiu`, `resolvido` ou `reaberto`. (O aviso `saiu` deixou de ser gerado em 17/12/2026, porque o contato não fica mais sem responsável por escolha.)
+Anexos da mensagem (`POST /contatos/{id}/tramites` e `POST /contatos`, em `multipart/form-data`; regra única em `compartilhado/anexosContato.js`, usada pela tela, pelo servidor e pela demonstração):
+
+- Campo `arquivo`, repetido, **até 5** por mensagem. Campo em branco (sem nome de arquivo) não conta. Mais de 5: `400 validacao` no campo `arquivo` ("Envie até 5 arquivos por mensagem.").
+- Até **10 MB** cada. Se a conta aceita menos (`tamanho_max_anexo_mb`; padrão 20), vale o menor; nunca passa de 10 MB. Maior: `413 anexo_grande_demais` ("<nome> passa do limite de <N> MB.").
+- Extensões aceitas: `png`, `jpg`, `jpeg`, `gif`, `webp`, `pdf`, `doc`, `docx`, `xls`, `xlsx`, `csv` e `txt`. Outra: `400 validacao` ("<nome> não é aceito. Envie imagem, PDF, Word, Excel, CSV e texto."). Arquivo vazio: `400 validacao` ("<nome> está vazio."). O tipo gravado sai da extensão, não do que o navegador declara.
+- O servidor confere também o **conteúdo** (`conteudoConfere`, `compartilhado/arquivos.js`): se não bate com a extensão, `400 validacao` no campo `arquivo` ("O conteúdo de <nome> não confere com o tipo do arquivo ou não é aceito."). SVG, HTML e executáveis continuam fora da lista.
+- A mensagem pode ser **só o arquivo**: em `POST /contatos/{id}/tramites`, `corpo` pode vir vazio se houver arquivo. Sem texto e sem arquivo: `400 validacao` no campo `corpo` ("Escreva a mensagem ou anexe um arquivo."). Na lista, a coluna `mensagem` de um contato que começou só com arquivo mostra o nome do primeiro arquivo.
+- Confere todos antes de subir o primeiro. Os arquivos vão para o bucket privado `contatos-anexos` **antes** da transação que grava a mensagem; se a gravação falhar, o servidor os apaga do bucket. Quem não pode responder não grava arquivo nenhum.
+- Storage fora do ar ou sem configuração: `502 erro_storage` (envio e link) ou `500 configuracao_ausente`.
+- Cada anexo volta no trâmite como `{ "id", "nome_arquivo", "tamanho_bytes", "tipo_mime" }`. O endereço sai por `GET /contatos/{id}/anexos/{anexo_id}`.
+
+Trâmite de mensagem: `{ "id", "tipo": "mensagem", "lado" ("cliente" ou "time"), "autor_id", "autor_nome", "corpo", "anexos": [{ "id", "nome_arquivo", "tamanho_bytes", "tipo_mime" }], "avisado_email", "criado_em" }`. `autor_nome` é "Equipe" quando a mensagem veio do token da conta. Aviso de sistema: `{ "id", "tipo": "sistema", "evento", "lado": null, "autor_id": null, "autor_nome": null, "corpo", "criado_em" }`, com `evento` `entrou` ("<Nome curto> entrou na conversa"), `transferiu` ("<Quem> transferiu o atendimento de <A> para <B>"), `resolvido` ("Atendimento encerrado") ou `reaberto` ("Atendimento reaberto"). O texto do aviso é montado na leitura (`textoDoAviso`), com o nome curto ("Felipe S."). (O aviso `saiu` deixou de ser gerado em 17/12/2026, porque o contato não fica mais sem responsável por escolha.)
 
 Situação depois de cada mensagem: do time, `aguardando_cliente`; do cliente, `aguardando_time` (enquanto ninguém do time respondeu, o contato continua `novo`).
 
-Erros (todos do mesmo formato da API): `400 validacao` (com `campo`: `nome`, `prioridade`, `ids`, `ordenar`, `cliente_id`, `assunto_id`, `briefing`, `mensagem`, `corpo`, `responsavel_id`, `arquivo`), `403 sem_permissao`, `404 nao_encontrado`, `409 conflito` (nome de assunto repetido; desativar o único assunto ativo), `409 transicao_invalida`, `413 anexo_grande_demais`.
+Avisos (sino e e-mail):
 
-> A confirmar: o contrato ainda não passou por um servidor. Faltam, entre outras coisas, os códigos HTTP de sucesso (a demonstração só devolve o corpo), a visibilidade do contato para o time (a demonstração mostra todos os contatos a todo o time), o e-mail "avisado" e a retenção. Quando o servidor existir, estes pontos precisam de decisão e de teste.
+- **Sino** (`GET /notificacoes`, tipos `contato_*`): `contato_atribuido` (quem recebe o atendimento), `contato_mensagem_cliente` (o responsável, ou todos os Operadores se não há responsável), `contato_mensagem_time` (o cliente), `contato_sem_pm` (os Operadores, quando o contato do cliente chega e a empresa não tem PM), `contato_resolvido` e `contato_reaberto`. Quem fez a ação não é avisado. Enquanto a pessoa não leu um aviso do mesmo tipo no mesmo contato, não entra outro. Abrir o contato (`GET /contatos/{id}`) marca os avisos dele como lidos. Estes avisos **não** entram na fila de e-mails (não têm chamado).
+- **E-mail ao cliente**: só quando o time escreve ou abre o contato, o contato tem `avisar_email`, o cliente está ativo e não tinha aviso por ler. Sai na hora, fora da fila, pelo provedor configurado (`EMAIL_PROVEDOR`); com o envio desligado nada é enviado e nada se acumula. O assunto é `<nome da conta>: <assunto do contato>` e o texto leva o link `<URL das telas>/entrar` para abrir Contatos. A mensagem já está gravada: se o e-mail falhar, nada se desfaz (o erro vai para o log). `avisado_email` do trâmite vira `true` quando sai. Não há resposta por e-mail em Contatos.
+
+Exemplo: a PM do cliente responde com um arquivo (`POST /contatos/5b1e6a40-0000-4000-8000-0000000000c7/tramites`, `multipart/form-data`; dados fictícios):
+
+```
+corpo=Segue o relatório que combinamos.
+arquivo=relatorio-mensal.pdf
+```
+
+```json
+{
+  "id": "5b1e6a40-0000-4000-8000-0000000000c7", "numero": 7, "origem": "cliente", "status": "aguardando_cliente",
+  "assunto": { "id": "5b1e6a40-0000-4000-8000-0000000000a2", "nome": "Resultados e relatórios", "prioridade": "alta", "ordem": 2 },
+  "cliente": { "id": "5b1e6a40-0000-4000-8000-0000000000b4", "nome": "Elisa Prado", "email": "elisa@example.com", "empresa": "Alfa Seguros" },
+  "responsavel": { "id": "5b1e6a40-0000-4000-8000-0000000000e1", "nome": "Juliana Souza" },
+  "mensagem": "Gostaria de entender a queda de agendamentos na última semana.", "tramites_qtd": 4,
+  "criado_em": "2026-12-18T14:00:00.000Z", "resolvido_em": null, "ultimo_tramite_em": "2026-12-18T14:20:00.000Z", "respondido": true,
+  "pode_responder": true, "pode_designar": true, "sem_pm": false,
+  "pms": [{ "id": "5b1e6a40-0000-4000-8000-0000000000e1", "nome": "Juliana Souza" }]
+}
+```
+
+Exemplo: transferir (`PATCH /contatos/5b1e6a40-0000-4000-8000-0000000000c7`, corpo `{ "responsavel_id": "5b1e6a40-0000-4000-8000-0000000000e2" }`) devolve o mesmo objeto, já com o novo `responsavel` e o aviso "transferiu" na conversa. Quem não é a PM do cliente nem o Operador recebe `403`:
+
+```json
+{ "erro": { "codigo": "sem_permissao", "mensagem": "Só a PM do cliente ou o Operador transfere este atendimento." } }
+```
+
+Erros (todos do mesmo formato da API): `400 validacao` (com `campo`: `nome`, `prioridade`, `pede_briefing`, `ativo`, `ids`, `ordenar`, `situacao`, `origem`, `assunto_id`, `responsavel_id`, `cliente_id`, `briefing`, `mensagem`, `corpo`, `arquivo`), `403 sem_permissao`, `404 nao_encontrado` (contato, assunto ou arquivo; também o contato de outro cliente), `409 conflito` (nome de assunto repetido: "Já existe um assunto com este nome."; desativar o único assunto ativo), `409 transicao_invalida`, `413 anexo_grande_demais`, `500 configuracao_ausente` e `502 erro_storage`. Não há código de erro novo em 18/12/2026.
+
+> Divergência do planejado: o contrato de 18/12/2026 (escrito a partir da demonstração) dizia que a PM entrava no contato "na próxima leitura" e que "quem administra" editava os assuntos. No servidor, a entrega é feita pelo banco na hora (gatilhos) e só o Operador edita os assuntos.
+
+> A confirmar: o servidor ainda não tem retenção para `contato_tramites` e `contato_anexos`, e um arquivo pode ficar órfão no bucket `contatos-anexos` se o servidor cair entre o envio e a gravação. O e-mail "avisado" só existe do time para o cliente.
 
 > Divergência do planejado: o texto de 16/12/2026 dizia que Contatos seria substituído pelo chamado em trâmites. Não vale mais (17/12/2026): contato e chamado são dois canais, cada um com os seus responsáveis (decisão 0021).
 
@@ -1042,7 +1099,7 @@ Erros (todos do mesmo formato da API): `400 validacao` (com `campo`: `nome`, `pr
     "cargos": ["Encarregado"],
     "responde": { "contatos": false, "chamados": true },
     "status": "offline",
-    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos", "distribuicao", "acesso", "cargos"],
+    "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos", "distribuicao", "acesso", "cargos", "contatos"],
     "usuario": { "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "empresa_cliente_id": null },
     "permissoes": { "abrir_chamado": true, "ver_notas_internas": true, "assumir": true, "escalar": true, "mudar_prioridade": true, "configurar": false, "reabrir_e_confirmar": false }
   }
@@ -1054,7 +1111,7 @@ Erros (todos do mesmo formato da API): `400 validacao` (com `campo`: `nome`, `pr
   - `responde`: o que a pessoa responde, pelo cargo: `{ "contatos": boolean, "chamados": boolean }`. Nenhum papel dispensa o cargo; o token da conta responde aos dois (`true`, `true`). Cliente recebe `false`, `false`. As telas de Chamados só usam `pode_responder` na caixa de escrever do detalhe (quem não tem o cargo só escreve nota interna, desde 18/12/2026); ainda **não** usam `responde.chamados` (veja `docs/telas.md`). Desde 17/12/2026.
   - `status`: `online`, `pausa` ou `offline` (status de atendimento; o token da conta fica `offline`).
   - `papel`: nome do papel no banco: `Dono` ou `Atendente`, só esses dois desde 18/12/2026 (decisão 0022). As telas mostram `Dono` como "Operador" e `Atendente` como "Colaborador". Os papéis `Administrador` (13/12/2026, decisão 0018), `Gestor`, `Supervisor` e os criados pela conta (18/12/2026) deixaram de existir.
-  - `modulos`: módulos que o back-end já oferece. As telas escondem o que não está na lista. O módulo `acesso` (login autônomo: convites de equipe e de clientes, desvincular e transferência do Operador) entrou em 12/12/2026. O módulo `cargos` (cargos da equipe e carteira de clientes) entrou em 17/12/2026. O objeto `permissoes` (`abrir_chamado` etc.) continua como antes.
+  - `modulos`: módulos que o back-end já oferece. As telas escondem o que não está na lista. O módulo `acesso` (login autônomo: convites de equipe e de clientes, desvincular e transferência do Operador) entrou em 12/12/2026. O módulo `cargos` (cargos da equipe e carteira de clientes) entrou em 17/12/2026. O módulo `contatos` (rotas `/contatos`, veja a seção Contatos) entrou em 18/12/2026; as telas do time e do cliente só mostram Contatos quando ele está na lista. O objeto `permissoes` (`abrir_chamado` etc.) continua como antes.
   > A confirmar: a lista `MODULOS` (`servidor/rotas/fase1.js`) **não inclui `documentos`**. As telas de Meus documentos (menu do cliente, aba Documentos da ficha e Modelo de pastas) não dependem de módulo: o menu do cliente sempre mostra o item e as telas usam as chaves `documentos.*` e as `permissoes` devolvidas pela própria API de documentos. Não está decidido se o módulo deve entrar na lista, como `acesso` entrou.
   Com token da conta, `perfil` é `sistema` e `usuario` é `null`.
   - `permissoes.configurar` é `true` para quem tem `admin.estrutura`.
@@ -1311,9 +1368,10 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
 - Resposta `200`:
   ```json
   { "dados": [{ "id": "…", "tipo": "mensagem_publica", "lida": false, "ticket_id": "…", "ticket_numero": 12, "ticket_assunto": "Não consigo ver o relatório",
-                "empresa_cliente_id": null, "empresa_nome": null, "criado_em": "…" }],
+                "empresa_cliente_id": null, "empresa_nome": null, "contato_id": null, "contato_numero": null, "contato_assunto": null, "criado_em": "…" }],
     "pagina": 1, "por_pagina": 25, "total": 1 }
   ```
+- Tipos de Contatos (desde 18/12/2026): `contato_atribuido`, `contato_mensagem_cliente`, `contato_mensagem_time`, `contato_sem_pm`, `contato_resolvido` e `contato_reaberto`. Vêm **sem chamado** e com `contato_id`, `contato_numero` e `contato_assunto` preenchidos (a tela abre a conversa pelo `contato_id`). Não vão por e-mail. Quando e para quem cada um é gravado está na seção Contatos, em "Avisos".
 - Tipos gravados pela API: `chamado_aberto`, `mensagem_cliente`, `mensagem_publica`, `aguardando_cliente`, `atribuido`, `escalado`, `resolvido`, `confirmado`, `reaberto`, `fechado`, `prazo_prorrogado` (para quem abriu o chamado, quando a conta deixa o cliente ver a prorrogação; vai também por e-mail) e `email_recusado` (para o responsável ou a fila: um e-mail de resposta foi recusado por remetente desconhecido ou não confirmado; não vai por e-mail). O job de SLA grava `sla_alerta`, `sla_vencido`, `lembrete_resposta` e `fechado_automaticamente`. Quem fez a ação não é notificado.
 - Tipos do CNPJ, só para o Operador (Dono) ativo da conta: `cnpj_irregular_cliente` ("Cliente com CNPJ irregular na Receita": a rotina de preenchimento achou situação irregular num CNPJ que o cliente informou, em dados antigos) e `cnpj_informado_cliente` ("CNPJ informado pelo cliente, confira"). Este último **deixou de ser gerado** com o fim do código de cliente (decisão 0018); notificações antigas continuam sendo listadas. Vêm **sem chamado** (`ticket_id`, `ticket_numero` e `ticket_assunto` são `null`) e com `empresa_cliente_id` e `empresa_nome`. Não geram e-mail: a fila de e-mails só enfileira notificação com chamado.
 - Erros: `403 sem_permissao`.
@@ -1449,10 +1507,13 @@ O que vira trâmite:
     "mensagens_escritas": [{ "id": "…", "chamado": 12, "tipo": "publica", "corpo": "…", "criado_em": "…" }],
     "anexos_enviados": [{ "id": "…", "chamado": 12, "nome_arquivo": "captura.png", "tamanho_bytes": 20480, "tipo_mime": "image/png", "criado_em": "…" }],
     "documentos_enviados": [{ "id": "…", "nome": "contrato.pdf", "pasta": "Contratos", "empresa_cliente": "Empresa Exemplo", "tamanho_bytes": 20480, "tipo_mime": "application/pdf", "origem": "sistema", "criado_em": "…", "lixeira_em": null }],
+    "contatos_abertos": [{ "id": "…", "numero": 7, "assunto": "Resultados e relatórios", "origem": "cliente", "status": "aguardando_time", "criado_em": "…", "resolvido_em": null }],
+    "contato_mensagens": [{ "id": "…", "contato": 7, "corpo": "…", "criado_em": "…" }],
+    "contato_anexos": [{ "id": "…", "contato": 7, "nome_arquivo": "relatorio.pdf", "tamanho_bytes": 20480, "tipo_mime": "application/pdf", "criado_em": "…" }],
     "notificacoes": [{ "tipo": "mensagem_publica", "lida": false, "criado_em": "…" }],
     "emails": [{ "para": "maria@exemplo.com", "assunto": "…", "status": "enviado", "criado_em": "…", "enviado_em": "…" }],
     "emails_recebidos": [{ "de": "maria@exemplo.com", "assunto": "Re: Chamado #12: …", "status": "processado", "recebido_em": "…" }],
-    "observacao": "Os arquivos anexados podem ser baixados pelo time em GET /anexos/{id}. Os documentos enviados pertencem à empresa cliente: o arquivo sai por GET /documentos/{id}/link e o pedido de exclusão é atendido pelo Operador com \"apagar de vez\"." }
+    "observacao": "Os arquivos anexados podem ser baixados pelo time em GET /anexos/{id} e, os de Contatos, em GET /contatos/{id}/anexos/{anexo_id}. Os documentos enviados pertencem à empresa cliente: o arquivo sai por GET /documentos/{id}/link e o pedido de exclusão é atendido pelo Operador com \"apagar de vez\"." }
   ```
 - Erros: `403 sem_permissao`, `404`.
 
@@ -1639,7 +1700,7 @@ Desde 18/12/2026 (decisão 0022) a conta tem só dois papéis: Dono (Operador) e
   - Candidatos: membros ativos da fila, com usuário ativo, perfil atendente ou gestor e **cargo de chamados**, depois dos filtros `somente_online` e `limite_por_atendente`.
   - `rodizio`: recebe quem pegou chamado há mais tempo. Quem nunca recebeu vem primeiro; em empate, ordem de nome.
   - `menos_ocupado`: recebe quem tem menos chamados abertos; empate segue o rodízio.
-  - O "último recebido" vem do último evento `responsavel` em que a pessoa foi a nova responsável (atribuição automática ou manual).
+  - O "último recebido" vem do último evento `responsavel` em que a pessoa foi a nova responsável (atribuição automática ou manual). Desde 18/12/2026 o evento da atribuição automática grava a hora real da atribuição (`clock_timestamp()`), não a hora em que a transação começou: com chamados abertos ao mesmo tempo, a vez do rodízio da carteira saía trocada e dois chamados seguidos caíam na mesma pessoa.
 - Quando roda: ao abrir chamado (`POST /tickets`, pela tela ou pela API), ao abrir chamado a partir do chat sem atendente definido, ao escalar (se `ao_escalar`) e em `POST /admin/distribuicao/executar`. Só vale para chamado aberto e sem responsável. A API usa um bloqueio por conta (advisory lock; era por fila até 16/12/2026) para dois chamados simultâneos não caírem na mesma vez do rodízio. A distribuição não muda o status do chamado.
 - Evento gravado: `responsavel`, sem autor (aparece como "sistema"), com `de` vazio, `para` = id do escolhido e `dados` = `{ "automatico": true, "regra": "carteira", "modo": "rodizio", "gatilho": "abertura", "motivo": "Distribuição automática" }`. `regra` é `carteira` ou `fila` (eventos gravados antes de 17/12/2026 podem ter `pm_da_carteira` ou `pm`). `gatilho` é `abertura`, `escalacao` ou `manual` (botão "Distribuir agora"). O escolhido recebe a notificação `atribuido`.
 - Onde fica: em `configuracoes_conta.politicas`, nas chaves `geral.atribuicao_automatica` (modo), `distribuicao.somente_online`, `distribuicao.limite_por_atendente` e `distribuicao.ao_escalar`. Padrões em `POLITICAS_PADRAO` (`rotas/fase1.js`). Sem migration.

@@ -17,8 +17,8 @@ import { ChatsFlutuantes } from "./ChatsFlutuantes";
 export const MENU = [
     { id: "inicio", rotulo: "Início", icone: "inicio", tela: { nome: "inicio" }, modulo: "inicio" },
     { id: "chamados", rotulo: "Chamados", icone: "chamados", tela: { nome: "chamados" } },
-    // Sem back-end por enquanto: no sistema real, dados de exemplo (Contatos.jsx). Todo o time vê; responde quem tem cargo de contatos.
-    { id: "contatos", rotulo: "Contatos", icone: "contatos", tela: { nome: "contatos" } },
+    // Todo o time vê; respondem a PM do cliente, o Operador e quem recebeu o atendimento.
+    { id: "contatos", rotulo: "Contatos", icone: "contatos", tela: { nome: "contatos" }, modulo: "contatos" },
     { id: "chat", rotulo: "Chat ao vivo", icone: "chat", modulo: "chat", perm: "chat.atender", secoes: [{ itens: [
                     { rotulo: "Atendimento", tela: { nome: "chat" }, contador: "chats" },
                     { rotulo: "Histórico", tela: { nome: "chat-historico" } },

@@ -1,28 +1,49 @@
 // Área do cliente final › Contatos: conversas do dia a dia com o time (o chamado é documento; o contato é conversa).
 // Novo contato: assunto (lista do Operador), briefing só se o assunto pedir, e o chat abre na espera.
-// Só na demonstração por enquanto: sem back-end, um cliente de verdade acharia que falou com alguém.
-import { useRef, useState } from "react";
-import { Paperclip, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Paperclip } from "lucide-react";
+import { EXTENSOES_CONTATO, MAX_ANEXOS_CONTATO, recusaDoAnexo } from "../../../../compartilhado/anexosContato.js";
 import { Cabecalho, Carregando, MensagemErro } from "../../componentes/comuns";
+import { Paginas } from "../../componentes/Paginas";
 import { useCarregar, useSuporte } from "../../contexto";
+import { usePolling } from "../../sistema/Chat";
+import { ArquivoEscolhido } from "../../sistema/ContatoAnexos";
 import { ContatoConversa, EtiquetaSituacao, Gaveta } from "../../sistema/ContatoConversa";
 import { Icone } from "../../sistema/icones";
 import { dataHora, relativo } from "../../util/formato";
 
 const MINIMO = 10;
-const EM_BRANCO = { assunto_id: "", briefing: "", arquivo: null };
+const POR_PAGINA = 50;
+const ATUALIZAR_MS = 20_000;
+const EM_BRANCO = { assunto_id: "", briefing: "", arquivos: [] };
 
 export function ContatosCliente() {
-    const { api, me, fuso } = useSuporte();
+    const { api, me, fuso, tela, ir, voltar } = useSuporte();
     const [novo, setNovo] = useState(false);
     const [rascunho, setRascunho] = useState(EM_BRANCO);
-    const [aberto, setAberto] = useState(null);
-    const lista = useCarregar(() => api.get("/contatos?situacao=todos&ordenar=-ultimo_tramite_em"), [api]);
+    // O atendimento aberto fica na navegação: "Contatos", no menu, também volta para a lista.
+    const aberto = tela.contato ?? null;
+    const abrir = (id) => ir({ nome: "contatos", contato: id });
+    const titulo = useRef(null);
+    const antes = useRef(aberto);
+    useEffect(() => {
+        if (antes.current && !aberto)
+            titulo.current?.focus();
+        antes.current = aberto;
+    }, [aberto]);
+    const [pagina, setPagina] = useState(1);
+    const lista = useCarregar(() => api.get(`/contatos?situacao=todos&ordenar=-ultimo_tramite_em&pagina=${pagina}&por_pagina=${POR_PAGINA}`), [api, pagina]);
+    usePolling(() => { if (!document.hidden && !aberto)
+        lista.recarregar(); }, ATUALIZAR_MS, [aberto]);
     const contatos = lista.dados?.dados ?? [];
     const botaoNovo = <button type="button" className="botao-principal" onClick={() => setNovo(true)}><Icone nome="mais"/> Novo contato</button>;
 
+    if (aberto)
+        return (<ContatoConversa key={aberto} cliente api={api} id={aberto} eu={me.usuario.id} aoVoltar={voltar} aoMudar={lista.recarregar}
+          aoNovo={() => { voltar(); setNovo(true); }}/>);
+
     return (<div className="tela tela-larga contatos">
-      <Cabecalho titulo={<span tabIndex={-1}>Contatos</span>}>{contatos.length > 0 && botaoNovo}</Cabecalho>
+      <Cabecalho titulo={<span ref={titulo} tabIndex={-1}>Contatos</span>}>{contatos.length > 0 && botaoNovo}</Cabecalho>
       <p className="discreto contatos-intro">Converse com o nosso time sobre o dia a dia da operação. Para um problema ou pedido com prazo, abra um chamado.</p>
       <MensagemErro erro={lista.erro} aoTentar={lista.recarregar}/>
       {lista.carregando && !lista.dados && <EsqueletoLinhas />}
@@ -36,7 +57,7 @@ export function ContatosCliente() {
             <thead><tr><th scope="col">Assunto</th><th scope="col">Data do contato</th><th scope="col">Último contato</th><th scope="col">Situação</th></tr></thead>
             <tbody>
               {contatos.map((c) => (<tr key={c.id} tabIndex={0} className={c.status === "aguardando_cliente" ? "linha-pendente" : undefined}
-                  onClick={() => setAberto(c.id)} onKeyDown={(e) => e.key === "Enter" && setAberto(c.id)}>
+                  onClick={() => abrir(c.id)} onKeyDown={(e) => e.key === "Enter" && abrir(c.id)}>
                   <td className="col-assunto"><span className="celula-titulo">{c.assunto.nome}</span>{c.mensagem && <small className="trecho-linha">{c.mensagem}</small>}</td>
                   <td className="col-data">{dataHora(c.criado_em, fuso)}</td>
                   <td className="col-data col-ultimo" title={dataHora(c.ultimo_tramite_em, fuso)}>{relativo(c.ultimo_tramite_em)}</td>
@@ -45,11 +66,10 @@ export function ContatosCliente() {
             </tbody>
           </table>
         </div>)}
+      <Paginas pagina={pagina} porPagina={POR_PAGINA} total={lista.dados?.total ?? 0} aoMudar={setPagina}/>
 
       {novo && (<NovoContatoCliente api={api} f={rascunho} setF={setRascunho} aoFechar={() => setNovo(false)}
-          aoCriar={(c) => { setRascunho(EM_BRANCO); setNovo(false); lista.recarregar(); setAberto(c.id); }}/>)}
-      {aberto && (<ContatoConversa key={aberto} cliente api={api} id={aberto} eu={me.usuario.id} aoFechar={() => setAberto(null)} aoMudar={lista.recarregar}
-          aoNovo={() => { setAberto(null); setNovo(true); }}/>)}
+          aoCriar={(c) => { setRascunho(EM_BRANCO); setNovo(false); lista.recarregar(); abrir(c.id); }}/>)}
     </div>);
 }
 
@@ -62,7 +82,17 @@ function NovoContatoCliente({ api, f, setF, aoFechar, aoCriar }) {
     const assuntos = useCarregar(() => api.get("/contatos/assuntos"), [api]);
     const [erro, setErro] = useState(null);
     const [enviando, setEnviando] = useState(false);
+    const [recusa, setRecusa] = useState(null);
     const entrada = useRef(null);
+    /** Guarda os que podem e diz por que os outros ficaram de fora. */
+    function escolher(lista) {
+        const motivos = lista.map((a) => recusaDoAnexo(a)?.mensagem).filter(Boolean);
+        const bons = lista.filter((a) => !recusaDoAnexo(a)), cabem = MAX_ANEXOS_CONTATO - f.arquivos.length;
+        if (bons.length > cabem)
+            motivos.push(`Cada mensagem leva até ${MAX_ANEXOS_CONTATO} arquivos.`);
+        setRecusa(motivos.length ? motivos.join(" ") : null);
+        setF({ ...f, arquivos: [...f.arquivos, ...bons.slice(0, cabem)] });
+    }
     const assunto = assuntos.dados?.dados.find((a) => a.id === f.assunto_id);
     const letras = f.briefing.trim().length;
     const falta = !assunto || (assunto.pede_briefing && letras < MINIMO);
@@ -75,8 +105,8 @@ function NovoContatoCliente({ api, f, setF, aoFechar, aoCriar }) {
         corpo.append("assunto_id", f.assunto_id);
         if (assunto.pede_briefing) {
             corpo.append("briefing", f.briefing);
-            if (f.arquivo)
-                corpo.append("arquivo", f.arquivo);
+            for (const a of f.arquivos)
+                corpo.append("arquivo", a);
         }
         try {
             aoCriar(await api.post("/contatos", corpo));
@@ -108,11 +138,12 @@ function NovoContatoCliente({ api, f, setF, aoFechar, aoCriar }) {
                   placeholder="O que está acontecendo e o que você espera do nosso time."/>
               </label>
               <p className="dica" id="briefing-dica">{letras < MINIMO ? `Mínimo de ${MINIMO} caracteres (${letras}/${MINIMO}).` : "Não envie senhas ou chaves por aqui."}</p>
-              <input ref={entrada} type="file" hidden onChange={(e) => { setF({ ...f, arquivo: e.target.files?.[0] ?? null }); e.target.value = ""; }}/>
-              {f.arquivo
-                ? (<p className="contato-arquivo"><Paperclip size={16} strokeWidth={1.5} aria-hidden="true"/> <span>{f.arquivo.name}</span>
-                    <button type="button" className="botao-icone" aria-label={`Tirar ${f.arquivo.name}`} onClick={() => setF({ ...f, arquivo: null })}><X size={16} strokeWidth={1.5} aria-hidden="true"/></button></p>)
-                : <button type="button" className="botao-neutro" onClick={() => entrada.current.click()}><Paperclip size={16} strokeWidth={1.5} aria-hidden="true"/> Anexar arquivo (opcional)</button>}
+              <input ref={entrada} type="file" multiple hidden accept={EXTENSOES_CONTATO.map((x) => `.${x}`).join(",")} onChange={(e) => { escolher([...e.target.files]); e.target.value = ""; }}/>
+              {recusa && <p className="contato-recusa" role="alert">{recusa}</p>}
+              {f.arquivos.length > 0 && (<div className="contato-arquivos">
+                  {f.arquivos.map((a, i) => <ArquivoEscolhido key={`${a.name}-${i}`} arquivo={a} aoTirar={() => setF({ ...f, arquivos: f.arquivos.filter((_, k) => k !== i) })}/>)}
+                </div>)}
+              {f.arquivos.length < MAX_ANEXOS_CONTATO && <button type="button" className="botao-neutro" onClick={() => entrada.current.click()}><Paperclip size={16} strokeWidth={1.5} aria-hidden="true"/> {f.arquivos.length ? "Anexar mais" : "Anexar arquivos (opcional)"}</button>}
             </div>)}
         </div>
         <footer className="contato-rodape">

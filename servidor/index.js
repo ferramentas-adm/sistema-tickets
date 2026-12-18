@@ -17,6 +17,7 @@ import * as chat from "./rotas/chat.js";
 import * as emailEntrada from "./rotas/email-entrada.js";
 import * as cnpj from "./rotas/cnpj.js";
 import * as conhecimento from "./rotas/conhecimento.js";
+import * as contatos from "./rotas/contatos.js";
 import * as documentos from "./rotas/documentos.js";
 import { processarEmails } from "./rotas/emails.js";
 import * as fase1 from "./rotas/fase1.js";
@@ -223,6 +224,23 @@ rota("GET", "/cargos", ({ c }) => cargos.listarCargos(c));
 rota("PUT", "/equipe/:id/cargos", async ({ c, p, req }) => cargos.trocarCargos(c, p.id, await lerJson(req)));
 rota("GET", "/empresas-clientes/:id/atendentes", ({ c, p }) => cargos.listarAtendentes(c, p.id));
 rota("PUT", "/empresas-clientes/:id/atendentes", async ({ c, p, req }) => cargos.trocarAtendentes(c, p.id, await lerJson(req)));
+
+// Contatos (rotas/contatos.js, docs/designs/contatos-atendimento.md). Os caminhos fixos vêm antes de /contatos/:id.
+rota("GET", "/contatos/assuntos", ({ c, url }) => contatos.listarAssuntos(c, url));
+rota("POST", "/contatos/assuntos", async ({ c, req }) => contatos.criarAssunto(c, await lerJson(req)));
+rota("PUT", "/contatos/assuntos/ordem", async ({ c, req }) => contatos.ordenarAssuntos(c, await lerJson(req)));
+rota("PATCH", "/contatos/assuntos/:id", async ({ c, p, req }) => contatos.alterarAssunto(c, p.id, await lerJson(req)));
+rota("GET", "/contatos/resumo", ({ c }) => contatos.resumoContatos(c));
+rota("GET", "/contatos/responsaveis", ({ c }) => contatos.listarResponsaveis(c));
+rota("GET", "/contatos/clientes", ({ c }) => contatos.listarClientes(c));
+rota("GET", "/contatos", ({ c, url }) => contatos.listarContatos(c, url));
+rota("POST", "/contatos", ({ c, req }) => contatos.criarContato(c, req));
+rota("GET", "/contatos/:id", ({ c, p }) => contatos.verContato(c, p.id));
+rota("PATCH", "/contatos/:id", async ({ c, p, req }) => contatos.transferirContato(c, p.id, await lerJson(req)));
+rota("GET", "/contatos/:id/anexos/:anexo_id", ({ c, p }) => contatos.urlDoAnexoContato(c, p.id, p.anexo_id));
+rota("POST", "/contatos/:id/tramites", ({ c, p, req }) => contatos.escreverNoContato(c, p.id, req));
+rota("POST", "/contatos/:id/resolver", ({ c, p }) => contatos.encerrarContato(c, p.id));
+rota("POST", "/contatos/:id/reabrir", ({ c, p }) => contatos.reabrirContato(c, p.id));
 
 rota("GET", "/emails-recebidos", ({ c, url }) => emailEntrada.listarRecebidos(c, url));
 

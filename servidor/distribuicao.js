@@ -95,10 +95,12 @@ export async function distribuirTicket(tx, t, gatilho, cfgPronta) {
         return null;
     const { escolhido, regra } = r;
     await tx `update tickets.tickets set responsavel_id = ${escolhido.id} where id = ${t.id}`;
+    // clock_timestamp(): a hora da atribuição, com a trava na mão. now() é a hora em que a transação começou, e com
+    // chamados simultâneos a vez do rodízio saía trocada.
     await tx `
-    insert into tickets.ticket_eventos (conta_id, ticket_id, autor_id, tipo, de, para, dados)
+    insert into tickets.ticket_eventos (conta_id, ticket_id, autor_id, tipo, de, para, dados, criado_em)
     values (${t.conta_id}, ${t.id}, null, 'responsavel', null, ${escolhido.id},
-            ${tx.json({ automatico: true, regra, modo: cfg.modo, gatilho, motivo: "Distribuição automática" })})`;
+            ${tx.json({ automatico: true, regra, modo: cfg.modo, gatilho, motivo: "Distribuição automática" })}, clock_timestamp())`;
     await notificar(tx, t, escolhido.id, "atribuido");
     t.responsavel_id = escolhido.id;
     return escolhido.id;

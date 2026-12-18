@@ -79,7 +79,7 @@ function Demo() {
           <p><strong>Dados fictícios.</strong> Nada é enviado para lugar nenhum; o que você fizer fica salvo só neste navegador.</p>
           <ol>
             <li><strong>Chamados:</strong> como Carla, abra um chamado (escreva "senha: 123" para ver o mascaramento). Como André, assuma, grave nota interna e responda pedindo retorno.</li>
-            <li><strong>Contatos:</strong> como Carla, Contatos › Novo contato: escolha um assunto (alguns pedem briefing) e veja a espera. Como André, abra o contato em Todos e responda. Como Gabriela, use Designar para ver o aviso de transferência e, em Administração › Assuntos de contato, mude a ordem e o "Pede briefing".</li>
+            <li><strong>Contatos:</strong> como Carla, Contatos › Novo contato: escolha um assunto (alguns pedem briefing) e veja a espera. Como Patrícia, abra o contato em Todos: a resposta está bloqueada. Como Gabriela, abra o mesmo contato, anexe um arquivo e use Transferir para a Patrícia: a resposta dela é liberada. Ainda como Gabriela, em Administração › Assuntos de contato, mude a ordem e o "Pede briefing".</li>
             <li><strong>Quadro:</strong> em Chamados, troque a visualização para Quadro (no alto da tela) e arraste cartões entre as colunas. Os filtros ficam na própria tela.</li>
             <li><strong>Indicadores e relatórios:</strong> como <strong>Gabriela</strong>, abra Relatórios, clique num indicador para abrir o relatório dele, alterne Gráfico ⇄ Tabela e use Exportar dados para escolher as colunas.</li>
             <li><strong>Satisfação:</strong> Relatórios › Satisfação (indicadores e avaliações).</li>

@@ -6,7 +6,7 @@ import { NomeEmpresa } from "../../componentes/cnpj";
 import { Logo } from "../../componentes/marca";
 import { Sino } from "../../componentes/notificacoes";
 import { BotaoSair, TrocaEmpresa } from "../../componentes/trocaEmpresa";
-import { useSuporte } from "../../contexto";
+import { moduloLigado, useSuporte } from "../../contexto";
 import { Icone } from "../../sistema/icones";
 
 // `telas`: nomes de tela que deixam o item ativo (ex.: abrir e detalhe ficam em Solicitar chamado).
@@ -14,8 +14,7 @@ export const MENU_CLIENTE = [
     { id: "inicio", rotulo: "Início", icone: "inicio", tela: { nome: "inicio" }, telas: ["inicio"] },
     { id: "servico", rotulo: "Solicitar serviço", icone: "servico", tela: { nome: "servico" }, telas: ["servico"] },
     { id: "chamado", rotulo: "Solicitar chamado", icone: "chamados", tela: { nome: "meus" }, telas: ["meus", "abrir", "detalhe"] },
-    // Só na demonstração até existir o back-end (ContatosCliente.jsx).
-    { id: "contatos", rotulo: "Contatos", icone: "contatos", tela: { nome: "contatos" }, telas: ["contatos"], soDemo: true },
+    { id: "contatos", rotulo: "Contatos", icone: "contatos", tela: { nome: "contatos" }, telas: ["contatos"], modulo: "contatos" },
     { id: "documentos", rotulo: "Meus documentos", icone: "documentos", tela: { nome: "documentos" }, telas: ["documentos"] },
     { id: "faq", rotulo: "FAQ", icone: "ajuda", tela: { nome: "central" }, telas: ["central"] },
 ];
@@ -63,7 +62,7 @@ export function ShellCliente({ children }) {
           {GRUPOS_MENU.map((grupo) => (<div key={grupo.id} className="menu-areas-grupo">
               {grupo.rotulo && <span className="menu-areas-rotulo" id={`menu-${grupo.id}`}>{grupo.rotulo}</span>}
               <ul className="menu-raiz" aria-labelledby={grupo.rotulo ? `menu-${grupo.id}` : undefined}>
-                {grupo.itens.filter((id) => !ITEM[id].soDemo || me.demonstracao).map((id) => <ItemMenu key={id} item={ITEM[id]} tela={tela} abrir={abrir}/>)}
+                {grupo.itens.filter((id) => moduloLigado(me, ITEM[id].modulo)).map((id) => <ItemMenu key={id} item={ITEM[id]} tela={tela} abrir={abrir}/>)}
               </ul>
             </div>))}
         </nav>

@@ -6,9 +6,8 @@ import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Aviso, Carregando, MensagemErro } from "../componentes/comuns";
 import { PainelAcao } from "../componentes/documentos";
-import { useCarregar } from "../contexto";
+import { useCarregar, useSuporte } from "../contexto";
 import { EtiquetaPrioridade } from "./ContatoConversa";
-import { AVISO_EXEMPLO, useApiContatos } from "./contatosExemplo";
 import { Icone } from "./icones";
 
 const PRIORIDADES = [["urgente", "Urgente"], ["alta", "Alta"], ["normal", "Normal"], ["baixa", "Baixa"]];
@@ -22,7 +21,7 @@ function Chave({ ligada, mudar, disabled, rotulo }) {
 }
 
 export function AssuntosContato() {
-    const { api, exemplo } = useApiContatos();
+    const { api } = useSuporte();
     const carga = useCarregar(() => api.get("/contatos/assuntos?incluir_inativos=true"), [api]);
     const [ordemLocal, setOrdemLocal] = useState(null); // ids durante o arrasto e até a lista nova chegar
     const [arrastado, setArrastado] = useState(null);
@@ -141,7 +140,6 @@ export function AssuntosContato() {
         </div>
         <button type="button" className="botao-principal" onClick={() => abrirForm(NOVO)}><Icone nome="mais"/> Novo assunto</button>
       </div>
-      {exemplo && <p className="contatos-exemplo">{AVISO_EXEMPLO}</p>}
       <MensagemErro erro={erro ?? carga.erro} aoTentar={carga.erro ? carga.recarregar : undefined}/>
       <Aviso tipo="sucesso" texto={ok}/>
       {!carga.dados && carga.carregando && <Carregando />}

@@ -220,9 +220,9 @@ test("duas pessoas na carteira: rodízio, sem repetir a vez em chamados simultâ
     quem.push((await abrir(g.cliB.token, `Rodízio ${i}`)).responsavel.id);
   assert.notEqual(quem[0], quem[1]);
   assert.deepEqual(quem.slice(2), quem.slice(0, 2));
-  const ts = await Promise.all([1, 2, 3, 4].map((i) => abrir(g.cliB.token, `Simultâneo ${i}`)));
-  assert.equal(ts.filter((t) => t.responsavel.id === g.resp.id).length, 2, JSON.stringify(ts.map((t) => t.responsavel)));
-  assert.equal(new Set(ts.map((t) => t.numero)).size, 4, "número repetido");
+  const ts = await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map((i) => abrir(g.cliB.token, `Simultâneo ${i}`)));
+  assert.equal(ts.filter((t) => t.responsavel.id === g.resp.id).length, 4, JSON.stringify(ts.map((t) => t.responsavel.nome)));
+  assert.equal(new Set(ts.map((t) => t.numero)).size, 8, "número repetido");
 });
 
 test("o chamado sem categoria aparece nas listas e nos indicadores", async () => {

@@ -1,13 +1,15 @@
 // Aba "Contatos" do time: pedidos de contato do cliente ou do time. Clicar na linha abre a conversa em chat
-// (ContatoConversa.jsx). A tela abre em "Meus contatos"; "Todos" fica a um clique.
-// Só front por enquanto: no sistema real, os dados são de exemplo e ficam no navegador (contatosExemplo.js).
+// em tela cheia (ContatoConversa.jsx); voltar traz a lista com os mesmos filtros. A tela abre em "Meus contatos".
+// A lista se atualiza sozinha. Na demonstração as rotas são as de demo/rotasContatos.js; no sistema, as do servidor.
 import { TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Cabecalho, MensagemErro, ThOrdenar } from "../componentes/comuns";
+import { PERMS_ADMINISTRACAO } from "../../../compartilhado/permissoes.js";
+import { Paginas } from "../componentes/Paginas";
 import { useCarregar, useSuporte } from "../contexto";
 import { dataHora, relativo } from "../util/formato";
 import { ContatoConversa, EtiquetaPrioridade, EtiquetaSituacao, Gaveta, iniciais } from "./ContatoConversa";
-import { AVISO_EXEMPLO, useApiContatos } from "./contatosExemplo";
+import { usePolling } from "./Chat";
 import { Icone } from "./icones";
 
 const ORDENS = [
@@ -22,18 +24,20 @@ const COLUNA_TEXTO = {
     numero: "número", nome: "nome", assunto: "assunto", criado_em: "data do contato",
     ultimo_tramite_em: "última mensagem", responsavel: "responsável", prioridade: "prioridade",
 };
-const ABAS = [["abertos", "Em aberto"], ["resolvidos", "Resolvidos"], ["todos", "Todos"]];
+const ABAS = [["abertos", "Em aberto"], ["resolvidos", "Encerrados"], ["todos", "Todos"]];
 const VAZIO = {
-    abertos: "Nenhum contato em aberto. Para falar com um cliente, use Novo contato.", resolvidos: "Nenhum contato resolvido ainda.",
+    abertos: "Nenhum contato em aberto. Para falar com um cliente, use Novo contato.", resolvidos: "Nenhum atendimento encerrado ainda.",
     todos: "Nenhum contato ainda. Para falar com um cliente, use Novo contato.",
 };
+const POR_PAGINA = 50;
+const ATUALIZAR_MS = 20_000;
 const EM_BRANCO = { cliente_id: "", assunto_id: "", mensagem: "", avisar_email: true };
 
 const pedidoPor = (origem) => (origem === "cliente" ? "Pedido pelo cliente" : "Pedido pelo time");
 
 export function Contatos() {
-    const { me } = useSuporte();
-    const { api, exemplo } = useApiContatos();
+    const { api, me, tela, ir, voltar, pode } = useSuporte();
+    const administra = PERMS_ADMINISTRACAO.some(pode);
     const eu = me.usuario?.id ?? "eu";
     const [situacao, setSituacao] = useState("abertos");
     const [busca, setBusca] = useState("");
@@ -43,25 +47,37 @@ export function Contatos() {
     const [ordenar, setOrdenar] = useState("-criado_em");
     const [novo, setNovo] = useState(false);
     const [rascunho, setRascunho] = useState(EM_BRANCO);
-    const [aberto, setAberto] = useState(null);
+    // O atendimento aberto fica na navegação: "Contatos", no menu, também volta para a lista.
+    const aberto = tela.contato ?? null;
+    const abrir = (id) => ir({ nome: "contatos", contato: id });
+    const titulo = useRef(null);
+    const antes = useRef(aberto);
+    useEffect(() => {
+        if (antes.current && !aberto)
+            titulo.current?.focus();
+        antes.current = aberto;
+    }, [aberto]);
     const [versao, setVersao] = useState(0);
     const recarregar = () => setVersao((v) => v + 1);
+    const [pagina, setPagina] = useState(1);
+    useEffect(() => setPagina(1), [situacao, busca, assunto, responsavel, origem, ordenar]);
+    usePolling(() => { if (!document.hidden && !aberto)
+        recarregar(); }, ATUALIZAR_MS, [aberto]);
 
     const apoio = useCarregar(async () => {
         const [assuntos, equipe] = await Promise.all([api.get("/contatos/assuntos"), api.get("/contatos/responsaveis")]);
         return { assuntos: assuntos.dados, equipe: equipe.dados };
     }, [api]);
     const resumo = useCarregar(() => api.get("/contatos/resumo"), [api, versao]);
-    const qs = new URLSearchParams({ situacao, busca, assunto_id: assunto, responsavel_id: responsavel, origem, ordenar }).toString();
+    const qs = new URLSearchParams({ situacao, busca, assunto_id: assunto, responsavel_id: responsavel, origem, ordenar, pagina, por_pagina: POR_PAGINA }).toString();
     const lista = useCarregar(() => api.get(`/contatos?${qs}`), [api, qs, versao]);
 
     const r = resumo.dados;
     const assuntos = apoio.dados?.assuntos ?? [];
     const equipe = apoio.dados?.equipe ?? [];
     const meus = situacao === "abertos" && responsavel === eu;
-    // Só a PM do cliente escolhe outra pessoa (a API confere se o cliente é da carteira dela).
-    const designa = !!me.responde?.contatos && (me.cargos ?? []).includes("Project Manager");
-    const podeAbrir = !!me.responde?.contatos;
+    // Abrem contato o Operador e a PM (a API confere se o cliente é da carteira dela).
+    const podeAbrir = administra || (me.cargos ?? []).includes("Project Manager");
     // "Meus contatos" é um atalho de filtro: limpar continua nela, e sair dela tira o responsável.
     const filtrando = !!(busca || assunto || origem || (responsavel && !meus));
     const limpar = () => { setBusca(""); setAssunto(""); setOrigem(""); setResponsavel(meus ? eu : ""); };
@@ -75,12 +91,14 @@ export function Contatos() {
         : [...ORDENS, [ordenar, `Coluna ${COLUNA_TEXTO[ordenar.replace(/^-/, "")]} (${ordenar.startsWith("-") ? "decrescente" : "crescente"})`]];
     const th = { ordenar, aoOrdenar: setOrdenar };
 
+    if (aberto)
+        return <ContatoConversa key={aberto} api={api} id={aberto} equipe={equipe} eu={eu} aoVoltar={voltar} aoMudar={recarregar}/>;
+
     return (<div className="pagina contatos">
-      <Cabecalho titulo={<span tabIndex={-1}>Contatos</span>}>
+      <Cabecalho titulo={<span ref={titulo} tabIndex={-1}>Contatos</span>}>
         {podeAbrir && <button type="button" className="botao-principal" onClick={() => setNovo(true)}><Icone nome="mais"/> Novo contato</button>}
       </Cabecalho>
-      <p className="discreto contatos-intro">Pedidos de contato do cliente e do nosso time. Clique em um contato para abrir a conversa.</p>
-      {exemplo && <p className="contatos-exemplo">{AVISO_EXEMPLO}</p>}
+      <p className="discreto contatos-intro">Pedidos de contato do cliente e do nosso time. Clique em um contato para abrir o atendimento.</p>
 
       <div className="grade-kpis resumo-lista" role="group" aria-label="Resumo dos contatos">
         <button {...cartao("abertos")}>
@@ -94,12 +112,12 @@ export function Contatos() {
           <span className="kpi-delta neutro">novos ou com resposta do cliente</span>
         </div>
         <button {...cartao("resolvidos")}>
-          <span className="kpi-rotulo">Resolvidos (30 dias)</span>
+          <span className="kpi-rotulo">Encerrados (30 dias)</span>
           <strong className="kpi-valor">{r?.resolvidos_30d ?? "—"}</strong>
           <span className="kpi-delta neutro">viram estatística</span>
         </button>
         <div className="kpi">
-          <span className="kpi-rotulo">Tempo médio até resolver</span>
+          <span className="kpi-rotulo">Tempo médio até encerrar</span>
           <strong className="kpi-valor">{r?.tempo_medio_resolucao_h == null ? "—" : `${r.tempo_medio_resolucao_h} h`}</strong>
           <span className="kpi-delta neutro">últimos 30 dias</span>
         </div>
@@ -153,7 +171,7 @@ export function Contatos() {
           <tbody>
             {lista.carregando && !lista.dados && [1, 2, 3, 4].map((n) => <tr key={n} className="linha-esqueleto" aria-hidden="true"><td colSpan={8}><span/></td></tr>)}
             {lista.dados?.dados.map((c) => (<tr key={c.id} tabIndex={0} className={c.status === "novo" || c.status === "aguardando_time" ? "linha-pendente" : undefined}
-                onClick={() => setAberto(c.id)} onKeyDown={(e) => e.key === "Enter" && setAberto(c.id)}>
+                onClick={() => abrir(c.id)} onKeyDown={(e) => e.key === "Enter" && abrir(c.id)}>
                 <td className="numero">#{c.numero}</td>
                 <td className="col-cliente"><strong>{c.cliente.nome}</strong><small>{c.cliente.empresa}</small></td>
                 <td className="col-assunto">
@@ -177,20 +195,21 @@ export function Contatos() {
         </table>
       </div>
       {lista.dados?.total > 0 && <p className="discreto total-lista">{lista.dados.total} {lista.dados.total === 1 ? "contato" : "contatos"}</p>}
+      <Paginas pagina={pagina} porPagina={POR_PAGINA} total={lista.dados?.total ?? 0} aoMudar={setPagina}/>
 
-      {novo && (<NovoContato api={api} assuntos={assuntos} equipe={equipe} eu={eu} designa={designa} f={rascunho} setF={setRascunho} aoFechar={() => setNovo(false)}
-          aoCriar={(c) => { setRascunho(EM_BRANCO); setNovo(false); recarregar(); setAberto(c.id); }}/>)}
-      {aberto && <ContatoConversa key={aberto} api={api} id={aberto} equipe={equipe} eu={eu} aoFechar={() => setAberto(null)} aoMudar={recarregar}/>}
+      {novo && (<NovoContato api={api} assuntos={assuntos} equipe={equipe} eu={eu} meuNome={me.usuario?.nome ?? "Eu"} f={rascunho} setF={setRascunho} aoFechar={() => setNovo(false)}
+          aoCriar={(c) => { setRascunho(EM_BRANCO); setNovo(false); recarregar(); abrir(c.id); }}/>)}
     </div>);
 }
 
-function NovoContato({ api, assuntos, equipe, eu, designa, f, setF, aoFechar, aoCriar }) {
+function NovoContato({ api, assuntos, equipe, eu, meuNome, f, setF, aoFechar, aoCriar }) {
     const clientes = useCarregar(() => api.get("/contatos/clientes"), [api]);
     const [busca, setBusca] = useState("");
     const [erro, setErro] = useState(null);
     const [enviando, setEnviando] = useState(false);
-    const naEquipe = equipe.some((p) => p.id === eu);
-    const responsavel = f.responsavel_id ?? (naEquipe ? eu : "");
+    // O Operador pode ficar com o contato mesmo sem cargo, então ele entra na lista.
+    const pessoas = equipe.some((p) => p.id === eu) ? equipe : [{ id: eu, nome: meuNome }, ...equipe];
+    const responsavel = f.responsavel_id ?? eu;
     const assunto = assuntos.find((a) => a.id === f.assunto_id);
     const todos = clientes.dados?.dados ?? [];
     const cliente = todos.find((c) => c.id === f.cliente_id);
@@ -203,7 +222,7 @@ function NovoContato({ api, assuntos, equipe, eu, designa, f, setF, aoFechar, ao
         setErro(null);
         setEnviando(true);
         try {
-            aoCriar(await api.post("/contatos", { ...f, responsavel_id: responsavel || null }));
+            aoCriar(await api.post("/contatos", { ...f, responsavel_id: responsavel }));
         }
         catch (x) {
             setErro(x);
@@ -232,7 +251,7 @@ function NovoContato({ api, assuntos, equipe, eu, designa, f, setF, aoFechar, ao
                 {filtrados.map((c) => (<li key={c.id}>
                     <button type="button" onClick={() => setF({ ...f, cliente_id: c.id })}><strong>{c.nome}</strong> <small className="discreto">{c.empresa}</small></button>
                   </li>))}
-                {clientes.dados && filtrados.length === 0 && <li className="discreto">Nenhum cliente encontrado.</li>}
+                {clientes.dados && filtrados.length === 0 && <li className="discreto">{todos.length ? "Nenhum cliente encontrado." : "Nenhum cliente na sua carteira. O Operador define a carteira."}</li>}
               </ul>
             </>)}
         </fieldset>
@@ -246,11 +265,11 @@ function NovoContato({ api, assuntos, equipe, eu, designa, f, setF, aoFechar, ao
           </label>
           <p className="dica">{assunto ? <>Prioridade definida pelo assunto: <EtiquetaPrioridade p={assunto.prioridade}/></> : "O assunto define a prioridade do contato."}</p>
           <label className="campo"><span>Responsável</span>
-            <select value={responsavel} disabled={!designa} onChange={(e) => setF({ ...f, responsavel_id: e.target.value })}>
-              {equipe.filter((p) => designa || p.id === eu).map((p) => <option key={p.id} value={p.id}>{p.id === eu ? `${p.nome} (eu)` : p.nome}</option>)}
+            <select value={responsavel} onChange={(e) => setF({ ...f, responsavel_id: e.target.value })}>
+              {pessoas.map((p) => <option key={p.id} value={p.id}>{p.id === eu ? `${p.nome} (eu)` : p.nome}{p.cargos?.length ? ` · ${p.cargos.join(", ")}` : ""}</option>)}
             </select>
           </label>
-          <p className="dica">{designa ? "Outra pessoa só nos clientes da sua carteira." : "Quem abre fica com o contato. Só a PM do cliente passa para outra pessoa."}</p>
+          <p className="dica">Quem você escolher já pode responder ao cliente.</p>
         </fieldset>
         <fieldset>
           <legend>O que será escrito</legend>

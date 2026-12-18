@@ -1,33 +1,25 @@
 // Contatos na API de DEMONSTRAÇÃO: conversa leve do dia a dia entre o cliente e o time.
-// É o contrato que o back-end vai seguir (docs/api.md). Sem tela e sem rede: a demonstração (rotasSistema.js)
-// e os dados de exemplo do sistema (sistema/contatosExemplo.js) usam estas rotas, e tests/unit testa direto.
+// Segunda implementação das rotas do servidor (servidor/rotas/contatos.js, docs/api.md), em memória: ao mudar uma,
+// confira a outra. A demonstração (rotasSistema.js) usa estas rotas, e tests/unit testa direto.
 // O assunto não muda quem atende: define a prioridade (a ordem da lista do Operador) e serve de filtro.
 // Na API as mensagens se chamam "tramites"; nas telas, "mensagens".
+import { MAX_ANEXOS_CONTATO, recusaDoAnexo } from "../../../compartilhado/anexosContato.js";
+import { MIN_BRIEFING, motivoDoBloqueio, nomeCurto, PRIORIDADES_CONTATO, SO_A_PM, textoDoAviso } from "../../../compartilhado/contatos.js";
 import { AVISO_SEGREDO, mascararSegredos } from "../../../compartilhado/mascarar.js";
 
 const HORA = 3_600_000;
 const DIA = 24 * HORA;
-const MIN_BRIEFING = 10;
-const EXTENSAO_RECUSADA = /\.(exe|bat|cmd|com|msi|scr|dll|ps1|vbs|js|jar|sh|apk|html?|svg)$/i;
-export const PRIORIDADES_CONTATO = ["urgente", "alta", "normal", "baixa"];
 
-/** Só a PM do cliente transfere (pedido do usuário em 17/12/2026): o Operador não. */
-export const SO_A_PM = "Só a PM do cliente transfere este contato.";
+export { nomeCurto, PRIORIDADES_CONTATO };
 
 /**
- * Carteira de contatos da demonstração e dos dados de exemplo (o sistema real usa a carteira da API):
+ * Carteira de contatos da demonstração (o sistema real usa a carteira da API):
  * as empresas se dividem entre as PMs pelo índice, e a última fica sem PM para mostrar o aviso "Cliente sem PM".
  * Devolve `pmsDaEmpresa(id) -> ids das PMs`.
  */
 export function carteiraPorIndice(empresaIds, pmIds) {
     const mapa = new Map(empresaIds.map((id, i) => [id, i === empresaIds.length - 1 || !pmIds.length ? [] : [pmIds[i % pmIds.length]]]));
     return (empresaId) => mapa.get(empresaId) ?? [];
-}
-
-/** "Felipe Silva" vira "Felipe S.": é assim que as pessoas aparecem nos avisos da conversa. */
-export function nomeCurto(nome) {
-    const partes = (nome ?? "").trim().split(/\s+/).filter(Boolean);
-    return partes.length > 1 ? `${partes[0]} ${partes.at(-1)[0].toUpperCase()}.` : partes[0] ?? "";
 }
 
 // [id, nome, prioridade (etiqueta), pede briefing?], na ordem de prioridade
@@ -58,8 +50,8 @@ const EXEMPLOS = [
 ];
 
 const sistema = (evento, corpo) => ({ tipo: "sistema", evento, lado: null, autor_id: null, autor_nome: null, corpo });
-const entrou = (para) => sistema("entrou", `${nomeCurto(para)} entrou na conversa`);
-const transferiu = (quem, de, para) => sistema("transferiu", `${nomeCurto(quem) || "A PM"} transferiu este contato de ${nomeCurto(de)} para ${nomeCurto(para)}`);
+const entrou = (para) => sistema("entrou", textoDoAviso("entrou", { para }));
+const transferiu = (quem, de, para) => sistema("transferiu", textoDoAviso("transferiu", { quem, de, para }));
 
 /**
  * Estado inicial. `clientes` e `equipe`: [{ id, nome }]; índices maiores que a lista dão a volta.
@@ -92,7 +84,7 @@ export function contatosIniciais({ clientes, equipe, pmsDoCliente = () => [], ag
                 por(k + 0.4, transferiu((pm ?? pessoa(transferencia[1])).nome, antes.nome, resp.nome));
         });
         if (resolvido)
-            por(falas.length, sistema("resolvido", "Contato resolvido"));
+            por(falas.length, sistema("resolvido", textoDoAviso("resolvido")));
         st.contatos.push({
             id, numero, origem, cliente_id: cliente.id, assunto_id, responsavel_id: resp?.id ?? null, avisar_email: true,
             status: resolvido ? "resolvido" : falas.at(-1)[0] === "time" ? "aguardando_cliente" : falas.length === 1 ? "novo" : "aguardando_time",
@@ -108,17 +100,20 @@ const porOrdem = (x, y) => x.ordem - y.ordem;
 /**
  * Responde às rotas /contatos. `ctx`:
  * - `st`: estado de contatosIniciais (é alterado aqui);
- * - `u`: quem pede: { id, nome, cliente, responde, administra };
- * - `clientes`: [{ id, nome, email, empresa }]; `equipe`: quem responde contatos, [{ id, nome }];
+ * - `u`: quem pede: { id, nome, cliente, responde, administra } (`administra` é o Operador);
+ * - `clientes`: [{ id, nome, email, empresa }]; `equipe`: quem responde contatos, [{ id, nome, cargos }];
  * - `pmsDoCliente(id)`: ids das PMs da carteira do cliente (a ordem desempata a entrega);
  * - `nomes`: id → nome de toda a equipe (o responsável pode ter perdido o cargo);
  * - `arquivos`: Map id do anexo → URL do arquivo (só nesta sessão do navegador); `limiteMb`;
  * - `erro(status, codigo, mensagem, campo?)`; `id()`; `agora()` opcional.
- * `corpo` pode ser FormData em POST /contatos (o cliente manda o briefing com um anexo).
+ * `corpo` pode ser FormData em POST /contatos (briefing com anexos) e em POST /contatos/:id/tramites (mensagem com anexos).
  */
 export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
     const { st, u, erro } = ctx;
-    const corpo = corpoBruto instanceof FormData ? Object.fromEntries(corpoBruto) : corpoBruto ?? {};
+    const formulario = corpoBruto instanceof FormData;
+    const corpo = formulario ? Object.fromEntries(corpoBruto) : corpoBruto ?? {};
+    // Campo de arquivo em branco chega como arquivo sem nome: não é anexo.
+    const enviados = formulario ? corpoBruto.getAll("arquivo").filter((a) => a?.name) : [];
     const agora = ctx.agora?.() ?? Date.now();
     const agoraIso = new Date(agora).toISOString();
     const semPermissao = (m) => erro(403, "sem_permissao", m);
@@ -132,14 +127,14 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
         tipo: "mensagem", lado: u.cliente ? "cliente" : "time", autor_id: u.id, autor_nome: u.nome, corpo: texto, anexos,
         avisado_email: !u.cliente && c.avisar_email,
     });
-    // Quem responde: o responsável e a PM do cliente. Só a PM do cliente transfere.
+    // A PM do cliente e o Operador respondem e transferem. Os outros só respondem o atendimento que receberam.
     const pmsDe = (clienteId) => ctx.pmsDoCliente?.(clienteId) ?? [];
-    const ehPmDe = (clienteId) => !u.cliente && pmsDe(clienteId).includes(u.id);
-    const podeResponder = (c) => u.cliente || (u.responde && (c.responsavel_id === u.id || ehPmDe(c.cliente_id)));
-    const podeDesignar = (c) => ehPmDe(c.cliente_id);
+    const cuidaDe = (clienteId) => !u.cliente && (!!u.administra || pmsDe(clienteId).includes(u.id));
+    const podeResponder = (c) => u.cliente || cuidaDe(c.cliente_id) || (u.responde && c.responsavel_id === u.id);
+    const podeDesignar = (c) => cuidaDe(c.cliente_id);
     const exigirResponder = (c) => {
         if (!podeResponder(c))
-            throw semPermissao(!u.responde ? "Seu cargo não responde contatos." : !c.responsavel_id ? "Este cliente ainda não tem PM: o Operador põe uma na carteira dele." : "Este contato é de outra pessoa da equipe.");
+            throw semPermissao(motivoDoBloqueio({ respondeContatos: u.responde, temResponsavel: !!c.responsavel_id }));
     };
 
     // Contato do cliente chega na PM da carteira: com duas ou mais, na que tem menos contatos abertos
@@ -208,10 +203,11 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
             id: c.id, numero: c.numero, origem: c.origem, status: c.status, assunto: { id: assunto_id, nome, prioridade, ordem },
             cliente: ctx.clientes.find((x) => x.id === c.cliente_id) ?? { id: c.cliente_id, nome: "Cliente", email: null, empresa: null },
             responsavel: c.responsavel_id ? { id: c.responsavel_id, nome: ctx.nomes[c.responsavel_id] ?? "Equipe" } : null,
-            mensagem: falas[0]?.corpo ?? null, tramites_qtd: falas.length, criado_em: c.criado_em, resolvido_em: c.resolvido_em,
+            mensagem: falas[0]?.corpo || falas[0]?.anexos?.[0]?.nome_arquivo || null, tramites_qtd: falas.length, criado_em: c.criado_em, resolvido_em: c.resolvido_em,
             ultimo_tramite_em: falas.at(-1)?.criado_em ?? c.criado_em, respondido: falas.some((t) => t.lado === "time"),
             pode_responder: podeResponder(c), pode_designar: podeDesignar(c),
             sem_pm: !c.responsavel_id && !pmsDe(c.cliente_id).length,
+            ...(u.cliente ? {} : { pms: pmsDe(c.cliente_id).map((pid) => ({ id: pid, nome: ctx.nomes[pid] ?? "Equipe" })) }),
         };
     }
 
@@ -239,7 +235,9 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
             const dif = a === null ? 0 : typeof a === "number" ? a - b : a.localeCompare(b, "pt-BR");
             return sinal * dif || y.numero - x.numero;
         });
-        return { dados, total: dados.length };
+        const inteiro = (nome, padrao) => Math.max(1, Number.parseInt(q.get(nome) ?? "", 10) || padrao);
+        const pagina = inteiro("pagina", 1), por_pagina = Math.min(100, inteiro("por_pagina", 25));
+        return { dados: dados.slice((pagina - 1) * por_pagina, pagina * por_pagina), pagina, por_pagina, total: dados.length };
     }
 
     function resumo() {
@@ -259,24 +257,30 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
         return valor || null;
     }
 
-    function guardarAnexo(arquivo) {
-        if (!arquivo?.size)
-            return [];
-        if (arquivo.size > ctx.limiteMb * 1024 * 1024)
-            throw erro(413, "anexo_grande_demais", `O arquivo ${arquivo.name} passa do limite de ${ctx.limiteMb} MB.`, "arquivo");
-        if (EXTENSAO_RECUSADA.test(arquivo.name))
-            throw invalido("arquivo", `Tipo de arquivo não aceito: ${arquivo.name}.`);
-        const anexo = { id: ctx.id(), nome_arquivo: arquivo.name, tamanho_bytes: arquivo.size, tipo_mime: arquivo.type || "application/octet-stream" };
-        ctx.arquivos.set(anexo.id, URL.createObjectURL(arquivo));
-        return [anexo];
+    /** Confere todos antes de guardar o primeiro: um arquivo recusado não deixa nada gravado. */
+    function guardarAnexos() {
+        if (enviados.length > MAX_ANEXOS_CONTATO)
+            throw invalido("arquivo", `Envie até ${MAX_ANEXOS_CONTATO} arquivos por mensagem.`);
+        for (const a of enviados) {
+            const recusa = recusaDoAnexo(a, ctx.limiteMb);
+            if (recusa)
+                throw erro(recusa.status, recusa.codigo, recusa.mensagem, "arquivo");
+        }
+        return enviados.map((a) => {
+            const anexo = { id: ctx.id(), nome_arquivo: a.name, tamanho_bytes: a.size, tipo_mime: a.type || "application/octet-stream" };
+            ctx.arquivos.set(anexo.id, URL.createObjectURL(a));
+            return anexo;
+        });
     }
 
     function criar() {
-        if (!u.cliente && !u.responde)
+        if (!u.cliente && !u.administra && !u.responde)
             throw semPermissao("Seu cargo não responde contatos.");
         const cliente_id = u.cliente ? u.id : corpo.cliente_id;
         if (!ctx.clientes.some((x) => x.id === cliente_id))
             throw invalido("cliente_id", "Escolha o cliente.");
+        if (!u.cliente && !cuidaDe(cliente_id))
+            throw semPermissao("Só a PM do cliente ou o Operador abre um contato com ele.");
         const assunto = st.assuntos.find((a) => a.id === corpo.assunto_id && a.ativo);
         if (!assunto)
             throw invalido("assunto_id", "Escolha o assunto.");
@@ -287,11 +291,9 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
         if (pede && texto.length < MIN_BRIEFING)
             throw invalido(campo, `Escreva ${u.cliente ? "o briefing" : "a mensagem"} (mínimo de ${MIN_BRIEFING} caracteres).`);
         const msg = mascararSegredos(texto);
-        // Time: quem abre fica com o contato; só a PM do cliente escolhe outra pessoa.
-        const responsavel = u.cliente ? null : escolherResponsavel(corpo.responsavel_id) ?? u.id;
-        if (responsavel !== null && responsavel !== u.id && !ehPmDe(cliente_id))
-            throw semPermissao("Só a PM do cliente escolhe outra pessoa para o contato.");
-        const anexos = u.cliente && pede ? guardarAnexo(corpo.arquivo) : [];
+        // Time: quem abre fica com o contato (o Operador também, mesmo sem cargo), ou já passa para outra pessoa.
+        const responsavel = u.cliente ? null : corpo.responsavel_id === u.id ? u.id : escolherResponsavel(corpo.responsavel_id) ?? u.id;
+        const anexos = pede ? guardarAnexos() : [];
         const c = {
             id: ctx.id(), numero: ++st.seq, origem: u.cliente ? "cliente" : "time", cliente_id, assunto_id: assunto.id, responsavel_id: responsavel,
             avisar_email: corpo.avisar_email !== false, status: u.cliente ? "novo" : "aguardando_cliente", criado_em: agoraIso, resolvido_em: null,
@@ -309,26 +311,23 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
     function resolver(c) {
         c.status = "resolvido";
         c.resolvido_em = agoraIso;
-        gravar(c, sistema("resolvido", "Contato resolvido"));
+        gravar(c, sistema("resolvido", textoDoAviso("resolvido")));
     }
 
     function escrever(c) {
         exigirResponder(c);
         if (c.status === "resolvido")
-            throw transicao(u.cliente ? "Contato resolvido. Abra um novo contato para continuar." : "Contato resolvido. Reabra para continuar a conversa.");
+            throw transicao(u.cliente ? "Atendimento encerrado. Abra um novo contato para continuar." : "Atendimento encerrado. Reabra para continuar a conversa.");
         const msg = mascararSegredos(String(corpo.corpo ?? "").trim());
-        if (!msg.texto)
-            throw invalido("corpo", "Escreva a mensagem.");
-        if (!u.cliente && !c.responsavel_id) {
-            c.responsavel_id = u.id;
-            gravar(c, entrou(u.nome));
-        }
-        falar(c, msg.texto);
+        if (!msg.texto && !enviados.length)
+            throw invalido("corpo", "Escreva a mensagem ou anexe um arquivo.");
+        // Responder não toma o atendimento: a PM e o Operador escrevem e o responsável continua o mesmo.
+        falar(c, msg.texto, guardarAnexos());
         if (!u.cliente)
             c.status = "aguardando_cliente";
         else if (c.status !== "novo")
             c.status = "aguardando_time"; // enquanto ninguém do time respondeu, o contato continua novo
-        if (!u.cliente && corpo.resolver === true)
+        if (!u.cliente && String(corpo.resolver) === "true")
             resolver(c);
         return { ...saida(c), ...(msg.mascarado ? { aviso: AVISO_SEGREDO } : {}) };
     }
@@ -337,11 +336,11 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
         if (!podeDesignar(c))
             throw semPermissao(SO_A_PM);
         if (c.status === "resolvido")
-            throw transicao("Contato resolvido. Reabra para mudar o responsável.");
+            throw transicao("Atendimento encerrado. Reabra para transferir.");
         // Sem responsável o contato voltaria para a PM na leitura seguinte: escolher alguém é obrigatório.
         const novo = escolherResponsavel(corpo.responsavel_id), antes = c.responsavel_id;
         if (!novo)
-            throw invalido("responsavel_id", "Escolha quem fica com o contato.");
+            throw invalido("responsavel_id", "Escolha quem fica com o atendimento.");
         if (novo === antes)
             return saida(c);
         c.responsavel_id = novo;
@@ -352,16 +351,16 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
 
     function mudarSituacao(c) {
         if (u.cliente)
-            throw semPermissao("Só a equipe resolve e reabre contatos.");
+            throw semPermissao("Só a equipe encerra e reabre atendimentos.");
         exigirResponder(c);
         if ((c.status === "resolvido") === (acao === "resolver"))
-            throw transicao(acao === "resolver" ? "O contato já está resolvido." : "O contato já está em aberto.");
+            throw transicao(acao === "resolver" ? "O atendimento já está encerrado." : "O atendimento já está em aberto.");
         if (acao === "resolver")
             resolver(c);
         else {
             c.status = "aguardando_time";
             c.resolvido_em = null;
-            gravar(c, sistema("reaberto", "Contato reaberto"));
+            gravar(c, sistema("reaberto", textoDoAviso("reaberto")));
         }
         return saida(c);
     }
@@ -378,7 +377,7 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
         if (id === "responsaveis")
             return { dados: ctx.equipe };
         if (id === "clientes")
-            return { dados: ctx.clientes };
+            return { dados: ctx.clientes.filter((x) => cuidaDe(x.id)) }; // com quem esta pessoa pode abrir contato
     }
     const c = st.contatos.find((x) => x.id === id && (!u.cliente || x.cliente_id === u.id));
     if (!c)
@@ -389,7 +388,7 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
         const anexo = doContato(c.id).flatMap((t) => t.anexos ?? []).find((a) => a.id === sub);
         const url = anexo && ctx.arquivos.get(anexo.id);
         if (!url)
-            throw naoEncontrado("Na demonstração, o arquivo só fica disponível na mesma sessão em que foi enviado.");
+            throw naoEncontrado("Este arquivo só abre na mesma sessão em que foi enviado.");
         return { url, nome_arquivo: anexo.nome_arquivo };
     }
     if (metodo === "PATCH" && !acao)

@@ -4,7 +4,7 @@
 
 Parte A, 17/12/2026. Descreve o que o código do back-end faz. Decisão: `docs/decisoes/0019-cargos-carteira-e-pm.md`. Origem: `docs/memos/cargos-e-carteira.md`.
 
-> A Parte B (trâmites do chamado) e a Parte C (telas) ainda não foram feitas. Este desenho cobre só a API e o banco. As telas atuais não mandam `cargo_ids` no convite de equipe, e a aba Contatos continua só front.
+> A Parte B (trâmites do chamado) e a Parte C (telas) ainda não foram feitas. Este desenho cobre só a API e o banco. As telas atuais não mandam `cargo_ids` no convite de equipe, e a aba Contatos continua só front. (Nota de 18/12/2026: Contatos ganhou back-end; veja `docs/decisoes/0024-back-end-de-contatos.md`.)
 
 ## Peças
 

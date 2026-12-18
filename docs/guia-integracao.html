@@ -747,7 +747,7 @@ POST   /documentos/modelo/pastas/{id}/arquivar                   tira a pasta (e
 <div class="rota"><h4><span class="m GET">GET</span>/cargos</h4>
 <p class="q"><b>Quem:</b> todo o time (o cliente recebe <code>403</code>).</p>
 <pre><code>200 { "dados": [{ "id", "nome": "Project Manager", "descricao": null, "ordem": 1, "atende_contatos": true, "atende_chamados": false }, … ] }</code></pre>
-<p>Cinco cargos fixos por conta: Project Manager, Auditoria, TI, Analista de CRM e Encarregado. Não há rota para criar, renomear ou apagar cargo. O cargo diz o que a pessoa atende e em qual canal responde ao cliente: Project Manager, Auditoria, TI e Analista de CRM respondem contatos; Encarregado responde chamados. Só quem tem cargo de chamados responde chamados, seja qual for o papel. O papel diz o que a pessoa pode fazer. Contatos ainda não existem no servidor.</p></div>
+<p>Cinco cargos fixos por conta: Project Manager, Auditoria, TI, Analista de CRM e Encarregado. Não há rota para criar, renomear ou apagar cargo. O cargo diz o que a pessoa atende e em qual canal responde ao cliente: Project Manager, Auditoria, TI e Analista de CRM respondem contatos; Encarregado responde chamados. Só quem tem cargo de chamados responde chamados, seja qual for o papel. O papel diz o que a pessoa pode fazer. Contatos (a conversa do dia a dia com o cliente) existem no servidor desde 18/12/2026: veja a seção Contatos de <code>docs/api.md</code>.</p></div>
 
 <div class="rota"><h4><span class="m PUT">PUT</span>/equipe/{id}/cargos</h4>
 <p class="q"><b>Quem:</b> só o Operador (papel Dono) e o token da conta. <b>Corpo:</b> <code>cargo_ids</code>* (a lista inteira, de 1 a 100 ids).</p>

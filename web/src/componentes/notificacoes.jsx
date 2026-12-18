@@ -19,6 +19,12 @@ const TEXTO = {
     fechado_automaticamente: "Chamado encerrado automaticamente",
     sla_alerta: "Prazo perto de vencer",
     sla_vencido: "Prazo vencido",
+    contato_atribuido: "Atendimento de Contatos com você",
+    contato_mensagem_cliente: "Nova mensagem do cliente",
+    contato_mensagem_time: "Nova mensagem do nosso time",
+    contato_sem_pm: "Contato de cliente sem PM",
+    contato_resolvido: "Atendimento encerrado",
+    contato_reaberto: "Atendimento reaberto",
     // CNPJ (docs/designs/cadastro-cnpj.md): para o Operador da conta (papel Dono), com o nome da empresa cliente.
     cnpj_informado_cliente: "CNPJ informado pelo cliente, confira",
     cnpj_irregular_cliente: "Cliente com CNPJ irregular na Receita",
@@ -61,6 +67,8 @@ export function Sino() {
         api.post(`/notificacoes/${n.id}/lida`).catch(() => undefined);
         if (n.ticket_id)
             ir({ nome: "detalhe", id: n.ticket_id });
+        else if (n.contato_id)
+            ir({ nome: "contatos", contato: n.contato_id });
         // Sem chamado (avisos de CNPJ): abre a ficha da empresa cliente.
         else if (n.empresa_cliente_id && pode("clientes.ver"))
             ir({ nome: "empresa-cliente", id: n.empresa_cliente_id });
@@ -75,6 +83,7 @@ export function Sino() {
           {itens.map((n) => (<button type="button" role="menuitem" key={n.id} className="sino-item" onClick={() => abrir(n)}>
               <strong>{TEXTO[n.tipo] ?? n.tipo}</strong>
               {n.ticket_numero && <span>#{n.ticket_numero} · {n.ticket_assunto}</span>}
+              {n.contato_numero && <span>#{n.contato_numero} · {n.contato_assunto}</span>}
               {!n.ticket_numero && n.empresa_nome && <span>{n.empresa_nome}</span>}
               <span className="discreto">{relativo(n.criado_em)}</span>
             </button>))}

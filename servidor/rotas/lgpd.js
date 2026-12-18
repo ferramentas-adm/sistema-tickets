@@ -36,6 +36,18 @@ export async function exportarUsuario(c, id) {
       join tickets.pastas_documentos p on p.id = d.pasta_id
       join tickets.empresas_clientes e on e.id = d.empresa_cliente_id
       where d.enviado_por_id = ${id} order by d.criado_em`;
+        const contatos = await tx `
+      select k.id, k.numero, a.nome as assunto, k.origem, k.status, k.criado_em, k.resolvido_em
+      from tickets.contatos k join tickets.assuntos_contato a on a.id = k.assunto_id
+      where k.cliente_id = ${id} or k.criado_por_id = ${id} order by k.criado_em`;
+        const contatoMensagens = await tx `
+      select t.id, k.numero as contato, t.corpo, t.criado_em
+      from tickets.contato_tramites t join tickets.contatos k on k.id = t.contato_id
+      where t.autor_id = ${id} and t.tipo = 'mensagem' order by t.seq`;
+        const contatoAnexos = await tx `
+      select x.id, k.numero as contato, x.nome_arquivo, x.tamanho_bytes, x.tipo_mime, x.criado_em
+      from tickets.contato_anexos x join tickets.contatos k on k.id = x.contato_id
+      where x.enviado_por_id = ${id} order by x.criado_em`;
         const notificacoes = await tx `
       select tipo, lida, criado_em from tickets.notificacoes where usuario_id = ${id} order by criado_em`;
         const emails = await tx `
@@ -52,10 +64,13 @@ export async function exportarUsuario(c, id) {
             mensagens_escritas: mensagens,
             anexos_enviados: anexos,
             documentos_enviados: documentos.map((d) => ({ ...d, tamanho_bytes: Number(d.tamanho_bytes) })),
+            contatos_abertos: contatos,
+            contato_mensagens: contatoMensagens,
+            contato_anexos: contatoAnexos,
             notificacoes,
             emails,
             emails_recebidos: emailsRecebidos,
-            observacao: "Os arquivos anexados podem ser baixados pelo time em GET /anexos/{id}. Os documentos enviados pertencem à empresa cliente: o arquivo sai por GET /documentos/{id}/link e o pedido de exclusão é atendido pelo Operador com \"apagar de vez\".",
+            observacao: "Os arquivos anexados podem ser baixados pelo time em GET /anexos/{id} e, os de Contatos, em GET /contatos/{id}/anexos/{anexo_id}. Os documentos enviados pertencem à empresa cliente: o arquivo sai por GET /documentos/{id}/link e o pedido de exclusão é atendido pelo Operador com \"apagar de vez\".",
         };
     });
 }

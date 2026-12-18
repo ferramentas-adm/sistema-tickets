@@ -9,7 +9,7 @@
 //   - identidades do Supabase Auth com e-mail @exemplo.com que só tinham vínculo nessas contas, ou que
 //     os testes criaram (user_metadata.teste_automatizado = true) e ficaram sem vínculo nenhum.
 // De cada conta sai tudo: linhas de todas as tabelas com conta_id, o segredo do SSO no Vault, os arquivos
-// dos buckets ticket-anexos e documentos-clientes sob "<conta_id>/". Sai também o cache de CNPJ do
+// dos buckets ticket-anexos, documentos-clientes e contatos-anexos sob "<conta_id>/". Sai também o cache de CNPJ do
 // provedor "falso" (só de teste) que nenhuma conta nem empresa cliente usa.
 //
 // Uso (nuvem, com o servidor/.env; TESTE_DB_URL, TESTE_SUPABASE_URL e TESTE_SERVICE_ROLE_KEY vencem):
@@ -22,7 +22,7 @@ import { cabecalhosSupabase } from "../servidor/supabaseAuth.js";
 
 export const PREFIXO_NOME = "Teste automatizado ";
 export const PREFIXO_SLUG = "teste-automatizado-";
-const BUCKETS = ["ticket-anexos", "documentos-clientes"];
+const BUCKETS = ["ticket-anexos", "documentos-clientes", "contatos-anexos"];
 const LIKE_NOME = "Teste automatizado %";
 const LIKE_SLUG = "teste-automatizado-%";
 const LIKE_EMAIL = "%@exemplo.com";

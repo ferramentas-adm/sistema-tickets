@@ -1,7 +1,7 @@
 # 0021 – Quem responde contatos e quem responde chamados
 
 - Data: 2026-12-17
-- Status: Aceita. Substitui em parte a decisão 0019: a PM deixa de receber o chamado novo. Cargos e carteira continuam como lá. **Alterada em 17/12/2026** (cargo Encarregado e regras de Contatos): veja a seção no fim. **Em 18/12/2026, a decisão 0022 a substitui onde ela fala em Gestor, Supervisor ou papéis criados pela conta:** a equipe tem só Operador (Dono) e Colaborador (Atendente). O texto abaixo fica como foi escrito.
+- Status: Aceita. Substitui em parte a decisão 0019: a PM deixa de receber o chamado novo. Cargos e carteira continuam como lá. **Alterada em 17/12/2026** (cargo Encarregado e regras de Contatos): veja a seção no fim. **Em 18/12/2026, a decisão 0022 a substitui onde ela fala em Gestor, Supervisor ou papéis criados pela conta:** a equipe tem só Operador (Dono) e Colaborador (Atendente). O texto abaixo fica como foi escrito. **Parte de contatos alterada em 18/12/2026 pela decisão 0023:** antes só a PM do cliente transferia e o Operador não; agora a PM do cliente e o Operador respondem, transferem e abrem contato novo, e os outros só respondem o atendimento recebido por transferência.
 
 ## Contexto
 
@@ -68,6 +68,10 @@ Pedido do usuário no mesmo dia (desenho em `docs/superpowers/specs/2026-12-17-t
 - O Operador precisa dar o cargo Encarregado a quem vai responder chamados. Quem só tinha Auditoria deixa de responder chamados.
 
 **Contatos: quem recebe, quem responde e quem transfere (só front, contrato em `web/src/demo/rotasContatos.js`).** A decisão acima dizia que Operador, Gestor e PM designam. Mudou:
+
+> Atualização de 18/12/2026 (decisão 0024): Contatos ganhou back-end; onde esta seção diz "só front" ou "não há tabela nem rota de contatos no servidor", isso deixou de valer.
+
+> Alterada em 18/12/2026 (decisão 0023): a lista abaixo vale até essa data. Hoje o Operador também responde, transfere e abre contato (em qualquer cliente, mesmo sem cargo); "Respondem o responsável e a PM do cliente" virou "respondem a PM do cliente e o Operador, e os outros só o atendimento recebido por transferência"; e só a PM do cliente e o Operador abrem contato. A entrega na PM da carteira e o aviso "Cliente sem PM" não mudaram.
 
 - O contato do cliente chega na **PM da carteira do cliente**. Com duas PMs, na que tem menos contatos abertos; no empate, vale a ordem da carteira. Cliente sem PM: contato sem responsável, com `sem_pm: true`; quando a carteira ganha uma PM, o contato vai para ela na próxima leitura.
 - **Só a PM do cliente transfere.** Operador, Gestor, outra PM e o próprio responsável recebem `403` ("Só a PM do cliente transfere este contato."). Passar `responsavel_id` nulo agora dá `400` (o contato não fica mais sem responsável por escolha).
