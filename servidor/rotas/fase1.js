@@ -1,10 +1,13 @@
 // Sistema completo · Fase 1: papéis e permissões, equipe, status e pausas, políticas e
 // configurações da conta, avaliações, log de acessos e auditoria.
+import { regraDaAvaliacao } from "../../compartilhado/avaliacao.js";
 import { ErroApi, invalido, naoEncontrado, semPermissao } from "../../compartilhado/http.js";
 import { PAPEL_DONO } from "../../compartilhado/acesso.js";
 import { PERMS_SO_OPERADOR, TODAS_PERMISSOES } from "../../compartilhado/permissoes.js";
 import { comConta } from "../db.js";
 import { carregarTicket, ehCliente, ehTime, exigir, exigirPerm, tem } from "../permissoes.js";
+import { mandarBoasVindas } from "../pmDaEmpresa.js";
+import { tirarDaEquipe } from "../redistribuir.js";
 import { email as emailValido, UUID } from "../util.js";
 
 /** Módulos que já existem no back-end real (as telas mostram só estes fora da demonstração). */
@@ -12,16 +15,14 @@ export const MODULOS = ["chamados", "kanban", "papeis", "equipe", "status", "pol
 
 // Valores padrão das configurações guardadas em JSON (mesmos da demonstração).
 export const POLITICAS_PADRAO = {
-    "cliente.pode_definir_prioridade": false, "cliente.ver_historico_status": true, "cliente.exigir_categoria": true, "cliente.ver_prazo": true,
-    "cliente.membros_veem_chamados_da_empresa": true, "cliente.pode_encerrar": false,
+    "cliente.ver_historico_status": true, "cliente.ver_prazo": true,
+    "cliente.pode_encerrar": false,
     "avaliacao.chamado_ao_finalizar": true, "avaliacao.chat_ao_finalizar": true, "avaliacao.nps": true, "avaliacao.dias_para_responder": 7,
-    "atendente.ve_todas_filas": false, "atendente.pode_transferir_chat": true, "atendente.pode_encerrar_chamado": false,
-    "atendente.aprovacao_gestor_para_encerrar": false, "atendente.justificar_prazo_vencido": true, "atendente.email_ao_ser_atribuido": true, "atendente.cronometro": false,
-    "email.criar_chamado_de_novos_remetentes": true, "email.apenas_clientes_cadastrados": false, "email.confirmacao_ao_criar": true, "email.reabrir_fechado_com_resposta": false,
-    "email.usar_copias": true, "email.ocultar_copias": true, "email.notificar_criacao": true, "email.notificar_resposta": true, "email.notificar_status": true,
-    "email.notificar_resolvido": true, "email.notificar_reaberto": true,
-    "reabertura.permitida": true, "reabertura.dias": 7,
-    "geral.mascarar_senhas": true, "geral.remover_avaliacao_ao_reabrir": true, "geral.atribuicao_automatica": "desativada", "geral.anexo_max_mb": 20,
+    "atendente.pode_transferir_chat": true,
+    "atendente.justificar_prazo_vencido": true, "atendente.email_ao_ser_atribuido": true,
+    "email.notificar_criacao": true, "email.notificar_resposta": true, "email.notificar_status": true,
+    "email.notificar_resolvido": true,
+    "geral.atribuicao_automatica": "desativada",
     // Distribuição automática (editada em Administração › Distribuição; ver api/distribuicao.ts).
     "distribuicao.somente_online": false, "distribuicao.limite_por_atendente": 0, "distribuicao.ao_escalar": true,
     "geral.mensagem_finalizacao": "Chamado finalizado. Obrigado por falar com a gente!",
@@ -215,7 +216,8 @@ async function equipeSaida(tx, filtroId) {
 
 export async function rotasEquipe(c, metodo, id, corpo) {
     exigirPerm(c, "admin.equipe");
-    return await comConta(c.contaId, async (tx) => {
+    let mensagens = [];
+    const r = await comConta(c.contaId, async (tx) => {
         if (!id && metodo === "GET")
             return { dados: await equipeSaida(tx) };
         const papelId = corpo.papel_id;
@@ -252,7 +254,7 @@ export async function rotasEquipe(c, metodo, id, corpo) {
         if (!id || !UUID.test(id))
             throw naoEncontrado("Usuário não encontrado.");
         const [alvo] = await tx `
-      select u.id, p.nome as papel from tickets.usuarios u left join tickets.papeis p on p.id = u.papel_id
+      select u.id, u.ativo, p.nome as papel from tickets.usuarios u left join tickets.papeis p on p.id = u.papel_id
       where u.id = ${id} and u.perfil <> 'cliente'`;
         if (!alvo)
             throw naoEncontrado("Usuário não encontrado.");
@@ -263,7 +265,11 @@ export async function rotasEquipe(c, metodo, id, corpo) {
             if (typeof corpo.ativo === "boolean") {
                 if (!corpo.ativo && id === c.usuario?.id)
                     throw new ErroApi(409, "conflito", "Você não pode desativar o próprio acesso.");
-                await tx `update tickets.usuarios set ativo = ${corpo.ativo} where id = ${id}`;
+                const gravar = () => tx `update tickets.usuarios set ativo = ${corpo.ativo} where id = ${id}`;
+                if (alvo.ativo && !corpo.ativo)
+                    ({ mensagens } = await tirarDaEquipe(tx, c, id, gravar));
+                else
+                    await gravar();
             }
             if (papelId)
                 await tx `update tickets.usuarios set papel_id = ${papelId} where id = ${id}`;
@@ -276,6 +282,8 @@ export async function rotasEquipe(c, metodo, id, corpo) {
         }
         throw naoEncontrado("Rota não encontrada.");
     });
+    await mandarBoasVindas(mensagens);
+    return r;
 }
 
 // ---------------------------------------------------------------- configurações em JSON
@@ -306,9 +314,11 @@ export async function rotasConfigJson(c, metodo, qual, corpo) {
         const [conta] = await tx `select nome, marca_cor, marca_logo_url, fuso_padrao from tickets.contas`;
         if (qual === "politicas") {
             if (metodo === "PUT") {
-                const novo = { ...cfg.politicas, ...filtrarChaves(corpo, POLITICAS_PADRAO) };
-                await tx `update tickets.configuracoes_conta set politicas = ${tx.json(novo)} where conta_id = ${c.contaId}`;
-                return { ...POLITICAS_PADRAO, ...novo };
+                // Junta no banco: quem salva a distribuição ao mesmo tempo não perde o que mudou.
+                const [novo] = await tx `
+          update tickets.configuracoes_conta set politicas = politicas || ${tx.json(filtrarChaves(corpo, POLITICAS_PADRAO))}
+          where conta_id = ${c.contaId} returning politicas`;
+                return { ...POLITICAS_PADRAO, ...novo.politicas };
             }
             return { ...POLITICAS_PADRAO, ...cfg.politicas };
         }
@@ -398,9 +408,12 @@ export async function avaliarTicket(c, id, corpo) {
         const pol = await politicas(tx, c.contaId);
         if (!pol["avaliacao.chamado_ao_finalizar"])
             throw new ErroApi(409, "desativado", "A avaliação de chamados está desligada nesta conta.");
+        const regra = regraDaAvaliacao(pol, t);
+        if (!regra.pode)
+            throw new ErroApi(409, "transicao_invalida", "O prazo para avaliar este chamado acabou.");
         const [a] = await tx `
       insert into tickets.avaliacoes (conta_id, origem, ticket_id, usuario_id, atendente_id, nota, nps, comentario)
-      values (${c.contaId}, 'chamado', ${t.id}, ${c.usuario.id}, ${t.responsavel_id}, ${nota}, ${nps}, ${comentario})
+      values (${c.contaId}, 'chamado', ${t.id}, ${c.usuario.id}, ${t.responsavel_id}, ${nota}, ${regra.nps ? nps : null}, ${comentario})
       on conflict (conta_id, ticket_id) where origem = 'chamado' do update set nota = excluded.nota, nps = excluded.nps, comentario = excluded.comentario, criado_em = now()
       returning id, nota, nps, comentario, criado_em`;
         return { status: 201, corpo: a };
@@ -463,13 +476,17 @@ export async function listarAvaliacoes(c, url) {
 
 // ---------------------------------------------------------------- logs e auditoria
 
-export async function logAcessos(c) {
+/** GET /admin/log-acessos?usuario_id= — os 300 últimos acessos da conta ou de uma pessoa (pelo id: há nomes iguais). */
+export async function logAcessos(c, url) {
     exigirPerm(c, "admin.logs");
+    const usuarioId = url.searchParams.get("usuario_id");
+    if (usuarioId && !UUID.test(usuarioId))
+        throw invalido("usuario_id", "usuario_id inválido.");
     return await comConta(c.contaId, async (tx) => ({
         dados: await tx `
-      select id, coalesce(usuario_nome, '—') as usuario_nome, coalesce(perfil, '—') as perfil, acao, coalesce(ip, '—') as ip,
+      select id, usuario_id, coalesce(usuario_nome, '—') as usuario_nome, coalesce(perfil, '—') as perfil, acao, coalesce(ip, '—') as ip,
              coalesce(dispositivo, '—') as dispositivo, criado_em, sucesso
-      from tickets.log_acessos order by criado_em desc limit 300`,
+      from tickets.log_acessos ${usuarioId ? tx `where usuario_id = ${usuarioId}` : tx ``} order by criado_em desc limit 300`,
     }));
 }
 

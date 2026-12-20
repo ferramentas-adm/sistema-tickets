@@ -5,18 +5,19 @@ import { ArrowDownUp, History, Lock, Mail, Paperclip, Send } from "lucide-react"
 import { useEffect, useRef, useState } from "react";
 import { anexosDaAbertura, contarTramites, iniciais, linhaDoTempo } from "../../../compartilhado/tramites.js";
 import { useSuporte } from "../contexto";
-import { dataHora, nomeNivel, STATUS_TEXTO, tamanho } from "../util/formato";
+import { dataHora, nomeNivel, STATUS_TEXTO, STATUS_TEXTO_CLIENTE, tamanho } from "../util/formato";
 import { Aviso, MensagemErro } from "./comuns";
 
 const MAX_ANEXOS = 10;
 const TEXTOS = { nivel: nomeNivel, status: STATUS_TEXTO };
+const TEXTOS_CLIENTE = { status: STATUS_TEXTO_CLIENTE };
 
 /** "Para" da caixa e dos trâmites da equipe: o cliente e a empresa. */
 const paraCliente = (t) => (t.aberto_por ? `${t.aberto_por.nome} (${t.empresa_cliente.nome})` : t.empresa_cliente.nome);
 
 /** Itens e contagem da linha do tempo (a aba mostra o número). */
 export function itensDoChamado(ticket, { visaoCliente, nomeDe, rotuloCampo, ordem = "recente" }) {
-    const itens = linhaDoTempo(ticket, { visaoCliente, ordem, nomeDe, rotuloCampo, textos: TEXTOS });
+    const itens = linhaDoTempo(ticket, { visaoCliente, ordem, nomeDe, rotuloCampo, textos: visaoCliente ? TEXTOS_CLIENTE : TEXTOS });
     return { itens, total: contarTramites(itens) };
 }
 

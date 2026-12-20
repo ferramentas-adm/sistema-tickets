@@ -83,9 +83,8 @@ test("a conversa é gravada na hora e continua inteira no banco depois de encerr
   }
   await recusa(dizer("cli", c.id, "Mais uma coisa"), 409);
   await recusa(pedir("pm", "POST", `/contatos/${c.id}/resolver`), 409);
-  await recusa(pedir("cli", "POST", `/contatos/${c.id}/reabrir`), 403);
-  assert.equal((await ok(pedir("pm", "POST", `/contatos/${c.id}/reabrir`))).status, "aguardando_time");
-  await ok(dizer("cli", c.id, "Voltei."), 201);
+  for (const quem of ["cli", "pm", "operador"]) await recusa(pedir(quem, "POST", `/contatos/${c.id}/reabrir`), 409);
+  assert.equal((await conversa(c.id)).contato.status, "resolvido", "ninguém reabre: abre-se outro contato");
 });
 
 test("responder e encerrar no mesmo envio", async () => {

@@ -121,7 +121,13 @@ async function painel(tx, contaId) {
         const proximo = escolherResponsavel(membros, config);
         saida.push({ ...f, proximo: proximo ? { id: proximo.id, nome: proximo.nome } : null, membros: membros.map((m) => ({ ...m, pode_receber: podem.has(m.id) })) });
     }
-    return { config, filas: saida };
+    return { config, filas: saida, pela_carteira: await haCarteira(tx) };
+}
+
+/** Alguém que responde chamados está em alguma carteira? Então há quem receba mesmo com a distribuição desligada. */
+async function haCarteira(tx) {
+    const [{ ha }] = await tx `select exists (select 1 from tickets.carteira_clientes where tickets.responde_chamados(usuario_id)) as ha`;
+    return ha;
 }
 
 /** PUT /admin/distribuicao: grava a configuração (só os campos enviados mudam). */
@@ -154,12 +160,8 @@ export async function executarDistribuicao(c, corpo = {}) {
         throw invalido("fila_id", "fila_id inválido.");
     return await comConta(c.contaId, async (tx) => {
         const cfg = await lerConfig(tx, c.contaId);
-        // Com alguém que responde chamados em uma carteira, há quem receba mesmo com a distribuição desligada.
-        if (cfg.modo === "desativada") {
-            const [ha] = await tx `select 1 from tickets.carteira_clientes where tickets.responde_chamados(usuario_id) limit 1`;
-            if (!ha)
-                throw new ErroApi(409, "distribuicao_desativada", "Ative a distribuição automática ou ponha alguém com o cargo Encarregado na carteira dos clientes antes de distribuir.");
-        }
+        if (cfg.modo === "desativada" && !(await haCarteira(tx)))
+            throw new ErroApi(409, "distribuicao_desativada", "Ative a distribuição automática ou ponha alguém com o cargo Encarregado na carteira dos clientes antes de distribuir.");
         const pendentes = await tx `
       select * from tickets.tickets
       where responsavel_id is null and status in ('novo', 'em_atendimento', 'aguardando_cliente')

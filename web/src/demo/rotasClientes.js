@@ -38,6 +38,11 @@ export function mudarPms({ estado, s, u, id, erro }, mudar) {
     }
     const em = new Date().toISOString();
     for (const e of estado.empresas) {
+        // Contato aberto de quem deixou a PM: sem responsável, rotasContatos.js entrega na PM nova.
+        const sairam = antes.get(e.id).filter((p) => !depois.get(e.id).includes(p)).map((p) => p.id);
+        for (const k of s.contatos.contatos)
+            if (k.status !== "resolvido" && sairam.includes(k.responsavel_id) && estado.usuarios.find((x) => x.id === k.cliente_id)?.empresa_cliente_id === e.id)
+                k.responsavel_id = null;
         const de = antes.get(e.id)[0], para = depois.get(e.id)[0];
         if (de === para)
             continue;
@@ -53,7 +58,7 @@ export function mudarPms({ estado, s, u, id, erro }, mudar) {
 
 /**
  * Devolve undefined quando a rota não é daqui. `ctx`: { estado, s, u, id, erro, papel, permissoes, visivel(chamado),
- * fichaDe(empresa), telefone(corpo, campo) }.
+ * veDocumentos(empresa), fichaDe(empresa), telefone(corpo, campo) }.
  */
 export function rotearClientes(ctx, metodo, [a, b, d], q, c) {
     const { estado, s, u, erro } = ctx;
@@ -78,7 +83,7 @@ export function rotearClientes(ctx, metodo, [a, b, d], q, c) {
         return {
             cadencia_contato_dias: 7, ...e, pm: pm ? pessoa(pm) : null, encarregados: carteira.filter((x) => temCargo(s, x, (g) => g.atende_chamados)).map(pessoa),
             na_minha_carteira: carteira.includes(u), pessoas_com_acesso: clientes.length, primeiro_cliente_nome: clientes[0]?.nome, primeiro_cliente_email: clientes[0]?.email,
-            convites_pendentes: pendentes.filter((v) => v.empresa_cliente_id === e.id).length,
+            convites_pendentes: operador ? pendentes.filter((v) => v.empresa_cliente_id === e.id).length : 0,
             chamados_abertos: chamados.filter((t) => t.status !== "fechado").length,
             sla_vencidos: chamados.filter((t) => ["novo", "em_atendimento"].includes(t.status) && t.sla_vencido).length,
             contatos_abertos: contatos.filter((k) => k.status !== "resolvido").length,
@@ -91,10 +96,10 @@ export function rotearClientes(ctx, metodo, [a, b, d], q, c) {
 
     if (b === "painel") {
         const p = Object.fromEntries([...q].filter(([, v]) => v !== ""));
-        const linhas = [...estado.empresas.map((e) => linhaDoCliente(completa(e))), ...pendentes.filter((v) => operador && !v.empresa_cliente_id).map(linhaDoConvite)];
+        const linhas = [...estado.empresas.map((e) => ({ ...linhaDoCliente(completa(e)), ve_documentos: ctx.veDocumentos(e) })), ...pendentes.filter((v) => operador && !v.empresa_cliente_id).map(linhaDoConvite)];
         const filtradas = ordenarClientes(filtrarClientes(linhas, p), p.ordenar);
         const porPagina = Number(p.por_pagina) || 20, pagina = Number(p.pagina) || 1;
-        return { dados: filtradas.slice((pagina - 1) * porPagina, pagina * porPagina), total: filtradas.length, pagina, por_pagina: porPagina,
+        return { dados: filtradas.slice((pagina - 1) * porPagina, pagina * porPagina), total: filtradas.length, convites: filtradas.filter((l) => l.tipo === "convite").length, pagina, por_pagina: porPagina,
             indicadores: indicadoresDe(linhas), pms, pode_definir_pm: operador };
     }
 
@@ -127,7 +132,7 @@ export function rotearClientes(ctx, metodo, [a, b, d], q, c) {
             checklist: checklistDe(e, s.empresasChecklist.filter((x) => x.empresa_cliente_id === e.id)), linha_do_tempo: linhaDoTempo(),
             pessoas: estado.usuarios.filter((x) => x.empresa_cliente_id === e.id && x.perfil === "cliente").sort((x, y) => Number(y.ativo) - Number(x.ativo))
                 .map((x) => ({ id: x.id, nome: x.nome, email: x.email, telefone: x.telefone ?? null, cargo_na_empresa: x.cargo_na_empresa ?? null, ativo: x.ativo, criado_em: x.criado_em ?? null, ultimo_acesso_em: x.ultimo_acesso_em ?? null })),
-            convites: pendentes.filter((v) => v.empresa_cliente_id === e.id).map(({ id, nome, email, criado_em, expira_em }) => ({ id, nome, email, criado_em, expira_em })),
+            convites: !operador ? [] : pendentes.filter((v) => v.empresa_cliente_id === e.id).map(({ id, nome, email, criado_em, expira_em }) => ({ id, nome, email, criado_em, expira_em })),
             pode_editar: podeEditar(), pode_definir_pm: operador, pms: operador ? pms : [],
         };
     }

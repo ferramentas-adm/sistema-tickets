@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = extensions, public;
 
-select plan(36);
+select plan(37);
 
 insert into tickets.contas (id, nome, slug, fuso_padrao) values
   ('db000000-0000-4000-8000-000000000001', 'Conta Prazo 1', 'conta-prazo-1', 'America/Sao_Paulo'),
@@ -127,6 +127,9 @@ select throws_ok(
   $$ insert into tickets.emails_recebidos (conta_id, ticket_id, provedor_id, message_id, de) values
      ('db000000-0000-4000-8000-000000000001', 'db000000-0000-4000-8000-000000000101', 'prov-2', '<m1@exemplo.com>', 'cli@exemplo.com') $$,
   '23505', null, 'nem o mesmo e-mail com outro aviso');
+
+select ok((select corpo from tickets.montar_email('resolvido', (select id from tickets.usuarios where conta_id = 'db000000-0000-4000-8000-000000000001' and perfil = 'cliente' limit 1),
+  'db000000-0000-4000-8000-000000000101')) ~ 'abra um novo contato', 'o e-mail de resolvido não oferece reabrir');
 
 -- ---------------------------------------------------------------- API (tickets_api)
 grant usage on schema extensions to tickets_api;

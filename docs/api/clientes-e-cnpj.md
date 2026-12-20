@@ -227,6 +227,7 @@ Objetos devolvidos:
 
 - Perfis: equipe com `documentos.ver` ou `documentos.gerenciar`, o Dono ou o colaborador responsável da empresa. A pessoa da empresa cliente também pode, só na própria empresa (outra empresa: `404`).
 - Requisição: `curl $BASE/empresas-clientes/<id>/documentos -H "Authorization: Bearer $TOKEN"`
+- Usada pelo botão "Ver pastas" da aba Clientes (18/12/2026): a tela é a mesma de Meus documentos, para a empresa escolhida, e as pastas valem os mesmos poderes de `permissoes` (a equipe também envia e organiza, se tiver `documentos.gerenciar`, for o Operador ou o responsável).
 - Resposta `200`: o mesmo formato de `GET /meus-documentos`. Para a equipe, `empresa` traz também `colaborador_responsavel_id`, e `permissoes.responsavel` diz se a sessão é a responsável.
 - Erros: `403 sem_permissao`, `404 nao_encontrado`.
 
@@ -366,19 +367,19 @@ Regras que valem para as cinco:
       "ativa": true, "novo": true, "contato": { "nome": "Maria Souza", "email": "maria@exemplo.com" },
       "pm": null, "encarregados": [{ "id": "c1500000-0000-4000-8000-0000000000a2", "nome": "Carlos Lima" }], "na_minha_carteira": false,
       "produto": "terceirizacao_comercial", "cadastro_pct": 43, "convite_aceito_em": "2026-12-18T12:00:00.000Z", "pessoas_com_acesso": 1, "convite_pendente": false,
-      "chamados_abertos": 2, "contatos_abertos": 0, "ultimo_contato_em": null,
+      "chamados_abertos": 2, "contatos_abertos": 0, "ultimo_contato_em": null, "ve_documentos": true,
       "situacao": "atencao", "motivos": ["Sem PM", "Cadastro em 43%"] }],
-    "total": 1, "pagina": 1, "por_pagina": 25,
+    "total": 1, "convites": 0, "pagina": 1, "por_pagina": 25,
     "indicadores": { "aceitaram": 1, "sem_pm": 1, "atencao": 1, "convite_pendente": 0, "ativos": 1 },
     "pms": [{ "id": "c1500000-0000-4000-8000-0000000000a1", "nome": "Ana Prado" }], "pode_definir_pm": true }
   ```
-- `dados` traz uma linha por empresa **e**, só para o Operador (desde 18/12/2026), uma linha por convite de cliente que ainda não virou empresa (`tipo: "convite"`, `id` no formato `convite:<id>`, `convite_enviado_em`, `convite_expira_em`, sem `pm` nem contagens). `novo` é verdadeiro quando a empresa aceitou o convite e o Operador ainda não abriu a ficha nem definiu a PM. `encarregados` são as pessoas da carteira com o cargo Encarregado. `ultimo_contato_em` é a última mensagem pública do time num chamado ou num contato da empresa.
+- `dados` traz uma linha por empresa **e**, só para o Operador (desde 18/12/2026), uma linha por convite de cliente que ainda não virou empresa (`tipo: "convite"`, `id` no formato `convite:<id>`, `convite_enviado_em`, `convite_expira_em`, sem `pm` nem contagens). `novo` é verdadeiro quando a empresa aceitou o convite e o Operador ainda não abriu a ficha nem definiu a PM. `encarregados` são as pessoas da carteira com o cargo Encarregado. `ultimo_contato_em` é a última mensagem pública do time num chamado ou num contato da empresa. `ve_documentos` (desde 18/12/2026) diz se quem pede pode abrir as pastas daquela empresa: o Operador, o colaborador responsável por ela ou quem tem `documentos.ver` ou `documentos.gerenciar` (mesma regra de `GET /empresas-clientes/{id}/documentos`). A tela usa o campo para mostrar o botão "Ver pastas". Só as linhas de empresa trazem o campo. `convites` conta, dentro de `total`, as linhas `tipo: "convite"` do resultado filtrado; a tela escreve "3 clientes e 1 convite". Para o Colaborador, `convites_pendentes` e a situação de convite vêm zerados: convite é assunto só do Operador.
 - `indicadores` contam a conta inteira, sem os filtros. `pms` lista quem pode ser PM (ativos, da equipe, com o cargo Project Manager). `pode_definir_pm` é verdadeiro só para o Operador e o token da conta.
 - Erros: `400 validacao` (`aba`, `indicador`, `produto`, `situacao` ou `ordenar` fora da lista; `pm_id` que não é id nem `sem`), `403 sem_permissao`.
 
 ### GET /empresas-clientes/{id}/ficha
 
-- Perfis: o time com `clientes.ver`. Cliente: `403`. Quando o Operador abre a ficha de uma empresa que aceitou o convite, a API grava `ficha_vista_em` e a etiqueta "Novo" some.
+- Perfis: o time com `clientes.ver`. Cliente: `403`. Quando o Operador abre a ficha de uma empresa que aceitou o convite, a API grava `ficha_vista_em` e a etiqueta "Novo" some. Os convites pendentes da empresa só vêm para o Operador (desde 18/12/2026); para o Colaborador a lista é vazia.
 - Parâmetros: `id` da empresa cliente, na rota.
 - Requisição: `curl $BASE/empresas-clientes/<id>/ficha -H "Authorization: Bearer $TOKEN"`
 - Resposta `200` (resumida; `cliente` tem o mesmo formato de uma linha do painel):
@@ -423,7 +424,7 @@ Regras que valem para as cinco:
 - Corpo: `usuario_id`, o id da nova PM, ou `null` para deixar a empresa sem PM. Troca só a PM: o resto da carteira continua, e a PM anterior sai da carteira.
 - Requisição: `curl -X PUT $BASE/empresas-clientes/<id>/pm -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "usuario_id": "c1500000-0000-4000-8000-0000000000a1" }'`
 - Resposta `200`: a linha da empresa, no formato do painel, com o campo `pm` novo.
-- Efeitos: grava a troca no histórico da empresa. Na **primeira vez** que a empresa tem PM e alguém do cliente com acesso, o cliente recebe "Sua PM é <nome>. Ela vai entrar em contato <canal>." no sino (`boas_vindas_pm`) e por e-mail; trocar a PM depois não manda de novo. O e-mail sai depois de gravar: se falhar, a troca vale. Os contatos já abertos continuam com a PM antiga; só os novos chegam na nova.
+- Efeitos: grava a troca no histórico da empresa. Na **primeira vez** que a empresa tem PM e alguém do cliente com acesso, o cliente recebe "Sua PM é <nome>. Ela vai entrar em contato <canal>." no sino (`boas_vindas_pm`) e por e-mail; trocar a PM depois não manda de novo. O e-mail sai depois de gravar: se falhar, a troca vale. Desde 18/12/2026 os contatos abertos da PM anterior passam para a PM nova (antes continuavam com a antiga). Sem PM nova, voltam sem responsável e os Operadores recebem `contato_sem_pm`.
 - Erros: `400 validacao` (`usuario_id`: "Escolha alguém ativo da equipe com o cargo Project Manager."), `403 sem_permissao`, `404 nao_encontrado` (empresa).
 
 > Divergência do planejado: a importação de clientes por CSV e a edição dos produtos do FAQ por empresa deixaram de ter tela. As rotas da API que existem (`POST /empresas-clientes` e `PUT /empresas-clientes/{id}/produtos`) não mudaram.
@@ -493,7 +494,7 @@ Regras que valem para as cinco:
 - Perfis: permissão `admin.equipe` (e token da conta).
 - Corpo: nenhum.
 - Requisição: `curl -X POST $BASE/usuarios/2b7e1c3a-0000-4000-8000-000000000002/anonimizar -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: `{ "id": "…", "nome": "Usuário anonimizado 2b7e1c3a", "email": "anonimizado+2b7e1c3a@anonimizado.invalid", "ativo": false, "observacao": "…" }`
+- Resposta `200`: `{ "id": "…", "nome": "Usuário anonimizado 2b7e1c3a", "email": "anonimizado+2b7e1c3a@anonimizado.invalid", "ativo": false, "observacao": "…" }`. Se a pessoa era da equipe, o que estava aberto com ela é devolvido (chamados para a distribuição, contatos para a PM do cliente), como ao desvincular (desde 18/12/2026).
 - O que faz: troca nome, e-mail e `id_externo`, apaga `telefone` e `cargo_na_empresa` (desde 18/12/2026) e desativa o usuário. Se o contato de alguma empresa cliente (`responsavel_nome`, `responsavel_email` e `responsavel_telefone`) tem o mesmo e-mail, esse contato também é apagado. Troca também o destinatário (`para`) em `email_envios` e o remetente (`de`) em `emails_recebidos`. O texto das mensagens e dos chamados **não** muda, e os chamados continuam no histórico. O log registra só conta, usuário e quem pediu, sem dados pessoais.
 - Proteção do Operador (18/12/2026): anonimizar o Operador ativo responde `409 dono_protegido`. Transfira o papel de Operador antes.
 - Erros: `403 sem_permissao`, `404`, `409 transicao_invalida` (usuário já anonimizado), `409 dono_protegido` (o usuário é o Operador ativo).

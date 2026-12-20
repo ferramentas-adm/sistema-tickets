@@ -2,11 +2,15 @@
 import { ErroApi, invalido, naoEncontrado } from "../../compartilhado/http.js";
 import { comConta } from "../db.js";
 import { ehCliente, ehTime, exigir, exigirPerm, protegerOperador, respondeChamados, tem } from "../permissoes.js";
+import { mandarBoasVindas } from "../pmDaEmpresa.js";
+import { tirarDaEquipe } from "../redistribuir.js";
 import { email, paginacao, PERFIS, texto } from "../util.js";
 import { TODAS_PERMISSOES } from "../../compartilhado/permissoes.js";
-import { MODULOS } from "./fase1.js";
+import { MODULOS, politicas } from "./fase1.js";
 import { definirProdutosDaEmpresa } from "./conhecimento.js";
 import { normalizarCnpj } from "../../compartilhado/cnpj.js";
+
+const paraResolver = (pol) => ({ mensagem_ao_resolver: pol["geral.mensagem_finalizacao"], justificar_prazo_vencido: pol["atendente.justificar_prazo_vencido"] });
 
 export async function me(c) {
     return await comConta(c.contaId, async (tx) => {
@@ -28,6 +32,8 @@ export async function me(c) {
             responde: { contatos: c.sistema || !!c.usuario.atendeContatos, chamados: respondeChamados(c) },
             status: st?.status_atendimento ?? "offline",
             modulos: MODULOS,
+            // Para a caixa de solução: o texto que já vem escrito e se o prazo vencido pede justificativa.
+            ...(ehTime(c) ? paraResolver(await politicas(tx, c.contaId)) : {}),
             usuario: c.usuario
                 ? { id: c.usuario.id, nome: c.usuario.nome, email: c.usuario.email, empresa_cliente_id: c.usuario.empresaClienteId }
                 : null,
@@ -239,7 +245,8 @@ export async function sincronizarUsuarios(c, corpo) {
             ativo: i.ativo === undefined ? true : i.ativo === true,
         };
     });
-    return await comConta(c.contaId, async (tx) => {
+    const boasVindas = [];
+    const saida = await comConta(c.contaId, async (tx) => {
         const dados = [];
         for (const i of itens) {
             let empresaId = null;
@@ -251,7 +258,7 @@ export async function sincronizarUsuarios(c, corpo) {
             }
             if (i.perfil === "cliente" || !i.ativo)
                 await protegerOperador(tx, { idExterno: i.id_externo });
-            const [u] = await tx `
+            const gravar = () => tx `
         insert into tickets.usuarios (conta_id, id_externo, empresa_cliente_id, nome, email, perfil, ativo)
         values (${c.contaId}, ${i.id_externo}, ${empresaId}, ${i.nome}, ${i.email}, ${i.perfil}, ${i.ativo})
         on conflict (conta_id, id_externo) do update set
@@ -264,6 +271,12 @@ export async function sincronizarUsuarios(c, corpo) {
             else tickets.usuarios.perfil end,
           papel_id = case when excluded.perfil = 'cliente' then null else tickets.usuarios.papel_id end
         returning id, id_externo, nome, email, perfil, empresa_cliente_id, ativo`;
+            // Quem era da equipe e foi desativado ou virou cliente devolve o que estava aberto no nome dele.
+            const [daEquipe] = i.perfil === "cliente" || !i.ativo
+                ? await tx `select id from tickets.usuarios where id_externo = ${i.id_externo} and perfil <> 'cliente' and ativo` : [];
+            const saiu = daEquipe && await tirarDaEquipe(tx, c, daEquipe.id, gravar);
+            boasVindas.push(...(saiu?.mensagens ?? []));
+            const [u] = saiu ? saiu.resultado : await gravar();
             // Quem virou cliente sai das filas (não recebe mais chamados nem avisos do time).
             if (u.perfil === "cliente")
                 await tx `delete from tickets.fila_membros where usuario_id = ${u.id}`;
@@ -271,6 +284,8 @@ export async function sincronizarUsuarios(c, corpo) {
         }
         return { status: 200, corpo: { dados } };
     });
+    await mandarBoasVindas(boasVindas);
+    return saida;
 }
 
 /** GET /empresas-clientes — lista para o time (ex.: filtro da fila). */

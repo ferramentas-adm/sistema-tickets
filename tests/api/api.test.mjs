@@ -130,7 +130,7 @@ test("18: anexo acima do limite (413) e anexo válido com URL assinada", async (
   assert.equal((await api("GET", `/anexos/${anexoId}`, s.clienteB.token_sessao)).status, 404);
 });
 
-test("fluxo: assumir, aguardar cliente, resposta, escalar, resolver, reabrir e confirmar", async () => {
+test("fluxo: assumir, aguardar cliente, resposta, escalar, resolver e confirmar (sem reabrir)", async () => {
   const at = s.atendente.token_sessao, cli = s.clienteA.token_sessao, ges = s.operador.token_sessao;
   const t = (await abrir(cli)).corpo.id;
 
@@ -154,21 +154,23 @@ test("fluxo: assumir, aguardar cliente, resposta, escalar, resolver, reabrir e c
   assert.equal(r.corpo.responsavel, null);
   // Sem ninguém que responda na fila N2, quem tem o cargo continua vendo (senão o chamado ficaria parado).
   assert.equal((await api("GET", `/tickets/${t}`, at)).status, 200);
-  // Com alguém na fila N2, o atendente N1, que não é dela nem responsável, deixa de ver o chamado.
+  // Mesmo com outra pessoa na fila N2, todo Encarregado continua vendo (decisão 0021).
   r = await api("POST", `/filas/${s.filaN2}/membros`, TOKEN_CONTA, { usuario_id: s.operador.usuario.id });
   assert.equal(r.status, 201, JSON.stringify(r.corpo));
-  assert.equal((await api("GET", `/tickets/${t}`, at)).status, 404);
+  assert.equal((await api("GET", `/tickets/${t}`, at)).status, 200);
 
   assert.equal((await api("POST", `/tickets/${t}/assumir`, ges)).status, 200);
   r = await api("POST", `/tickets/${t}/resolver`, ges, { mensagem: "Integração reconectada." });
   assert.equal(r.corpo.status, "resolvido");
 
-  r = await api("POST", `/tickets/${t}/reabrir`, cli, { motivo: "Voltou a desconectar." });
-  assert.equal(r.status, 200, JSON.stringify(r.corpo));
-  assert.equal(r.corpo.status, "em_atendimento");
-  assert.equal(r.corpo.reaberto_qtd, 1);
-
-  await api("POST", `/tickets/${t}/resolver`, ges, { mensagem: "Corrigido em definitivo." });
+  for (const quem of [cli, ges]) {
+    r = await api("POST", `/tickets/${t}/reabrir`, quem, { motivo: "Voltou a desconectar." });
+    assert.equal(r.status, 409, JSON.stringify(r.corpo));
+    assert.equal(r.corpo.erro.codigo, "reabertura_desativada");
+  }
+  assert.equal((await api("PATCH", `/tickets/${t}`, ges, { status: "em_atendimento" })).status, 409);
+  assert.equal((await api("POST", `/tickets/${t}/mensagens`, cli, { corpo: "Voltou." })).corpo.erro.codigo, "reabertura_desativada");
+  assert.equal((await api("GET", `/tickets/${t}`, cli)).corpo.status, "resolvido");
   r = await api("POST", `/tickets/${t}/confirmar`, cli);
   assert.equal(r.corpo.status, "fechado");
   assert.equal(r.corpo.motivo_fechamento, "confirmado_pelo_cliente");
@@ -176,7 +178,7 @@ test("fluxo: assumir, aguardar cliente, resposta, escalar, resolver, reabrir e c
   assert.equal((await api("POST", `/tickets/${t}/mensagens`, cli, { corpo: "oi" })).status, 409);
 
   const eventos = (await api("GET", `/tickets/${t}`, ges)).corpo.eventos.map((e) => e.tipo);
-  for (const tipo of ["criado", "responsavel", "status", "nivel", "sla_recalculado", "reaberto", "mensagem"]) {
+  for (const tipo of ["criado", "responsavel", "status", "nivel", "sla_recalculado", "mensagem"]) {
     assert.ok(eventos.includes(tipo), `evento ${tipo} ausente`);
   }
 

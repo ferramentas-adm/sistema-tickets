@@ -119,6 +119,7 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
     const semPermissao = (m) => erro(403, "sem_permissao", m);
     const invalido = (campo, m) => erro(400, "validacao", m, campo);
     const transicao = (m) => erro(409, "transicao_invalida", m, "status");
+    const naoReabre = () => erro(409, "reabertura_desativada", "Um atendimento encerrado não reabre. Abra um novo contato.");
     const naoEncontrado = (m) => erro(404, "nao_encontrado", m);
 
     const doContato = (cid) => st.tramites.filter((t) => t.contato_id === cid);
@@ -317,7 +318,7 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
     function escrever(c) {
         exigirResponder(c);
         if (c.status === "resolvido")
-            throw transicao(u.cliente ? "Atendimento encerrado. Abra um novo contato para continuar." : "Atendimento encerrado. Reabra para continuar a conversa.");
+            throw transicao("Atendimento encerrado. Abra um novo contato para continuar.");
         const msg = mascararSegredos(String(corpo.corpo ?? "").trim());
         if (!msg.texto && !enviados.length)
             throw invalido("corpo", "Escreva a mensagem ou anexe um arquivo.");
@@ -336,7 +337,7 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
         if (!podeDesignar(c))
             throw semPermissao(SO_A_PM);
         if (c.status === "resolvido")
-            throw transicao("Atendimento encerrado. Reabra para transferir.");
+            throw transicao("Atendimento encerrado. Abra um novo contato.");
         // Sem responsável o contato voltaria para a PM na leitura seguinte: escolher alguém é obrigatório.
         const novo = escolherResponsavel(corpo.responsavel_id), antes = c.responsavel_id;
         if (!novo)
@@ -349,19 +350,13 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
         return saida(c);
     }
 
-    function mudarSituacao(c) {
+    function encerrar(c) {
         if (u.cliente)
-            throw semPermissao("Só a equipe encerra e reabre atendimentos.");
+            throw semPermissao("Só a equipe encerra atendimentos.");
         exigirResponder(c);
-        if ((c.status === "resolvido") === (acao === "resolver"))
-            throw transicao(acao === "resolver" ? "O atendimento já está encerrado." : "O atendimento já está em aberto.");
-        if (acao === "resolver")
-            resolver(c);
-        else {
-            c.status = "aguardando_time";
-            c.resolvido_em = null;
-            gravar(c, sistema("reaberto", textoDoAviso("reaberto")));
-        }
+        if (c.status === "resolvido")
+            throw transicao("O atendimento já está encerrado.");
+        resolver(c);
         return saida(c);
     }
 
@@ -395,7 +390,9 @@ export function rotearContatos(ctx, metodo, [, id, acao, sub], q, corpoBruto) {
         return designar(c);
     if (metodo === "POST" && acao === "tramites")
         return escrever(c);
-    if (metodo === "POST" && (acao === "resolver" || acao === "reabrir"))
-        return mudarSituacao(c);
+    if (metodo === "POST" && acao === "resolver")
+        return encerrar(c);
+    if (metodo === "POST" && acao === "reabrir")
+        throw naoReabre();
     throw naoEncontrado("Rota não encontrada.");
 }

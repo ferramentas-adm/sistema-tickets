@@ -197,7 +197,6 @@ export const CATALOGO = [
     ["op-atendentes", "Chamados", "Operação", "Por atendente", "Chamados assumidos, resolvidos e em aberto por atendente."],
     ["op-filas", "Chamados", "Operação", "Por fila e nível", "Volume e prazo por fila (Básico, Intermediário, Avançado)."],
     ["op-categorias", "Chamados", "Operação", "Por categoria", "Assuntos que mais geram chamados."],
-    ["op-prioridade", "Chamados", "Operação", "Por prioridade", "Distribuição dos chamados por prioridade."],
     ["op-escalacoes", "Chamados", "Operação", "Escalações", "Chamados que subiram de nível e o motivo mais comum."],
     ["cli-empresas", "Chamados", "Clientes e empresas", "Estatísticas por empresa", "Chamados, tempo de resolução e satisfação por empresa."],
     ["cli-clientes", "Chamados", "Clientes e empresas", "Estatísticas por cliente", "Quem mais abre chamados e como foi atendido."],
@@ -207,7 +206,7 @@ export const CATALOGO = [
     ["sla-categorias", "Chamados", "SLA", "SLA por categoria", "Categorias que mais estouram o prazo."],
     ["sla-vencidos", "Chamados", "SLA", "Abertos com prazo vencido", "Chamados em aberto que já passaram do prazo."],
     ["prod-tempos", "Chamados", "Produtividade", "Tempos por atendente", "TMPR, TMR e resolvidos no 1º contato por atendente."],
-    ["prod-reabertura", "Chamados", "Produtividade", "Reabertura e 1º contato", "Taxa de reabertura e FCR por fila e atendente."],
+    ["prod-reabertura", "Chamados", "Produtividade", "Resolvidos no 1º contato", "Chamados resolvidos com uma única resposta do time, por fila."],
     ["sat-atendentes", "Satisfação", "Satisfação", "Satisfação por atendente", "CSAT e nota média por atendente."],
     ["sat-notas", "Satisfação", "Satisfação", "Distribuição das notas", "Quantas avaliações de 1 a 5."],
     ["sat-nps", "Satisfação", "Satisfação", "NPS", "Promotores, neutros e detratores."],
@@ -311,10 +310,10 @@ export function relatorio(b, id, f) {
             const linhas = b.d.filas.map((fl) => {
                 const xs = criados.filter((t) => t.fila_id === fl.id), rs = resolvidos.filter((t) => t.fila_id === fl.id);
                 return { grupo: `${fl.nome}`, criados: xs.length, resolvidos: rs.length, sla: r1(sla(rs)), tmr: r1(tmr(rs)),
-                    reabertura: r1(pct(rs.filter((t) => t.reaberto_qtd > 0).length, rs.length)), fcr: r1(pct(rs.filter(fcrOk).length, rs.length)) };
+                    fcr: r1(pct(rs.filter(fcrOk).length, rs.length)) };
             });
-            const series = { "op-filas": [["criados", "Criados"], ["resolvidos", "Resolvidos"]], "sla-niveis": [["sla", "SLA cumprido (%)"]], "prod-reabertura": [["fcr", "1º contato (%)"], ["reabertura", "Reabertura (%)"]] };
-            return { ...base, colunas: [{ chave: "grupo", rotulo: "Fila" }, { chave: "criados", rotulo: "Criados", formato: N }, { chave: "resolvidos", rotulo: "Resolvidos", formato: N }, { chave: "sla", rotulo: "SLA (%)", formato: P }, { chave: "tmr", rotulo: "TMR (h)", formato: H }, { chave: "fcr", rotulo: "1º contato (%)", formato: P }, { chave: "reabertura", rotulo: "Reabertura (%)", formato: P }],
+            const series = { "op-filas": [["criados", "Criados"], ["resolvidos", "Resolvidos"]], "sla-niveis": [["sla", "SLA cumprido (%)"]], "prod-reabertura": [["fcr", "1º contato (%)"]] };
+            return { ...base, colunas: [{ chave: "grupo", rotulo: "Fila" }, { chave: "criados", rotulo: "Criados", formato: N }, { chave: "resolvidos", rotulo: "Resolvidos", formato: N }, { chave: "sla", rotulo: "SLA (%)", formato: P }, { chave: "tmr", rotulo: "TMR (h)", formato: H }, { chave: "fcr", rotulo: "1º contato (%)", formato: P }],
                 linhas, grafico: graficoDe(linhas, "grupo", series[id], "barra", id === "op-filas" ? undefined : "%") };
         }
         case "op-categorias":
@@ -324,11 +323,6 @@ export function relatorio(b, id, f) {
             }).sort((a, z) => z.qtd - a.qtd);
             return { ...base, colunas: [{ chave: "grupo", rotulo: "Categoria" }, { chave: "qtd", rotulo: "Chamados", formato: N }, { chave: "sla", rotulo: "SLA (%)", formato: P }, { chave: "tmr", rotulo: "TMR (h)", formato: H }],
                 linhas, grafico: graficoDe(linhas, "grupo", id === "op-categorias" ? [["qtd", "Chamados"]] : [["sla", "SLA cumprido (%)"]], "barra_horizontal", id === "op-categorias" ? undefined : "%") };
-        }
-        case "op-prioridade": {
-            const ordem = ["urgente", "alta", "normal", "baixa"];
-            const linhas = ordem.map((p) => ({ grupo: p[0].toUpperCase() + p.slice(1), qtd: criados.filter((t) => t.prioridade === p).length, sla: r1(sla(criados.filter((t) => t.prioridade === p))) }));
-            return { ...base, colunas: [{ chave: "grupo", rotulo: "Prioridade" }, { chave: "qtd", rotulo: "Chamados", formato: N }, { chave: "sla", rotulo: "SLA (%)", formato: P }], linhas, grafico: graficoDe(linhas, "grupo", [["qtd", "Chamados"]]) };
         }
         case "op-escalacoes": {
             const esc = b.d.escalacoes.filter((ev) => dentro(ev.criado_em, j));

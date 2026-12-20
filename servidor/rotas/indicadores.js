@@ -251,7 +251,7 @@ export async function exportar(c, tipo) {
             const linhas = await tx `
         select t.numero, t.assunto, e.nome as empresa, cat.nome as categoria, f.nome as fila,
                case t.nivel when 'N1' then 'Básico' when 'N2' then 'Intermediário' else 'Avançado' end as nivel,
-               t.status::text as status, t.prioridade::text as prioridade, t.origem::text as origem, r.nome as responsavel,
+               t.status::text as status, t.origem::text as origem, r.nome as responsavel,
                t.criado_em, t.primeira_resposta_em, t.resolvido_em, t.fechado_em, case when t.sla_vencido then 'sim' else 'não' end as sla_vencido,
                t.sla_vence_em, t.sla_vence_original_em as prazo_original_em, t.prorrogacoes_qtd, t.expectativa_cliente_em, t.reaberto_qtd
         from tickets.tickets t
@@ -260,7 +260,7 @@ export async function exportar(c, tipo) {
         join tickets.filas f on f.id = t.fila_id
         left join tickets.usuarios r on r.id = t.responsavel_id
         order by t.numero desc limit ${LIMITE_EXPORTACAO}`;
-            return arquivo(M.csv(linhas.map((l) => ({ ...l, criado_em: iso(l.criado_em), primeira_resposta_em: iso(l.primeira_resposta_em), resolvido_em: iso(l.resolvido_em), fechado_em: iso(l.fechado_em), sla_vence_em: iso(l.sla_vence_em), prazo_original_em: iso(l.prazo_original_em), expectativa_cliente_em: iso(l.expectativa_cliente_em)?.slice(0, 10) ?? null })), ["numero", "assunto", "empresa", "categoria", "fila", "nivel", "status", "prioridade", "origem", "responsavel", "criado_em", "primeira_resposta_em", "resolvido_em", "fechado_em", "sla_vencido", "sla_vence_em", "prazo_original_em", "prorrogacoes_qtd", "expectativa_cliente_em", "reaberto_qtd"]));
+            return arquivo(M.csv(linhas.map((l) => ({ ...l, criado_em: iso(l.criado_em), primeira_resposta_em: iso(l.primeira_resposta_em), resolvido_em: iso(l.resolvido_em), fechado_em: iso(l.fechado_em), sla_vence_em: iso(l.sla_vence_em), prazo_original_em: iso(l.prazo_original_em), expectativa_cliente_em: iso(l.expectativa_cliente_em)?.slice(0, 10) ?? null })), ["numero", "assunto", "empresa", "categoria", "fila", "nivel", "status", "origem", "responsavel", "criado_em", "primeira_resposta_em", "resolvido_em", "fechado_em", "sla_vencido", "sla_vence_em", "prazo_original_em", "prorrogacoes_qtd", "expectativa_cliente_em", "reaberto_qtd"]));
         }
         if (tipo === "chats") {
             const linhas = await tx `

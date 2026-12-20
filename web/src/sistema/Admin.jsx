@@ -21,6 +21,7 @@ import { ModeloPastas } from "./ModeloPastas";
 const FUSO = "America/Sao_Paulo";
 
 /** Executa uma ação e mostra o resultado. */
+/** `rodar` devolve se deu certo: quem limpa ou fecha o formulário espera por isso, para não perder o que foi digitado. */
 function useAcao(depois) {
     const [erro, setErro] = useState(null);
     const [ok, setOk] = useState(null);
@@ -28,12 +29,14 @@ function useAcao(depois) {
         setErro(null);
         setOk(null);
         try {
-            await fn();
-            setOk(msg);
+            const r = await fn();
+            setOk(typeof msg === "function" ? msg(r) : msg);
             depois?.();
+            return true;
         }
         catch (e) {
             setErro(e);
+            return false;
         }
     }
     return { rodar, feedback: <><MensagemErro erro={erro}/><Aviso texto={ok} tipo="sucesso"/></> };
@@ -126,7 +129,10 @@ export function Equipe() {
     async function desvincular(u) {
         if (!window.confirm(`Desvincular ${u.nome} da empresa? A pessoa perde o acesso e fica livre para entrar na equipe de outra empresa.`))
             return;
-        await rodar(() => api.post(`/equipe/${u.id}/desvincular`, {}), "Pessoa desvinculada.");
+        await rodar(() => api.post(`/equipe/${u.id}/desvincular`, {}), ({ chamados_devolvidos: n, empresas_sem_pm: semPm }) => [
+            "Pessoa desvinculada.", n > 0 && `${n === 1 ? "1 chamado aberto voltou" : `${n} chamados abertos voltaram`} para a distribuição.`,
+            semPm.length > 0 && `Sem PM agora: ${semPm.map((e) => e.nome).join(", ")}. Defina a nova PM na aba Clientes.`,
+        ].filter(Boolean).join(" "));
     }
     async function transferirDono(u) {
         if (!window.confirm(`Transferir o papel de Operador para ${u.nome}? Você passa a ser Colaborador e deixa de fazer a gestão.`))
@@ -146,7 +152,7 @@ export function Equipe() {
     const [menu, setMenu] = useState(null);
     const [novo, setNovo] = useState(null);
     const [log, setLog] = useState(null);
-    const logs = useCarregar(async () => (log ? (await api.get("/admin/log-acessos")).dados.filter((l) => l.usuario_nome === log) : []), [log]);
+    const logs = useCarregar(async () => (log ? (await api.get(`/admin/log-acessos?usuario_id=${log.id}`)).dados : []), [log]);
     const { rodar, feedback } = useAcao(lista.recarregar);
     const ST = { online: "Online", pausa: "Em pausa", offline: "Offline" };
     return (<div>
@@ -164,7 +170,7 @@ export function Equipe() {
           <EscolhaCargos cargos={cargos} valor={editando.cargo_ids} onChange={(cargo_ids) => setEditando({ ...editando, cargo_ids })}/>
           <div className="acoes"><button type="button" className="botao-secundario" onClick={() => setEditando(null)}>Cancelar</button><button type="submit" className="botao-principal" disabled={!editando.cargo_ids.length}>Salvar cargos</button></div>
         </form>)}
-      {novo && (<form className="cartao" onSubmit={(e) => { e.preventDefault(); rodar(() => api.post("/admin/equipe", novo), "Usuário criado. Ele entra pelo Silva Connect."); setNovo(null); }}>
+      {novo && (<form className="cartao" onSubmit={(e) => { e.preventDefault(); rodar(() => api.post("/admin/equipe", novo), "Usuário criado. Ele entra pelo Silva Connect.").then((certo) => certo && setNovo(null)); }}>
           <div className="linha-campos">
             <label className="campo"><span>Nome</span><input value={novo.nome} required onChange={(e) => setNovo({ ...novo, nome: e.target.value })}/></label>
             <label className="campo"><span>E-mail</span><input type="email" value={novo.email} required onChange={(e) => setNovo({ ...novo, email: e.target.value })}/></label>
@@ -187,7 +193,7 @@ export function Equipe() {
               <td className="celula-menu">
                 <button type="button" className="botao-secundario pequeno" aria-expanded={menu === u.id} onClick={() => setMenu(menu === u.id ? null : u.id)}>Mais <ChevronDown size={14} strokeWidth={1.5} aria-hidden="true"/></button>
                 {menu === u.id && (<div className="menu-flutuante direita" role="menu">
-                    <button type="button" role="menuitem" onClick={() => { setMenu(null); setLog(u.nome); }}>Log de acessos</button>
+                    <button type="button" role="menuitem" onClick={() => { setMenu(null); setLog({ id: u.id, nome: u.nome }); }}>Log de acessos</button>
                     {souDono && u.ativo && cargos.length > 0 && <button type="button" role="menuitem" onClick={() => { setMenu(null); setEditando({ id: u.id, nome: u.nome, cargo_ids: (u.cargos ?? []).map((g) => g.id) }); }}>Mudar cargos</button>}
                     {filas.dados?.dados.map((f) => (<button key={f.id} type="button" role="menuitem" onClick={() => { setMenu(null); rodar(() => api.patch(`/admin/equipe/${u.id}`, { filas: u.filas.includes(f.id) ? u.filas.filter((x) => x !== f.id) : [...u.filas, f.id] }), "Filas atualizadas."); }}>
                         {u.filas.includes(f.id) ? "Tirar da fila" : "Colocar na fila"} {f.nome}
@@ -201,7 +207,7 @@ export function Equipe() {
         </table>
       </div>
       {log && (<section className="cartao">
-          <header className="cartao-topo"><h2>Acessos de {log}</h2><button type="button" className="botao-link" onClick={() => setLog(null)}>fechar</button></header>
+          <header className="cartao-topo"><h2>Acessos de {log.nome}</h2><button type="button" className="botao-link" onClick={() => setLog(null)}>fechar</button></header>
           <TabelaLog dados={logs.dados ?? []}/>
         </section>)}
     </div>);
@@ -257,53 +263,27 @@ export function Papeis() {
 }
 const POLITICAS = {
     clientes: { titulo: "Clientes", descricao: "O que o cliente pode ver e fazer no painel.", campos: [
-            ["cliente.exigir_categoria", "Exigir categoria ao abrir chamado"],
             ["cliente.ver_prazo", "Mostrar a previsão de retorno (prazo) ao cliente"],
             ["cliente.ver_historico_status", "Cliente vê o histórico de status do chamado"],
-            ["cliente.membros_veem_chamados_da_empresa", "Clientes da mesma empresa veem os chamados uns dos outros"],
-            ["cliente.pode_definir_prioridade", "Cliente pode escolher a prioridade ao abrir"],
-            ["cliente.pode_encerrar", "Cliente pode encerrar o chamado sem a resolução do time"],
+            ["cliente.pode_encerrar", "Cliente pode encerrar o próprio chamado antes da resolução"],
         ] },
     atendentes: { titulo: "Colaboradores", descricao: "Regras de operação do time.", campos: [
-            ["atendente.ve_todas_filas", "Colaboradores veem chamados de todas as filas (não só das suas)"],
-            ["atendente.pode_encerrar_chamado", "Colaboradores podem encerrar chamados (hoje só o Operador)"],
-            ["atendente.aprovacao_gestor_para_encerrar", "Encerramento manual precisa da aprovação do Operador"],
-            ["atendente.justificar_prazo_vencido", "Exigir justificativa ao resolver com o prazo vencido"],
+            ["atendente.justificar_prazo_vencido", "Pedir justificativa ao resolver com o prazo vencido (só a equipe vê)"],
             ["atendente.email_ao_ser_atribuido", "Enviar e-mail ao colaborador quando um chamado for atribuído a ele"],
-            ["atendente.cronometro", "Usar cronômetro para registrar o tempo de trabalho"],
-        ] },
-    "email-chamados": { titulo: "Chamados por e-mail", descricao: "Como e-mails recebidos viram chamados.", campos: [
-            ["email.criar_chamado_de_novos_remetentes", "Criar chamado quando chegar e-mail de um remetente novo"],
-            ["email.apenas_clientes_cadastrados", "Aceitar e-mails só de clientes cadastrados"],
-            ["email.confirmacao_ao_criar", "Enviar e-mail de confirmação para chamados criados por e-mail"],
-            ["email.reabrir_fechado_com_resposta", "Resposta por e-mail num chamado fechado reabre o chamado (senão, cria um novo)"],
-        ] },
-    "email-respostas": { titulo: "Respostas por e-mail", descricao: "Como as respostas por e-mail são reconhecidas.", campos: [
-            ["email.usar_copias", "Incluir os endereços em cópia (CC) nas notificações do chamado"],
-            ["email.ocultar_copias", "Enviar as cópias como cópia oculta (CCO)"],
         ] },
     "email-notificacoes": { titulo: "Notificações por e-mail", descricao: "Em quais eventos o cliente recebe e-mail.", campos: [
-            ["email.notificar_criacao", "Quando o atendente abrir um chamado em nome do cliente"],
-            ["email.notificar_resposta", "Quando o atendente responder"],
-            ["email.notificar_status", "Quando o status mudar (ex.: aguardando o cliente)"],
+            ["email.notificar_criacao", "Quando o time abrir um chamado em nome da empresa"],
+            ["email.notificar_resposta", "Quando o time responder"],
+            ["email.notificar_status", "Quando a situação mudar (aguardando resposta, prazo alterado, encerrado)"],
             ["email.notificar_resolvido", "Quando o chamado for resolvido"],
-            ["email.notificar_reaberto", "Quando o chamado for reaberto"],
         ] },
     avaliacao: { titulo: "Avaliação", descricao: "Pesquisa de satisfação ao final do atendimento.", campos: [
             ["avaliacao.chamado_ao_finalizar", "Pedir nota (1 a 5) ao resolver um chamado"],
-            ["avaliacao.chat_ao_finalizar", "Pedir nota ao encerrar um chat"],
             ["avaliacao.nps", "Perguntar também o NPS (0 a 10, “recomendaria?”)"],
-            ["avaliacao.dias_para_responder", "Dias para o cliente avaliar", "num"],
-        ] },
-    reabertura: { titulo: "Reabertura pelo cliente", descricao: "Se e por quanto tempo o cliente pode reabrir.", campos: [
-            ["reabertura.permitida", "Cliente pode reabrir chamados resolvidos"],
-            ["reabertura.dias", "Prazo para reabrir (dias corridos)", "num"],
+            ["avaliacao.dias_para_responder", "Dias para o cliente avaliar (0 = sem limite)", "num"],
         ] },
     geral: { titulo: "Geral", descricao: "Demais comportamentos dos chamados.", campos: [
-            ["geral.mascarar_senhas", "Mascarar senhas e chaves digitadas em mensagens"],
-            ["geral.remover_avaliacao_ao_reabrir", "Remover a avaliação do cliente ao reabrir"],
-            ["geral.anexo_max_mb", "Tamanho máximo de anexo (MB)", "num"],
-            ["geral.mensagem_finalizacao", "Mensagem padrão ao resolver", "texto"],
+            ["geral.mensagem_finalizacao", "Mensagem que já vem escrita ao resolver", "texto"],
         ] },
 };
 
@@ -314,9 +294,11 @@ function PoliticasTela() {
     const [form, setForm] = useState(null);
     const [filtro, setFiltro] = useState("");
     const { rodar, feedback } = useAcao(dados.recarregar);
-    const v = form ?? dados.dados;
-    if (!v)
+    if (!dados.dados)
         return <Carregando />;
+    // Só o que mudou vai para a API: uma aba antiga não desfaz o que foi salvo em outra tela.
+    const v = { ...dados.dados, ...form };
+    const mudar = (chave, x) => setForm({ ...form, [chave]: x });
     const p = POLITICAS[aba];
     return (<div>
       <div className="secao-topo"><div><h2>Políticas de chamados</h2><p className="discreto">Regras de acesso, operação, e-mail e avaliação.</p></div></div>
@@ -327,16 +309,16 @@ function PoliticasTela() {
           {p.campos.filter(([, r]) => !filtro || r.toLowerCase().includes(filtro.toLowerCase())).map(([chave, rotulo, tipo]) => {
             const val = v[chave];
             if (!tipo || tipo === "bool")
-                return <Chave key={chave} rotulo={rotulo} valor={!!val} onChange={(x) => setForm({ ...v, [chave]: x })}/>;
+                return <Chave key={chave} rotulo={rotulo} valor={!!val} onChange={(x) => mudar(chave, x)}/>;
             if (tipo === "num")
-                return <label key={chave} className="campo-linha"><span>{rotulo}</span><input type="number" min={0} value={Number(val)} onChange={(e) => setForm({ ...v, [chave]: Number(e.target.value) })}/></label>;
+                return <label key={chave} className="campo-linha"><span>{rotulo}</span><input type="number" min={0} value={Number(val)} onChange={(e) => mudar(chave, Number(e.target.value))}/></label>;
             if (tipo === "texto")
-                return <label key={chave} className="campo"><span>{rotulo}</span><textarea rows={3} value={String(val ?? "")} onChange={(e) => setForm({ ...v, [chave]: e.target.value })}/></label>;
-            return <label key={chave} className="campo-linha"><span>{rotulo}</span><select value={String(val)} onChange={(e) => setForm({ ...v, [chave]: e.target.value })}>{tipo.opcoes.map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></label>;
+                return <label key={chave} className="campo"><span>{rotulo}</span><textarea rows={3} value={String(val ?? "")} onChange={(e) => mudar(chave, e.target.value)}/></label>;
+            return <label key={chave} className="campo-linha"><span>{rotulo}</span><select value={String(val)} onChange={(e) => mudar(chave, e.target.value)}>{tipo.opcoes.map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></label>;
         })}
         </div>
         {feedback}
-        <div className="acoes"><button type="button" className="botao-principal" disabled={!form} onClick={() => rodar(() => api.put("/admin/politicas", form)).then(() => setForm(null))}>Salvar modificações</button>
+        <div className="acoes"><button type="button" className="botao-principal" disabled={!form} onClick={() => rodar(() => api.put("/admin/politicas", form)).then((certo) => certo && setForm(null))}>Salvar modificações</button>
           <button type="button" className="botao-secundario" disabled={!form} onClick={() => setForm(null)}>Cancelar</button></div>
       </section>
     </div>);
@@ -354,7 +336,7 @@ function FormObjeto({ titulo, descricao, rota, campos }) {
         return <Carregando />;
     return (<div>
       <div className="secao-topo"><div><h2>{titulo}</h2><p className="discreto">{descricao}</p></div></div>
-      <form className="cartao form-config" onSubmit={(e) => { e.preventDefault(); rodar(() => api.put(rota, form)).then(() => setForm(null)); }}>
+      <form className="cartao form-config" onSubmit={(e) => { e.preventDefault(); rodar(() => api.put(rota, form)).then((certo) => certo && setForm(null)); }}>
         {campos.map(([k, r, tipo]) => {
             const val = v[k];
             if (tipo === "bool")
@@ -455,7 +437,7 @@ function EmailTela() {
 // ---------------------------------------------------------------- API e webhooks
 
 const ESCOPOS = ["chamados:ler", "chamados:escrever", "clientes:escrever", "relatorios:ler", "chat:ler"];
-const EVENTOS = ["ticket.criado", "ticket.status_alterado", "ticket.mensagem_publica", "ticket.escalado", "ticket.resolvido", "ticket.fechado", "ticket.reaberto", "ticket.sla_alerta", "ticket.sla_vencido", "chat.encerrado", "avaliacao.recebida"];
+const EVENTOS = ["ticket.criado", "ticket.status_alterado", "ticket.mensagem_publica", "ticket.escalado", "ticket.resolvido", "ticket.fechado", "ticket.sla_alerta", "ticket.sla_vencido", "chat.encerrado", "avaliacao.recebida"];
 
 function ApiTela() {
     const { api } = useSuporte();
@@ -543,7 +525,7 @@ function ListaSimples({ titulo, descricao, rota, campo, placeholder }) {
     return (<div>
       <div className="secao-topo"><div><h2>{titulo}</h2><p className="discreto">{descricao}</p></div></div>
       {feedback}
-      <form className="filtros-barra" onSubmit={(e) => { e.preventDefault(); rodar(() => api.post(rota, campo === "valor" ? { valor, motivo } : { faixa: valor, descricao: motivo }), "Adicionado."); setValor(""); setMotivo(""); }}>
+      <form className="filtros-barra" onSubmit={(e) => { e.preventDefault(); rodar(() => api.post(rota, campo === "valor" ? { valor, motivo } : { faixa: valor, descricao: motivo }), "Adicionado.").then((certo) => { if (certo) { setValor(""); setMotivo(""); } }); }}>
         <input value={valor} onChange={(e) => setValor(e.target.value)} placeholder={placeholder} required/>
         <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder={campo === "valor" ? "Motivo" : "Descrição"}/>
         <button type="submit" className="botao-secundario">Adicionar</button>

@@ -67,3 +67,5 @@ export function erroDoBanco(erro) {
     }
 }
 
+/** Ninguém reabre chamado nem contato: se o problema continua, o cliente abre outro contato. */
+export const naoReabre = () => new ErroApi(409, "reabertura_desativada", "Um atendimento encerrado não reabre. Abra um novo contato.");

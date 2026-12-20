@@ -6,6 +6,7 @@ import {
     ABAS_CLIENTES, cadastroDe, CANAIS_CONTATO, CARGO_PM, checklistDe, filtrarClientes, FUNCOES_CONTRATADAS, INDICADORES_CLIENTES, indicadoresDe,
     ITENS_MANUAIS, linhaDoCliente, linhaDoConvite, ORDENS_CLIENTES, ordenarClientes, PRODUTOS_CLIENTE, SITUACOES_CLIENTE, textoDoEvento,
 } from "../../compartilhado/clientes.js";
+import { acessoDocumentos } from "../../compartilhado/documentos.js";
 import { invalido, naoEncontrado } from "../../compartilhado/http.js";
 import { comConta } from "../db.js";
 import { autorId, ehTime, exigir, exigirPerm, filtroVisibilidade } from "../permissoes.js";
@@ -34,7 +35,7 @@ async function carregarEmpresas(tx, c, empresaId = null) {
         where cc.empresa_cliente_id = e.id and tickets.responde_chamados(u.id)), '[]'::jsonb) as encarregados,
       exists (select 1 from tickets.carteira_clientes cc where cc.empresa_cliente_id = e.id and cc.usuario_id = ${autorId(c)}::uuid) as na_minha_carteira,
       coalesce(cl.qtd, 0) as pessoas_com_acesso, cl.nome as primeiro_cliente_nome, cl.email as primeiro_cliente_email,
-      coalesce(cv.qtd, 0) as convites_pendentes, coalesce(tk.abertos, 0) as chamados_abertos, coalesce(tk.vencidos, 0) as sla_vencidos,
+      ${ehOperador(c) ? tx`coalesce(cv.qtd, 0)` : tx`0`} as convites_pendentes, coalesce(tk.abertos, 0) as chamados_abertos, coalesce(tk.vencidos, 0) as sla_vencidos,
       coalesce(ct.abertos, 0) as contatos_abertos, greatest(mt.ultima, mc.ultima) as ultimo_contato_em
     from tickets.empresas_clientes e
     left join (
@@ -77,6 +78,7 @@ const listarPms = (tx) => tx `
 
 /**
  * GET /empresas-clientes/painel — a tabela da aba Clientes, com os indicadores da conta inteira.
+ * ve_documentos: se quem pede pode abrir as pastas daquele cliente ("Ver pastas").
  * Filtros: aba, indicador, busca, pm_id (id ou "sem"), produto, situacao; ordenar; pagina e por_pagina.
  */
 export async function painelClientes(c, url) {
@@ -96,10 +98,10 @@ export async function painelClientes(c, url) {
         const convites = !ehOperador(c) ? [] : await tx `
       select id, nome, email, criado_em, expira_em from tickets.convites_equipe
       where tipo = 'cliente' and empresa_cliente_id is null and aceito_em is null and revogado_em is null and expira_em > now()`;
-        const linhas = [...(await carregarEmpresas(tx, c)).map((e) => linhaDoCliente(e, agora)), ...convites.map(linhaDoConvite)];
+        const linhas = [...(await carregarEmpresas(tx, c)).map((e) => ({ ...linhaDoCliente(e, agora), ve_documentos: acessoDocumentos(c, e).ver })), ...convites.map(linhaDoConvite)];
         const filtradas = ordenarClientes(filtrarClientes(linhas, filtros, agora), ordem);
         return {
-            dados: filtradas.slice(offset, offset + porPagina), total: filtradas.length, pagina, por_pagina: porPagina,
+            dados: filtradas.slice(offset, offset + porPagina), total: filtradas.length, convites: filtradas.filter((l) => l.tipo === "convite").length, pagina, por_pagina: porPagina,
             indicadores: indicadoresDe(linhas, agora), pms: await listarPms(tx), pode_definir_pm: ehOperador(c),
         };
     });
@@ -153,9 +155,10 @@ async function montarFicha(tx, c, e) {
     const pessoas = await tx `
     select id, nome, email, telefone, cargo_na_empresa, ativo, criado_em, ultimo_acesso_em from tickets.usuarios
     where empresa_cliente_id = ${e.id} and perfil = 'cliente' order by ativo desc, criado_em, nome`;
-    const convites = await tx `
+    // Convite é assunto só do Operador, como na tabela da aba.
+    const convites = ehOperador(c) ? await tx `
     select id, nome, email, criado_em, expira_em from tickets.convites_equipe
-    where empresa_cliente_id = ${e.id} and tipo = 'cliente' and aceito_em is null and revogado_em is null and expira_em > now() order by criado_em desc`;
+    where empresa_cliente_id = ${e.id} and tipo = 'cliente' and aceito_em is null and revogado_em is null and expira_em > now() order by criado_em desc` : [];
     return {
         cliente: linhaDoCliente(e), cadastro: cadastroDe(e),
         empresa: { id: e.id, nome: e.nome, cnpj_origem: e.cnpj_origem, ...saidaFicha(Object.fromEntries(CAMPOS_DA_RECEITA.map((k) => [k, e[k]]))) },

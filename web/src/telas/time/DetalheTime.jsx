@@ -1,12 +1,13 @@
 // Detalhe do chamado para o time (escopo 11.2). No topo, o resumo grande: o motivo do chamado (o assunto que o
 // cliente escreveu, o mesmo da lista de Chamados), a descrição inteira, o que ele preencheu e as provas; ao lado,
-// a situação, o prazo, o responsável e quem pediu, só para ler. A prioridade não se muda por esta tela.
+// a situação, o prazo, o responsável e quem pediu, só para ler.
 // Depois, as ações (assumir, passar para outra pessoa, escalar, resolver, encerrar).
 // Embaixo, abas: Trâmites (a troca de e-mails, com "Resposta ao cliente" e "Nota interna"), Cliente (quem é, empresa,
 // produtos, números e chamados recentes) e Histórico.
 import { Image, Paperclip, Video } from "lucide-react";
 import { useState } from "react";
 import { Aviso, Cabecalho, Carregando, EtiquetaSla, EtiquetaStatus, MensagemErro, TempoCorrendo } from "../../componentes/comuns";
+import { prazoPassou } from "../../../../compartilhado/prazos.js";
 import { EscreverTramite, itensDoChamado, Tramites } from "../../componentes/conversa";
 import { useCarregar, useSuporte } from "../../contexto";
 import { dataHora, estadoSla, NIVEIS, NIVEL_TEXTO, nomeNivel, previsao, relativo, STATUS_TEXTO, tamanho, tempoRestante } from "../../util/formato";
@@ -19,7 +20,6 @@ const EVENTO_TEXTO = {
 
 /** Por onde o cliente pediu, em palavras. */
 const ORIGEM_TEXTO = { tela: "Portal de suporte", chat: "Chat ao vivo", email: "E-mail", api: "Integração (API)" };
-const PRIORIDADE_TEXTO = { baixa: "Baixa", normal: "Normal", alta: "Alta", urgente: "Urgente" };
 
 /**
  * Resumo do chamado: o motivo (assunto escrito pelo cliente), a descrição inteira (com as quebras de linha), as
@@ -94,7 +94,7 @@ function SolicitacaoCliente({ c, categoria }) {
           <div><dt>Quem pediu</dt><dd>{c.aberto_por?.nome ?? "Sistema (API)"}<span className="discreto"> · {c.empresa_cliente.nome}</span></dd></div>
           <div><dt>Quando</dt><dd>{dataHora(c.criado_em, fuso)}</dd></div>
           <div><dt>Por onde</dt><dd>{ORIGEM_TEXTO[c.origem] ?? c.origem}</dd></div>
-          <div><dt>Nível e prioridade</dt><dd>{nomeNivel(c.nivel)} · {PRIORIDADE_TEXTO[c.prioridade] ?? c.prioridade}{c.fila.nome !== nomeNivel(c.nivel) && <span className="discreto"> · fila {c.fila.nome}</span>}</dd></div>
+          <div><dt>Nível</dt><dd>{nomeNivel(c.nivel)}{c.fila.nome !== nomeNivel(c.nivel) && <span className="discreto"> · fila {c.fila.nome}</span>}</dd></div>
           {c.categoria && <div><dt>Categoria</dt><dd>{c.categoria.nome}</dd></div>}
         </dl>
       </div>
@@ -186,6 +186,13 @@ export function DetalheTime({ id }) {
     const [aba, setAba] = useState("conversa");
     const [painel, setPainel] = useState(null);
     const [texto, setTexto] = useState("");
+    /** Abre ou fecha um painel. A caixa de solução já vem com a mensagem padrão, que não vaza para os outros motivos. */
+    const alternar = (p) => {
+        const padrao = me.mensagem_ao_resolver ?? "";
+        setPainel(painel === p ? null : p);
+        setTexto((v) => (p === "resolver" ? v || padrao : v === padrao ? "" : v));
+    };
+    const [justificativa, setJustificativa] = useState("");
     const [nivel, setNivel] = useState("N2");
     const [novoResponsavel, setNovoResponsavel] = useState("");
     const [erro, setErro] = useState(null);
@@ -219,6 +226,7 @@ export function DetalheTime({ id }) {
     const aberto = ["novo", "em_atendimento", "aguardando_cliente"].includes(c.status);
     // Quem pode receber o chamado (a API já devolve só quem tem o cargo de chamados).
     const outros = (c.designaveis ?? []).filter((u) => u.id !== c.responsavel?.id);
+    const pedeJustificativa = me.justificar_prazo_vencido && prazoPassou(c.sla.vence_em);
     const souResponsavel = c.responsavel?.id === me.usuario?.id;
     const categoria = apoio.dados?.categorias.find((x) => x.id === c.categoria?.id);
     const nomeDe = (uid) => (uid ? apoio.dados?.time.find((u) => u.id === uid)?.nome ?? (uid === c.responsavel?.id ? c.responsavel.nome : "outra pessoa") : "ninguém");
@@ -232,17 +240,17 @@ export function DetalheTime({ id }) {
       <SolicitacaoCliente c={c} categoria={categoria}/>
 
       <div className="acoes barra-acoes">
-        {aberto && !souResponsavel && (<button type="button" className="botao-principal" disabled={ocupado} onClick={() => acao(() => api.post(`/tickets/${id}/assumir`))}>Assumir</button>)}
+        {aberto && !souResponsavel && c.pode_responder && (<button type="button" className="botao-principal" disabled={ocupado} onClick={() => acao(() => api.post(`/tickets/${id}/assumir`))}>Assumir</button>)}
         {c.pode_designar && (outros.length > 0 || c.responsavel) && (<button type="button" className="botao-secundario" aria-expanded={painel === "passar"} onClick={() => {
                 setNovoResponsavel("");
                 setPainel(painel === "passar" ? null : "passar");
             }}>{c.responsavel ? "Passar para outra pessoa" : "Escolher responsável"}</button>)}
-        {(c.status === "novo" || c.status === "em_atendimento") && (<button type="button" className="botao-secundario" onClick={() => {
+        {(c.status === "novo" || c.status === "em_atendimento") && c.pode_designar && (<button type="button" className="botao-secundario" onClick={() => {
                 setNivel(NIVEIS.find((n) => n !== c.nivel) ?? "N2");
-                setPainel(painel === "escalar" ? null : "escalar");
+                alternar("escalar");
             }}>Escalar</button>)}
-        {c.status === "em_atendimento" && (<button type="button" className="botao-secundario" onClick={() => setPainel(painel === "resolver" ? null : "resolver")}>Resolver</button>)}
-        {podeEncerrar && c.status !== "fechado" && (<button type="button" className="botao-perigo" onClick={() => setPainel(painel === "encerrar" ? null : "encerrar")}>Encerrar</button>)}
+        {c.status === "em_atendimento" && c.pode_responder && (<button type="button" className="botao-secundario" onClick={() => alternar("resolver")}>Resolver</button>)}
+        {podeEncerrar && c.status !== "fechado" && (<button type="button" className="botao-perigo" onClick={() => alternar("encerrar")}>Encerrar</button>)}
       </div>
 
       {painel === "passar" && (<form className="bloco painel-acao" onSubmit={(e) => { e.preventDefault(); acao(() => api.patch(`/tickets/${id}`, { responsavel_id: novoResponsavel === "fila" ? null : novoResponsavel })); }}>
@@ -265,9 +273,10 @@ export function DetalheTime({ id }) {
           <p className="dica">O chamado vai para a fila do novo nível e o prazo recomeça. Se a distribuição automática estiver ligada, já cai para alguém dessa fila.</p>
           <div className="acoes"><button type="submit" className="botao-principal" disabled={ocupado || !texto.trim() || nivel === c.nivel}>Escalar</button></div>
         </form>)}
-      {painel === "resolver" && (<form className="bloco painel-acao" onSubmit={(e) => { e.preventDefault(); acao(() => api.post(`/tickets/${id}/resolver`, { mensagem: texto })); }}>
+      {painel === "resolver" && (<form className="bloco painel-acao" onSubmit={(e) => { e.preventDefault(); acao(() => api.post(`/tickets/${id}/resolver`, { mensagem: texto, ...(pedeJustificativa ? { justificativa } : {}) })); }}>
           <label className="campo"><span>Mensagem de solução para o cliente</span><textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={4} required/></label>
-          <div className="acoes"><button type="submit" className="botao-principal" disabled={ocupado || !texto.trim()}>Marcar como resolvido</button></div>
+          {pedeJustificativa && <label className="campo"><span>Por que passou do prazo? (só a equipe vê)</span><textarea value={justificativa} onChange={(e) => setJustificativa(e.target.value)} rows={2} maxLength={1000} required/></label>}
+          <div className="acoes"><button type="submit" className="botao-principal" disabled={ocupado || !texto.trim() || (pedeJustificativa && !justificativa.trim())}>Marcar como resolvido</button></div>
         </form>)}
       {painel === "encerrar" && (<form className="bloco painel-acao" onSubmit={(e) => { e.preventDefault(); acao(() => api.patch(`/tickets/${id}`, { status: "fechado", motivo: texto })); }}>
           <label className="campo"><span>Motivo do encerramento (ex.: duplicado, indevido)</span><input value={texto} onChange={(e) => setTexto(e.target.value)} required/></label>

@@ -8,7 +8,7 @@ import { useCarregar, useSuporte } from "../contexto";
 import { nomeNivel, relativo } from "../util/formato";
 
 const MODOS = [
-    { modo: "desativada", titulo: "Desligada", texto: "Os chamados ficam em “Sem responsável” até alguém assumir." },
+    { modo: "desativada", titulo: "Desligada", texto: "O chamado vai só para o Encarregado da carteira do cliente. Sem um na carteira, fica em “Sem responsável” até alguém assumir." },
     { modo: "rodizio", titulo: "Rodízio", texto: "Um para cada pessoa da fila, em ordem. Recebe quem pegou chamado há mais tempo." },
     { modo: "menos_ocupado", titulo: "Menos ocupado", texto: "Vai para quem tem menos chamados abertos. Empate segue o rodízio." },
 ];
@@ -34,6 +34,8 @@ export function Distribuicao() {
     const cfg = form ?? dados.config;
     const mudar = (x) => setForm({ ...cfg, ...x });
     const desligada = dados.config.modo === "desativada";
+    // Desligada, ainda há quem receba: o Encarregado da carteira do cliente.
+    const travada = desligada && !dados.pela_carteira;
     const pendentes = dados.filas.reduce((n, f) => n + f.sem_responsavel, 0);
 
     async function acao(fn, msg) {
@@ -42,7 +44,7 @@ export function Distribuicao() {
         setOcupado(true);
         try {
             const r = await fn();
-            setDados({ config: r.config, filas: r.filas });
+            setDados({ config: r.config, filas: r.filas, pela_carteira: r.pela_carteira });
             setOk(msg(r));
         }
         catch (e) {
@@ -58,7 +60,7 @@ export function Distribuicao() {
 
     return (<div>
       <div className="secao-topo">
-        <div><h2>Distribuição de chamados</h2><p className="discreto">Entrega os chamados novos para alguém da fila, sem precisar que alguém assuma. Vale para chamados abertos pela tela e pela API.</p></div>
+        <div><h2>Distribuição de chamados</h2><p className="discreto">O chamado novo vai primeiro para o Encarregado da carteira do cliente. Sem um na carteira, a regra abaixo escolhe alguém da fila. Vale para chamados abertos pela tela e pela API.</p></div>
       </div>
       <MensagemErro erro={erro}/><Aviso texto={ok} tipo="sucesso"/>
 
@@ -95,18 +97,19 @@ export function Distribuicao() {
       <section className="cartao">
         <div className="secao-topo">
           <div><h3>Filas agora</h3><p className="discreto">{pendentes} chamado{pendentes === 1 ? "" : "s"} sem responsável. Atualiza a cada 15 segundos.</p></div>
-          <button type="button" className="botao-principal" disabled={desligada || !pendentes || ocupado || !!form} title={desligada ? "Ligue a distribuição primeiro" : undefined} onClick={() => distribuir()}>
+          <button type="button" className="botao-principal" disabled={travada || !pendentes || ocupado || !!form} title={travada ? "Ligue a distribuição primeiro" : undefined} onClick={() => distribuir()}>
             Distribuir todos agora
           </button>
         </div>
-        {desligada && <p className="aviso aviso-atencao">A distribuição está desligada. Escolha Rodízio ou Menos ocupado e salve.</p>}
+        {desligada && <p className="aviso aviso-atencao">{travada ? "A distribuição está desligada e nenhum cliente tem Encarregado na carteira. Escolha Rodízio ou Menos ocupado e salve."
+            : "A distribuição da fila está desligada: “Distribuir agora” entrega só os chamados de clientes com Encarregado na carteira."}</p>}
         <div className="filas-distribuicao">
           {dados.filas.map((f) => (<article key={f.id} className="fila-distribuicao">
               <header>
                 <div><strong>{f.nome}</strong> <span className="discreto">· {nomeNivel(f.nivel)}</span></div>
                 <span className={`etiqueta ${f.sem_responsavel ? "st-et-pausa" : ""}`}>{f.sem_responsavel} sem responsável</span>
               </header>
-              <p className="discreto">{desligada ? "Distribuição desligada." : f.proximo ? <>Próximo a receber: <strong>{f.proximo.nome}</strong></> : "Ninguém pode receber agora."}</p>
+              <p className="discreto">{desligada ? "Distribuição da fila desligada." : f.proximo ? <>Próximo a receber: <strong>{f.proximo.nome}</strong></> : "Ninguém pode receber agora."}</p>
               {f.membros.length === 0 ? <p className="discreto">Fila sem membros. Adicione pessoas em Filas e membros.</p> : (<table className="tabela">
                   <thead><tr><th>Pessoa</th><th>Status</th><th className="num">Abertos</th><th>Último recebido</th><th>Recebe?</th></tr></thead>
                   <tbody>{f.membros.map((m) => (<tr key={m.id}>
@@ -118,7 +121,7 @@ export function Distribuicao() {
                     </tr>))}</tbody>
                 </table>)}
               <div className="acoes">
-                <button type="button" className="botao-secundario" disabled={desligada || !f.sem_responsavel || ocupado || !!form} onClick={() => distribuir(f.id)}>Distribuir agora</button>
+                <button type="button" className="botao-secundario" disabled={travada || !f.sem_responsavel || ocupado || !!form} onClick={() => distribuir(f.id)}>Distribuir agora</button>
               </div>
             </article>))}
         </div>

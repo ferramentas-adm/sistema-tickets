@@ -10,6 +10,8 @@ import { ErroApi, invalido, naoEncontrado, semPermissao } from "../../compartilh
 import { sha256Hex } from "../auth.js";
 import { comConta } from "../db.js";
 import { exigirPerm } from "../permissoes.js";
+import { mandarBoasVindas } from "../pmDaEmpresa.js";
+import { devolverContatos, tirarDaEquipe } from "../redistribuir.js";
 import { urlTelas } from "../supabaseAuth.js";
 import { email as emailValido, texto, uuid } from "../util.js";
 import { enviarAgora } from "./emails.js";
@@ -77,7 +79,15 @@ export async function criarConvite(c, corpo) {
         const [outra] = await tx `select tickets.equipe_em_outra_conta(${email}, null, ${c.contaId}) as sim`;
         if (outra.sim)
             throw new ErroApi(409, "equipe_em_outra_empresa", MSG_EQUIPE_EM_OUTRA_EMPRESA);
-        await tx `update tickets.convites_equipe set revogado_em = now() where email = ${email} and aceito_em is null and revogado_em is null`;
+        // Convite de cliente sem empresa e convite de equipe pendentes batem no mesmo índice único. O vencido sai; o que vale, não.
+        const [doCliente] = await tx `
+      select 1 from tickets.convites_equipe
+      where email = ${email} and papel_id is null and empresa_cliente_id is null and aceito_em is null and revogado_em is null and expira_em > now()`;
+        if (doCliente)
+            throw new ErroApi(409, "conflito", "Este e-mail tem um convite de cliente pendente. Revogue esse convite antes.");
+        await tx `
+      update tickets.convites_equipe set revogado_em = now()
+      where email = ${email} and empresa_cliente_id is null and aceito_em is null and revogado_em is null`;
         const [v] = await tx `
       insert into tickets.convites_equipe (conta_id, email, nome, papel_id, token_hash, convidado_por_id, expira_em)
       values (${c.contaId}, ${email}, ${nome}, ${p.id}, ${hash}, ${c.usuario?.id ?? null}, ${expiraEm(new Date(), DIAS_CONVITE)})
@@ -123,10 +133,11 @@ export async function revogarConvite(c, id) {
 /**
  * POST /equipe/:id/desvincular — desativa o vínculo de equipe. A pessoa fica livre para entrar
  * na equipe de outra empresa. Só o Dono, só para quem está abaixo; o Dono é protegido.
+ * O que estava aberto com ela é devolvido: `chamados_devolvidos` e `empresas_sem_pm` contam o que pede atenção.
  */
 export async function desvincular(c, id) {
     exigirPerm(c, "admin.equipe");
-    return await comConta(c.contaId, async (tx) => {
+    const { mensagens, ...corpo } = await comConta(c.contaId, async (tx) => {
         const [alvo] = await tx `
       select u.id, u.nome, u.ativo, p.nome as papel from tickets.usuarios u left join tickets.papeis p on p.id = u.papel_id
       where u.id = ${id} and u.perfil <> 'cliente'`;
@@ -138,12 +149,16 @@ export async function desvincular(c, id) {
             throw new ErroApi(409, "conflito", "Você não pode desvincular a si mesmo.");
         if (!podeDesvincular(papelDe(c), alvo.papel, { sistema: c.sistema }))
             throw semPermissao(`Seu papel não pode desvincular ${rotuloPapel(alvo.papel)}.`);
-        if (alvo.ativo) {
+        if (!alvo.ativo)
+            return { id, ativo: false, chamados_devolvidos: 0, empresas_sem_pm: [], mensagens: [] };
+        const r = await tirarDaEquipe(tx, c, id, async () => {
             await tx `update tickets.pausas set fim = now() where usuario_id = ${id} and fim is null`;
             await tx `update tickets.usuarios set ativo = false, status_atendimento = 'offline', pausa_motivo = null where id = ${id}`;
-        }
-        return { id, ativo: false };
+        });
+        return { id, ativo: false, chamados_devolvidos: r.chamados, empresas_sem_pm: r.semPm, mensagens: r.mensagens };
     });
+    await mandarBoasVindas(mensagens);
+    return corpo;
 }
 
 /** POST /equipe/transferir-dono { usuario_id } — o Dono passa o papel; ele vira Colaborador, com os cargos que já tem. */
@@ -163,8 +178,16 @@ export async function transferirDono(c, corpo) {
         const [alvo] = await tx `select id, nome from tickets.usuarios where id = ${usuarioId} and perfil <> 'cliente' and ativo`;
         if (!alvo)
             throw naoEncontrado("Escolha alguém ativo da equipe.");
-        await tx `update tickets.usuarios set papel_id = ${colaborador.id}, perfil = ${perfilDoPapel(PAPEL_COLABORADOR)} where papel_id = ${dono.id} and id <> ${alvo.id}`;
+        const antigos = await tx `
+      update tickets.usuarios set papel_id = ${colaborador.id}, perfil = ${perfilDoPapel(PAPEL_COLABORADOR)}
+      where papel_id = ${dono.id} and id <> ${alvo.id} returning id`;
         await tx `update tickets.usuarios set papel_id = ${dono.id}, perfil = ${perfilDoPapel(PAPEL_DONO)} where id = ${alvo.id}`;
+        // Sem um cargo de contatos, quem deixou de ser o Operador não responde mais: os contatos dele vão para a PM do cliente.
+        for (const { id } of antigos) {
+            const [{ responde }] = await tx `select tickets.responde_contatos(${id}) as responde`;
+            if (!responde)
+                await devolverContatos(tx, c.contaId, id);
+        }
         return { dono: { id: alvo.id, nome: alvo.nome } };
     });
 }
@@ -270,13 +293,14 @@ export async function convidarCliente(c, corpo) {
         if (!empresaId) {
             // O convite de equipe também não tem empresa: os dois pendentes bateriam no mesmo índice único.
             const [equipe] = await tx `
-      select 1 from tickets.convites_equipe where email = ${email} and papel_id is not null and aceito_em is null and revogado_em is null`;
+      select 1 from tickets.convites_equipe
+      where email = ${email} and papel_id is not null and aceito_em is null and revogado_em is null and expira_em > now()`;
             if (equipe)
                 throw new ErroApi(409, "conflito", "Este e-mail tem um convite de equipe pendente. Revogue esse convite antes.");
         }
         await tx `
       update tickets.convites_equipe set revogado_em = now()
-      where email = ${email} and papel_id is null and empresa_cliente_id is not distinct from ${empresaId}::uuid
+      where email = ${email} and empresa_cliente_id is not distinct from ${empresaId}::uuid
         and aceito_em is null and revogado_em is null`;
         const [v] = await tx `
       insert into tickets.convites_equipe (conta_id, email, nome, tipo, empresa_cliente_id, token_hash, convidado_por_id, expira_em)

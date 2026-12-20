@@ -1,5 +1,8 @@
 // Datas que o cliente informa. A mesma regra vale na API, na tela e na demonstração.
 
+/** O prazo do chamado já passou? É quando resolver pede justificativa (Políticas de chamados › Colaboradores). */
+export const prazoPassou = (venceEm, agora = Date.now()) => !!venceEm && new Date(venceEm).getTime() <= agora;
+
 /** Dia de hoje (AAAA-MM-DD) no fuso da conta. */
 export const hojeNoFuso = (fuso, agora = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: fuso, year: "numeric", month: "2-digit", day: "2-digit" }).format(agora);
 

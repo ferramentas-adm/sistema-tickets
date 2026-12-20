@@ -14,7 +14,7 @@ Status: **Planejado**, **Em desenvolvimento** ou **Pronto**. O documentador atua
 | Escalonamento de nível e alertas de prazo | Em desenvolvimento (API pronta, tela pendente). Escalonamento na API; alertas pelo job de SLA |
 | Fila do atendente ordenada pelo SLA | Pronto: API e tela (falta embutir no Silva Connect) |
 | Notas internas, histórico e respostas padrão | Pronto: API e telas de notas, histórico, escalar e resolver. Respostas padrão: só API e banco (CRUD em `/respostas-padrao`). Desde 10/12/2026 as telas não usam mais (sem cadastro, seletor no chamado nem resposta rápida no chat) |
-| Painel do cliente: acompanhar, responder e reabrir | Pronto: API e telas (acompanhar, responder, confirmar e reabrir) (falta embutir no Silva Connect) |
+| Painel do cliente: acompanhar, responder e confirmar a solução | Pronto: API e telas (acompanhar, responder, confirmar, avaliar e, se a conta deixa, encerrar o próprio chamado). Nada reabre (decisão 0027, 18/12/2026): o cliente abre um novo contato. Cada cliente vê só os próprios chamados (falta embutir no Silva Connect) |
 | Encerramento automático de chamado parado aguardando o cliente | Pronto no back-end (job de SLA desde a etapa 3) |
 | Notificações por e-mail e na plataforma | Em desenvolvimento (e-mail e API prontos; sininho na plataforma pronto nas telas. Pendente: e-mail de nova mensagem do cliente [A DEFINIR], modelos de texto por conta e marca no e-mail) |
 | API REST | Em desenvolvimento (revalidação). Inclui limite de requisições por conta, 600 por minuto por padrão. Desde 12/12/2026 roda como servidor Node + Express em JavaScript (`servidor/`), no lugar da Edge Function em TypeScript. Em 13/12/2026 (cadastro interno, contra o Supabase local): `npm run test:unit` 78/78, `npm run test:api` 88/88, pgTAP 111/111 e os builds das telas (`build` e `build:demo`) ok. A migration do cadastro interno foi aplicada na homologação em 13/12/2026 |
@@ -89,7 +89,7 @@ Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no f
 | KPIs (16 indicadores: SLA, TMR, TMPR, FCR, CSAT, NPS, TME, TMA e outros), painel e início do time | Pronto (back-end, fase 3). Período de até 90 dias. Autoatendimento só conta conversas resolvidas pelo chatbot |
 | Início personalizável (atalhos, indicadores e blocos por pessoa) | Pronto (tela). Escolha salva no navegador |
 | Acompanhamento do atendente (resumo, chamados em aberto, tratativas e chats) | Pronto (back-end, fase 3, `GET /equipe/{id}/atividade`, e tela) |
-| Relatórios (30 relatórios, tabela e gráfico) | Pronto (back-end, fase 3). O relatório de e-mails recebidos vem vazio até a fase 5 |
+| Relatórios (29 relatórios, tabela e gráfico) | Pronto (back-end, fase 3). O relatório de e-mails recebidos vem vazio até a fase 5 |
 | Relatórios personalizados (fonte, agrupamento, métrica e período) | Pronto (back-end, fase 3). Fora das telas desde 10/12/2026; a rota continua na API |
 | Exportação em CSV (clientes, chamados, chats, avaliações) e backup em JSON | Pronto (back-end, fase 3). Limite de 50 mil linhas; backup só com `admin.conta` |
 | WhatsApp | Planejado. Não há integração: as respostas saem pelo portal e por e-mail |
@@ -107,7 +107,9 @@ Pedido do Felipe em 01/12/2026. Status **Protótipo (demonstração)**: só no f
 | Base de conhecimento (FAQ) por produto: produtos da conta e da empresa, artigos com seção, busca, votos "isso ajudou?", rascunho e "a validar", importação por código | Pronto (back-end e telas). Pendências: 32 perguntas "a validar" são rascunho e precisam de validação interna antes de publicar; os tutoriais WIKI-001 a WIKI-026 ainda não têm link (não foram gravados); o produto ainda não é gravado no chamado |
 | Log de acessos (login SSO e login próprio, com recusas) e auditoria de eventos dos chamados | Pronto (back-end, fase 1). O registro do login próprio entra no teste de fluxo de `tests/api/login.test.mjs` só indiretamente (não confere as linhas do log) |
 | Lista de bloqueio e IPs permitidos | Protótipo (demonstração), back-end pendente |
-| Políticas da administração (8 abas), dados da conta, chat e segurança | Pronto em parte (back-end, fase 1): tudo é salvo; só 4 políticas são aplicadas (prioridade do cliente, reabertura, remoção da avaliação ao reabrir, avaliação do chamado) |
+| Políticas da administração, dados da conta, chat e segurança | Pronto em parte. As políticas de chamados estão todas funcionando desde 18/12/2026 (previsão e histórico de situação para o cliente, encerrar pelo cliente, avaliação, NPS e dias para avaliar, justificativa ao resolver com prazo vencido, e-mails por tipo, e-mail ao ser atribuído e mensagem ao resolver); as opções que não tinham efeito foram retiradas (reabertura, prioridade do cliente, aprovação para encerrar, cronômetro, chamados por e-mail, CC/CCO). `seguranca` e `chat-config` continuam só salvos (migration `20261225000100` aplicada na homologação) |
+| Saída da equipe devolve o que estava aberto (decisão 0027): quem sai da equipe, perde o cargo ou deixa de ser PM devolve os chamados à distribuição e os contatos à PM do cliente | Pronto (18/12/2026): `servidor/redistribuir.js`, em todas as portas (desativar, desvincular, anonimizar, sincronizar, trocar cargos, trocar carteira ou PM e transferir o papel de Operador) |
+| Ver pastas dos clientes (aba Clientes): botão em cada cliente que abre a tela de Meus documentos para a empresa escolhida, com seletor para trocar de cliente | Pronto (18/12/2026): tela (`PastasClientes.jsx`) e `ve_documentos` em `GET /empresas-clientes/painel`. A equipe envia e organiza os arquivos conforme os poderes de documentos que já tem |
 
 ## Próximas ideias da aba Clientes
 

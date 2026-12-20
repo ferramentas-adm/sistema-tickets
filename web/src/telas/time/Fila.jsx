@@ -1,11 +1,10 @@
 // Chamados do time (escopo 11.2): um bloco só, com abas. O Encarregado vê todos e começa por "Meus chamados"; quem tem
 // chamados.ver_todos tem "Sem responsável" e "Com responsável"; sem o cargo, cada um vê os dele (a API garante). Os filtros ficam dentro da tela (situação, fila,
-// nível, prioridade, categoria, empresa, responsável, prazo e período) e a visualização (Lista ou Quadro) também.
+// nível, categoria, empresa, responsável, prazo e período) e a visualização (Lista ou Quadro) também.
 // Lista: cartões de resumo que filtram, e tabela com colunas que ordenam (número, cliente e empresa, motivo (o assunto do cliente) com
-// categoria e prioridade, trecho da mensagem, datas, responsável, prazo e situação). Padrão: vencimento mais
+// categoria, trecho da mensagem, datas, responsável, prazo e situação). Padrão: vencimento mais
 // próximo primeiro. Cor do SLA (verde, amarelo, vermelho, cinza) sempre com ícone e texto.
 import { useEffect, useState } from "react";
-import { TriangleAlert } from "lucide-react";
 import { consulta } from "../../api/cliente";
 import { Cabecalho, Carregando, EtiquetaSla, EtiquetaStatus, MensagemErro, ThOrdenar } from "../../componentes/comuns";
 import { useCarregar, useSuporte } from "../../contexto";
@@ -13,7 +12,6 @@ import { Kanban } from "../../sistema/Kanban";
 import { dataHora, estadoSla, nomeNivel, relativo, tempoRestante } from "../../util/formato";
 
 const ATUALIZAR_MS = 60_000;
-const PRIORIDADE_TEXTO = { baixa: "Baixa", normal: "Normal", alta: "Alta", urgente: "Urgente" };
 
 const ORDEM_PADRAO = "sla_vence_em";
 const ORDENS = [
@@ -21,14 +19,13 @@ const ORDENS = [
     ["-criado_em", "Mais novo primeiro"],
     ["criado_em", "Mais antigo primeiro"],
     ["-atualizado_em", "Atualizado há pouco"],
-    ["-prioridade", "Prioridade (urgente primeiro)"],
     ["cliente", "Cliente de A a Z"],
     ["-cliente", "Cliente de Z a A"],
 ];
 /** Nome da coluna, para quando a ordem veio do cabeçalho e não está em ORDENS. */
 const COLUNA_TEXTO = {
     numero: "número", cliente: "cliente", assunto: "motivo", criado_em: "abertura", atualizado_em: "última atualização",
-    responsavel: "responsável", sla_vence_em: "prazo", prioridade: "prioridade",
+    responsavel: "responsável", sla_vence_em: "prazo",
 };
 
 /** Cartões do resumo: cada um mostra um total da API e, ao clicar, abre a lista com o mesmo recorte. */
@@ -41,7 +38,7 @@ const CARTOES = [
 
 /** situacao: "abertos" (padrão), "todos", "fechados" ou um status específico. */
 export const FILTROS_VAZIOS = {
-    busca: "", situacao: "abertos", fila_id: "", nivel: "", prioridade: "", categoria_id: "",
+    busca: "", situacao: "abertos", fila_id: "", nivel: "", categoria_id: "",
     empresa_cliente_id: "", responsavel_id: "", sla: "", criado_de: "", criado_ate: "",
 };
 
@@ -56,8 +53,6 @@ const PRESETS = {
     fechado: { situacao: "fechado" },
     vencido: { sla: "vencido" },
     alerta: { sla: "alerta" },
-    urgente: { prioridade: "urgente" },
-    alta: { prioridade: "alta" },
     meus: {},
     "meus-aguardando": { situacao: "aguardando_cliente" },
     "meus-resolvidos": { situacao: "resolvido" },
@@ -82,10 +77,6 @@ function parametros(f, aba, soDe) {
 
 const CHAVE_VISAO = "suporte-chamados-visao";
 const CHAVE_ABA = "suporte-chamados-aba";
-
-function EtiquetaPrioridade({ prioridade }) {
-    return <span className={`etiqueta etiqueta-prio-${prioridade}`}><TriangleAlert size={12} strokeWidth={2} aria-hidden="true"/> {PRIORIDADE_TEXTO[prioridade]}</span>;
-}
 
 export function Fila({ preset, visao: visaoInicial } = {}) {
     const { api, me, ir, pode } = useSuporte();
@@ -219,10 +210,6 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
           <option value="">Todas as filas</option>
           {apoio.dados?.filas.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
         </select>
-        <select aria-label="Prioridade" {...filtro("prioridade")}>
-          <option value="">Prioridade</option>
-          {Object.entries(PRIORIDADE_TEXTO).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-        </select>
         <select aria-label="Prazo" {...filtro("sla")}>
           <option value="">Prazo</option>
           <option value="no_prazo">No prazo</option>
@@ -290,7 +277,6 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
                     <td className="col-assunto">
                       <span className="celula-titulo">{t.assunto}</span>
                       <span className="celula-meta">
-                        {(t.prioridade === "alta" || t.prioridade === "urgente") && <EtiquetaPrioridade prioridade={t.prioridade}/>}
                         {t.categoria && <small>{t.categoria.nome}</small>}
                       </span>
                     </td>

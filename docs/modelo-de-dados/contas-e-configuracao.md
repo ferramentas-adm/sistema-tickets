@@ -150,11 +150,11 @@ Uma linha por conta (PK `conta_id`, FK `contas`).
 | Coluna | Tipo | Padrão | Observação |
 | --- | --- | --- | --- |
 | dias_encerramento_auto | integer | 5 | Maior que 0. Dias úteis em "Aguardando cliente" até fechar |
-| dias_reabertura | integer | 7 | Maior que 0. Dias corridos para reabrir "Resolvido" |
+| dias_reabertura | integer | 7 | Maior que 0. Dias corridos que o chamado "Resolvido" espera pela confirmação do cliente antes de fechar sozinho. Nada reabre (decisão 0027); o nome da coluna ficou |
 | tamanho_max_anexo_mb | integer | 20 | Entre 1 e 50 |
 | mensagem_deflexao | text | Texto padrão ("Você já olhou o nosso tutorial?...") | Mensagem de deflexão |
 | limite_requisicoes_min | integer | 600 | Maior que 0. Limite de requisições por minuto da conta (todos os usuários e o token somados) |
-| politicas | jsonb | `{}` | Objeto. Políticas da conta (chaves como `reabertura.permitida`). O que falta usa o padrão do código (`POLITICAS_PADRAO`) |
+| politicas | jsonb | `{}` | Objeto. Políticas da conta (chaves como `cliente.ver_prazo` e `inativos.ativo`). O que falta usa o padrão do código (`POLITICAS_PADRAO`) |
 | dados_conta | jsonb | `{}` | Objeto. Dados da empresa (responsável, telefone, site, idioma etc.) |
 | chat_config | jsonb | `{}` | Objeto. Configuração do chat (aparência, horário, limite por atendente, `chatbot_id`). A API do chat lê daqui; o que falta usa o padrão do código (`CHAT_PADRAO`) |
 | seguranca | jsonb | `{}` | Objeto. Sessão, 2FA e bloqueio (guardados; ainda não aplicados) |

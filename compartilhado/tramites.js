@@ -1,5 +1,6 @@
 // Linha do tempo dos trâmites do chamado: a abertura, as mensagens (trâmites), as mensagens do sistema e,
-// só para a equipe, os eventos importantes (responsável, nível, status e reabertura).
+// só para a equipe, os eventos importantes (responsável, nível, status e reabertura). O cliente vê no máximo as
+// mudanças de situação (historico_status), se a conta deixa.
 // Função pura: a tela (web/src/componentes/conversa.jsx) só desenha o que sai daqui.
 // A nota interna nunca entra na visão do cliente.
 
@@ -43,6 +44,9 @@ export function linhaDoTempo(ticket, { visaoCliente, ordem = "recente", nomeDe =
             interna: m.tipo === "nota_interna", para: doCliente ? "Equipe" : cliente, texto: m.corpo, mascarado: !!m.corpo_mascarado, mensagem: m, peso: 2,
         });
     }
+    const situacao = (x) => textos.status?.[x] ?? x;
+    for (const e of (visaoCliente && ticket.historico_status) || [])
+        itens.push({ tipo: "evento", id: `st-${e.id}`, quando: e.criado_em, texto: `Situação: ${situacao(e.de)} → ${situacao(e.para)}`, peso: 1 });
     if (!visaoCliente) {
         for (const e of ticket.eventos ?? []) {
             const texto = EVENTOS_NA_LINHA.has(e.tipo) ? textoDoEvento(e, nomeDe, textos) : null;

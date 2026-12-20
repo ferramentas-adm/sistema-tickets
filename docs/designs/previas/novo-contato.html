@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prévia · novo contato</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Open+Sans:wght@400;600;700&display=swap">
+<style>
+:root {
+  --cd-lime: #D2D93D; --cd-black: #0D0D0D; --cd-black-hover: #262626; --cd-surface: #FFFFFF; --cd-surface-alt: #FAFAFA; --cd-ink: #0A1008; --cd-ink-muted: #666960;
+  --cd-green-deep: #075101; --cd-green-claro: #EEF3EA; --cd-highlight: #B5C7AC; --cd-olive: #72884B; --cd-border: #E3E6DF; --cd-danger: #B42318;
+  --cd-titulo: "Manrope", system-ui, sans-serif; --cd-texto: "Open Sans", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #F3F4F1; color: var(--cd-ink); font: 15px/24px var(--cd-texto); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--cd-green-deep); outline-offset: 2px; }
+::selection { background: var(--cd-lime); color: var(--cd-ink); }
+svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+[hidden] { display: none !important; }
+
+/* só da prévia: escolher qual formulário ver */
+.previa { position: fixed; inset: 0 0 auto; z-index: 9; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 16px; background: var(--cd-surface); border-bottom: 1px solid var(--cd-border); font-size: 13px; }
+.previa button { min-height: 32px; padding: 4px 12px; border: 1px solid var(--cd-border); border-radius: 4px; background: var(--cd-surface); font-weight: 600; }
+.previa button[aria-pressed=true] { border-color: var(--cd-green-deep); background: var(--cd-green-claro); color: var(--cd-green-deep); }
+.sombra { position: fixed; inset: 48px 0 0; background: rgba(13, 13, 13, .32); }
+
+/* painel */
+.gaveta { position: fixed; inset: 48px 0 0 auto; width: min(640px, 100vw); display: flex; flex-direction: column; background: var(--cd-surface); box-shadow: -8px 0 40px rgba(10, 16, 8, .18); animation: entra .28s cubic-bezier(.16, 1, .3, 1); }
+@keyframes entra { from { transform: translateX(24px); opacity: .4; } }
+.topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px 24px 0 32px; }
+.topo h2 { margin: 0; font: 800 28px/36px var(--cd-titulo); letter-spacing: -.02em; text-wrap: balance; }
+.topo p { margin: 4px 0 0; color: var(--cd-ink-muted); }
+.fechar { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border: 0; border-radius: 4px; background: none; color: var(--cd-ink-muted); }
+.fechar:hover { background: var(--cd-green-claro); color: var(--cd-green-deep); }
+form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.campos { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 32px; padding: 32px; scrollbar-width: thin; scrollbar-color: var(--cd-highlight) transparent; }
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+legend, .pergunta { display: block; margin: 0 0 12px; padding: 0; font: 700 16px/24px var(--cd-titulo); }
+
+/* assuntos: o escolhido fica preto com verde-limão, como o item ativo do menu */
+.assuntos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.assuntos label { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 12px 16px; border: 1px solid #C6CCBF; border-radius: 8px; line-height: 20px; font-weight: 600; cursor: pointer; transition: background-color .16s, border-color .16s, color .16s; }
+.assuntos label > span { min-width: 0; overflow-wrap: anywhere; }
+.assuntos input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.assuntos svg { opacity: 0; transform: scale(.6); transition: opacity .16s, transform .2s cubic-bezier(.16, 1, .3, 1); }
+.assuntos label:hover { border-color: var(--cd-olive); background: var(--cd-green-claro); }
+.assuntos label:has(:checked) { border-color: var(--cd-black); background: var(--cd-black); color: var(--cd-lime); }
+.assuntos label:has(:checked) svg { opacity: 1; transform: none; }
+.assuntos label:has(:focus-visible) { outline: 3px solid var(--cd-green-deep); outline-offset: 2px; }
+
+/* caixa de escrever: a mesma da conversa */
+.escrever-bloco { flex: 1 0 auto; display: flex; flex-direction: column; animation: aparece .28s cubic-bezier(.16, 1, .3, 1); }
+@keyframes aparece { from { transform: translateY(8px); opacity: .4; } }
+.escrever { flex: 1 0 auto; max-height: 420px; display: flex; flex-direction: column; border: 1px solid #C6CCBF; border-radius: 12px; }
+.escrever:focus-within { border-color: var(--cd-green-deep); box-shadow: 0 0 0 1px var(--cd-green-deep); }
+.escrever textarea { flex: 1; display: block; width: 100%; min-height: 120px; padding: 16px 16px 4px; border: 0; border-radius: 12px; background: none; resize: none; outline: none; caret-color: var(--cd-green-deep); }
+::placeholder { color: var(--cd-ink-muted); opacity: 1; }
+.ferramentas { display: flex; align-items: center; gap: 12px; padding: 4px 16px 8px 8px; }
+.anexar { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px; border: 0; border-radius: 4px; background: none; font-size: 14px; font-weight: 600; color: var(--cd-green-deep); }
+.anexar:hover { background: var(--cd-green-claro); }
+.seguro { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; line-height: 20px; color: var(--cd-ink-muted); }
+.escolhidos { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 12px 8px; }
+.arquivo { display: flex; align-items: center; gap: 12px; width: 240px; max-width: 100%; padding: 6px 12px 6px 6px; border: 1px solid var(--cd-border); border-radius: 8px; }
+.arquivo > i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 4px; background: var(--cd-green-claro); color: var(--cd-green-deep); }
+.arquivo span { min-width: 0; flex: 1; font-size: 14px; line-height: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arquivo button { display: grid; place-items: center; width: 32px; height: 32px; margin-right: -6px; border: 0; border-radius: 4px; background: none; color: var(--cd-ink-muted); }
+.arquivo button:hover { background: #FEF3F2; color: var(--cd-danger); }
+.direto { display: flex; align-items: center; gap: 12px; margin: 0; padding: 16px; border-radius: 8px; background: var(--cd-green-claro); animation: aparece .28s cubic-bezier(.16, 1, .3, 1); }
+.direto svg { color: var(--cd-green-deep); }
+
+/* só do time: com quem, responsável e aviso */
+.busca { position: relative; display: block; }
+.busca svg { position: absolute; left: 16px; top: 14px; color: var(--cd-ink-muted); }
+.busca input { width: 100%; min-height: 48px; padding: 8px 16px 8px 48px; border: 1px solid #C6CCBF; border-radius: 8px 8px 0 0; background: var(--cd-surface); }
+.busca input:focus { outline: none; border-color: var(--cd-green-deep); box-shadow: inset 0 0 0 1px var(--cd-green-deep); }
+.pessoas { margin: 0; padding: 4px; border: 1px solid #C6CCBF; border-top: 0; border-radius: 0 0 8px 8px; list-style: none; max-height: 248px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--cd-highlight) transparent; }
+.pessoas button, .pessoa { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; border-radius: 4px; background: none; text-align: left; }
+.pessoas button:hover { background: var(--cd-green-claro); }
+.pessoas p { margin: 0; padding: 16px 12px; color: var(--cd-ink-muted); }
+.pessoa { padding: 12px 16px; border: 1px solid #C6CCBF; border-radius: 8px; }
+.avatar { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 999px; background: #ECEEE9; font: 700 14px/20px var(--cd-titulo); }
+.quem { flex: 1; min-width: 0; }
+.quem strong, .quem small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
+.quem small { font-size: 13px; color: var(--cd-ink-muted); }
+.link { border: 0; padding: 8px 0; background: none; font-weight: 600; color: var(--cd-green-deep); }
+.link:hover { text-decoration: underline; }
+.nota { margin: 8px 0 0; font-size: 13px; line-height: 20px; color: var(--cd-ink-muted); }
+.nota b { color: var(--cd-ink); }
+select { width: 100%; min-height: 48px; padding: 8px 16px; border: 1px solid #C6CCBF; border-radius: 8px; background: var(--cd-surface); }
+.avisar { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 4px; cursor: pointer; }
+.avisar input { width: 18px; height: 18px; margin: 0; accent-color: var(--cd-green-deep); }
+
+/* rodapé: diz o que falta, ao lado do botão */
+.rodape { display: flex; align-items: center; gap: 8px; padding: 16px 32px; border-top: 1px solid var(--cd-border); }
+.falta { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 20px; color: var(--cd-ink-muted); }
+.falta.pronto { font-weight: 600; color: var(--cd-green-deep); }
+.cancelar, .iniciar { min-height: 48px; padding: 12px 16px; border: 0; border-radius: 4px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.cancelar { background: none; color: var(--cd-ink); }
+.cancelar:hover { background: var(--cd-green-claro); }
+.iniciar { display: inline-flex; align-items: center; gap: 8px; padding: 12px 24px; background: var(--cd-black); color: var(--cd-lime); }
+.iniciar:hover:not(:disabled) { background: var(--cd-black-hover); }
+.iniciar:disabled { background: var(--cd-border); color: var(--cd-ink-muted); cursor: not-allowed; }
+.aviso-final { position: fixed; left: 24px; bottom: 24px; max-width: 320px; margin: 0; padding: 12px 16px; border-radius: 8px; background: var(--cd-black); color: #FAFAFA; }
+
+@media (max-width: 640px) {
+  .topo { padding: 16px 8px 0 16px; } .topo h2 { font-size: 24px; line-height: 32px; }
+  .campos { padding: 24px 16px; gap: 24px; }
+  .assuntos { gap: 8px; } .assuntos label { padding: 10px 12px; font-size: 14px; }
+  .rodape { flex-wrap: wrap; padding: 12px 16px 16px; } .falta { flex-basis: 100%; } .iniciar { flex: 1; justify-content: center; }
+  .aviso-final { inset: auto 16px 140px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="previa"><span>Prévia:</span><button type="button" data-lado="cliente">Cliente</button><button type="button" data-lado="time">Time</button></div>
+<div class="sombra"></div>
+<aside class="gaveta" role="dialog" aria-modal="true" aria-labelledby="t"></aside>
+<p class="aviso-final" role="status" hidden></p>
+<script>
+const i = (d, t = 20) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I = {
+  x: '<path d="M18 6 6 18M6 6l12 12"/>', ok: '<path d="M20 6 9 17l-5-5"/>', seta: '<path d="M5 12h14M12 5l7 7-7 7"/>', busca: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  clipe: '<path d="m16 6-8.4 8.6a2 2 0 0 0 2.8 2.8l8.4-8.6a4 4 0 1 0-5.6-5.7l-8.4 8.6a6 6 0 1 0 8.5 8.5l8.4-8.5"/>', escudo: '<path d="M20 13c0 5-3.5 7.500-7.700 8.900a1 1 0 0 1-.6 0C7.500 20.500 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.500-1.200 6.200-2.700a1.200 1.200 0 0 1 1.600 0C14.500 3.800 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  conversa: '<path d="M21 11.500a8.400 8.400 0 0 1-.9 3.800 8.500 8.500 0 0 1-7.600 4.700 8.400 8.400 0 0 1-3.800-.9L3 21l1.900-5.700a8.400 8.400 0 0 1-.9-3.800 8.500 8.500 0 0 1 4.700-7.600 8.400 8.400 0 0 1 3.800-.9h.5a8.500 8.500 0 0 1 8 8z"/>',
+  arquivo: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+};
+const ASSUNTOS = [["Alinhamento da operação", "alta", 1], ["Resultados e relatórios", "alta", 1], ["Reuniões", "normal", 0], ["Dúvida de uso", "normal", 0], ["Treinamento da equipe", "baixa", 1], ["Outros", "normal", 0]];
+const PESSOAS = [["Carla Mendes", "Empresa Demonstração", "carla@exemplo.com"], ["Rafael Nunes", "Alfa Serviços", "rafael@exemplo.com"], ["Juliana Prado", "Vale Contábil", "juliana@exemplo.com"], ["Marcos Lima", "Norte Logística", "marcos@exemplo.com"]];
+const sigla = (n) => n.split(" ").map((x) => x[0]).join("");
+const $ = (s) => document.querySelector(s);
+let lado, f;
+const assuntos = () => `<fieldset><legend>${lado === "time" ? "Qual é o assunto?" : "Sobre o que você quer falar?"}</legend><div class="assuntos">${ASSUNTOS.map(([n], k) => `<label><input type="radio" name="assunto" value="${k}"><span>${n}</span>${i(I.ok)}</label>`).join("")}</div>${lado === "time" ? '<p class="nota" id="prio">O assunto define a prioridade do contato.</p>' : ""}</fieldset>`;
+const escrever = (titulo, dica, anexa) => `<div class="escrever-bloco"><label class="pergunta" for="texto">${titulo}</label><div class="escrever"><textarea id="texto" maxlength="5000" aria-describedby="seguro" placeholder="${dica}"></textarea><div class="escolhidos" hidden></div>${anexa ? `<div class="ferramentas"><button type="button" class="anexar">${i(I.clipe, 18)} Anexar arquivos</button></div>` : ""}</div><p class="seguro" id="seguro">${i(I.escudo, 16)} Não envie senhas ou chaves por aqui.</p></div>`;
+function abrir(qual) {
+  lado = qual; f = { assunto: null, pessoa: null, arquivos: [] };
+  document.querySelectorAll("[data-lado]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.lado === lado));
+  $(".gaveta").innerHTML = `<header class="topo"><div><h2 id="t">Novo contato</h2><p>${lado === "time" ? "Comece uma conversa com um cliente da sua carteira." : "Escolha o assunto e converse com o nosso time."}</p></div><button type="button" class="fechar" aria-label="Fechar">${i(I.x)}</button></header>
+  <form><div class="campos">${lado === "time" ? `<fieldset><legend>Com quem você quer falar?</legend><div id="com-quem"></div></fieldset>` : ""}${assuntos()}${lado === "time" ? `<div><label class="pergunta" for="resp">Quem responde?</label><select id="resp"><option>Patrícia Gomes (eu) · Project Manager</option><option>Bruno Reis · TI</option><option>Lia Torres · Auditoria</option></select><p class="nota">Quem você escolher já pode responder ao cliente.</p></div>${escrever("Mensagem para o cliente", "O motivo do contato e o que você precisa do cliente.", false)}<label class="avisar"><input type="checkbox" checked> Avisar o cliente por e-mail</label>` : '<div id="passo2" style="display:contents"></div>'}</div>
+  <footer class="rodape"><p class="falta" role="status"></p><button type="button" class="cancelar">Cancelar</button><button class="iniciar">${lado === "time" ? "Criar contato" : "Iniciar chat"} ${i(I.seta, 18)}</button></footer></form>`;
+  if (lado === "time") pessoa();
+  $("form").onchange = (e) => { if (e.target.name !== "assunto") return; f.assunto = ASSUNTOS[e.target.value]; if (lado === "time") $("#prio").innerHTML = `Prioridade definida pelo assunto: <b>${f.assunto[1]}</b>`; else passo2(); conta(); };
+  $("form").oninput = conta;
+  $("form").onsubmit = (e) => { e.preventDefault(); const a = $(".aviso-final"); a.hidden = false; a.textContent = "Prévia: aqui a conversa abriria em tela cheia."; setTimeout(() => (a.hidden = true), 4000); };
+  conta();
+}
+let guardado = "";
+function passo2() {
+  guardado = $("#texto")?.value ?? guardado;
+  $("#passo2").innerHTML = f.assunto[2] ? escrever("Conte o que você precisa", "O que está acontecendo e o que você espera do nosso time.", true) : `<p class="direto">${i(I.conversa, 24)}<span>Este assunto começa direto no chat. É só iniciar.</span></p>`;
+  if (!f.assunto[2]) return;
+  $("#texto").value = guardado; arquivos();
+  $(".anexar").onclick = () => { f.arquivos.push(["Relatório de novembro.pdf", "Planilha de reuniões.xlsx", "Tela do erro.png"][f.arquivos.length % 3]); arquivos(); };
+}
+function arquivos() {
+  const c = $(".escolhidos"); c.hidden = !f.arquivos.length;
+  c.innerHTML = f.arquivos.map((n) => `<div class="arquivo"><i>${i(I.arquivo)}</i><span>${n}</span><button type="button" aria-label="Tirar ${n}">${i(I.x, 16)}</button></div>`).join("");
+  c.querySelectorAll("button").forEach((b, k) => (b.onclick = () => { f.arquivos.splice(k, 1); arquivos(); }));
+}
+function pessoa(busca = "") {
+  const c = $("#com-quem");
+  if (f.pessoa) {
+    const [n, e, m] = f.pessoa;
+    c.innerHTML = `<div class="pessoa"><span class="avatar" aria-hidden="true">${sigla(n)}</span><span class="quem"><strong>${n}</strong><small>${e} · ${m}</small></span><button type="button" class="link">Trocar</button></div>`;
+    c.querySelector(".link").onclick = () => { f.pessoa = null; pessoa(); conta(); $(".busca input").focus(); };
+    return;
+  }
+  c.innerHTML = `<label class="busca">${i(I.busca)}<input type="search" aria-label="Buscar cliente" placeholder="Nome, e-mail ou empresa"></label><ul class="pessoas" aria-label="Clientes"></ul>`;
+  const lista = () => {
+    const t = c.querySelector("input").value.toLowerCase(), r = PESSOAS.filter((p) => p.join(" ").toLowerCase().includes(t)), ul = c.querySelector("ul");
+    ul.innerHTML = r.map(([n, e]) => `<li><button type="button"><span class="avatar" aria-hidden="true">${sigla(n)}</span><span class="quem"><strong>${n}</strong><small>${e}</small></span></button></li>`).join("") || "<li><p>Nenhum cliente encontrado.</p></li>";
+    ul.querySelectorAll("button").forEach((b, k) => (b.onclick = () => { f.pessoa = r[k]; pessoa(); conta(); }));
+  };
+  c.querySelector("input").oninput = lista; lista();
+}
+function conta() {
+  const falta = 10 - ($("#texto")?.value.trim().length ?? 0), escreve = lado === "time" || f.assunto?.[2];
+  const m = lado === "time" && !f.pessoa ? "Falta escolher o cliente." : !f.assunto ? "Falta escolher o assunto." : escreve && falta === 10 ? "Falta escrever a mensagem." : escreve && falta > 0 ? `Escreva mais ${falta} ${falta === 1 ? "letra" : "letras"}.` : "";
+  $(".falta").textContent = m || "Tudo pronto."; $(".falta").classList.toggle("pronto", !m); $(".iniciar").disabled = !!m;
+}
+document.querySelectorAll("[data-lado]").forEach((b) => (b.onclick = () => { location.hash = b.dataset.lado; abrir(b.dataset.lado); }));
+abrir(location.hash === "#time" ? "time" : "cliente");
+</script>
+</body>
+</html>

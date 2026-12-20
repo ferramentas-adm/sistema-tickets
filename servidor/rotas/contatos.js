@@ -8,7 +8,7 @@ import { podeGerirClientes } from "../../compartilhado/acesso.js";
 import { extensaoDe, MAX_ANEXOS_CONTATO, recusaDoAnexo, TIPO_MIME_CONTATO } from "../../compartilhado/anexosContato.js";
 import { conteudoConfere } from "../../compartilhado/arquivos.js";
 import { MIN_BRIEFING, motivoDoBloqueio, PRIORIDADES_CONTATO, SO_A_PM, textoDoAviso } from "../../compartilhado/contatos.js";
-import { ErroApi, invalido, naoEncontrado, semPermissao, transicaoInvalida } from "../../compartilhado/http.js";
+import { ErroApi, invalido, naoEncontrado, naoReabre, semPermissao, transicaoInvalida } from "../../compartilhado/http.js";
 import { AVISO_SEGREDO, mascararSegredos } from "../../compartilhado/mascarar.js";
 import { comConta } from "../db.js";
 import { autorId, ehCliente, ehTime, exigir } from "../permissoes.js";
@@ -520,7 +520,7 @@ export async function transferirContato(c, id, corpo) {
         if (!k.cuida)
             throw semPermissao(SO_A_PM);
         if (k.status === "resolvido")
-            throw transicaoInvalida("Atendimento encerrado. Reabra para transferir.");
+            throw transicaoInvalida("Atendimento encerrado. Abra um novo contato.");
         const pedido = uuid(corpo, "responsavel_id");
         if (!pedido)
             throw invalido("responsavel_id", "Escolha quem fica com o atendimento.");
@@ -542,7 +542,7 @@ export async function escreverNoContato(c, id, req) {
     const conferir = (k) => {
         exigirResponder(c, k);
         if (k.status === "resolvido")
-            throw transicaoInvalida(doCliente ? "Atendimento encerrado. Abra um novo contato para continuar." : "Atendimento encerrado. Reabra para continuar a conversa.");
+            throw transicaoInvalida("Atendimento encerrado. Abra um novo contato para continuar.");
         if (!msg.texto && !arquivos.length)
             throw invalido("corpo", "Escreva a mensagem ou anexe um arquivo.");
     };
@@ -584,31 +584,18 @@ export async function encerrarContato(c, id) {
     });
 }
 
-/** POST /contatos/:id/reabrir. Se quem atendia não responde mais contatos, o atendimento volta para uma PM do cliente. */
+/** POST /contatos/:id/reabrir. A rota ficou para quem já integrou: responde sempre 409. */
 export async function reabrirContato(c, id) {
     return await comConta(c.contaId, async (tx) => {
-        // Mesma trava da entrega, antes da linha: na ordem contrária, duas transações poderiam se esperar.
-        await tx `select pg_advisory_xact_lock(hashtext(${`contatos:${c.contaId}`}))`;
-        const k = await doTimeQueResponde(tx, c, id);
-        if (k.status !== "resolvido")
-            throw transicaoInvalida("O atendimento já está em aberto.");
-        await tx `
-      update tickets.contatos set status = 'aguardando_time', resolvido_em = null,
-        responsavel_id = case when tickets.responde_contatos(responsavel_id) or tickets.eh_operador(responsavel_id) then responsavel_id end
-      where id = ${id}`;
-        await registrar(tx, c, id, "reaberto");
-        await tx `select tickets.entregar_contatos(${c.contaId}, ${k.empresa_cliente_id})`;
-        if (k.responsavel_id)
-            await avisar(tx, c, k.responsavel_id, id, "contato_reaberto");
-        await avisar(tx, c, k.cliente_id, id, "contato_reaberto");
-        return await umContato(tx, c, id);
+        await carregar(tx, c, id, false);
+        throw naoReabre();
     });
 }
 
 async function doTimeQueResponde(tx, c, id) {
     const k = await carregar(tx, c, id);
     if (ehCliente(c))
-        throw semPermissao("Só a equipe encerra e reabre atendimentos.");
+        throw semPermissao("Só a equipe encerra atendimentos.");
     exigirResponder(c, k);
     return k;
 }

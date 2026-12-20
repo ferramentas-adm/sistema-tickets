@@ -135,3 +135,13 @@ test("tabela: chamados abertos, último contato, filtros, abas e convite sem emp
   assert.equal((await painel({}, "enc")).pode_definir_pm, false);
   await recusa(pedir("operador", "GET", "/empresas-clientes/painel?aba=outra"), 400, "aba");
 });
+
+test("Ver pastas: a tabela só marca os clientes cujas pastas a pessoa abre de verdade", async () => {
+  const abre = async (quem, e) => (await pedir(quem, "GET", caminho(e, "documentos"))).status === 200;
+  const marcados = async (quem) => [(await linha("a", quem)).ve_documentos, (await linha("b", quem)).ve_documentos];
+  assert.deepEqual(await marcados("operador"), [true, true]);
+  assert.deepEqual(await marcados("enc"), [false, false]);
+  await ok(pedir("operador", "PATCH", `/empresas-clientes/${g.a}`, { colaborador_responsavel_id: g.enc.id }));
+  assert.deepEqual(await marcados("enc"), [true, false], "o responsável pelo cliente abre só as dele");
+  for (const quem of ["operador", "enc"]) assert.deepEqual([await abre(quem, "a"), await abre(quem, "b")], await marcados(quem), quem);
+});

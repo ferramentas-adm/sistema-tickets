@@ -125,18 +125,18 @@ test("status do atendente e pausas", async () => {
   assert.ok(pausas[0].fim, "pausa encerrada ao voltar para online");
 });
 
-test("políticas: validação e efeito na prioridade do cliente", async () => {
+test("políticas: validação, e o cliente nunca escolhe a prioridade", async () => {
   const ges = s.operador.token_sessao;
-  assert.equal((await api("PUT", "/admin/politicas", ges, { "cliente.pode_definir_prioridade": "sim" })).status, 400);
+  assert.equal((await api("PUT", "/admin/politicas", ges, { "cliente.pode_encerrar": "sim" })).status, 400);
   assert.equal((await api("PUT", "/admin/politicas", s.atendente.token_sessao, {})).status, 403);
 
-  await api("PUT", "/admin/politicas", ges, { "cliente.pode_definir_prioridade": false });
+  await api("PUT", "/admin/politicas", ges, { "cliente.pode_encerrar": false });
   assert.equal((await abrir(s.cliente.token_sessao, { prioridade: "urgente" })).corpo.prioridade, "normal");
 
-  const r = await api("PUT", "/admin/politicas", ges, { "cliente.pode_definir_prioridade": true, chave_desconhecida: 1 });
-  assert.equal(r.corpo["cliente.pode_definir_prioridade"], true);
+  const r = await api("PUT", "/admin/politicas", ges, { "cliente.pode_encerrar": true, chave_desconhecida: 1 });
+  assert.equal(r.corpo["cliente.pode_encerrar"], true);
   assert.ok(!("chave_desconhecida" in r.corpo));
-  assert.equal((await abrir(s.cliente.token_sessao, { prioridade: "urgente" })).corpo.prioridade, "urgente");
+  assert.equal((await abrir(s.cliente.token_sessao, { prioridade: "urgente" })).corpo.prioridade, "normal");
 
   assert.equal((await api("PUT", "/admin/conta", ges, { marca_cor: "azul" })).status, 400);
 });
@@ -160,22 +160,6 @@ test("avaliação ao final do atendimento", async () => {
   assert.equal(lista.status, 200, JSON.stringify(lista.corpo));
   assert.ok(lista.corpo.dados.some((x) => x.referencia === t && x.nota === 4));
   assert.equal((await api("GET", "/avaliacoes", s.atendente.token_sessao)).status, 403);
-
-  // Reabrir apaga a avaliação (política geral.remover_avaliacao_ao_reabrir).
-  await api("POST", `/tickets/${t}/reabrir`, cli, { motivo: "Voltou o problema." });
-  assert.equal((await api("GET", `/tickets/${t}/avaliacao`, cli)).corpo, null);
-});
-
-test("reabertura desligada pela política", async () => {
-  const cli = s.cliente.token_sessao, ges = s.operador.token_sessao;
-  const t = (await abrir(cli)).corpo.id;
-  await api("POST", `/tickets/${t}/assumir`, ges);
-  await api("POST", `/tickets/${t}/resolver`, ges, { mensagem: "Pronto." });
-  await api("PUT", "/admin/politicas", ges, { "reabertura.permitida": false });
-  const r = await api("POST", `/tickets/${t}/reabrir`, cli, { motivo: "Ainda não." });
-  assert.equal(r.status, 409);
-  assert.equal(r.corpo.erro.codigo, "reabertura_desativada");
-  await api("PUT", "/admin/politicas", ges, { "reabertura.permitida": true });
 });
 
 test("atividade do atendente: supervisão vê, atendente só a própria", async () => {

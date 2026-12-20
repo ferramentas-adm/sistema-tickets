@@ -409,7 +409,6 @@ export function ContatoConversa({ api, id, equipe, eu, cliente = false, aoVoltar
             setErroAcao(e);
         }
     }
-    const reabrir = () => agir(() => api.post(`/contatos/${id}/reabrir`));
 
     return (<section className={`atendimento ${ficha ? "ficha-aberta" : ""}`} aria-labelledby="contato-titulo">
       <div className="atendimento-conversa" {...soltar}>
@@ -451,8 +450,7 @@ export function ContatoConversa({ api, id, equipe, eu, cliente = false, aoVoltar
             <MensagemErro erro={erroAcao}/>
             {resolvido ? (<div className="contato-resolvido-em">
                 <p><CircleCheck size={16} strokeWidth={1.5} aria-hidden="true"/> Atendimento encerrado em {diaCurto(c.resolvido_em, fuso)}, {horaCurta(c.resolvido_em, fuso)}.</p>
-                {cliente && <button type="button" className="botao-neutro" onClick={aoNovo}>Abrir novo contato</button>}
-                {!cliente && c.pode_responder && <button type="button" className="botao-neutro" disabled={ocupado} onClick={reabrir}><RotateCcw size={16} strokeWidth={1.5} aria-hidden="true"/> Reabrir atendimento</button>}
+                {aoNovo && <button type="button" className="botao-neutro" onClick={() => aoNovo(c)}>Abrir novo contato</button>}
               </div>) : c.pode_responder ? (<Caixa texto={rascunho.texto} setTexto={(texto) => mudarRascunho((r) => ({ ...r, texto }))} arquivos={rascunho.arquivos} aoAnexar={anexar} aoTirar={tirarArquivo} recusa={recusa}
                   cliente={cliente} prazo={cliente ? null : c.status === "aguardando_cliente" ? "Esperando a resposta do cliente" : "Responda em até 1 dia útil"} aoEnviar={enviar}/>)
                 : <RespostaBloqueada c={c} me={me}/>}

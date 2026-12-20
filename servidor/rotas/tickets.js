@@ -1,8 +1,9 @@
 // Chamados (escopo 7.1–7.3, 9.3): abrir, listar, detalhar, alterar, assumir, escalar,
-// mensagens, resolver, confirmar e reabrir.
+// mensagens, resolver e confirmar. Chamado resolvido não reabre.
+import { regraDaAvaliacao } from "../../compartilhado/avaliacao.js";
 import { AVISO_SEGREDO, mascararSegredos } from "../../compartilhado/mascarar.js";
-import { ErroApi, invalido, semPermissao, transicaoInvalida } from "../../compartilhado/http.js";
-import { hojeNoFuso, motivoDataEsperada } from "../../compartilhado/prazos.js";
+import { ErroApi, invalido, naoReabre, semPermissao, transicaoInvalida } from "../../compartilhado/http.js";
+import { hojeNoFuso, motivoDataEsperada, prazoPassou } from "../../compartilhado/prazos.js";
 import { comConta } from "../db.js";
 import { distribuirTicket } from "../distribuicao.js";
 import { evento, notificar, notificarCliente, notificarFila, notificarResponsavelOuFila } from "../eventos.js";
@@ -58,7 +59,17 @@ function ticketDoTime(t) {
     const r = ticketSaida(t);
     return { ...r, sla: { ...r.sla, vence_original_em: t.sla_vence_original_em, prorrogacoes: t.prorrogacoes_qtd } };
 }
-const saidaPara = (c) => (ehCliente(c) ? ticketSaida : ticketDoTime);
+
+/** Política "Mostrar a previsão de retorno ao cliente". */
+const clienteVePrazo = async (tx, c) => (await politicas(tx, c.contaId))["cliente.ver_prazo"];
+const semPrazo = (t) => { const r = ticketSaida(t); return { ...r, sla: { vence_em: null, pausado: r.sla.pausado, alerta: false, vencido: false } }; };
+
+/** Como quem pediu vê o chamado: o time com tudo; o cliente sem o prazo, se a conta o esconde. */
+async function saidaPara(tx, c) {
+    if (!ehCliente(c))
+        return ticketDoTime;
+    return await clienteVePrazo(tx, c) ? ticketSaida : semPrazo;
+}
 
 async function recarregar(tx, id) {
     const [t] = await tx `
@@ -147,7 +158,7 @@ export async function criarTicket(c, corpo) {
     const avisos = { mascarado: false };
     const assunto = mascarar(texto(corpo, "assunto", { obrigatorio: true, min: 5, max: 150 }), avisos);
     const descricao = mascarar(texto(corpo, "descricao", { obrigatorio: true, min: 10, max: 20000 }), avisos);
-    // Cliente não escolhe prioridade (só o time muda prioridade).
+    // As telas não têm prioridade de chamado. O campo fica para integrações; o cliente nunca escolhe.
     const prioridadePedida = umDe(corpo, "prioridade", PRIORIDADES) ?? "normal";
     const expectativa = corpo.expectativa_cliente_em || corpo.expectativa_cliente_em === 0 ? corpo.expectativa_cliente_em : null;
 
@@ -166,8 +177,7 @@ export async function criarTicket(c, corpo) {
     }
 
     return await comConta(c.contaId, async (tx) => {
-        // Cliente só escolhe a prioridade se a política da conta permitir.
-        const prioridade = ehCliente(c) && !(await politicas(tx, c.contaId))["cliente.pode_definir_prioridade"] ? "normal" : prioridadePedida;
+        const prioridade = ehCliente(c) ? "normal" : prioridadePedida;
         if (expectativa !== null) {
             const [conta] = await tx `select fuso_padrao from tickets.contas where id = ${c.contaId}`;
             const motivo = motivoDataEsperada(expectativa, hojeNoFuso(conta.fuso_padrao));
@@ -235,7 +245,7 @@ export async function criarTicket(c, corpo) {
                 prioridade: t.prioridade,
                 fila: { id: t.fila_id, nome: t.fila_nome },
                 responsavel: t.responsavel_id ? { id: t.responsavel_id, nome: t.responsavel_nome } : null,
-                sla_vence_em: t.sla_vence_em,
+                sla_vence_em: ehCliente(c) && !(await clienteVePrazo(tx, c)) ? null : t.sla_vence_em,
                 criado_em: t.criado_em,
             }, avisos),
         };
@@ -337,7 +347,7 @@ export async function listarTickets(c, url) {
       limit ${porPagina} offset ${offset}`;
 
         return {
-            dados: linhas.map(saidaPara(c)),
+            dados: linhas.map(await saidaPara(tx, c)),
             pagina,
             por_pagina: porPagina,
             total: linhas.length ? Number(linhas[0].total) : 0,
@@ -379,8 +389,19 @@ export async function detalharTicket(c, id) {
                        and (a.mensagem_id is not null or a.enviado_por_id = ${c.usuario.id})` : tx ``}
       order by a.criado_em`;
 
-        const resposta = { ...saidaPara(c)(t), mensagens, anexos };
-        if (!cliente || await prorrogacaoVisivel(tx)) {
+        const resposta = { ...(await saidaPara(tx, c))(t), mensagens, anexos };
+        const pol = await politicas(tx, c.contaId);
+        if (cliente) {
+            resposta.avaliacao = regraDaAvaliacao(pol, t);
+            resposta.pode_encerrar = pol["cliente.pode_encerrar"] && ABERTOS.includes(t.status);
+            // Só a situação e quando mudou: sem autor e sem motivo, que podem ser conversa interna.
+            if (pol["cliente.ver_historico_status"]) {
+                resposta.historico_status = await tx `
+          select ev.id, ev.de, ev.para, ev.criado_em from tickets.ticket_eventos ev
+          where ev.ticket_id = ${id} and ev.tipo = 'status' order by ev.criado_em, ev.id`;
+            }
+        }
+        if (!cliente || (pol["cliente.ver_prazo"] && await prorrogacaoVisivel(tx))) {
             resposta.prorrogacoes = await tx `
         select p.id, p.vence_antes_em, p.vence_depois_em, p.justificativa, u.nome as autor_nome, p.criado_em
         from tickets.prazo_prorrogacoes p left join tickets.usuarios u on u.id = p.autor_id
@@ -506,7 +527,7 @@ async function escalar(tx, c, t, nivel, motivoBruto) {
 export async function alterarTicket(c, id, corpo) {
     if (ehCliente(c)) {
         if ("status" in corpo)
-            throw transicaoInvalida("O cliente só pode reabrir ou confirmar a solução.");
+            throw transicaoInvalida("O cliente só pode confirmar a solução.");
         throw semPermissao();
     }
     exigir(ehTime(c));
@@ -541,7 +562,7 @@ export async function alterarTicket(c, id, corpo) {
                 await notificarCliente(tx, t, "fechado");
             }
             else {
-                throw transicaoInvalida(`Transição de ${t.status} para ${status} não permitida. Use resolver, reabrir ou confirmar quando for o caso.`);
+                throw transicaoInvalida(`Transição de ${t.status} para ${status} não permitida. Use resolver ou confirmar quando for o caso.`);
             }
         }
 
@@ -557,7 +578,7 @@ export async function alterarTicket(c, id, corpo) {
         if (responsavel !== undefined && responsavel !== t.responsavel_id)
             await atribuir(tx, c, t, responsavel);
 
-        return saidaPara(c)(await recarregar(tx, id));
+        return (await saidaPara(tx, c))(await recarregar(tx, id));
     });
 }
 
@@ -574,7 +595,7 @@ export async function assumirTicket(c, id) {
         }
         if (t.status === "novo")
             await mudarStatus(tx, c, t, "em_atendimento", {}, { gatilho: "assumir" });
-        return saidaPara(c)(await recarregar(tx, id));
+        return (await saidaPara(tx, c))(await recarregar(tx, id));
     });
 }
 
@@ -587,7 +608,7 @@ export async function escalarTicket(c, id, corpo) {
     return await comConta(c.contaId, async (tx) => {
         const t = await carregarTicket(tx, c, id, true);
         await escalar(tx, c, t, nivel, motivo);
-        return saidaPara(c)(await recarregar(tx, id));
+        return (await saidaPara(tx, c))(await recarregar(tx, id));
     });
 }
 
@@ -616,7 +637,7 @@ export async function prorrogarTicket(c, id, corpo) {
         const justificativa = mascarar(texto(corpo, "justificativa", { obrigatorio: true, min: 15, max: 1000 }), avisos);
 
         await tx `select tickets.sla_prorrogar(${t.id}, ${vence}, ${justificativa}, ${autorId(c)})`;
-        if (await prorrogacaoVisivel(tx))
+        if (await prorrogacaoVisivel(tx) && await clienteVePrazo(tx, c))
             await notificarCliente(tx, t, "prazo_prorrogado");
         return comAviso(ticketDoTime(await recarregar(tx, id)), avisos);
     });
@@ -643,12 +664,12 @@ async function aposMensagemDoCliente(tx, c, t) {
     await notificarResponsavelOuFila(tx, t, "mensagem_cliente", autorId(c));
 }
 
-/** Resposta do cliente por e-mail num chamado já travado: reabre o resolvido ou só acrescenta a mensagem. */
+/** Resposta do cliente por e-mail num chamado já travado. Resolvido ou fechado não recebe mais resposta. */
 export async function responderPorEmail(tx, c, t, { corpo, mascarado }) {
     if (t.status === "fechado")
         throw transicaoInvalida("Chamado fechado. Abra um novo chamado.");
     if (t.status === "resolvido")
-        return reabrir(tx, c, t, { corpo, mascarado, origem: "email", motivo: "Resposta por e-mail" });
+        throw naoReabre();
     const m = await inserirMensagem(tx, c, t, { corpo, mascarado, origem: "email" });
     await evento(tx, c, t, "mensagem", null, null, { mensagem_id: m.id, tipo: "publica", origem: "email" });
     await aposMensagemDoCliente(tx, c, t);
@@ -679,7 +700,7 @@ export async function criarMensagem(c, id, corpo) {
         if (t.status === "fechado")
             throw transicaoInvalida("Chamado fechado. Abra um novo chamado.");
         if (ehCliente(c) && t.status === "resolvido") {
-            throw transicaoInvalida("Chamado resolvido. Use reabrir ou confirmar a solução.");
+            throw naoReabre();
         }
 
         const m = await inserirMensagem(tx, c, t, { tipo, corpo: textoFinal, mascarado: avisos.mascarado });
@@ -719,24 +740,37 @@ export async function criarMensagem(c, id, corpo) {
     });
 }
 
-// ---------------------------------------------------------------- resolver, confirmar, reabrir
+// ---------------------------------------------------------------- resolver e confirmar
 
 export async function resolverTicket(c, id, corpo) {
     exigir(ehTime(c));
     exigirRespondeChamados(c);
     const avisos = { mascarado: false };
     const mensagem = mascarar(texto(corpo, "mensagem", { obrigatorio: true, min: 1, max: 20000 }), avisos);
+    const solucaoMascarada = avisos.mascarado;
+    const porque = texto(corpo, "justificativa", { max: 1000 });
     return await comConta(c.contaId, async (tx) => {
         const t = await carregarTicket(tx, c, id, true);
         if (t.status !== "em_atendimento")
             throw transicaoInvalida("Só chamados Em atendimento podem ser resolvidos.");
-        await inserirMensagem(tx, c, t, { corpo: mensagem, mascarado: avisos.mascarado });
+        // Prazo vencido pede o porquê, só para a equipe. A integração (token da conta) não tem como justificar.
+        const foraDoPrazo = prazoPassou(t.sla_vence_em);
+        if (foraDoPrazo && !porque && c.usuario && (await politicas(tx, c.contaId))["atendente.justificar_prazo_vencido"])
+            throw invalido("justificativa", "O prazo deste chamado venceu. Escreva a justificativa (só a equipe vê).");
+        const dados = {};
+        if (foraDoPrazo && porque) {
+            const nota = { mascarado: false };
+            dados.motivo = `Fora do prazo: ${mascarar(porque, nota)}`;
+            await inserirMensagem(tx, c, t, { tipo: "nota_interna", corpo: `Resolvido fora do prazo. Justificativa: ${mascarar(porque, nota)}`, mascarado: nota.mascarado });
+            avisos.mascarado ||= nota.mascarado;
+        }
+        await inserirMensagem(tx, c, t, { corpo: mensagem, mascarado: solucaoMascarada });
         if (!t.primeira_resposta_em && c.usuario) {
             await tx `update tickets.tickets set primeira_resposta_em = now() where id = ${t.id}`;
         }
-        await mudarStatus(tx, c, t, "resolvido", { resolvido_em: new Date() });
+        await mudarStatus(tx, c, t, "resolvido", { resolvido_em: new Date() }, dados);
         await notificarCliente(tx, t, "resolvido");
-        return comAviso(saidaPara(c)(await recarregar(tx, id)), avisos);
+        return comAviso((await saidaPara(tx, c))(await recarregar(tx, id)), avisos);
     });
 }
 
@@ -748,40 +782,30 @@ export async function confirmarTicket(c, id) {
             throw transicaoInvalida("Só chamados Resolvidos podem ser confirmados.");
         await mudarStatus(tx, c, t, "fechado", { fechado_em: new Date(), motivo_fechamento: "confirmado_pelo_cliente" });
         await notificarResponsavelOuFila(tx, t, "confirmado", autorId(c));
-        return saidaPara(c)(await recarregar(tx, id));
+        return (await saidaPara(tx, c))(await recarregar(tx, id));
     });
 }
 
-/** Reabre o chamado Resolvido, se a conta deixa e o prazo não passou. Confere tudo antes de gravar. */
-async function reabrir(tx, c, t, { corpo, mascarado, origem, motivo = corpo }) {
-    if (t.status !== "resolvido")
-        throw transicaoInvalida("Só chamados Resolvidos podem ser reabertos.");
-    const pol = await politicas(tx, c.contaId);
-    if (!pol["reabertura.permitida"])
-        throw new ErroApi(409, "reabertura_desativada", "Esta conta não permite reabrir chamados. Abra um novo chamado.");
-    const [prazo] = await tx `
-      select ${t.resolvido_em}::timestamptz + make_interval(days => coalesce(cfg.dias_reabertura, 7)) >= now() as dentro
-      from (select 1) x left join tickets.configuracoes_conta cfg on cfg.conta_id = ${t.conta_id}`;
-    if (!prazo.dentro)
-        throw new ErroApi(409, "prazo_reabertura_expirado", "O prazo para reabrir acabou. Abra um novo chamado.");
-    const m = await inserirMensagem(tx, c, t, { corpo, mascarado, origem });
-    await mudarStatus(tx, c, t, "em_atendimento", { resolvido_em: null, reaberto_qtd: t.reaberto_qtd + 1 }, { gatilho: "reabertura" });
-    await evento(tx, c, t, "reaberto", "resolvido", "em_atendimento", { motivo });
-    await tx `select tickets.sla_iniciar(${t.id}, now(), 'reabertura', ${autorId(c)})`;
-    if (pol["geral.remover_avaliacao_ao_reabrir"])
-        await tx `delete from tickets.avaliacoes where origem = 'chamado' and ticket_id = ${t.id}`;
-    await notificarResponsavelOuFila(tx, t, "reaberto", autorId(c));
-    return m;
-}
-
-export async function reabrirTicket(c, id, corpo) {
-    exigir(ehCliente(c), "Só o cliente reabre o chamado.");
-    const avisos = { mascarado: false };
-    const motivo = mascarar(texto(corpo, "motivo", { obrigatorio: true, min: 1, max: 5000 }), avisos);
+/** POST /tickets/:id/encerrar: o cliente desiste do chamado aberto, se a conta deixa (cliente.pode_encerrar). */
+export async function encerrarPeloCliente(c, id) {
+    exigir(ehCliente(c), "Só o cliente encerra por aqui. A equipe usa PATCH /tickets/:id.");
     return await comConta(c.contaId, async (tx) => {
         const t = await carregarTicket(tx, c, id, true);
-        await reabrir(tx, c, t, { corpo: motivo, mascarado: avisos.mascarado });
-        return comAviso(saidaPara(c)(await recarregar(tx, id)), avisos);
+        if (!(await politicas(tx, c.contaId))["cliente.pode_encerrar"])
+            throw new ErroApi(409, "desativado", "O encerramento pelo cliente está desligado nesta conta.");
+        if (!ABERTOS.includes(t.status))
+            throw transicaoInvalida("Só é possível encerrar chamados abertos.");
+        await mudarStatus(tx, c, t, "fechado", { fechado_em: new Date(), motivo_fechamento: "encerrado_pelo_cliente" }, { motivo: "Encerrado pelo cliente, sem resolução" });
+        await notificarResponsavelOuFila(tx, t, "encerrado_pelo_cliente", autorId(c));
+        return (await saidaPara(tx, c))(await recarregar(tx, id));
+    });
+}
+
+/** POST /tickets/:id/reabrir. A rota ficou para quem já integrou: responde sempre 409. */
+export async function reabrirTicket(c, id) {
+    return await comConta(c.contaId, async (tx) => {
+        await carregarTicket(tx, c, id);
+        throw naoReabre();
     });
 }
 

@@ -59,17 +59,15 @@ test("aviso de atribuição: entrou e transferiu, com o nome de quem trocou", ()
   assert.equal(nomeCurto("Maria (Grupo Silva)"), "Maria");
 });
 
-test("resolver e reabrir geram aviso e mexem no resumo", () => {
+test("encerrar gera aviso, mexe no resumo e não tem volta", () => {
   const antes = pedir("pm", "GET", "/contatos/resumo").resolvidos_30d;
   const { id } = novo();
   assert.ok(pedir("pm", "POST", `/contatos/${id}/resolver`).resolvido_em);
   assert.equal(pedir("pm", "GET", "/contatos/resumo").resolvidos_30d, antes + 1);
   assert.throws(() => pedir("pm", "POST", `/contatos/${id}/resolver`), falha(409));
   assert.throws(() => pedir("pm", "POST", `/contatos/${id}/tramites`, { corpo: "Oi" }), falha(409));
-  assert.throws(() => pedir("cliente", "POST", `/contatos/${id}/reabrir`), falha(403));
-  const r = pedir("pm", "POST", `/contatos/${id}/reabrir`);
-  assert.deepEqual([r.status, r.resolvido_em], ["aguardando_time", null]);
-  assert.deepEqual(avisos(id), ["Paula M. entrou na conversa", "Atendimento encerrado", "Atendimento reaberto"]);
+  for (const quem of ["cliente", "pm"]) assert.throws(() => pedir(quem, "POST", `/contatos/${id}/reabrir`), falha(409));
+  assert.deepEqual(avisos(id), ["Paula M. entrou na conversa", "Atendimento encerrado"]);
 });
 
 test("pede_briefing: o briefing é obrigatório e vira a primeira mensagem", () => {

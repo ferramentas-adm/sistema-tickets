@@ -47,12 +47,13 @@ async function registrar(tx, alvo, dados, de) {
     return pendente ?? null;
 }
 
-/** Cliente ativo da empresa do chamado com este e-mail; quem abriu vem primeiro. */
+/** Quem pode responder por e-mail: o cliente que abriu ou, se o time ou a API abriu em nome da empresa, qualquer cliente ativo dela. */
 async function clienteDoEmail(tx, t, de) {
     const [u] = await tx `
-    select id from tickets.usuarios
-    where lower(email) = ${de} and perfil = 'cliente' and ativo and empresa_cliente_id = ${t.empresa_cliente_id}
-    order by (id = ${t.aberto_por_id}) desc nulls last limit 1`;
+    select u.id from tickets.usuarios u
+    where lower(u.email) = ${de} and u.perfil = 'cliente' and u.ativo and u.empresa_cliente_id = ${t.empresa_cliente_id}
+      and (u.id = ${t.aberto_por_id} or not exists (select 1 from tickets.usuarios ab where ab.id = ${t.aberto_por_id} and ab.perfil = 'cliente'))
+    limit 1`;
     return u ?? null;
 }
 
@@ -77,7 +78,7 @@ async function avisarFechado(tx, t, usuarioId, para) {
     await tx `
     insert into tickets.email_envios (id, conta_id, usuario_id, ticket_id, para, remetente_nome, assunto, corpo, para_cliente, conversa_id)
     values (${id}, ${t.conta_id}, ${usuarioId}, ${t.id}, ${para}, ${conta.nome}, ${`Chamado #${t.numero}: ${t.assunto}`},
-            ${`Chamado #${t.numero} encerrado\n\nRecebemos o seu e-mail, mas este chamado já está encerrado e a resposta não foi registrada. Para continuar, abra um novo chamado em ${urlTelas()}\n\n${conta.nome} · Suporte`},
+            ${`Chamado #${t.numero} encerrado\n\nRecebemos o seu e-mail, mas este chamado já está encerrado e a resposta não foi registrada. Para continuar, abra um novo contato em ${urlTelas()}\n\n${conta.nome} · Suporte`},
             true, coalesce(tickets.conversa_do_email(${t.id}, ${usuarioId}), ${id}::uuid))`;
 }
 
@@ -146,7 +147,7 @@ async function processar(entrada, alvo, dados, de) {
     const anexos = (await listarAnexos(entrada, dados)).filter((a) => !(a.embutido && a.tamanho < LOGO_BYTES));
     if (!texto && !anexos.length)
         return terminar(ignorado("sem_texto"));
-    const { aceitos, naoAceitos } = await guardarAnexos(antes.status === "fechado" ? [] : anexos, limite, `${alvo.conta_id}/${alvo.ticket_id}/email-${linha.id}`);
+    const { aceitos, naoAceitos } = await guardarAnexos(["resolvido", "fechado"].includes(antes.status) ? [] : anexos, limite, `${alvo.conta_id}/${alvo.ticket_id}/email-${linha.id}`);
     const { texto: limpo, mascarado } = mascararSegredos(texto.slice(0, 20_000));
     const corpo = [limpo || "Enviou anexos por e-mail.", naoAceitos.length && `Anexos não aceitos: ${naoAceitos.join(", ")}.`].filter(Boolean).join("\n\n");
 
@@ -162,7 +163,7 @@ async function processar(entrada, alvo, dados, de) {
             m = await responderPorEmail(tx, c, t, { corpo, mascarado });
         }
         catch (e) {
-            // Fechado, ou resolvido fora do prazo de reabertura. Nada foi gravado até aqui.
+            // Resolvido ou fechado: não reabre. Nada foi gravado até aqui.
             if (!(e instanceof ErroApi) || e.status !== 409)
                 throw e;
             await avisarFechado(tx, t, cliente.id, de);

@@ -82,3 +82,7 @@ O texto aceito vira mensagem pública do chamado (`origem: "email"`), com as mes
 > A confirmar: se o Resend **mantém o `Message-ID` próprio** enviado em `headers` (`<id@domínio>`) ou o troca pelo dele **não foi confirmado pela documentação**. A junção da conversa (`In-Reply-To` e `References`) depende disso: se ele trocar, a conversa continua agrupada pelo assunto fixo, mas a referência ao primeiro e-mail deixa de apontar para o `Message-ID` real.
 
 > A confirmar: o formato de `authentication.dmarc` (e de `headers`) na resposta da API de e-mail recebido do Resend, que a API lê para recusar remetente falso, é o que o código supõe. Também não foi conferido na documentação do provedor. Sem esse campo, a conferência de DMARC não recusa nada, e sobram o token e o remetente.
+
+## Alteração de 18/12/2026: nada reabre
+
+Decisão `docs/decisoes/0027-nada-reabre-sem-prioridade-e-cliente-ve-so-os-seus.md`. A resposta por e-mail a um chamado Resolvido **não reabre mais**: como no Fechado, nada é gravado no chamado e a pessoa recebe o e-mail que manda abrir um novo contato. Valem a regra e o motivo `chamado_fechado` para os dois status. Saem a política `reabertura.permitida`, o prazo de reabertura e o erro `prazo_reabertura_expirado` na API. A regra de quem pode responder por e-mail passa a ser: quem abriu o chamado ou, se o time ou a API abriu em nome da empresa, qualquer cliente ativo dela. Escalar continua começando um prazo novo; reabrir não existe mais.

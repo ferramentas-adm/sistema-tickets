@@ -21,6 +21,8 @@ Parte de `docs/api.md` (índice e convenções gerais).
     "responde": { "contatos": false, "chamados": true },
     "status": "offline",
     "modulos": ["chamados", "kanban", "papeis", "equipe", "status", "politicas", "conta", "avaliacoes", "auditoria", "chat", "chatbots", "inicio", "relatorios", "artigos", "distribuicao", "acesso", "cargos", "contatos", "clientes"],
+    "mensagem_ao_resolver": "Chamado finalizado. Obrigado por falar com a gente!",
+    "justificar_prazo_vencido": true,
     "usuario": { "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "empresa_cliente_id": null },
     "permissoes": { "abrir_chamado": true, "ver_notas_internas": true, "assumir": true, "escalar": true, "mudar_prioridade": true, "configurar": false, "reabrir_e_confirmar": false }
   }
@@ -35,7 +37,8 @@ Parte de `docs/api.md` (índice e convenções gerais).
   - `modulos`: módulos que o back-end já oferece. As telas escondem o que não está na lista. O módulo `acesso` (login autônomo: convites de equipe e de clientes, desvincular e transferência do Operador) entrou em 12/12/2026. O módulo `cargos` (cargos da equipe e carteira de clientes) entrou em 17/12/2026. O módulo `contatos` (rotas `/contatos`, veja a seção Contatos) entrou em 18/12/2026; as telas do time e do cliente só mostram Contatos quando ele está na lista. O módulo `clientes` (aba Clientes, rotas `/empresas-clientes/painel`, `/ficha`, `/informacoes`, `/checklist` e `/pm`) entrou em 18/12/2026 (decisão 0026); sem ele, o item Clientes some do menu do time. O objeto `permissoes` (`abrir_chamado` etc.) continua como antes.
   > A confirmar: a lista `MODULOS` (`servidor/rotas/fase1.js`) **não inclui `documentos`**. As telas de Meus documentos (menu do cliente, aba Documentos da ficha e Modelo de pastas) não dependem de módulo: o menu do cliente sempre mostra o item e as telas usam as chaves `documentos.*` e as `permissoes` devolvidas pela própria API de documentos. Não está decidido se o módulo deve entrar na lista, como `acesso` entrou.
   Com token da conta, `perfil` é `sistema` e `usuario` é `null`.
-  - `permissoes.configurar` é `true` para quem tem `admin.estrutura`.
+  - `mensagem_ao_resolver` e `justificar_prazo_vencido` (só para a equipe; o cliente não recebe, desde 18/12/2026): servem à caixa de solução. `mensagem_ao_resolver` é o texto que já vem escrito (política `geral.mensagem_finalizacao`). `justificar_prazo_vencido` diz se resolver com o prazo vencido pede justificativa (política `atendente.justificar_prazo_vencido`; veja `POST /tickets/{id}/resolver`).
+  - `permissoes.configurar` é `true` para quem tem `admin.estrutura`. `permissoes.mudar_prioridade` e `permissoes.reabrir_e_confirmar` continuam no objeto por compatibilidade, mas as telas não usam mais: chamado não tem prioridade nas telas e nada reabre (o cliente só confirma).
 - Erros: `401`.
 
 ### GET /categorias
@@ -102,7 +105,7 @@ Cada recurso tem: `GET /recurso` (lista, `{ "dados": [...] }`), `POST /recurso` 
 
 - Perfis: permissão `admin.estrutura` (e token da conta).
 - Requisição: `curl $BASE/configuracoes -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: `{ "dias_encerramento_auto": 5, "dias_reabertura": 7, "tamanho_max_anexo_mb": 20, "limite_requisicoes_min": 600, "mensagem_deflexao": null, "url_chamado_modelo": null, "bloquear_cnpj_irregular": false, "prorrogacao_visivel_cliente": true, "atualizado_em": "…" }`
+- Resposta `200`: `{ "dias_encerramento_auto": 5, "dias_reabertura": 7, "tamanho_max_anexo_mb": 20, "limite_requisicoes_min": 600, "mensagem_deflexao": null, "url_chamado_modelo": null, "bloquear_cnpj_irregular": false, "prorrogacao_visivel_cliente": true, "atualizado_em": "…" }`. `dias_reabertura` não reabre nada (nada reabre desde 18/12/2026): é o prazo em dias para o chamado Resolvido sem confirmação fechar sozinho. O nome da coluna ficou; as telas chamam de "Encerrar Resolvido sem confirmação após".
 - Erros: `403 sem_permissao`.
 
 ### PUT /configuracoes
@@ -177,6 +180,7 @@ Desde 18/12/2026 (decisão 0022) a conta tem só dois papéis: Dono (Operador) e
 - Limite: ninguém troca o próprio papel (`403`). Como só existe o papel Colaborador para atribuir (o Dono não se atribui por aqui), o `PATCH` com `papel_id` hoje só confirma o Colaborador. As regras antigas de "só concede o que o próprio papel tem" saíram junto com os papéis intermediários.
 - O `perfil` do usuário segue o papel, calculado pelo gatilho `usuarios_papel_padrao`: `gestor` só para o Dono; o resto é `atendente`. O `POST` grava sempre `atendente`.
 - Papel Dono (Operador, login próprio): não se atribui por aqui (`409 conflito`, "O papel de Operador só muda pela transferência."; use `POST /equipe/transferir-dono`). Desativar o Dono ou trocar o papel dele dá `409 dono_protegido`. Para tirar alguém da equipe com a regra de hierarquia, use `POST /equipe/{id}/desvincular`. Reativar (`ativo: true`) alguém que já entrou na equipe de outra empresa dá `409 equipe_em_outra_empresa`.
+- Desativar (`ativo: false`) uma pessoa ativa devolve o que estava aberto no nome dela, como `POST /equipe/{id}/desvincular` (desde 18/12/2026): chamados para a distribuição, contatos para a PM do cliente, troca de PM no histórico da empresa.
 - Requisição: `curl -X PATCH $BASE/admin/equipe/3b7e0000-0000-4000-8000-000000000003 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "ativo": false }'`
 - Resposta: `GET` `200` com `{ "dados": [{ "id": "…", "nome": "Ana Atendente", "email": "ana@exemplo.com", "perfil": "atendente", "papel_id": "…", "papel_nome": "Atendente", "ativo": true, "status": "online", "filas": ["…"], "cargos": [{ "id": "…", "nome": "Project Manager" }], "ultimo_acesso_em": "…", "chamados_abertos": 3, "chats_ativos": 1, "limite_chats": 3 }] }`. `POST` `201` e `PATCH` `200` devolvem o usuário nesse formato. `cargos` (desde 17/12/2026) é a lista de cargos da pessoa, vazia para quem ainda não tem; quem define é `PUT /equipe/{id}/cargos`.
 - Erros: `400 validacao` (e-mail, `papel_id` ou `filas` inválidos), `403 sem_permissao` (inclui os limites acima e trocar o próprio papel), `404`, `409 conflito` (desativar o próprio acesso; atribuir o papel Dono; e-mail ou `id_externo` já usado), `409 dono_protegido`, `409 equipe_em_outra_empresa`.
@@ -184,17 +188,34 @@ Desde 18/12/2026 (decisão 0022) a conta tem só dois papéis: Dono (Operador) e
 ### GET, PUT /admin/politicas, /admin/conta, /admin/chat-config, /admin/seguranca e /admin/inativos
 
 - Perfis: `admin.conta` para `politicas`, `conta` e `seguranca`; `admin.estrutura` para `chat-config` e `inativos`.
-- O GET devolve os valores padrão misturados com os gravados. O PUT aceita só chaves conhecidas, mescla com o que já existe e devolve o resultado. Tipo diferente do padrão dá `400 validacao` (com `campo`).
-- `politicas`: chaves como `cliente.pode_definir_prioridade`, `avaliacao.nps`, `reabertura.permitida`, `geral.remover_avaliacao_ao_reabrir`, `geral.anexo_max_mb`. Lista completa em `POLITICAS_PADRAO` (`rotas/fase1.js`).
+- O GET devolve os valores padrão misturados com os gravados. O PUT aceita só chaves conhecidas, junta com o que já existe **no banco** (desde 18/12/2026: quem salva a distribuição ao mesmo tempo não perde o que mudou) e devolve o resultado. A tela envia só as chaves que a pessoa mudou. Tipo diferente do padrão dá `400 validacao` (com `campo`).
+- `politicas`: chaves como `cliente.ver_prazo`, `cliente.pode_encerrar`, `avaliacao.nps`, `avaliacao.dias_para_responder`, `atendente.justificar_prazo_vencido`, `email.notificar_resposta`. Lista completa em `POLITICAS_PADRAO` (`rotas/fase1.js`). Chave que não está na lista é ignorada. Saíram em 18/12/2026, por decisão do usuário: `cliente.pode_definir_prioridade`, `cliente.exigir_categoria`, `cliente.membros_veem_chamados_da_empresa`, `reabertura.permitida`, `reabertura.dias`, `geral.remover_avaliacao_ao_reabrir`, `geral.mascarar_senhas`, `geral.anexo_max_mb`, `atendente.ve_todas_filas`, `atendente.pode_encerrar_chamado`, `atendente.aprovacao_gestor_para_encerrar`, `atendente.cronometro` e as de chamados por e-mail (`email.criar_chamado_de_novos_remetentes`, `email.apenas_clientes_cadastrados`, `email.confirmacao_ao_criar`, `email.reabrir_fechado_com_resposta`, `email.usar_copias`, `email.ocultar_copias`, `email.notificar_reaberto`).
 - `conta`: `nome`, `responsavel`, `email`, `telefone`, `site`, `segmento`, `colaboradores`, `idioma`, `fuso` (fuso IANA, como `America/Sao_Paulo`; fuso inválido dá `400` no campo `fuso`), `formato_data`, `marca_cor` (`#RRGGBB`), `marca_logo_url`. O PUT também atualiza nome, marca e fuso da própria conta.
 - `chat-config`: aparência, horário, limite de chats por atendente e motivos de pausa do chat. Desde a fase 2 o PUT valida `chatbot_id` (uuid de um chatbot da conta, ou `null`), `horario_inicio` e `horario_fim` (`HH:MM`), `limite_chats_por_atendente` (inteiro de 1 a 20) e `dias` (inteiros de 0, domingo, a 6, sábado). O chat usa esses valores (seção "Chat ao vivo e chatbots").
 - `seguranca`: `sessao_minutos`, `exigir_2fa_admin`, `bloquear_apos_tentativas`.
 - `inativos`: `ativo`, `aguardando_cliente_dias` (grava `dias_encerramento_auto`) e `resolvido_dias` (grava `dias_reabertura`); inteiros positivos.
-- Requisição: `curl -X PUT $BASE/admin/politicas -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "reabertura.permitida": false }'`
-- Resposta `200`: `{ "cliente.pode_definir_prioridade": false, "reabertura.permitida": false, "…": "…" }`
+- Requisição: `curl -X PUT $BASE/admin/politicas -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "cliente.pode_encerrar": true }'`
+- Resposta `200`: `{ "cliente.pode_encerrar": true, "cliente.ver_prazo": true, "…": "…" }`
 - Erros: `400 validacao`, `403 sem_permissao`.
 
-> Atenção: hoje a API **aplica** só estas políticas: `cliente.pode_definir_prioridade`, `reabertura.permitida`, `geral.remover_avaliacao_ao_reabrir` e `avaliacao.chamado_ao_finalizar` e as chaves da distribuição automática (`geral.atribuicao_automatica` e `distribuicao.*`, editadas em Administração › Distribuição). As outras são só salvas. `seguranca` também é só salva (por exemplo, `sessao_minutos` não muda a duração da sessão, que continua 60 minutos).
+> Atenção: desde 18/12/2026 a API **aplica** todas as chaves de `politicas`, uma a uma:
+>
+> | Chave (padrão) | O que faz |
+> | --- | --- |
+> | `cliente.ver_prazo` (ligada) | Desligada, o cliente não vê a previsão de retorno: `sla.vence_em` vem `null` no chamado, na abertura e nos e-mails, e a prorrogação some do detalhe e não gera aviso |
+> | `cliente.ver_historico_status` (ligada) | Liga o campo `historico_status` no detalhe do chamado do cliente |
+> | `cliente.pode_encerrar` (desligada) | Libera `POST /tickets/{id}/encerrar` e o campo `pode_encerrar` |
+> | `avaliacao.chamado_ao_finalizar` (ligada) | Desligada, `POST /tickets/{id}/avaliar` responde `409 desativado` |
+> | `avaliacao.nps` (ligada) | Desligada, a pergunta de 0 a 10 some da tela e o `nps` enviado é guardado como `null` |
+> | `avaliacao.dias_para_responder` (7; 0 é sem limite) | Passado o prazo, `avaliar` responde `409 transicao_invalida` ("O prazo para avaliar este chamado acabou.") |
+> | `avaliacao.chat_ao_finalizar` (ligada) e `atendente.pode_transferir_chat` (ligada) | Valem para o chat (veja a seção Chat) |
+> | `atendente.justificar_prazo_vencido` (ligada) | Exige `justificativa` ao resolver com o prazo vencido; vira nota interna. Não vale para o token da conta |
+> | `atendente.email_ao_ser_atribuido` (ligada) | Desligada, quem recebe um chamado não ganha e-mail (o aviso no sino continua). Aplicada no banco (`enfileirar_email`) |
+> | `email.notificar_criacao`, `email.notificar_resposta`, `email.notificar_status`, `email.notificar_resolvido` (ligadas) | Desligada, o cliente não recebe o e-mail daquele tipo (o aviso no sino continua). `notificar_criacao` vale só para o chamado que o time abriu: a confirmação de quem abriu sai sempre. `notificar_status` cobre aguardando resposta, lembrete, prazo alterado e encerrado. Aplicadas no banco |
+> | `geral.mensagem_finalizacao` | O texto que já vem escrito na caixa de solução (`mensagem_ao_resolver` em `GET /me`) |
+> | `geral.atribuicao_automatica` e `distribuicao.*` | Distribuição automática, editada em Administração › Distribuição |
+>
+> Chave nova que a conta nunca salvou vale como o padrão da tabela. `seguranca` e `chat-config` continuam sendo só salvos (por exemplo, `sessao_minutos` não muda a duração da sessão, que continua 60 minutos). `seguranca` também é só salva (por exemplo, `sessao_minutos` não muda a duração da sessão, que continua 60 minutos).
 
 ### GET, PUT /admin/distribuicao e POST /admin/distribuicao/executar
 
@@ -222,6 +243,7 @@ Desde 18/12/2026 (decisão 0022) a conta tem só dois papéis: Dono (Operador) e
   - `menos_ocupado`: recebe quem tem menos chamados abertos; empate segue o rodízio.
   - O "último recebido" vem do último evento `responsavel` em que a pessoa foi a nova responsável (atribuição automática ou manual). Desde 18/12/2026 o evento da atribuição automática grava a hora real da atribuição (`clock_timestamp()`), não a hora em que a transação começou: com chamados abertos ao mesmo tempo, a vez do rodízio da carteira saía trocada e dois chamados seguidos caíam na mesma pessoa.
 - Quando roda: ao abrir chamado (`POST /tickets`, pela tela ou pela API), ao abrir chamado a partir do chat sem atendente definido, ao escalar (se `ao_escalar`) e em `POST /admin/distribuicao/executar`. Só vale para chamado aberto e sem responsável. A API usa um bloqueio por conta (advisory lock; era por fila até 16/12/2026) para dois chamados simultâneos não caírem na mesma vez do rodízio. A distribuição não muda o status do chamado.
+- **Devolução** (desde 18/12/2026, `servidor/redistribuir.js`): quando alguém sai da equipe (desativar, desvincular, anonimizar ou sincronizar como inativo/cliente) ou perde o cargo Encarregado, os chamados abertos dele ficam sem responsável e passam de novo por esta distribuição (gatilho `saida`, evento `responsavel` com o motivo "Saiu da equipe" ou "Deixou o cargo Encarregado"). Sem ninguém para receber, os membros da fila são avisados (`chamado_aberto`). Os contatos vão para a PM do cliente (veja Cargos e carteira).
 - Evento gravado: `responsavel`, sem autor (aparece como "sistema"), com `de` vazio, `para` = id do escolhido e `dados` = `{ "automatico": true, "regra": "carteira", "modo": "rodizio", "gatilho": "abertura", "motivo": "Distribuição automática" }`. `regra` é `carteira` ou `fila` (eventos gravados antes de 17/12/2026 podem ter `pm_da_carteira` ou `pm`). `gatilho` é `abertura`, `escalacao` ou `manual` (botão "Distribuir agora"). O escolhido recebe a notificação `atribuido`.
 - Onde fica: em `configuracoes_conta.politicas`, nas chaves `geral.atribuicao_automatica` (modo), `distribuicao.somente_online`, `distribuicao.limite_por_atendente` e `distribuicao.ao_escalar`. Padrões em `POLITICAS_PADRAO` (`rotas/fase1.js`). Sem migration.
 
@@ -232,6 +254,7 @@ Desde 18/12/2026 (decisão 0022) a conta tem só dois papéis: Dono (Operador) e
   ```json
   {
     "config": { "modo": "rodizio", "somente_online": true, "limite_por_atendente": 10, "ao_escalar": true },
+    "pela_carteira": true,
     "filas": [{
       "id": "…", "nome": "Básico", "nivel": "N1", "sem_responsavel": 2,
       "proximo": { "id": "…", "nome": "Ana Atendente" },
@@ -241,6 +264,7 @@ Desde 18/12/2026 (decisão 0022) a conta tem só dois papéis: Dono (Operador) e
   }
   ```
 - Só filas ativas, ordenadas por nível e nome. `proximo` é `null` quando a distribuição está desligada ou ninguém pode receber. `pode_receber` é falso para quem não passa em `somente_online` ou `limite_por_atendente`, ou para quem não tem cargo de chamados (`atende_chamados` falso: o painel lista a pessoa, mas ela não recebe). `sem_responsavel` conta os chamados abertos da fila sem responsável.
+- `pela_carteira` (desde 18/12/2026): `true` quando alguém que responde chamados (Encarregado) está em alguma carteira. Então há quem receba mesmo com o modo `desativada`, e "Distribuir agora" fica liberado (sem isso, `POST /admin/distribuicao/executar` responde `409 distribuicao_desativada`). A tela usa o campo para explicar que, com a distribuição da fila desligada, o chamado vai só para o Encarregado da carteira.
 - O painel mostra só os membros das filas: a carteira dos clientes não aparece nele, e `proximo` não considera a regra `carteira`.
 
 > Divergência do planejado: o painel da distribuição ainda descreve só a fila. A regra da carteira (regra `carteira`) não tem tela própria nem aparece em `GET /admin/distribuicao`.
@@ -267,7 +291,8 @@ Desde 18/12/2026 (decisão 0022) a conta tem só dois papéis: Dono (Operador) e
 - Corpo: `nota` (inteiro de 1 a 5, obrigatório), `nps` (inteiro de 0 a 10, opcional), `comentario` (até 2000 caracteres, opcional).
 - Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/avaliar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "nota": 5, "nps": 9, "comentario": "Atendimento rápido." }'`
 - Resposta `201`: `{ "id": "…", "nota": 5, "nps": 9, "comentario": "Atendimento rápido.", "criado_em": "…" }`. É uma avaliação por chamado: enviar de novo substitui a anterior. O atendente avaliado é o responsável atual do chamado.
-- Erros: `400 validacao`, `403 sem_permissao` (não é cliente), `404`, `409 transicao_invalida` (só Resolvido ou Fechado), `409 desativado` (política `avaliacao.chamado_ao_finalizar` desligada).
+- Regras (desde 18/12/2026): a tela só oferece a nota quando `avaliacao.pode` do detalhe é verdadeiro. Com `avaliacao.nps` desligada, o `nps` enviado não é guardado. Passados os `avaliacao.dias_para_responder` dias, a API recusa.
+- Erros: `400 validacao`, `403 sem_permissao` (não é cliente), `404`, `409 transicao_invalida` (só Resolvido ou Fechado, ou o prazo para avaliar acabou), `409 desativado` (política `avaliacao.chamado_ao_finalizar` desligada).
 
 ### GET /tickets/{id}/avaliacao
 
@@ -297,8 +322,9 @@ Desde 18/12/2026 (decisão 0022) a conta tem só dois papéis: Dono (Operador) e
 ### GET /admin/log-acessos
 
 - Perfis: permissão `admin.logs`.
-- Requisição: `curl $BASE/admin/log-acessos -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: `{ "dados": [{ "id": "…", "usuario_nome": "Ana Atendente", "perfil": "atendente", "acao": "Login (SSO)", "ip": "203.0.113.10", "dispositivo": "Mozilla/5.0", "criado_em": "…", "sucesso": true }] }`. Últimos 300 acessos. Valores ausentes viram "—". Além de `Login (SSO)`, o login próprio grava `Login`, `Login (convite aceito)`, `Login (convite de cliente aceito)`, `Troca de empresa` e `Tentativa recusada (… usuário desativado)`. O IP vem do cabeçalho interno `x-ip-cliente` (veja `docs/arquitetura.md`).
+- Parâmetro (opcional, desde 18/12/2026): `usuario_id` (uuid) limita aos acessos de uma pessoa; id inválido dá `400 validacao`. Pelo id, porque há nomes iguais.
+- Requisição: `curl "$BASE/admin/log-acessos?usuario_id=3b7e0000-0000-4000-8000-000000000003" -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "dados": [{ "id": "…", "usuario_id": "…", "usuario_nome": "Ana Atendente", "perfil": "atendente", "acao": "Login (SSO)", "ip": "203.0.113.10", "dispositivo": "Mozilla/5.0", "criado_em": "…", "sucesso": true }] }`. Últimos 300 acessos. Valores ausentes viram "—". Além de `Login (SSO)`, o login próprio grava `Login`, `Login (convite aceito)`, `Login (convite de cliente aceito)`, `Troca de empresa` e `Tentativa recusada (… usuário desativado)`. O IP vem do cabeçalho interno `x-ip-cliente` (veja `docs/arquitetura.md`).
 - Erros: `403 sem_permissao`.
 
 ### GET /admin/auditoria

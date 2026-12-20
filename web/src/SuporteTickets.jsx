@@ -32,6 +32,7 @@ import { ConsoleChat, HistoricoChat, WidgetChat } from "./sistema/Chat";
 import { Clientes } from "./sistema/Clientes";
 import { Contatos } from "./sistema/Contatos";
 import { FichaEmpresaCliente } from "./sistema/FichaEmpresa";
+import { PastasClientes } from "./sistema/PastasClientes";
 import { Inicio } from "./sistema/Painel";
 import { Relatorios } from "./sistema/Relatorios";
 import { Artigos } from "./sistema/Satisfacao";
@@ -118,6 +119,7 @@ function TelasTime() {
         case "admin": return <Administracao secao={tela.secao ?? ""}/>;
         // Ficha da empresa cliente (Clientes › ficha completa e Administração › Acessos de clientes): dados da Receita e edição.
         case "empresa-cliente": return so("clientes.ver", <FichaEmpresaCliente key={tela.id} id={tela.id}/>);
+        case "pastas-clientes": return so("clientes.ver", <PastasClientes key={tela.id} inicial={{ id: tela.id, nome: tela.empresa }}/>);
         // Telas antigas que viraram seção da Administração.
         case "chatbots": return <Administracao secao="chatbots"/>;
         case "chat-equipe": return <Administracao secao="chat-equipe"/>;

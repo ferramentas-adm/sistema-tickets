@@ -4,6 +4,8 @@
 import { naoEncontrado, transicaoInvalida } from "../../compartilhado/http.js";
 import { comConta } from "../db.js";
 import { exigirPerm, protegerOperador } from "../permissoes.js";
+import { mandarBoasVindas } from "../pmDaEmpresa.js";
+import { tirarDaEquipe } from "../redistribuir.js";
 
 /** GET /usuarios/{id}/exportacao — tudo o que o sistema guarda sobre o usuário. */
 export async function exportarUsuario(c, id) {
@@ -78,7 +80,7 @@ export async function exportarUsuario(c, id) {
 /** POST /usuarios/{id}/anonimizar — troca nome, e-mail e id externo, e desativa o usuário. */
 export async function anonimizarUsuario(c, id) {
     exigirPerm(c, "admin.equipe");
-    return await comConta(c.contaId, async (tx) => {
+    const { mensagens, ...corpo } = await comConta(c.contaId, async (tx) => {
         const [u] = await tx `select id, id_externo, email from tickets.usuarios where id = ${id} for update`;
         if (!u)
             throw naoEncontrado("Usuário não encontrado.");
@@ -88,12 +90,12 @@ export async function anonimizarUsuario(c, id) {
 
         const curto = id.slice(0, 8);
         const email = `anonimizado+${curto}@anonimizado.invalid`;
-        const [r] = await tx `
+        const { resultado: [r], mensagens } = await tirarDaEquipe(tx, c, id, () => tx `
       update tickets.usuarios set
         nome = ${`Usuário anonimizado ${curto}`}, email = ${email}, id_externo = ${`anonimizado-${id}`},
         ativo = false, telefone = null, cargo_na_empresa = null
       where id = ${id}
-      returning id, nome, email, ativo`;
+      returning id, nome, email, ativo`);
         // O contato da empresa cliente pode ser esta pessoa.
         await tx `update tickets.empresas_clientes set responsavel_nome = null, responsavel_email = null, responsavel_telefone = null
       where lower(responsavel_email) = lower(${u.email})`;
@@ -102,9 +104,11 @@ export async function anonimizarUsuario(c, id) {
         // Registro de quem pediu (sem dados pessoais).
         console.log("lgpd_anonimizacao", JSON.stringify({ conta: c.contaId, usuario: id, por: c.usuario?.id ?? "sistema" }));
         return {
-            ...r,
+            ...r, mensagens,
             observacao: "Nome, e-mail e id externo foram trocados e o usuário foi desativado. O texto das mensagens não é alterado.",
         };
     });
+    await mandarBoasVindas(mensagens);
+    return corpo;
 }
 

@@ -21,7 +21,6 @@ export function AbrirChamado({ categoriaInicial, empresaInicial }) {
     const cats = useCarregar(() => api.get("/categorias"), []);
     const empresas = useCarregar(async () => (time ? (await api.get("/empresas-clientes")).dados : []), [time]);
     const [empresaId, setEmpresaId] = useState(empresaInicial ?? "");
-    const [prioridade, setPrioridade] = useState("normal");
     const [passo, setPasso] = useState(categoriaInicial ? 2 : 1);
     const [categoriaId, setCategoriaId] = useState(categoriaInicial ?? "");
     const [assunto, setAssunto] = useState("");
@@ -57,7 +56,7 @@ export function AbrirChamado({ categoriaInicial, empresaInicial }) {
         try {
             const t = await api.post("/tickets", {
                 categoria_id: categoriaId, assunto, descricao, campos_extras: extras,
-                ...(time ? { empresa_cliente_id: empresaId, prioridade } : {}),
+                ...(time ? { empresa_cliente_id: empresaId } : {}),
             });
             if (arquivos.length) {
                 try {
@@ -166,10 +165,6 @@ export function AbrirChamado({ categoriaInicial, empresaInicial }) {
               <label className="campo"><span>Empresa do cliente *</span>
                 <select value={empresaId} required onChange={(e) => setEmpresaId(e.target.value)}>
                   <option value="">Escolha…</option>{empresas.dados?.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}
-                </select></label>
-              <label className="campo"><span>Prioridade</span>
-                <select value={prioridade} onChange={(e) => setPrioridade(e.target.value)}>
-                  <option value="baixa">Baixa</option><option value="normal">Normal</option><option value="alta">Alta</option><option value="urgente">Urgente</option>
                 </select></label>
             </div>)}
           {(categoria?.campos_extras_schema ?? []).map((c) => (<label key={c.chave} className="campo">

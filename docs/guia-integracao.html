@@ -435,10 +435,11 @@ export function Layout({ children }) {
   <tr><td>Prorrogar o prazo (com justificativa)</td><td>—</td><td>Só o responsável pelo chamado ou o Operador</td><td><code>POST /tickets/{id}/prorrogar</code></td></tr>
   <tr><td>Resolver</td><td>—</td><td>Sim</td><td><code>POST /tickets/{id}/resolver</code></td></tr>
   <tr><td>Confirmar solução (fecha)</td><td>Sim</td><td>—</td><td><code>POST /tickets/{id}/confirmar</code></td></tr>
-  <tr><td>Reabrir</td><td>Sim</td><td>—</td><td><code>POST /tickets/{id}/reabrir</code></td></tr>
+  <tr><td>Encerrar o próprio chamado aberto (só com a política <code>cliente.pode_encerrar</code>)</td><td>Sim</td><td>—</td><td><code>POST /tickets/{id}/encerrar</code></td></tr>
+  <tr><td>Reabrir</td><td colspan="2">Ninguém. Nada reabre desde 18/12/2026</td><td><code>POST /tickets/{id}/reabrir</code> responde sempre <code>409 reabertura_desativada</code></td></tr>
   <tr><td>Encerrar manualmente</td><td>—</td><td>Com <code>chamados.encerrar</code></td><td><code>PATCH</code> com <code>status: fechado</code></td></tr>
 </table>
-<p>Chamados resolvidos e sem resposta do cliente fecham sozinhos depois de <code>dias_encerramento_auto</code>; a reabertura vale até <code>dias_reabertura</code> (seção 17).</p>
+<p>Chamados resolvidos e sem resposta do cliente fecham sozinhos depois de <code>dias_encerramento_auto</code>; o chamado Resolvido sem confirmação fecha sozinho depois de <code>dias_reabertura</code> dias (seção 17). Nada reabre: se o problema continua, o cliente abre um novo contato.</p>
 
 <div class="rota"><h4><span class="m POST">POST</span>/tickets</h4>
 <p class="q"><b>Quem:</b> cliente, atendente, gestor, token da conta.</p>
@@ -447,7 +448,7 @@ export function Layout({ children }) {
   <tr><td><code>categoria_id</code></td><td>Não</td><td>Categoria ativa. Se vier, define nível, fila e prazo. Sem ela, o chamado nasce no nível Básico e quem cuida do cliente faz a triagem (opcional desde 17/12/2026)</td></tr>
   <tr><td><code>assunto</code></td><td>Sim</td><td>5 a 150 caracteres</td></tr>
   <tr><td><code>descricao</code></td><td>Sim</td><td>10 a 20.000 caracteres</td></tr>
-  <tr><td><code>prioridade</code></td><td>Não</td><td><code>baixa</code>, <code>normal</code> (padrão), <code>alta</code>, <code>urgente</code>. Do cliente, só vale se a política permitir</td></tr>
+  <tr><td><code>prioridade</code></td><td>Não</td><td><code>baixa</code>, <code>normal</code> (padrão), <code>alta</code>, <code>urgente</code>. Para o cliente é ignorada e vale <code>normal</code>. As telas do produto não usam prioridade de chamado</td></tr>
   <tr><td><code>campos_extras</code></td><td>Não</td><td>Objeto com as chaves de <code>campos_extras_schema</code> da categoria</td></tr>
   <tr><td><code>empresa_cliente_id</code></td><td>Só time</td><td>O cliente usa a própria empresa</td></tr>
   <tr><td><code>expectativa_cliente_em</code></td><td>Não</td><td>Data <code>AAAA-MM-DD</code> para a qual o cliente precisa da entrega: de hoje até 1 ano, no fuso da conta. Não muda o prazo. Fora disso, <code>400 validacao</code> no campo <code>expectativa_cliente_em</code> (desde 17/12/2026)</td></tr>
@@ -458,7 +459,7 @@ export function Layout({ children }) {
 <div class="aviso">As telas do produto exigem <b>no mínimo 200 caracteres</b> na descrição e, para o cliente, <b>pelo menos uma foto ou vídeo</b>. A API ainda aceita a partir de 10 caracteres e sem anexo. Se você fizer telas próprias, aplique as mesmas regras.</div></div>
 
 <div class="rota"><h4><span class="m GET">GET</span>/tickets</h4>
-<p class="q"><b>Quem:</b> cliente (só os da própria empresa), atendente com cargo de chamados (Encarregado: todos os da conta, sem depender de carteira ou fila, desde 18/12/2026), atendente sem o cargo (os atribuídos a ele e os sem responsável das suas filas e das empresas da sua carteira), gestor e token da conta (todos).</p>
+<p class="q"><b>Quem:</b> cliente (só os que ele abriu e os que o time ou a API abriram em nome da empresa dele; o chamado de um colega não aparece), atendente com cargo de chamados (Encarregado: todos os da conta, sem depender de carteira ou fila, desde 18/12/2026), atendente sem o cargo (os atribuídos a ele e os sem responsável das suas filas e das empresas da sua carteira), gestor e token da conta (todos).</p>
 <p><b>Filtros (opcionais):</b> <code>status</code>, <code>nivel</code>, <code>prioridade</code>, <code>sla</code> (<code>no_prazo</code>, <code>alerta</code>, <code>vencido</code>), <code>fila_id</code>, <code>responsavel_id</code>, <code>empresa_cliente_id</code>, <code>numero</code> (número exato; aceita <code>123</code> ou <code>#123</code>; inválido dá <code>400</code> no campo <code>numero</code>), <code>cliente_id_externo</code> (código, na sua plataforma, de quem abriu), <code>empresa_id_externo</code> (código da empresa na sua plataforma), <code>categoria_id</code>, <code>situacao</code> (<code>abertos</code> ou <code>fechados</code>), <code>criado_de</code>, <code>criado_ate</code>, <code>expectativa_de</code> e <code>expectativa_ate</code> (datas <code>AAAA-MM-DD</code>, sobre <code>expectativa_cliente_em</code>), <code>busca</code> (assunto ou número, com ou sem <code>#</code>), <code>ordenar</code> (<code>sla_vence_em</code> padrão, <code>criado_em</code>, <code>atualizado_em</code>, <code>numero</code>, <code>prioridade</code>, <code>cliente</code> (nome de quem abriu), <code>assunto</code>, <code>responsavel</code>, <code>expectativa_cliente_em</code>; <code>-</code> inverte), <code>pagina</code>, <code>por_pagina</code>.</p>
 <pre><code>curl "$BASE/tickets?situacao=abertos&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"
 200 { "dados": [ &lt;objeto chamado&gt; ], "pagina": 1, "por_pagina": 25, "total": 1 }
@@ -466,17 +467,18 @@ export function Layout({ children }) {
 # achar um chamado pelo número ou pelos códigos da sua plataforma (do servidor, com o token da conta)
 curl "$BASE/tickets?numero=123" -H "Authorization: Bearer $TOKEN_DA_CONTA"
 curl "$BASE/tickets?cliente_id_externo=u-100&amp;situacao=abertos" -H "Authorization: Bearer $TOKEN_DA_CONTA"</code></pre>
-<p>Os filtros respeitam a visibilidade: um cliente só acha os chamados da própria empresa.</p></div>
+<p>Os filtros respeitam a visibilidade: um cliente só acha os chamados que ele abriu e os que o time ou a API abriram em nome da empresa dele.</p></div>
 
 <div class="rota"><h4><span class="m GET">GET</span>/tickets/{id}</h4>
-<p class="q"><b>Quem:</b> quem vê o chamado (senão <code>404</code>).</p>
+<p class="q"><b>Quem:</b> quem vê o chamado (senão <code>404</code>; o cliente não vê o chamado de um colega).</p>
+<p>Só para o cliente (desde 18/12/2026): <code>avaliacao</code> (<code>{ pode, nps }</code>: se a tela deve oferecer a nota e a pergunta de 0 a 10), <code>pode_encerrar</code> e, com a política ligada, <code>historico_status</code> (de, para e quando; sem autor nem motivo). Com <code>cliente.ver_prazo</code> desligada, <code>sla.vence_em</code> vem <code>null</code>.</p>
 <p>Objeto chamado mais <code>mensagens</code> (<code>id</code>, <code>tipo</code> <code>publica</code>/<code>nota_interna</code>, <code>corpo</code>, <code>autor_nome</code>, <code>autor_perfil</code>, <code>origem</code> (<code>tela</code>, <code>api</code> ou <code>email</code>), <code>criado_em</code>; o time recebe também <code>autor_cargos</code>), <code>anexos</code>, <code>prorrogacoes</code> (<code>vence_antes_em</code>, <code>vence_depois_em</code>, <code>justificativa</code>, <code>autor_nome</code>, <code>criado_em</code>; o cliente só as recebe se a conta deixar, em <code>prorrogacao_visivel_cliente</code>) e, só para o time, <code>eventos</code> (histórico), <code>responsavel.cargos</code>, <code>pode_responder</code> (quem consulta tem cargo de chamados), <code>pode_designar</code> (quem consulta pode escolher o responsável: gestor, token da conta ou atendente com cargo de chamados) e <code>designaveis</code> (as pessoas com cargo de chamados, as da carteira da empresa primeiro; substitui o antigo <code>carteira</code>). O cliente nunca recebe notas internas, nem os anexos delas, nem esses campos.</p></div>
 
 <div class="rota"><h4><span class="m PATCH">PATCH</span>/tickets/{id}</h4>
 <p class="q"><b>Quem:</b> atendente, gestor, token da conta. <b>Corpo</b> (opcional, combinável):</p>
 <ul>
   <li><code>status</code>: <code>em_atendimento</code> (de Novo), <code>aguardando_cliente</code> (de Em atendimento; pausa o prazo) ou <code>fechado</code> (exige <code>motivo</code> e a permissão <code>chamados.encerrar</code>).</li>
-  <li><code>nivel</code>: escala (exige <code>motivo</code>). <code>prioridade</code>: só ordena a fila, não muda o prazo.</li>
+  <li><code>nivel</code>: escala (exige <code>motivo</code>). <code>prioridade</code>: só para integrações (as telas não usam), não muda o prazo.</li>
   <li><code>responsavel_id</code>: alguém ativo da equipe com cargo de chamados (Encarregado), ou <code>null</code>; quem não tem o cargo recebe <code>400</code>. O atendente com o cargo atribui em qualquer chamado aberto que vê (desde 18/12/2026, a fila e a carteira não limitam). O Operador (perfil <code>gestor</code>) e o token da conta atribuem a qualquer pessoa com o cargo. O atendente sem cargo de chamados recebe <code>403</code> em qualquer <code>PATCH</code>, e mudar o status para Em atendimento ou Aguardando cliente exige o cargo de qualquer perfil (exceto o token da conta).</li>
 </ul>
 <p><b>Resposta:</b> objeto chamado. <b>Erros:</b> <code>400</code>, <code>403</code>, <code>409 transicao_invalida</code>.</p></div>
@@ -502,21 +504,25 @@ curl "$BASE/tickets?cliente_id_externo=u-100&amp;situacao=abertos" -H "Authoriza
 <p>Resposta do cliente em "aguardando cliente" volta o chamado para Em atendimento e retoma o prazo.</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/resolver</h4>
-<p class="q"><b>Quem:</b> time com cargo de chamados. <b>Corpo:</b> <code>mensagem</code>* (a solução, vai ao cliente). Só de Em atendimento.</p></div>
+<p class="q"><b>Quem:</b> time com cargo de chamados. <b>Corpo:</b> <code>mensagem</code>* (a solução, vai ao cliente) e <code>justificativa</code> (até 1.000; só a equipe vê). Só de Em atendimento.</p>
+<p>Com o prazo vencido e a política <code>atendente.justificar_prazo_vencido</code> ligada (padrão), a pessoa da equipe precisa mandar <code>justificativa</code>: <code>400 validacao</code> no campo <code>justificativa</code> sem ela. O texto vira uma nota interna. O token da conta não precisa.</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/confirmar</h4>
 <p class="q"><b>Quem:</b> cliente. Só de Resolvido. Fecha com <code>motivo_fechamento: "confirmado_pelo_cliente"</code>.</p></div>
 
+<div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/encerrar</h4>
+<p class="q"><b>Quem:</b> cliente. Sem corpo. Só de chamado aberto (Novo, Em atendimento ou Aguardando cliente). Fecha com <code>motivo_fechamento: "encerrado_pelo_cliente"</code> e avisa o responsável (ou a fila).</p>
+<p>Política <code>cliente.pode_encerrar</code> (padrão desligada). <b>Erros:</b> <code>403</code> (não é cliente), <code>404</code>, <code>409 desativado</code>, <code>409 transicao_invalida</code>.</p></div>
+
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/reabrir</h4>
-<p class="q"><b>Quem:</b> cliente. <b>Corpo:</b> <code>motivo</code>* (1 a 5.000). Só de Resolvido, dentro do prazo de reabertura.</p>
-<p><b>Erros:</b> <code>409 reabertura_desativada</code>, <code>409 prazo_reabertura_expirado</code>.</p></div>
+<p class="q"><b>Quem:</b> mantida só para quem já integrou. Sem corpo. Desde 18/12/2026 nada reabre: responde sempre <code>409 reabertura_desativada</code> ("Um atendimento encerrado não reabre. Abra um novo contato."). O mesmo vale para <code>POST /contatos/{id}/reabrir</code>.</p></div>
 
 <h3>Resposta do cliente por e-mail</h3>
 <p>Desde 17/12/2026, o cliente pode responder o e-mail de aviso do chamado e a resposta vira uma mensagem pública (<code>origem: "email"</code>). Vem <b>desligada</b>: o administrador do sistema liga com um domínio de entrada e um provedor de e-mail (Resend). Desligada, os e-mails saem sem endereço de resposta.</p>
 <ul>
   <li><b>Assunto dos e-mails:</b> todo e-mail do chamado tem o assunto <code>Chamado #&lt;número&gt;: &lt;assunto do chamado&gt;</code>. Antes, o assunto trazia o tipo do aviso (por exemplo "aberto"); esse título agora é a primeira linha do corpo. Quem filtra e-mails do sistema pelo assunto precisa ajustar a regra.</li>
-  <li><b>Quem pode responder:</b> um cliente ativo da <b>mesma empresa</b> do chamado, não só quem o abriu. Outros remetentes são recusados.</li>
-  <li><b>O que acontece:</b> só o texto novo vira mensagem (sem a conversa citada e sem a assinatura), com senhas e chaves mascaradas. Em "Aguardando cliente", o chamado volta a Em atendimento e o prazo retoma. Um chamado Resolvido, dentro do prazo de reabertura e com a reabertura permitida, é reaberto. <b>Chamado Fechado não reabre</b>: nada é gravado e a pessoa recebe um e-mail com o link para abrir outro. Os anexos seguem as regras e os limites dos anexos da tela.</li>
+  <li><b>Quem pode responder:</b> um cliente ativo que tem acesso ao chamado: quem o abriu ou, se o time ou a API abriu em nome da empresa, qualquer cliente ativo dela. Outros remetentes são recusados.</li>
+  <li><b>O que acontece:</b> só o texto novo vira mensagem (sem a conversa citada e sem a assinatura), com senhas e chaves mascaradas. Em "Aguardando cliente", o chamado volta a Em atendimento e o prazo retoma. <b>Chamado Resolvido ou Fechado não reabre</b> (desde 18/12/2026): nada é gravado e a pessoa recebe um e-mail com o link para abrir um novo contato. Os anexos seguem as regras e os limites dos anexos da tela.</li>
 </ul>
 
 <div class="rota"><h4><span class="m POST">POST</span>/webhooks/email</h4>
@@ -785,7 +791,7 @@ POST   /documentos/modelo/pastas/{id}/arquivar                   tira a pasta (e
 <div class="rota"><h4><span class="m PUT">PUT</span>/empresas-clientes/{id}/pm</h4>
 <p class="q"><b>Quem:</b> só o Operador e o token da conta. <b>Corpo:</b> <code>usuario_id</code>* (a nova PM, ativa e com o cargo Project Manager, ou <code>null</code> para tirar). Troca só a PM; o resto da carteira continua.</p>
 <pre><code>200 { …linha do painel, com "pm": { "id", "nome" } }</code></pre>
-<p>Na primeira vez que a empresa tem PM e alguém do cliente com acesso, o cliente recebe "Sua PM é ..." no sino e por e-mail. Contatos já abertos continuam com a PM antiga. <b>Erros:</b> <code>400 validacao</code> (<code>usuario_id</code>), <code>403</code>, <code>404</code>.</p></div>
+<p>Na primeira vez que a empresa tem PM e alguém do cliente com acesso, o cliente recebe "Sua PM é ..." no sino e por e-mail. Os contatos abertos da PM anterior passam para a PM nova. <b>Erros:</b> <code>400 validacao</code> (<code>usuario_id</code>), <code>403</code>, <code>404</code>.</p></div>
 
 <!-- ============================================================ 16 -->
 <h2>16. Avaliações</h2>
@@ -841,7 +847,7 @@ POST   /documentos/modelo/pastas/{id}/arquivar                   tira a pasta (e
 <div class="rota"><h4><span class="m GET">GET</span> <span class="m PUT">PUT</span>/admin/politicas · /admin/conta · /admin/chat-config · /admin/seguranca · /admin/inativos</h4>
 <p class="q"><b>Quem:</b> <code>admin.conta</code> (políticas, conta, segurança) ou <code>admin.estrutura</code> (chat-config, inativos). O PUT mescla só as chaves enviadas.</p>
 <ul>
-  <li><b>politicas:</b> ex.: <code>cliente.pode_definir_prioridade</code>, <code>reabertura.permitida</code>, <code>geral.remover_avaliacao_ao_reabrir</code>, <code>avaliacao.chamado_ao_finalizar</code>, <code>atendente.pode_transferir_chat</code>.</li>
+  <li><b>politicas:</b> ex.: <code>cliente.ver_prazo</code>, <code>cliente.ver_historico_status</code>, <code>cliente.pode_encerrar</code>, <code>avaliacao.chamado_ao_finalizar</code>, <code>avaliacao.nps</code>, <code>avaliacao.dias_para_responder</code>, <code>atendente.justificar_prazo_vencido</code>, <code>email.notificar_resposta</code>. Todas têm efeito desde 18/12/2026 (lista em <code>POLITICAS_PADRAO</code>). As opções de reabertura, prioridade do cliente e chamados por e-mail foram retiradas. A tela envia só as chaves que mudou.</li>
   <li><b>conta:</b> <code>nome</code>, <code>fuso</code>, <code>marca_cor</code> (<code>#RRGGBB</code>), <code>marca_logo_url</code> e dados de contato.</li>
   <li><b>chat-config:</b> <code>ativo</code>, aparência, <code>horario_inicio</code>/<code>horario_fim</code>, <code>dias</code>, <code>limite_chats_por_atendente</code> (1 a 20), <code>chatbot_id</code>, <code>avaliacao_ao_final</code>.</li>
   <li><b>inativos:</b> <code>aguardando_cliente_dias</code> e <code>resolvido_dias</code>.</li>
@@ -867,7 +873,7 @@ POST   /documentos/modelo/pastas/{id}/arquivar                   tira a pasta (e
 
 <div class="rota"><h4><span class="m GET">GET</span>/relatorios/catalogo · /relatorios/{chave}</h4>
 <p class="q"><b>Quem:</b> <code>relatorios.ver</code> (os de acesso pedem também <code>admin.logs</code>).</p>
-<p>30 relatórios prontos. Resposta: <code>{ id, titulo, descricao, colunas, linhas, grafico?, totais? }</code>.</p></div>
+<p>29 relatórios prontos (o "Por prioridade" saiu em 18/12/2026). Resposta: <code>{ id, titulo, descricao, colunas, linhas, grafico?, totais? }</code>.</p></div>
 
 <div class="rota"><h4>Relatórios personalizados</h4>
 <p><span class="m GET">GET</span><code>/relatorios-personalizados</code> · <span class="m POST">POST</span><code>/relatorios-personalizados</code> · <span class="m POST">POST</span><code>/relatorios-personalizados/previa</code> · <span class="m GET">GET</span><code>/relatorios-personalizados/{id}/resultado</code> · <span class="m DELETE">DELETE</span><code>/relatorios-personalizados/{id}</code></p>
@@ -1014,8 +1020,8 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td>409</td><td><code>equipe_em_outra_empresa</code></td><td>A pessoa já é equipe ativa de outra empresa (um vínculo de equipe por vez)</td><td>Pedir que a outra empresa a desvincule primeiro</td></tr>
   <tr><td>409</td><td><code>dono_protegido</code></td><td>Tentou desativar, desvincular, anonimizar ou trocar o papel do Dono (Operador), ou, por <code>POST /usuarios</code> ou SSO, desativá-lo ou torná-lo cliente</td><td>Transferir o papel de Dono antes (<code>POST /equipe/transferir-dono</code>)</td></tr>
   <tr><td>409</td><td><code>identidade_existente</code></td><td>Aceite de convite com "criar senha" para um e-mail que já tem login</td><td>Entrar com a senha que a pessoa já tem</td></tr>
-  <tr><td>409</td><td><code>prazo_reabertura_expirado</code></td><td>Passou o prazo de reabertura</td><td>Sugerir novo chamado</td></tr>
-  <tr><td>409</td><td><code>reabertura_desativada</code></td><td>Reabertura desligada na conta</td><td>Sugerir novo chamado</td></tr>
+  <tr><td>409</td><td><code>prazo_reabertura_expirado</code></td><td>Não é mais devolvido pela API (desde 18/12/2026); fica só como motivo de fechamento</td><td>Sugerir novo contato</td></tr>
+  <tr><td>409</td><td><code>reabertura_desativada</code></td><td>Nada reabre: reabrir chamado ou contato, ou o cliente escrever em chamado Resolvido</td><td>Sugerir novo contato</td></tr>
   <tr><td>409</td><td><code>configuracao_incompleta</code></td><td>Falta política de SLA ou fila do nível</td><td>Avisar quem administra a conta</td></tr>
   <tr><td>409</td><td><code>desativado</code></td><td>Recurso desligado por política</td><td>Esconder a ação</td></tr>
   <tr><td>409</td><td><code>chat_desativado</code> / <code>sem_fila</code></td><td>Chat desligado ou sem fila ativa</td><td>Esconder o botão do chat</td></tr>

@@ -62,7 +62,7 @@ export function FormConvite({ empresas = [], empresaInicial = "", empresaFixa, t
             {erros.empresa_cliente_id && <small className="erro-campo" style={{ color: "var(--cd-danger)" }}>{erros.empresa_cliente_id}</small>}
           </label>)}
       </div>
-      <p className="dica">{empresaFixa ? `A pessoa entra por ${empresaFixa.nome} e vê os chamados dela.`
+      <p className="dica">{empresaFixa ? `A pessoa entra por ${empresaFixa.nome} e vê os próprios chamados.`
         : "O link vale por 7 dias. Sem empresa escolhida, a pessoa informa o CNPJ ao aceitar e a empresa é criada com os dados da Receita."}</p>
       <div className="acoes">
         <button type="submit" className="botao-principal" disabled={enviando || !f.email.trim() || !f.nome.trim()}><Send size={16} strokeWidth={1.5} aria-hidden="true"/> {enviando ? "Enviando…" : "Enviar convite"}</button>
@@ -91,8 +91,8 @@ const SITUACAO_CONVITE = { pendente: "Pendente", aceito: "Aceito", revogado: "Re
 const CLASSE_CONVITE = { pendente: "status-aguardando_cliente", aceito: "sla-no_prazo", revogado: "status-fechado", vencido: "sla-vencido" };
 
 /**
- * Acessos de clientes: o cliente final entra por convite (e-mail com link de 7 dias) e vê só os chamados da empresa
- * dele. Sem empresa no convite, a pessoa informa o CNPJ no aceite (decisão 0025). Só o Operador da conta (papel Dono) convida, revoga e
+ * Acessos de clientes: o cliente final entra por convite (e-mail com link de 7 dias) e vê só os próprios
+ * chamados. Sem empresa no convite, a pessoa informa o CNPJ no aceite (decisão 0025). Só o Operador da conta (papel Dono) convida, revoga e
  * cadastra empresas clientes (podeGerirClientes, pelo nome do papel).
  */
 export function AcessosClientes() {
@@ -135,7 +135,7 @@ export function AcessosClientes() {
     }
     return (<div className="acessos-clientes">
       <div className="secao-topo">
-        <div><h2>Acessos de clientes</h2><p className="discreto">O cliente entra por convite: ele recebe um link por e-mail, válido por 7 dias, cria a senha e entra vendo só os chamados da empresa dele.</p></div>
+        <div><h2>Acessos de clientes</h2><p className="discreto">O cliente entra por convite: ele recebe um link por e-mail, válido por 7 dias, cria a senha e entra vendo só os chamados dele.</p></div>
         {!novo && !nova && <span className="acoes" style={{ marginTop: 0 }}>
           {pode("clientes.editar") && <button type="button" className="botao-secundario" onClick={() => { setOk(null); setNovo(null); setNova(true); }}><Plus size={16} strokeWidth={1.5} aria-hidden="true"/> Nova empresa cliente</button>}
           <button type="button" className="botao-principal" onClick={() => abrirConvite()}><Send size={16} strokeWidth={1.5} aria-hidden="true"/> Convidar cliente</button>

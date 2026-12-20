@@ -37,13 +37,15 @@ Usado nas respostas de chamado (`GET /tickets`, `GET /tickets/{id}` e ações):
 }
 ```
 
+`prioridade` continua no objeto, mas as telas, os relatórios e o CSV não a usam mais (desde 18/12/2026): chamado não tem prioridade nas telas. O campo fica para integrações e o cliente nunca a escolhe.
+
 `responsavel` é `null` sem responsável. `categoria` é `null` quando quem abriu só escreveu o assunto (desde 17/12/2026; é o normal nas telas). Quem lê o objeto precisa tratar o nulo. `origem` é `tela` (usuário), `api` (token da conta) ou `chat` (aberto a partir de uma conversa do chat). Status: `novo`, `em_atendimento`, `aguardando_cliente`, `resolvido`, `fechado`.
 
 `expectativa_cliente_em` (desde 17/12/2026) é a data que o cliente disse que precisa (`AAAA-MM-DD`), ou `null`. É informação: não é o prazo e não muda o SLA. Quem abre informa na criação e ninguém edita depois.
 
-Para o **time** (atendente, gestor e token da conta), `sla` traz dois campos a mais: `vence_original_em` (o prazo do nível antes da primeira prorrogação, ou `null` se o prazo atual nunca foi prorrogado) e `prorrogacoes` (quantas vezes o prazo foi prorrogado; não volta a zero ao escalar ou reabrir). O cliente não recebe esses dois campos: ele vê só `sla.vence_em`, com a previsão atual. Exemplo do time: `"sla": { "vence_em": "2026-12-08T18:00:00Z", "pausado": false, "alerta": false, "vencido": false, "vence_original_em": "2026-12-03T16:00:00Z", "prorrogacoes": 1 }`.
+Para o **time** (atendente, gestor e token da conta), `sla` traz dois campos a mais: `vence_original_em` (o prazo do nível antes da primeira prorrogação, ou `null` se o prazo atual nunca foi prorrogado) e `prorrogacoes` (quantas vezes o prazo foi prorrogado; não volta a zero ao escalar). O cliente não recebe esses dois campos: ele vê só `sla.vence_em`, com a previsão atual. Com a política `cliente.ver_prazo` desligada (padrão: ligada), o cliente recebe `sla.vence_em: null`, `alerta` e `vencido` falsos e só `pausado` com o valor real; a previsão também some do `sla_vence_em` da resposta da abertura e dos e-mails dele. Exemplo do time: `"sla": { "vence_em": "2026-12-08T18:00:00Z", "pausado": false, "alerta": false, "vencido": false, "vence_original_em": "2026-12-03T16:00:00Z", "prorrogacoes": 1 }`.
 
-Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: ...`, sequências longas), grava o texto mascarado e acrescenta `"aviso": "Não envie senhas ou chaves por aqui."` à resposta. Vale para abertura, mensagens, resolver, reabrir e escalar.
+Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: ...`, sequências longas), grava o texto mascarado e acrescenta `"aviso": "Não envie senhas ou chaves por aqui."` à resposta. Vale para abertura, mensagens, resolver e escalar.
 
 ## Chamados
 
@@ -57,7 +59,7 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
 | `categoria_id` | Não | Categoria ativa. Se vier, define nível, fila, campos extras e SLA. Se não vier, o chamado nasce no nível Básico (N1), na primeira fila ativa do nível, com o SLA do Básico, e quem cuida do cliente faz a triagem. Desde 17/12/2026 (antes era obrigatório) |
 | `assunto` | Sim | 5 a 150 caracteres |
 | `descricao` | Sim | 10 a 20000 caracteres |
-| `prioridade` | Não | `baixa`, `normal`, `alta`, `urgente`. Padrão `normal`. Para cliente, só vale se a política `cliente.pode_definir_prioridade` da conta estiver ligada (padrão: desligada); senão é ignorada |
+| `prioridade` | Não | `baixa`, `normal`, `alta`, `urgente`. Padrão `normal`. Só para integrações: as telas não mandam o campo. Para cliente é ignorada e vale `normal` |
 | `campos_extras` | Não | Objeto. Só chaves do `campos_extras_schema` da categoria; as obrigatórias precisam vir. Sem categoria, não há chaves permitidas: qualquer chave dá `400 validacao` ("Campo extra desconhecido") |
 | `empresa_cliente_id` | Só time | Cliente usa a própria empresa. Time precisa informar |
 | `expectativa_cliente_em` | Não | Data (`AAAA-MM-DD`) para a qual o cliente precisa da entrega. De hoje até 1 ano à frente, no fuso da conta. Não muda o SLA. Desde 17/12/2026 |
@@ -73,20 +75,20 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
     "fila": { "id": "…", "nome": "Básico" }, "responsavel": null, "sla_vence_em": "2026-12-03T16:00:00Z", "criado_em": "2026-12-01T12:00:00Z" }
   ```
 - `responsavel` é `{ "id", "nome" }` quando a distribuição automática da conta já escolheu alguém, ou `null`.
-- Efeitos: inicia o SLA, grava o evento `criado` e notifica o cliente que abriu (`chamado_aberto`). Se alguém que responde chamados (cargo Encarregado) está na carteira da empresa cliente, o chamado já nasce com essa pessoa como responsável, mesmo com a distribuição desligada (regra `carteira`). Senão, com a distribuição automática ligada e alguém apto na fila, nasce com responsável da fila (regra `fila`). Nos dois casos a API grava o evento `responsavel` e notifica só essa pessoa (`atribuido`). Se ninguém recebe, notifica os membros da fila que respondem chamados (`chamado_aberto`) ou, se nenhum membro da fila responde, todas as pessoas da conta com cargo de chamados. Só entre os que respondem chamados: quem não tem o cargo não é avisado. O status continua `novo`. O status continua `novo`. Veja "GET, PUT /admin/distribuicao e POST /admin/distribuicao/executar".
+- Efeitos: inicia o SLA, grava o evento `criado` e notifica o cliente (`chamado_aberto`): quem abriu ou, quando o time ou a API abriu em nome da empresa, todos os clientes ativos dela. Para esses o e-mail diz que o nosso time abriu o chamado e só sai com `email.notificar_criacao` ligada. Chamado aberto pela API sem pessoa (token da conta) não avisa ninguém do cliente. Se alguém que responde chamados (cargo Encarregado) está na carteira da empresa cliente, o chamado já nasce com essa pessoa como responsável, mesmo com a distribuição desligada (regra `carteira`). Senão, com a distribuição automática ligada e alguém apto na fila, nasce com responsável da fila (regra `fila`). Nos dois casos a API grava o evento `responsavel` e notifica só essa pessoa (`atribuido`). Se ninguém recebe, notifica os membros da fila que respondem chamados (`chamado_aberto`) ou, se nenhum membro da fila responde, todas as pessoas da conta com cargo de chamados. Só entre os que respondem chamados: quem não tem o cargo não é avisado. O status continua `novo`. O status continua `novo`. Veja "GET, PUT /admin/distribuicao e POST /admin/distribuicao/executar".
 - Erros: `400 validacao` (campos, categoria, empresa; `expectativa_cliente_em` fora do formato, inexistente, anterior a hoje ou além de 1 ano, com `campo: "expectativa_cliente_em"`), `409 configuracao_incompleta` (sem política de SLA do nível).
 
-> Divergência do planejado: por padrão o cliente não escolhe prioridade e todo chamado dele nasce `normal`. A conta pode liberar com a política `cliente.pode_definir_prioridade`.
+> Divergência do planejado: o cliente nunca escolhe prioridade e todo chamado dele nasce `normal`. A política `cliente.pode_definir_prioridade` foi retirada em 18/12/2026.
 
 ### GET /tickets
 
-- Perfis: cliente (só da própria empresa), atendente com cargo de chamados (Encarregado) vê **todos** os chamados da conta, sem depender de carteira ou fila (desde 18/12/2026, decisão 0021); atendente sem o cargo e sem `chamados.ver_todos` vê os atribuídos a ele e os sem responsável das filas de que é membro e das empresas da carteira dele, e não vê chamado de outro atendente fora disso, mesmo da mesma fila; gestor (Operador) e sistema veem todos. Veja `docs/permissoes.md`.
+- Perfis: cliente (só os chamados que ele abriu e os da empresa dele que o time ou a API abriram em nome dela, que todos os clientes da empresa veem; o chamado de um colega não aparece; desde 18/12/2026, decisão 0027), atendente com cargo de chamados (Encarregado) vê **todos** os chamados da conta, sem depender de carteira ou fila (desde 18/12/2026, decisão 0021); atendente sem o cargo e sem `chamados.ver_todos` vê os atribuídos a ele e os sem responsável das filas de que é membro e das empresas da carteira dele, e não vê chamado de outro atendente fora disso, mesmo da mesma fila; gestor (Operador) e sistema veem todos. Veja `docs/permissoes.md`.
 - Parâmetros (todos opcionais): `status`, `nivel` (N1, N2, N3), `prioridade`, `sla` (`no_prazo`, `alerta`, `vencido`), `fila_id`, `responsavel_id`, `atribuicao` (`sem_responsavel` ou `com_responsavel`), `empresa_cliente_id`, `numero` (número exato do chamado; aceita `123` ou `#123`), `cliente_id_externo` (`id_externo` de quem abriu o chamado), `empresa_id_externo` (`id_externo` da empresa cliente), `categoria_id`, `situacao` (`abertos`: tudo que não está Fechado, inclusive Resolvido; `fechados`: só Fechado), `criado_de` e `criado_ate` (data ISO 8601), `expectativa_de` e `expectativa_ate` (data `AAAA-MM-DD`; filtram por `expectativa_cliente_em`, com os dois extremos incluídos), `busca` (trecho do assunto ou número, com ou sem `#`), `ordenar` (aceita também `expectativa_cliente_em`), `pagina`, `por_pagina`.
 - Requisição: `curl "$BASE/tickets?status=novo&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "dados": [<objeto chamado>], "pagina": 1, "por_pagina": 25, "total": 1 }`
 - Erros: `400 validacao` (filtro, data ou `ordenar` inválidos; `atribuicao` fora dos dois valores; `expectativa_de` ou `expectativa_ate` fora do formato `AAAA-MM-DD` (com `campo` igual ao nome do parâmetro); `numero` que não seja de 1 a 9 dígitos, com `#` opcional, com `campo` `numero`; `cliente_id_externo` ou `empresa_id_externo` vazios ou com mais de 200 caracteres).
 
-Para a plataforma de origem localizar um chamado: `GET /tickets?numero=123`, `GET /tickets?cliente_id_externo=u-100` ou `GET /tickets?empresa_id_externo=emp-100`. Os filtros somam com os outros e respeitam a visibilidade: o cliente só acha os chamados da própria empresa, mesmo com o número de outra. Chame com o token da conta, a partir do servidor (nunca do navegador).
+Para a plataforma de origem localizar um chamado: `GET /tickets?numero=123`, `GET /tickets?cliente_id_externo=u-100` ou `GET /tickets?empresa_id_externo=emp-100`. Os filtros somam com os outros e respeitam a visibilidade: o cliente só acha os chamados que ele abriu e os que o time ou a API abriram em nome da empresa dele, mesmo com o número de outro. Chame com o token da conta, a partir do servidor (nunca do navegador).
 
 ```bash
 curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization: Bearer $TOKEN_DA_CONTA"
@@ -96,19 +98,22 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
 
 ### GET /tickets/{id}
 
-- Perfis: os mesmos da lista. Chamado que o perfil não vê responde 404.
+- Perfis: os mesmos da lista. Chamado que o perfil não vê (inclusive o de um colega do cliente) responde 404.
 - Parâmetros: `id` na rota.
 - Requisição: `curl $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001 -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: o objeto chamado mais:
   - `mensagens`: `[{ "id", "tipo" ("publica" ou "nota_interna"), "corpo", "corpo_mascarado", "autor_id", "autor_nome", "autor_perfil", "origem", "criado_em" }]`. `origem` diz de onde veio a mensagem: `tela`, `api` ou `email` (resposta do cliente por e-mail). O time recebe também `autor_cargos`: os nomes dos cargos do autor (ex.: `["Project Manager"]`; lista vazia para quem não tem cargo, como o cliente). O cliente não recebe `autor_cargos`
-  - `prorrogacoes`: `[{ "id", "vence_antes_em", "vence_depois_em", "justificativa", "autor_nome", "criado_em" }]`, da mais antiga para a mais nova. `autor_nome` é `null` quando o token da conta prorrogou. O cliente só recebe a lista se a conta deixa (`prorrogacao_visivel_cliente`, padrão ligado); senão o campo não vem
+  - `prorrogacoes`: `[{ "id", "vence_antes_em", "vence_depois_em", "justificativa", "autor_nome", "criado_em" }]`, da mais antiga para a mais nova. `autor_nome` é `null` quando o token da conta prorrogou. O cliente só recebe a lista se a conta deixa (`prorrogacao_visivel_cliente`, padrão ligado) e se mostra o prazo (`cliente.ver_prazo`); senão o campo não vem
   - `anexos`: `[{ "id", "mensagem_id", "nome_arquivo", "tamanho_bytes", "tipo_mime", "criado_em" }]`
   - `eventos` (só para o time): `[{ "id", "tipo", "de", "para", "dados", "autor_id", "autor_nome", "criado_em" }]`. Na atribuição automática, `dados.regra` diz quem escolheu: `carteira` (quem tem cargo de chamados na carteira do cliente) ou `fila`. Os eventos antigos, gravados antes de 17/12/2026, podem ter `pm_da_carteira` ou `pm`
+  - `avaliacao` (só para o cliente, desde 18/12/2026): `{ "pode": true, "nps": true }`. `pode` diz se a tela deve oferecer a nota: chamado Resolvido ou Fechado, política `avaliacao.chamado_ao_finalizar` ligada e dentro de `avaliacao.dias_para_responder` dias (0 é sem limite) contados de `resolvido_em` ou `fechado_em`. `nps` diz se a pergunta de 0 a 10 aparece (`avaliacao.nps`)
+  - `pode_encerrar` (só para o cliente, desde 18/12/2026): `true` quando a política `cliente.pode_encerrar` está ligada e o chamado está aberto (Novo, Em atendimento ou Aguardando cliente). Veja `POST /tickets/{id}/encerrar`
+  - `historico_status` (só para o cliente, desde 18/12/2026, e só com `cliente.ver_historico_status` ligada, que é o padrão): `[{ "id", "de", "para", "criado_em" }]`, as mudanças de situação em ordem. Sem autor e sem motivo, de propósito: podem vir de conversa interna
   - `responsavel.cargos` (só para o time): os nomes dos cargos do responsável, quando há responsável
   - `pode_responder` (só para o time): `true` quando quem consulta responde chamados: tem cargo de chamados (Encarregado), seja qual for o papel, ou é o token da conta. É o que a tela deve usar para mostrar ou esconder responder, assumir e resolver
   - `pode_designar` (só para o time): `true` quando o chamado está aberto (Novo, Em atendimento ou Aguardando cliente) e quem consulta pode escolher o responsável: Operador e token da conta (mesmo sem cargo) ou o atendente que tem cargo de chamados. O atendente sem o cargo recebe `false`
   - `designaveis` (só para o time): com `pode_designar` verdadeiro, as pessoas ativas da equipe com cargo de chamados, as da carteira da empresa primeiro e depois por nome: `[{ "id", "nome", "na_carteira": true, "cargos": ["Encarregado"] }]` (`cargos` são nomes). Sem `pode_designar`, lista vazia. Substitui o campo `carteira` (que existiu só entre 17/12/2026 e esta mudança, sem e-mail e com cargos como objetos)
-- O cliente nunca recebe notas internas, nem os anexos delas, nem `eventos`, nem `pode_responder`, `pode_designar` e `designaveis`, nem `autor_cargos` e `responsavel.cargos`. Do cliente, só vê anexos ligados a mensagens e os que ele mesmo enviou e ainda não ligou.
+- O cliente nunca recebe notas internas, nem os anexos delas, nem `eventos` (a situação ele só vê em `historico_status`), nem `pode_responder`, `pode_designar` e `designaveis`, nem `autor_cargos` e `responsavel.cargos`. Do cliente, só vê anexos ligados a mensagens e os que ele mesmo enviou e ainda não ligou.
 - Erros: `404`.
 
 > Divergência do planejado: o escopo mostra eventos no detalhe. A API só os devolve ao time. O cliente vê mensagens públicas e os anexos delas.
@@ -135,14 +140,14 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
 
 ### PATCH /tickets/{id}
 
-- Perfis: atendente, gestor, sistema. Cliente: `409 transicao_invalida` se enviar `status`; `403` nos demais casos. **Cargo de chamados** (desde 17/12/2026): o atendente (perfil `atendente`: papel sem permissão de administração) precisa de cargo de chamados em qualquer PATCH, senão `403 sem_permissao` ("Só quem tem o cargo Encarregado responde chamados."). Operador e token da conta mudam nível, prioridade, responsável e fecham o chamado sem o cargo; mas **mudar o status** para Em atendimento ou Aguardando cliente exige o cargo de qualquer um deles (token da conta passa).
+- Perfis: atendente, gestor, sistema. Cliente: `409 transicao_invalida` se enviar `status` ("O cliente só pode confirmar a solução."); `403` nos demais casos. **Cargo de chamados** (desde 17/12/2026): o atendente (perfil `atendente`: papel sem permissão de administração) precisa de cargo de chamados em qualquer PATCH, senão `403 sem_permissao` ("Só quem tem o cargo Encarregado responde chamados."). Operador e token da conta mudam nível, prioridade, responsável e fecham o chamado sem o cargo; mas **mudar o status** para Em atendimento ou Aguardando cliente exige o cargo de qualquer um deles (token da conta passa).
 - Corpo (todos opcionais, pode combinar):
 
 | Campo | Regra |
 | --- | --- |
 | `status` | Só `em_atendimento` (de Novo), `aguardando_cliente` (de Em atendimento) ou `fechado` (de aberto ou Resolvido; exige `motivo` e a permissão `chamados.encerrar`, que o token da conta tem) |
 | `nivel` | Escala o chamado. Exige `motivo`. Mesmas regras de `POST /tickets/{id}/escalar` |
-| `prioridade` | Só ordena a fila; não muda o prazo. Quem quer mais prazo usa `POST /tickets/{id}/prorrogar` |
+| `prioridade` | Só para integrações: as telas não mostram nem mudam. Não muda o prazo. Quem quer mais prazo usa `POST /tickets/{id}/prorrogar` |
 | `responsavel_id` | Alguém ativo da equipe **com cargo de chamados**, ou `null` para tirar. Quem não tem o cargo recebe `400` no campo `responsavel_id` ("Escolha alguém ativo da equipe com o cargo Encarregado."). O atendente com cargo de chamados atribui em qualquer chamado aberto que vê, sem depender de fila ou carteira (desde 18/12/2026; antes valia `403` com "Este chamado não é da sua fila nem da sua carteira de clientes.", mensagem que saiu). Operador e token da conta atribuem a qualquer pessoa com cargo de chamados. A lista de quem pode ser escolhido vem em `designaveis`, em `GET /tickets/{id}`. O banco também confere (gatilho): se o chamado já tinha responsável sem o cargo, ele continua até alguém passar adiante |
 | `motivo` | Até 2000 caracteres |
 
@@ -152,7 +157,7 @@ Campos que não estão na tabela são ignorados. Em especial, `expectativa_clien
 - Resposta `200`: objeto chamado. Passar para `aguardando_cliente` pausa o SLA e notifica o cliente. Fechar notifica o cliente (`fechado`).
 - Erros: `400 validacao` (campo, `motivo` ausente, responsável sem cargo de chamados ou inválido, nível igual ao atual), `403 sem_permissao` (atendente sem cargo de chamados, ou fechando sem a permissão `chamados.encerrar`), `404`, `409 transicao_invalida`, `409 configuracao_incompleta`.
 
-Outras transições (resolver, confirmar, reabrir) têm rota própria. Veja `docs/ciclo-de-vida.md`.
+Outras transições (resolver, confirmar, encerrar pelo cliente) têm rota própria. Chamado não reabre. Veja `docs/ciclo-de-vida.md`.
 
 ### POST /tickets/{id}/assumir
 
@@ -200,8 +205,8 @@ Desde 17/12/2026. Muda o prazo do chamado para uma data maior, guardando o prazo
   - Refaz o alerta na janela entre agora e o prazo novo e zera a marca de alerta enviado: o alerta pode sair de novo.
   - **Prorrogar depois do vencimento mantém `sla.vencido` verdadeiro.** O atraso não some das listas (`GET /tickets?sla=vencido`) nem dos relatórios. Prorrogar antes do vencimento deixa `sla.vencido` falso. Com o chamado em Aguardando cliente (relógio pausado) e sem marca de vencido, também fica falso.
   - Funciona com o chamado em Aguardando cliente (o relógio está pausado). A pausa continua valendo sobre a data nova.
-  - Se a conta deixa o cliente ver a prorrogação (`prorrogacao_visivel_cliente`, padrão ligado), notifica quem abriu o chamado (`prazo_prorrogado`), que também recebe e-mail: "Prazo de entrega alterado para <data>. Motivo: <justificativa>". Desligado, ninguém é avisado.
-  - Escalar ou reabrir depois começa um prazo novo: limpa `vence_original_em`, mas a contagem `prorrogacoes` fica.
+  - Se a conta deixa o cliente ver a prorrogação (`prorrogacao_visivel_cliente`, padrão ligado) e mostra o prazo (`cliente.ver_prazo`), notifica o cliente do chamado (`prazo_prorrogado`), que também recebe e-mail: "Prazo de entrega alterado para <data>. Motivo: <justificativa>". Desligado, ninguém é avisado.
+  - Escalar depois começa um prazo novo: limpa `vence_original_em`, mas a contagem `prorrogacoes` fica.
 - Erros: `400 validacao` (`vence_em` ausente, inválido, anterior ao prazo atual ou a agora, ou além de 1 ano; `justificativa` ausente, com menos de 15 ou mais de 1000 caracteres), `403 sem_permissao`, `404`, `409 transicao_invalida` (chamado Resolvido ou Fechado: só se prorroga chamado aberto).
 
 ### POST /tickets/{id}/mensagens
@@ -214,7 +219,7 @@ Desde 17/12/2026. Muda o prazo do chamado para uma data maior, guardando o prazo
   - Cliente respondendo em Aguardando cliente: volta a Em atendimento e o SLA retoma. Notifica responsável (ou fila): `mensagem_cliente`.
   - Time, resposta pública: grava `primeira_resposta_em` (só com usuário), passa Novo para Em atendimento e notifica o cliente (`mensagem_publica`). Com `aguardar_cliente` o chamado vai para Aguardando cliente, o SLA pausa e o cliente recebe `aguardando_cliente`.
   - Nota interna não notifica ninguém e não muda status.
-- Erros: `400 validacao` (campos, `anexo_ids` inválidos ou já usados), `403 sem_permissao` (cliente com nota interna; time sem cargo de chamados em resposta pública), `404`, `409 transicao_invalida` (chamado fechado; cliente em chamado resolvido; `aguardar_cliente` fora de Em atendimento). O banco repete a regra: o gatilho `ticket_mensagens_cargo` recusa (`23514`) resposta pública de autor da equipe sem o cargo.
+- Erros: `400 validacao` (campos, `anexo_ids` inválidos ou já usados), `403 sem_permissao` (cliente com nota interna; time sem cargo de chamados em resposta pública), `404`, `409 transicao_invalida` (chamado fechado; `aguardar_cliente` fora de Em atendimento), `409 reabertura_desativada` (cliente escrevendo em chamado Resolvido: ele confirma a solução ou abre um novo contato). O banco repete a regra: o gatilho `ticket_mensagens_cargo` recusa (`23514`) resposta pública de autor da equipe sem o cargo.
 
 ### POST /tickets/{id}/anexos
 
@@ -239,10 +244,11 @@ Desde 17/12/2026. Muda o prazo do chamado para uma data maior, guardando o prazo
 ### POST /tickets/{id}/resolver
 
 - Perfis: atendente, gestor e sistema, todos com cargo de chamados (token da conta passa). Sem o cargo: `403 sem_permissao`.
-- Corpo: `mensagem` (obrigatório, 1 a 20000): solução, gravada como mensagem pública.
+- Corpo: `mensagem` (obrigatório, 1 a 20000): solução, gravada como mensagem pública. `justificativa` (opcional, até 1000): o porquê de resolver com o prazo vencido (desde 18/12/2026).
 - Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/resolver -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "mensagem": "Relatório liberado. Pode conferir?" }'`
 - Resposta `200`: objeto chamado com `status: "resolvido"` e `resolvido_em`. Notifica o cliente (`resolvido`).
-- Erros: `400 validacao`, `403 sem_permissao` (sem cargo de chamados), `404`, `409 transicao_invalida` (só de Em atendimento).
+- Justificativa (política `atendente.justificar_prazo_vencido`, padrão ligada, desde 18/12/2026): com o prazo do chamado vencido e a política ligada, a pessoa da equipe precisa mandar `justificativa`, senão `400 validacao` com `campo: "justificativa"`. O texto vira uma **nota interna** ("Resolvido fora do prazo. Justificativa: ...") e o motivo `Fora do prazo: ...` entra no evento de status. O cliente não vê. Não vale para o token da conta (integração não tem como justificar) e, com o prazo em dia, a `justificativa` enviada é ignorada.
+- Erros: `400 validacao` (inclui `justificativa` ausente com o prazo vencido), `403 sem_permissao` (sem cargo de chamados), `404`, `409 transicao_invalida` (só de Em atendimento).
 
 ### POST /tickets/{id}/confirmar
 
@@ -252,16 +258,28 @@ Desde 17/12/2026. Muda o prazo do chamado para uma data maior, guardando o prazo
 - Resposta `200`: objeto chamado com `status: "fechado"` e `motivo_fechamento: "confirmado_pelo_cliente"`. Notifica responsável ou fila (`confirmado`).
 - Erros: `403 sem_permissao`, `404`, `409 transicao_invalida` (só de Resolvido).
 
+### POST /tickets/{id}/encerrar
+
+Desde 18/12/2026. O cliente desiste de um chamado aberto, se a conta deixa.
+
+- Perfis: cliente. A equipe usa `PATCH /tickets/{id}` com `status: "fechado"`. Outro perfil recebe `403 sem_permissao`.
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/encerrar -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: objeto chamado com `status: "fechado"` e `motivo_fechamento: "encerrado_pelo_cliente"`. Grava o evento de status com o motivo "Encerrado pelo cliente, sem resolução" e notifica o responsável (ou a fila) com `encerrado_pelo_cliente`.
+- Política: `cliente.pode_encerrar`, desligada por padrão. Desligada, responde `409 desativado`.
+- Erros: `403 sem_permissao`, `404`, `409 desativado`, `409 transicao_invalida` (só chamado aberto: Novo, Em atendimento ou Aguardando cliente).
+
 ### POST /tickets/{id}/reabrir
 
-- Perfis: cliente.
-- Corpo: `motivo` (obrigatório, 1 a 5000): gravado como mensagem pública.
-- Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/reabrir -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "motivo": "O erro voltou hoje de manhã." }'`
-- Resposta `200`: objeto chamado em `em_atendimento`, com `reaberto_qtd` +1. O SLA reinicia. Notifica responsável ou fila (`reaberto`).
-- Efeitos de política: com `reabertura.permitida` desligada, responde `409 reabertura_desativada`. Com `geral.remover_avaliacao_ao_reabrir` ligada (padrão), a avaliação do chamado é apagada.
-- Erros: `400 validacao`, `403`, `404`, `409 transicao_invalida` (só de Resolvido), `409 reabertura_desativada`, `409 prazo_reabertura_expirado`.
+Rota mantida só para quem já integrou. Desde 18/12/2026 nada reabre (decisão 0027).
 
-> Divergência do planejado: a tabela inicial previa reabertura por atendente e gestor. No código só o cliente reabre.
+- Perfis: qualquer perfil que enxergue o chamado.
+- Corpo: nenhum (o que vier é ignorado).
+- Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/reabrir -H "Authorization: Bearer $TOKEN"`
+- Resposta: sempre `409 reabertura_desativada` ("Um atendimento encerrado não reabre. Abra um novo contato."). Nada é gravado.
+- Erros: `404` (chamado que o perfil não vê), `409 reabertura_desativada`.
+
+> Divergência do planejado: o escopo previa reabertura pelo cliente, com prazo e política. O usuário decidiu que nada reabre. As políticas `reabertura.permitida`, `reabertura.dias` e `geral.remover_avaliacao_ao_reabrir` foram retiradas, e `prazo_reabertura_expirado` não é mais devolvido.
 
 ## Resposta por e-mail
 
@@ -295,7 +313,7 @@ Ordem das conferências (a primeira que falhar decide):
 1. Assinatura do webhook.
 2. Token do endereço. A API refaz o token do chamado com o segredo do servidor e compara. Token ausente, desconhecido ou que não confere responde `{ "status": "recusado", "motivo": "token_invalido" }`, **só escreve no log do servidor** (`email_recusado token_invalido`) e não grava nada no banco: `emails_recebidos` exige `conta_id`, e esse e-mail não tem conta.
 3. Cada e-mail é registrado uma vez (pelo id do provedor e pelo `Message-ID`). A cópia de um e-mail já tratado responde `ignorado` com `repetido`.
-4. Remetente. Precisa ser cliente ativo da mesma empresa do chamado (não só quem abriu). O e-mail do remetente da conta e o de qualquer endereço do domínio de entrada são ignorados. Mais de 20 e-mails da mesma pessoa em 10 minutos também.
+4. Remetente. Precisa ser cliente ativo da mesma empresa do chamado e ter acesso a ele: quem abriu o chamado ou, se o time ou a API abriu em nome da empresa, qualquer cliente ativo dela. O colega de um chamado aberto por outro cliente é recusado (desde 18/12/2026). O e-mail do remetente da conta e o de qualquer endereço do domínio de entrada são ignorados. Mais de 20 e-mails da mesma pessoa em 10 minutos também.
 5. Conteúdo: se o provedor informar que o DMARC do remetente falhou, o e-mail é recusado. Resposta automática (`Auto-Submitted` diferente de `no`, `X-Autoreply`, `X-Autorespond` ou `Precedence` `bulk`, `junk`, `list` ou `auto_reply`) é ignorada. Fica só o que a pessoa escreveu agora, sem a conversa citada e sem assinatura; se não sobrar texto nem anexo, é ignorado.
 6. Trâmite, com as mesmas regras da resposta pela tela.
 
@@ -303,21 +321,21 @@ Ordem das conferências (a primeira que falhar decide):
 | --- | --- | --- |
 | `processado` | | Virou mensagem pública do chamado, com `origem: "email"` |
 | `recusado` | `token_invalido` | Token que não aponta chamado. Só no log |
-| `recusado` | `remetente_desconhecido` | Quem escreveu não é cliente ativo da empresa do chamado. Notifica o responsável (ou a fila) com `email_recusado` |
+| `recusado` | `remetente_desconhecido` | Quem escreveu não é cliente ativo com acesso ao chamado. Notifica o responsável (ou a fila) com `email_recusado` |
 | `recusado` | `remetente_nao_confirmado` | O servidor de e-mail do remetente reportou DMARC com falha. Notifica como acima |
 | `ignorado` | `repetido` | Cópia de um e-mail já tratado |
 | `ignorado` | `remetente_do_sistema` | O e-mail saiu do próprio sistema |
 | `ignorado` | `resposta_automatica` | Aviso de férias, robô ou lista |
 | `ignorado` | `sem_texto` | Só havia conversa anterior ou assinatura |
 | `ignorado` | `limite_remetente` | Mais de 20 e-mails da mesma pessoa em 10 minutos |
-| `ignorado` | `chamado_fechado` | Chamado Fechado, ou Resolvido fora do prazo de reabertura, ou com reabertura desligada na conta. Nada é gravado no chamado e a pessoa recebe um e-mail automático com o link das telas para abrir outro, no máximo um a cada 24 horas por chamado. Vale também para quem só manda anexo |
+| `ignorado` | `chamado_fechado` | Chamado Resolvido ou Fechado (nada reabre). Nada é gravado no chamado e a pessoa recebe um e-mail automático com o link das telas para abrir outro, no máximo um a cada 24 horas por chamado. Vale também para quem só manda anexo |
 | `ignorado` | `outro_aviso` | O aviso não é `email.received` |
 
 O que vira trâmite:
 
 - O texto vira mensagem pública do autor (o cliente que escreveu), com `origem: "email"`, até 20000 caracteres. Senhas e chaves são mascaradas. Se só vieram anexos, o texto é "Enviou anexos por e-mail.".
 - Chamado em Aguardando cliente volta a Em atendimento e o SLA retoma. Quem atende é notificado (`mensagem_cliente`).
-- Chamado Resolvido, dentro do prazo de reabertura e com a reabertura permitida na conta, é **reaberto** (motivo "Resposta por e-mail"; o SLA recomeça). Quem responde "obrigado" também reabre.
+- Chamado Resolvido ou Fechado **não recebe** a resposta (desde 18/12/2026, nada reabre): vira `ignorado` com `chamado_fechado` e a pessoa recebe o e-mail automático que manda abrir um novo contato. Os anexos dessa resposta também são descartados.
 - Anexos: valem as regras e os limites dos anexos da tela (tipo, conteúdo e `tamanho_max_anexo_mb`), até 10 por e-mail. Imagem embutida com menos de 20 KB (logotipo de assinatura) é descartada. O anexo que não passa **não barra** a resposta: o nome dele entra no fim do texto ("Anexos não aceitos: ...").
 
 ### GET /emails-recebidos

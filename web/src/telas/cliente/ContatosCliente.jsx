@@ -1,25 +1,25 @@
 // Área do cliente final › Contatos: conversas do dia a dia com o time (o chamado é documento; o contato é conversa).
 // Novo contato: assunto (lista do Operador), briefing só se o assunto pedir, e o chat abre na espera.
 import { useEffect, useRef, useState } from "react";
-import { Paperclip } from "lucide-react";
+import { MessageCircle, Paperclip } from "lucide-react";
 import { EXTENSOES_CONTATO, MAX_ANEXOS_CONTATO, recusaDoAnexo } from "../../../../compartilhado/anexosContato.js";
 import { Cabecalho, Carregando, MensagemErro } from "../../componentes/comuns";
 import { Paginas } from "../../componentes/Paginas";
 import { useCarregar, useSuporte } from "../../contexto";
 import { usePolling } from "../../sistema/Chat";
 import { ArquivoEscolhido } from "../../sistema/ContatoAnexos";
-import { ContatoConversa, EtiquetaSituacao, Gaveta } from "../../sistema/ContatoConversa";
+import { ContatoConversa, EtiquetaSituacao } from "../../sistema/ContatoConversa";
+import { EscolhaAssunto, EscreverContato, faltaNaMensagem, PainelNovoContato } from "../../sistema/ContatoFormulario";
 import { Icone } from "../../sistema/icones";
 import { dataHora, relativo } from "../../util/formato";
 
-const MINIMO = 10;
 const POR_PAGINA = 50;
 const ATUALIZAR_MS = 20_000;
 const EM_BRANCO = { assunto_id: "", briefing: "", arquivos: [] };
 
 export function ContatosCliente() {
     const { api, me, fuso, tela, ir, voltar } = useSuporte();
-    const [novo, setNovo] = useState(false);
+    const [novo, setNovo] = useState(!!tela.novo); // "Não, abrir novo contato", no chamado resolvido
     const [rascunho, setRascunho] = useState(EM_BRANCO);
     // O atendimento aberto fica na navegação: "Contatos", no menu, também volta para a lista.
     const aberto = tela.contato ?? null;
@@ -94,8 +94,7 @@ function NovoContatoCliente({ api, f, setF, aoFechar, aoCriar }) {
         setF({ ...f, arquivos: [...f.arquivos, ...bons.slice(0, cabem)] });
     }
     const assunto = assuntos.dados?.dados.find((a) => a.id === f.assunto_id);
-    const letras = f.briefing.trim().length;
-    const falta = !assunto || (assunto.pede_briefing && letras < MINIMO);
+    const falta = !assunto ? "Falta escolher o assunto." : assunto.pede_briefing ? faltaNaMensagem(f.briefing) : "";
 
     async function enviar(e) {
         e.preventDefault();
@@ -117,42 +116,21 @@ function NovoContatoCliente({ api, f, setF, aoFechar, aoCriar }) {
         }
     }
 
-    return (<Gaveta idTitulo="novo-contato-titulo" aoFechar={aoFechar}>
-      <header className="gaveta-topo">
-        <h2 id="novo-contato-titulo">Novo contato</h2>
-        <button type="button" className="botao-icone contato-fechar" aria-label="Fechar" onClick={aoFechar}><Icone nome="fechar"/></button>
-      </header>
-      <form className="form-contato" onSubmit={enviar}>
-        <div className="form-contato-campos">
-          <MensagemErro erro={assuntos.erro} aoTentar={assuntos.recarregar}/>
-          {!assuntos.dados && assuntos.carregando && <Carregando />}
-          {assuntos.dados && (<fieldset className="contato-assuntos">
-              <legend>Sobre o que você quer falar?</legend>
-              {assuntos.dados.dados.map((a) => (<label key={a.id}>
-                  <input type="radio" name="assunto" value={a.id} checked={f.assunto_id === a.id} onChange={() => setF({ ...f, assunto_id: a.id })}/> {a.nome}
-                </label>))}
-            </fieldset>)}
-          {assunto?.pede_briefing && (<div className="contato-briefing">
-              <label className="campo"><span>Conte o que você precisa</span>
-                <textarea required minLength={MINIMO} maxLength={5000} rows={6} value={f.briefing} aria-describedby="briefing-dica" onChange={(e) => setF({ ...f, briefing: e.target.value })}
-                  placeholder="O que está acontecendo e o que você espera do nosso time."/>
-              </label>
-              <p className="dica" id="briefing-dica">{letras < MINIMO ? `Mínimo de ${MINIMO} caracteres (${letras}/${MINIMO}).` : "Não envie senhas ou chaves por aqui."}</p>
-              <input ref={entrada} type="file" multiple hidden accept={EXTENSOES_CONTATO.map((x) => `.${x}`).join(",")} onChange={(e) => { escolher([...e.target.files]); e.target.value = ""; }}/>
-              {recusa && <p className="contato-recusa" role="alert">{recusa}</p>}
-              {f.arquivos.length > 0 && (<div className="contato-arquivos">
-                  {f.arquivos.map((a, i) => <ArquivoEscolhido key={`${a.name}-${i}`} arquivo={a} aoTirar={() => setF({ ...f, arquivos: f.arquivos.filter((_, k) => k !== i) })}/>)}
-                </div>)}
-              {f.arquivos.length < MAX_ANEXOS_CONTATO && <button type="button" className="botao-neutro" onClick={() => entrada.current.click()}><Paperclip size={16} strokeWidth={1.5} aria-hidden="true"/> {f.arquivos.length ? "Anexar mais" : "Anexar arquivos (opcional)"}</button>}
+    return (<PainelNovoContato descricao="Escolha o assunto e converse com o nosso time." botao="Iniciar chat" botaoEnviando="Abrindo…" falta={falta} erro={erro} enviando={enviando} aoFechar={aoFechar} aoEnviar={enviar}>
+      <MensagemErro erro={assuntos.erro} aoTentar={assuntos.recarregar}/>
+      {!assuntos.dados && assuntos.carregando && <Carregando />}
+      {assuntos.dados && <EscolhaAssunto pergunta="Sobre o que você quer falar?" assuntos={assuntos.dados.dados} valor={f.assunto_id} aoEscolher={(id) => setF({ ...f, assunto_id: id })}/>}
+      {assunto?.pede_briefing && (<EscreverContato pergunta="Conte o que você precisa" maxLength={5000} value={f.briefing} onChange={(e) => setF({ ...f, briefing: e.target.value })}
+          placeholder="O que está acontecendo e o que você espera do nosso time.">
+          {f.arquivos.length > 0 && (<ul className="contato-escolhidos">
+              {f.arquivos.map((a, i) => <li key={`${a.name}-${i}`}><ArquivoEscolhido arquivo={a} aoTirar={() => setF({ ...f, arquivos: f.arquivos.filter((_, k) => k !== i) })}/></li>)}
+            </ul>)}
+          {recusa && <p className="contato-recusa" role="alert">{recusa}</p>}
+          <input ref={entrada} type="file" multiple hidden accept={EXTENSOES_CONTATO.map((x) => `.${x}`).join(",")} onChange={(e) => { escolher([...e.target.files]); e.target.value = ""; }}/>
+          {f.arquivos.length < MAX_ANEXOS_CONTATO && (<div className="contato-ferramentas">
+              <button type="button" className="contato-anexar" onClick={() => entrada.current.click()}><Paperclip size={18} strokeWidth={1.5} aria-hidden="true"/> {f.arquivos.length ? "Anexar mais" : "Anexar arquivos (opcional)"}</button>
             </div>)}
-        </div>
-        <footer className="contato-rodape">
-          <MensagemErro erro={erro}/>
-          <div className="form-contato-acoes">
-            <button type="button" className="botao-neutro" onClick={aoFechar}>Cancelar</button>
-            <button type="submit" className="botao-principal" disabled={falta || enviando}>{enviando ? "Abrindo…" : "Iniciar chat"}</button>
-          </div>
-        </footer>
-      </form>
-    </Gaveta>);
+        </EscreverContato>)}
+      {assunto && !assunto.pede_briefing && <p className="contato-direto"><MessageCircle size={24} strokeWidth={1.5} aria-hidden="true"/> Este assunto começa direto no chat. É só iniciar.</p>}
+    </PainelNovoContato>);
 }

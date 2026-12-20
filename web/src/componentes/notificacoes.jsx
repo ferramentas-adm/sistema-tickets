@@ -14,6 +14,7 @@ const TEXTO = {
     escalado: "Chamado escalado para sua fila",
     resolvido: "Chamado resolvido",
     confirmado: "Cliente confirmou a solução",
+    encerrado_pelo_cliente: "O cliente encerrou o chamado",
     reaberto: "Chamado reaberto",
     fechado: "Chamado encerrado",
     fechado_automaticamente: "Chamado encerrado automaticamente",

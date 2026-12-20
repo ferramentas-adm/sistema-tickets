@@ -61,6 +61,8 @@ Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migratio
 | origem_ticket | tela, api, email, chat |
 | tipo_evento | criado, status, nivel, responsavel, prioridade, sla_recalculado, sla_alerta, sla_vencido, reaberto, mensagem, prazo_prorrogado |
 
+> `reaberto` não é mais gravado desde 18/12/2026 (nada reabre, decisão 0027); o valor fica no tipo por causa dos eventos antigos.
+
 ## Pendentes de fases futuras
 
 Fase 2: webhooks e webhook_entregas. Ainda não existem no banco. A tabela `avaliacoes` já existe (fase 1 do sistema completo).

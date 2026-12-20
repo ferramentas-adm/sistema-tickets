@@ -1,7 +1,7 @@
 // Aba Clientes: a tabela que coordena tudo (decisão 0026). Uma linha por empresa, e os convites que ainda não viraram
 // empresa. Clicar na linha abre a ficha (ClienteFicha.jsx). As regras estão em compartilhado/clientes.js; a tela só
 // mostra o que GET /empresas-clientes/painel devolve.
-import { ChevronDown, Search, Send, X } from "lucide-react";
+import { ChevronDown, Folder, Search, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { podeGerirClientes } from "../../../compartilhado/acesso.js";
 import { PRODUTOS_CLIENTE } from "../../../compartilhado/clientes.js";
@@ -29,8 +29,14 @@ const SITUACOES = { ...ROTULO_SAUDE, inativa: "Inativa" };
 const ORDENS = [["aceite", "Aceite mais recente"], ["sem_contato", "Há mais tempo sem contato"], ["nome", "Nome de A a Z"], ["-nome", "Nome de Z a A"]];
 const FILTROS = { rapido: "todos", busca: "", pm_id: "", produto: "", situacao: "" };
 
+/** "3 clientes e 1 convite": convite que ainda não virou empresa não conta como cliente. */
+function contagem(clientes, convites) {
+    const dosClientes = `${clientes} ${clientes === 1 ? "cliente" : "clientes"}`, dosConvites = `${convites} ${convites === 1 ? "convite" : "convites"}`;
+    return !convites ? dosClientes : clientes ? `${dosClientes} e ${dosConvites}` : dosConvites;
+}
+
 export function Clientes() {
-    const { api, me, tela, temModulo } = useSuporte();
+    const { api, me, tela, ir, temModulo } = useSuporte();
     // Convite é assunto só do Operador: o Colaborador não vê o botão nem o filtro "Convite pendente".
     const operador = podeGerirClientes(me.papel);
     const convida = operador && temModulo("acesso");
@@ -47,8 +53,15 @@ export function Clientes() {
     useEffect(() => { if (tela.cliente)
         setAberto(tela.cliente); }, [tela]);
     useEffect(() => setPagina(1), [f, ordenar]);
+    // A busca espera a pessoa parar de digitar: a lista inteira não é recalculada a cada tecla.
+    const [busca, setBusca] = useState(f.busca);
+    useEffect(() => {
+        const t = setTimeout(() => setBusca(f.busca.trim()), f.busca ? 300 : 0);
+        return () => clearTimeout(t);
+    }, [f.busca]);
 
-    const { rapido, ...campos } = f;
+    const { rapido, ...resto } = f;
+    const campos = { ...resto, busca };
     const recorte = rapido === "todos" ? {} : rapido === "carteira" ? { aba: rapido } : { indicador: rapido };
     const qs = new URLSearchParams(Object.entries({ ...campos, ...recorte, ordenar, pagina, por_pagina: POR_PAGINA }).filter(([, v]) => v !== "")).toString();
     const lista = useCarregar(() => clientesApi.painel(api, qs), [api, qs]);
@@ -107,7 +120,7 @@ export function Clientes() {
       </section>
 
       <div className="cli-resultado">
-        <p role="status"><strong>{d ? `${d.total} ${d.total === 1 ? "cliente" : "clientes"}` : "Carregando…"}</strong></p>
+        <p role="status"><strong>{d ? contagem(d.total - d.convites, d.convites) : "Carregando…"}</strong></p>
         {ligados.map(([k, rotulo]) => (<button key={k} type="button" className="cli-ativo" aria-label={`Tirar o filtro ${rotulo}`} onClick={() => setF({ ...f, [k]: FILTROS[k] })}>
             <span>{rotulo}</span><X size={14} strokeWidth={1.5} aria-hidden="true"/>
           </button>))}
@@ -130,14 +143,15 @@ export function Clientes() {
             {lista.carregando && !d && [1, 2, 3, 4].map((n) => <tr key={n} className="linha-esqueleto" aria-hidden="true"><td colSpan={COLUNAS}><span/></td></tr>)}
             {d?.dados.map((l) => (l.tipo === "convite" ? <LinhaConvite key={l.id} l={l}/>
                 : (<tr key={l.id} tabIndex={0} onClick={() => setAberto(l.id)} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setAberto(l.id)}>
-                  <td className="col-cliente"><strong>{l.nome}{l.novo && <span className="cli-novo">Novo</span>}</strong><small>{l.cnpj ? formatarCnpj(l.cnpj) : "Sem CNPJ"}</small></td>
+                  <td className="col-cliente"><strong>{l.nome}{l.novo && <span className="cli-novo">Novo</span>}</strong><small>{l.cnpj ? formatarCnpj(l.cnpj) : "Sem CNPJ"}</small>
+                    {l.ve_documentos && <button type="button" className="botao-link cli-pastas" aria-label={`Ver pastas de ${l.nome}`} onClick={(e) => { e.stopPropagation(); ir({ nome: "pastas-clientes", id: l.id, empresa: l.nome }); }}><Folder size={16} strokeWidth={1.5} aria-hidden="true"/> Ver pastas</button>}</td>
                   <td className="col-cliente"><span className="cli-linha">{l.contato.nome ?? "—"}</span><small title={l.contato.email}>{l.contato.email}</small></td>
                   <td onClick={d.pode_definir_pm ? (e) => e.stopPropagation() : undefined}>{d.pode_definir_pm
                     ? <SelecaoPm cliente={l} pms={pms} disabled={trocando === l.id} aoMudar={(id) => trocarPm(l, id)}/>
                     : l.pm ? nomeCurto(l.pm.nome) : <span className="etiqueta sla-vencido">Sem PM</span>}</td>
                   <td className="col-larga">{l.encarregados.length ? l.encarregados.map((p) => nomeCurto(p.nome)).join(", ") : <span className="discreto">—</span>}</td>
                   <td className="col-larga">{PRODUTOS_CLIENTE[l.produto] ?? <span className="discreto">—</span>}</td>
-                  <td><BarraCadastro pct={l.cadastro_pct}/><small className="cli-linha">{l.convite_aceito_em ? `Aceitou em ${dataCurta(l.convite_aceito_em)}` : l.convite_pendente ? "Convite pendente" : "Sem convite"}</small></td>
+                  <td><BarraCadastro pct={l.cadastro_pct}/><small className="cli-linha">{l.convite_aceito_em ? `Aceitou em ${dataCurta(l.convite_aceito_em)}` : !operador ? "Ainda não entrou" : l.convite_pendente ? "Convite pendente" : "Sem convite"}</small></td>
                   <td className="num">{l.chamados_abertos}</td>
                   <td className="num">{l.contatos_abertos}</td>
                   <td className="col-data">{l.ultimo_contato_em ? relativo(l.ultimo_contato_em) : <span className="discreto">Nenhum</span>}</td>

@@ -67,10 +67,11 @@ servidor/                 API: servidor Node + Express (JavaScript, ESM)
   distribuicao.js         Distribuição automática: lê a configuração, carrega os candidatos (quem tem cargo de chamados na carteira do cliente primeiro, depois a fila), grava a atribuição e as rotas /admin/distribuicao
   eventos.js              Eventos de auditoria e notificações
   util.js                 Leitura e validação de entrada, paginação
-  rotas/tickets.js        Chamados, mensagens, resolver, confirmar, reabrir
+  rotas/tickets.js        Chamados, mensagens, resolver, confirmar e encerrar pelo cliente. `/reabrir` só responde 409 (nada reabre). Aplica as políticas de chamados (previsão, histórico de situação, nota, justificativa)
+  redistribuir.js         Quem sai da equipe, perde o cargo ou deixa de ser PM devolve o que estava aberto: contatos para a PM do cliente, chamados para a distribuição (`tirarDaEquipe`, `devolverChamados`, `devolverContatos`). Chamado na mesma transação da mudança
   rotas/anexos.js         Envio e URL assinada de anexos; também exporta os ajudantes de Storage que Meus documentos reutiliza (lerArquivos, validarArquivos, subirObjeto, linkAssinado, apagarObjetos, limiteDaConta, storage)
   rotas/cargos.js         Cargos fixos da conta (com o que cada um responde: contatos, chamados ou os dois), cargos de cada pessoa da equipe, carteira de clientes (só o Operador grava) e `quemRespondeChamados` (lista `designaveis` do chamado)
-  rotas/contatos.js       Contatos (18/12/2026): assuntos (só o Operador edita), lista, resumo, conversa gravada na hora, anexos no bucket `contatos-anexos`, transferir, encerrar e reabrir, avisos no sino e e-mail ao cliente fora da fila. Regras em `compartilhado/contatos.js`; entrega na PM e conferência de quem responde também no banco
+  rotas/contatos.js       Contatos (18/12/2026): assuntos (só o Operador edita), lista, resumo, conversa gravada na hora, anexos no bucket `contatos-anexos`, transferir e encerrar (reabrir só responde 409), avisos no sino e e-mail ao cliente fora da fila. Regras em `compartilhado/contatos.js`; entrega na PM e conferência de quem responde também no banco
   rotas/documentos.js     Meus documentos (fase 1): modelo de pastas (só o Dono), árvore e lixeira por empresa cliente, pastas extras, envio, link, renomear, mover, lixeira, restaurar e apagar de vez
   rotas/clientes.js       Aba Clientes (18/12/2026, decisão 0026): tabela (`/empresas-clientes/painel`), ficha, informações do time, checklist de entrada e PM da empresa. O SQL só carrega; filtros, ordem, cadastro e situação são contas puras de `compartilhado/clientes.js`
   pmDaEmpresa.js          Uma PM por empresa: compara as PMs de antes e de depois (`409 pm_unica`), grava a troca em `empresas_eventos` e manda as boas-vindas "Sua PM é ..." (sino e e-mail) uma vez por empresa. Usado por `rotas/clientes.js`, `rotas/cargos.js` e pelo aceite de convite em `rotas/acesso.js`
@@ -98,11 +99,12 @@ compartilhado/            Funções puras, usadas pela API, pelas telas e pela d
   clientes.js             Aba Clientes: opções dos campos, percentual do cadastro, linhas da tabela, filtros, ordem, checklist de entrada e textos da linha do tempo e das boas-vindas; usado pelo servidor, pelas telas e pela demonstração
   saudeCliente.js         Situação do cliente (Em dia, Atenção ou Em risco) com o motivo escrito, pela cadência de contato, prazo vencido, PM e cadastro
   chatbot.js              Motor do chatbot
-  metricas.js             KPIs, gráficos, 30 relatórios, personalizados e CSV
+  metricas.js             KPIs, gráficos, 29 relatórios, personalizados e CSV
   email.js                Validação e normalização de e-mail
   emailEntrada.js         Resposta por e-mail: texto novo sem a citação e a assinatura (`textoDaResposta`), resposta automática (`motivoAutomatico`), endereço, token no destinatário e os motivos de recusa em palavras
+  avaliacao.js            Regra da nota do chamado (`regraDaAvaliacao`: dias para responder, pesquisa ligada, NPS); a mesma na API e na demonstração
   prazos.js               Data esperada pelo cliente: dia de hoje no fuso da conta e a regra de 0 a 1 ano (a mesma na API, na tela e na demonstração)
-  tramites.js             Linha do tempo dos trâmites do chamado: abertura, mensagens e, só para o time, eventos de responsável, nível, status e reabertura. A nota interna nunca entra na visão do cliente. A tela (`web/src/componentes/conversa.jsx`) só desenha o que sai daqui; teste em `tests/unit/tramites.test.js`
+  tramites.js             Linha do tempo dos trâmites do chamado: abertura, mensagens e, só para o time, eventos de responsável, nível, status e reabertura (eventos antigos). O cliente vê só as mudanças de situação (`historico_status`), se a conta deixa. A nota interna nunca entra na visão do cliente. A tela (`web/src/componentes/conversa.jsx`) só desenha o que sai daqui; teste em `tests/unit/tramites.test.js`
   arquivos.js             Conferência do conteúdo dos anexos pela assinatura dos primeiros bytes
   conhecimento.js         Regras do FAQ por produto (visibilidade, busca e validação)
   distribuicao.js         Regra da distribuição automática (validação, quem pode receber e quem é o próximo) e a regra da carteira do cliente (`escolherDaCarteira`; `elegiveis` só aceita quem responde chamados)
@@ -356,7 +358,7 @@ As definições estão em `compartilhado/metricas.js` (o mesmo código da API e 
 | TMPR | Tempo médio entre a abertura e a primeira resposta pública do time |
 | TMR | Tempo médio entre a abertura e a resolução (horas corridas) |
 | Resolvido no 1º contato (FCR) | % resolvidos com uma única resposta do time e sem reabertura |
-| Taxa de reabertura | % dos resolvidos que o cliente reabriu |
+| Taxa de reabertura | % dos resolvidos que o cliente reabriu. Continua calculada em `compartilhado/metricas.js`, mas as telas de Relatórios a tiraram em 18/12/2026 (nada reabre mais) |
 | Taxa de escalação | % dos criados que mudaram de nível |
 | CSAT | % das avaliações com nota 4 ou 5 (chamados e chats) |
 | Nota média | Média das notas de 1 a 5 |
@@ -368,7 +370,7 @@ As definições estão em `compartilhado/metricas.js` (o mesmo código da API e 
 
 > Divergência do planejado: o TMR é em horas corridas, enquanto o prazo do SLA é em horas úteis. Isso vem da definição do protótipo.
 
-Os 30 relatórios e os gráficos do painel também estão em `compartilhado/metricas.js`. Na API, o SQL só carrega as linhas e as contas são feitas no módulo compartilhado (decisão 0010).
+Os 29 relatórios e os gráficos do painel também estão em `compartilhado/metricas.js`. Na API, o SQL só carrega as linhas e as contas são feitas no módulo compartilhado (decisão 0010).
 
 ### Como o chat funciona
 
@@ -507,8 +509,8 @@ cliente responde ─► provedor (Resend, MX do domínio) ─► POST /api/v1/we
 
 - **Token.** HMAC-SHA256 de `email-chamado:<conta>:<chamado>` com `TICKETS_SESSAO_SEGREDO`, em base32 minúsculo (26 caracteres, 130 bits). O servidor o grava em `tickets.email_token` no primeiro envio (`tickets.definir_email_token`) e, ao receber, acha o chamado por `tickets.chamado_do_email_token` e **refaz o HMAC** para conferir. Duas funções `security definer` são a única passagem, porque o envio e a chegada não têm conta na sessão.
 - **Assinatura.** Padrão Svix: HMAC-SHA256 de `<svix-id>.<svix-timestamp>.<corpo>` com `EMAIL_WEBHOOK_SEGREDO`, tolerância de 5 minutos, comparação em tempo constante.
-- **Quem pode.** Cliente ativo da mesma empresa do chamado. O e-mail do próprio sistema e dos endereços do domínio de entrada são ignorados. Se o provedor informar DMARC com falha, é recusado.
-- **O que vira trâmite.** Só o texto novo (sem citação e sem assinatura), mascarado como na tela, mais os anexos que passam nas regras de anexo. Passa pelas mesmas regras da resposta pela tela (`responderPorEmail` em `servidor/rotas/tickets.js`): tira de Aguardando cliente, retoma o SLA e reabre o Resolvido dentro do prazo. Chamado Fechado não reabre.
+- **Quem pode.** Cliente ativo com acesso ao chamado: quem o abriu ou, se o time ou a API o abriu em nome da empresa, qualquer cliente ativo dela. O e-mail do próprio sistema e dos endereços do domínio de entrada são ignorados. Se o provedor informar DMARC com falha, é recusado.
+- **O que vira trâmite.** Só o texto novo (sem citação e sem assinatura), mascarado como na tela, mais os anexos que passam nas regras de anexo. Passa pelas mesmas regras da resposta pela tela (`responderPorEmail` em `servidor/rotas/tickets.js`): tira de Aguardando cliente e retoma o SLA. Chamado Resolvido ou Fechado não recebe a resposta (nada reabre; desde 18/12/2026).
 - **Uma vez só.** `emails_recebidos` tem `provedor_id` único e `message_id` único por conta. O processamento é por etapas e retomável: uma falha no meio devolve erro ao provedor e o reenvio recomeça da linha em `recebido`.
 - **Token inválido.** Só vai para o log do servidor (`email_recusado`): a tabela exige `conta_id`, e esse e-mail não tem conta.
 - **Limites.** 20 e-mails por remetente em 10 minutos. O aviso automático de chamado encerrado sai uma vez a cada 24 horas por pessoa e chamado. Retenção de 90 dias (`tickets-limpar-emails-recebidos`).

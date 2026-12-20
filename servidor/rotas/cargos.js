@@ -6,6 +6,7 @@ import { invalido, naoEncontrado, semPermissao } from "../../compartilhado/http.
 import { comConta } from "../db.js";
 import { autorId, ehTime, exigir, exigirPerm } from "../permissoes.js";
 import { aposMudarPms, mandarBoasVindas, pmsDasEmpresas } from "../pmDaEmpresa.js";
+import { devolverChamados, devolverContatos } from "../redistribuir.js";
 import { UUID } from "../util.js";
 
 export function exigirOperador(c, mensagem) {
@@ -41,12 +42,15 @@ export async function listarCargos(c) {
     }));
 }
 
-/** PUT /equipe/:id/cargos { cargo_ids } — troca a lista de cargos da pessoa. */
+/**
+ * PUT /equipe/:id/cargos { cargo_ids } — troca a lista de cargos da pessoa. O que estava aberto no nome dela e os cargos novos
+ * não respondem mais volta para a PM do cliente (contatos) ou para a distribuição (chamados).
+ */
 export async function trocarCargos(c, id, corpo) {
     exigirOperador(c, "Só o Operador define os cargos da equipe.");
     const { pessoa, mensagens } = await comConta(c.contaId, async (tx) => {
         const cargos = await cargosDoCorpo(tx, corpo);
-        const [u] = await tx `select id from tickets.usuarios where id = ${id} and perfil <> 'cliente' and ativo for update`;
+        const [u] = await tx `select id from tickets.usuarios where id = ${id} and perfil <> 'cliente' and ativo for no key update`;
         if (!u)
             throw naoEncontrado("Pessoa da equipe não encontrada.");
         const ids = cargos.map((x) => x.id);
@@ -57,7 +61,18 @@ export async function trocarCargos(c, id, corpo) {
         await tx `
       insert into tickets.usuario_cargos (conta_id, usuario_id, cargo_id, atribuido_por_id)
       select ${c.contaId}, ${id}, x, ${autorId(c)} from unnest(${ids}::uuid[]) x on conflict do nothing`;
-        return { pessoa: { id, cargos }, mensagens: await aposMudarPms(tx, { contaId: c.contaId, autorId: autorId(c) }, antes) };
+        // Ex-PM que ficou na carteira sem responder chamados volta a ser PM sem bater em quem assumiu a empresa depois dela.
+        const outraPm = [...antes].filter(([, pms]) => pms.length && !pms.some((p) => p.id === id.toLowerCase())).map(([empresa]) => empresa);
+        await tx `
+      delete from tickets.carteira_clientes cc where cc.usuario_id = ${id} and cc.empresa_cliente_id = any(${outraPm}::uuid[])
+        and not tickets.responde_chamados(${id}) and exists (select 1 from tickets.pms_da_empresa(cc.empresa_cliente_id) p where p.id = ${id})`;
+        const mensagens = await aposMudarPms(tx, { contaId: c.contaId, autorId: autorId(c) }, antes);
+        const [pode] = await tx `select tickets.responde_contatos(${id}) or tickets.eh_operador(${id}) as contatos, tickets.responde_chamados(${id}) as chamados`;
+        if (!pode.contatos)
+            await devolverContatos(tx, c.contaId, id);
+        if (!pode.chamados)
+            await devolverChamados(tx, c, id, "Deixou o cargo Encarregado");
+        return { pessoa: { id, cargos }, mensagens };
     });
     await mandarBoasVindas(mensagens);
     return pessoa;

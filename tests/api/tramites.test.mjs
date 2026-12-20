@@ -76,13 +76,15 @@ test("prorrogar: só o responsável ou o Operador", async () => {
   const id = await emAtendimento();
   const corpo = { vence_em: emDias(20), justificativa: JUSTIFICATIVA };
   assert.equal((await api("POST", `/tickets/${id}/prorrogar`, g.cliente.token, corpo)).status, 403);
-  assert.equal((await api("POST", `/tickets/${id}/prorrogar`, g.bia.token, corpo)).status, 404, "quem não vê o chamado não sabe que ele existe");
+  assert.equal((await api("POST", `/tickets/${id}/prorrogar`, g.bia.token, corpo)).status, 403, "todo Encarregado vê o chamado, mas ele não é o responsável");
+  const semCargo = (await login(`tr-sem-cargo-${sufixo}`, "atendente", undefined, { semCargo: true })).token_sessao;
+  assert.equal((await api("POST", `/tickets/${id}/prorrogar`, semCargo, corpo)).status, 404, "quem não vê o chamado não sabe que ele existe");
   // Vê todos os chamados, mas não é o responsável nem o Operador: 403.
   const papel = (await api("GET", "/admin/papeis", TOKEN_CONTA)).corpo.dados.find((p) => p.nome === "Atendente");
   const permissoes = (lista) => api("PUT", `/admin/papeis/${papel.id}`, TOKEN_CONTA, { permissoes: lista });
   assert.equal((await permissoes([...papel.permissoes, "chamados.ver_todos"])).status, 200);
   try {
-    assert.equal((await api("POST", `/tickets/${id}/prorrogar`, g.bia.token, corpo)).status, 403);
+    assert.equal((await api("POST", `/tickets/${id}/prorrogar`, semCargo, corpo)).status, 403);
   } finally {
     await permissoes(papel.permissoes);
   }
@@ -205,11 +207,11 @@ test("resposta por e-mail vira trâmite uma vez só e tira o chamado da espera",
   assert.equal(t.sla.pausado, false);
 });
 
-test("resposta por e-mail: colega da empresa vale; desconhecido, outra empresa e token errado não", { skip: semEmail }, async () => {
+test("resposta por e-mail: só de quem abriu; colega, desconhecido, outra empresa e token errado não", { skip: semEmail }, async () => {
   const id = await emAtendimento();
   const para = await enderecoDoChamado(id);
-  assert.equal((await webhook(email(para, { from: g.colega.email.toUpperCase(), text: "Sou colega e confirmo." }))).corpo.status, "processado");
-  for (const from of ["estranho@exemplo.com", g.deFora.email, g.ana.email])
+  assert.equal((await webhook(email(para, { from: g.cliente.email.toUpperCase(), text: "Sou eu e confirmo." }))).corpo.status, "processado");
+  for (const from of [g.colega.email, "estranho@exemplo.com", g.deFora.email, g.ana.email])
     assert.deepEqual((await webhook(email(para, { from }))).corpo, { status: "recusado", motivo: "remetente_desconhecido" }, from);
   const falso = para.replace(/chamado\+./, (m) => m.slice(0, -1) + (m.endsWith("a") ? "b" : "a"));
   assert.equal((await webhook(email(falso))).corpo.motivo, "token_invalido");
@@ -219,7 +221,7 @@ test("resposta por e-mail: colega da empresa vale; desconhecido, outra empresa e
 
   const lista = await api("GET", "/emails-recebidos", TOKEN_CONTA);
   const doChamado = lista.corpo.dados.filter((e) => e.ticket?.id === id);
-  assert.equal(doChamado.length, 4);
+  assert.equal(doChamado.length, 5);
   assert.ok(doChamado.every((e) => e.status === "recusado" && e.motivo_texto && e.de));
   for (const quem of [g.ana, g.cliente]) assert.equal((await api("GET", "/emails-recebidos", quem.token)).status, 403);
   assert.equal((await api("GET", "/emails-recebidos", TOKEN_OUTRA_CONTA)).corpo.dados.length, 0);
@@ -259,25 +261,22 @@ test("resposta por e-mail: mascara segredo, aceita anexo válido e avisa do recu
   assert.equal(await (await fetch(link.corpo.url)).text(), "dados");
 });
 
-test("resposta por e-mail: reabre o resolvido e não reabre o fechado", { skip: semEmail }, async () => {
+test("resposta por e-mail: não reabre o resolvido nem o fechado", { skip: semEmail }, async () => {
   const id = await emAtendimento();
   const para = await enderecoDoChamado(id);
   await api("POST", `/tickets/${id}/resolver`, g.ana.token, { mensagem: "Corrigido." });
-  assert.equal((await webhook(email(para, { text: "O erro voltou." }))).corpo.status, "processado");
+  assert.deepEqual((await webhook(email(para, { text: "O erro voltou." }))).corpo, { status: "ignorado", motivo: "chamado_fechado" });
   let t = await ver(id);
-  assert.equal(t.status, "em_atendimento");
-  assert.equal(t.reaberto_qtd, 1);
-  assert.equal(t.eventos.find((e) => e.tipo === "reaberto").dados.motivo, "Resposta por e-mail");
-  assert.equal(t.mensagens.at(-1).corpo, "O erro voltou.");
+  assert.equal(t.status, "resolvido");
+  assert.ok(!JSON.stringify(t.mensagens).includes("O erro voltou."));
 
-  await api("POST", `/tickets/${id}/resolver`, g.ana.token, { mensagem: "Corrigido de novo." });
   await api("POST", `/tickets/${id}/confirmar`, g.cliente.token);
   assert.deepEqual((await webhook(email(para, { text: "Mais uma coisa." }))).corpo, { status: "ignorado", motivo: "chamado_fechado" });
   t = await ver(id);
   assert.equal(t.status, "fechado");
   assert.ok(!JSON.stringify(t.mensagens).includes("Mais uma coisa."));
   const [aviso] = await sql`select assunto, corpo from tickets.email_envios where ticket_id = ${id} order by criado_em desc limit 1`;
-  assert.match(aviso.corpo, /abra um novo chamado em https?:\/\//);
+  assert.match(aviso.corpo, /abra um novo contato em https?:\/\//);
 });
 
 test("resposta por e-mail: o aviso de chamado encerrado sai uma vez por dia e também para quem só manda anexo", { skip: semEmail }, async () => {
@@ -285,7 +284,7 @@ test("resposta por e-mail: o aviso de chamado encerrado sai uma vez por dia e ta
   const para = await enderecoDoChamado(id);
   await api("POST", `/tickets/${id}/resolver`, g.ana.token, { mensagem: "Corrigido." });
   await api("POST", `/tickets/${id}/confirmar`, g.cliente.token);
-  const avisos = async () => (await sql`select count(*)::int as n from tickets.email_envios where ticket_id = ${id} and corpo like '%abra um novo chamado em%'`)[0].n;
+  const avisos = async () => (await sql`select count(*)::int as n from tickets.email_envios where ticket_id = ${id} and corpo like '%abra um novo contato em%'`)[0].n;
 
   const soAnexo = email(para, { text: "", attachments: [{ filename: "print.png", content_type: "image/png", content: "iVBORw0KGgo=" }] });
   assert.deepEqual((await webhook(soAnexo)).corpo, { status: "ignorado", motivo: "chamado_fechado" });
@@ -304,8 +303,8 @@ test("resposta por e-mail: no máximo 20 por remetente em 10 minutos", { skip: s
   const id = await emAtendimento();
   const para = await enderecoDoChamado(id);
   await sql`insert into tickets.emails_recebidos (conta_id, ticket_id, provedor_id, de, status)
-    select conta_id, id, gen_random_uuid()::text, ${g.colega.email}, 'processado' from tickets.tickets, generate_series(1, 20) where id = ${id}`;
-  assert.deepEqual((await webhook(email(para, { from: g.colega.email }))).corpo, { status: "ignorado", motivo: "limite_remetente" });
+    select conta_id, id, gen_random_uuid()::text, ${g.cliente.email}, 'processado' from tickets.tickets, generate_series(1, 20) where id = ${id}`;
+  assert.deepEqual((await webhook(email(para))).corpo, { status: "ignorado", motivo: "limite_remetente" });
 });
 
 test("e-mail para o cliente: endereço de resposta, conversa única e nunca a nota interna", { skip: semEmail }, async () => {

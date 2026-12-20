@@ -82,7 +82,8 @@ rota("POST", "/tickets/:id/anexos", ({ c, p, req }) => enviarAnexos(c, p.id, req
 rota("POST", "/tickets/:id/prorrogar", async ({ c, p, req }) => tickets.prorrogarTicket(c, p.id, await lerJson(req)));
 rota("POST", "/tickets/:id/resolver", async ({ c, p, req }) => tickets.resolverTicket(c, p.id, await lerJson(req)));
 rota("POST", "/tickets/:id/confirmar", ({ c, p }) => tickets.confirmarTicket(c, p.id));
-rota("POST", "/tickets/:id/reabrir", async ({ c, p, req }) => tickets.reabrirTicket(c, p.id, await lerJson(req)));
+rota("POST", "/tickets/:id/encerrar", ({ c, p }) => tickets.encerrarPeloCliente(c, p.id));
+rota("POST", "/tickets/:id/reabrir", ({ c, p }) => tickets.reabrirTicket(c, p.id));
 rota("GET", "/anexos/:id", ({ c, p }) => urlDoAnexo(c, p.id));
 
 // Notificações
@@ -156,7 +157,7 @@ rota("GET", "/avaliacoes", ({ c, url }) => fase1.listarAvaliacoes(c, url));
 rota("GET", "/admin/distribuicao", ({ c }) => distribuicao.verDistribuicao(c));
 rota("PUT", "/admin/distribuicao", async ({ c, req }) => distribuicao.salvarDistribuicao(c, await lerJson(req)));
 rota("POST", "/admin/distribuicao/executar", async ({ c, req }) => distribuicao.executarDistribuicao(c, await lerJson(req).catch(() => ({}))));
-rota("GET", "/admin/log-acessos", ({ c }) => fase1.logAcessos(c));
+rota("GET", "/admin/log-acessos", ({ c, url }) => fase1.logAcessos(c, url));
 rota("GET", "/admin/auditoria", ({ c }) => fase1.auditoria(c));
 
 // Sistema completo · fase 2: chat ao vivo e chatbot

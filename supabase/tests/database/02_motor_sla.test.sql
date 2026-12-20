@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = extensions, public;
 
-select plan(23);
+select plan(24);
 
 -- Conta de teste com três calendários:
 --   c1: seg–sex 9h–18h; c2: igual, com feriado em 08/12; c3: 9h–12h e 13h–18h (almoço).
@@ -153,6 +153,14 @@ select ok(exists (select 1 from tickets.notificacoes
 -- Caso 16: resolvido sem ação por 7 dias corridos → fecha sozinho
 update tickets.tickets set status = 'resolvido', resolvido_em = '2026-12-01 10:00-03'
 where id = '50000000-0000-4000-8000-000000000116';
+-- "Encerrar chamados parados automaticamente" desligado: o prazo passa e ele continua resolvido.
+insert into tickets.configuracoes_conta (conta_id, politicas)
+select conta_id, '{"inativos.ativo": false}' from tickets.tickets where id = '50000000-0000-4000-8000-000000000116'
+on conflict (conta_id) do update set politicas = excluded.politicas;
+select tickets.processar_sla('2026-12-20 10:00-03');
+select is((select status::text from tickets.tickets where id = '50000000-0000-4000-8000-000000000116'),
+          'resolvido', 'caso 16: com a chave desligada, não fecha sozinho');
+update tickets.configuracoes_conta set politicas = '{}' where conta_id = (select conta_id from tickets.tickets where id = '50000000-0000-4000-8000-000000000116');
 select tickets.processar_sla('2026-12-08 09:59-03');
 select is((select status::text from tickets.tickets where id = '50000000-0000-4000-8000-000000000116'),
           'resolvido', 'caso 16: ainda resolvido antes de 7 dias');

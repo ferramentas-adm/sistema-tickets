@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = extensions, public;
 
-select plan(10);
+select plan(16);
 
 insert into tickets.contas (id, nome, slug) values ('e0000000-0000-4000-8000-000000000000', 'Conta E-mail', 'conta-email');
 insert into tickets.configuracoes_conta (conta_id, url_chamado_modelo)
@@ -77,6 +77,30 @@ select tickets.registrar_envio_email(id, true)
 from tickets.email_envios where usuario_id = 'e0000000-0000-4000-8000-0000000000a2';
 select ok((select status = 'enviado' and enviado_em is not null from tickets.email_envios
            where usuario_id = 'e0000000-0000-4000-8000-0000000000a2'), 'envio com sucesso fica como enviado');
+
+-- Políticas "Notificações por e-mail": chave desligada não gera e-mail para o cliente.
+create function pg_temp.novos(p_tipo text, p_politicas jsonb, p_para uuid default 'e0000000-0000-4000-8000-0000000000a1') returns integer language plpgsql as $$
+declare v_antes integer;
+begin
+  update tickets.configuracoes_conta set politicas = p_politicas where conta_id = 'e0000000-0000-4000-8000-000000000000';
+  select count(*) into v_antes from tickets.email_envios where conta_id = 'e0000000-0000-4000-8000-000000000000';
+  perform tickets.notificar('e0000000-0000-4000-8000-000000000000', p_para, 'e0000000-0000-4000-8000-000000000101', p_tipo);
+  return (select count(*) from tickets.email_envios where conta_id = 'e0000000-0000-4000-8000-000000000000') - v_antes;
+end $$;
+select is((select array_agg(pg_temp.novos(t, '{"email.notificar_resposta": false, "email.notificar_status": false, "email.notificar_resolvido": false}'))
+           from unnest(array['mensagem_publica', 'aguardando_cliente', 'lembrete_resposta', 'fechado', 'resolvido']) t), array[0, 0, 0, 0, 0], 'desligado não sai');
+select is((select array_agg(pg_temp.novos(t, '{}')) from unnest(array['mensagem_publica', 'aguardando_cliente', 'lembrete_resposta', 'fechado', 'resolvido']) t),
+          array[1, 1, 1, 1, 1], 'sem nada salvo, tudo sai');
+select is(pg_temp.novos('chamado_aberto', '{"email.notificar_criacao": false}'), 1, 'a confirmação de quem abriu sai sempre');
+select pg_temp.novos('chamado_aberto', '{"cliente.ver_prazo": false}');
+select ok(not exists (select 1 from tickets.montar_email('chamado_aberto', 'e0000000-0000-4000-8000-0000000000a1', 'e0000000-0000-4000-8000-000000000101') m
+                      where m.corpo like '%Previsão%'), 'sem a previsão, quando a conta a esconde');
+
+select is(array[pg_temp.novos('atribuido', '{}', 'e0000000-0000-4000-8000-0000000000a2'),
+                pg_temp.novos('atribuido', '{"atendente.email_ao_ser_atribuido": false}', 'e0000000-0000-4000-8000-0000000000a2')],
+          array[1, 0], 'quem recebe o chamado recebe e-mail, só com a chave ligada');
+select ok((select m.corpo like 'Chamado #1 com você%Prazo: 09/12/2026 às 15:00%' from tickets.montar_email('atribuido', 'e0000000-0000-4000-8000-0000000000a2', 'e0000000-0000-4000-8000-000000000101') m),
+          'o e-mail de atribuição traz o prazo');
 
 select * from finish();
 rollback;

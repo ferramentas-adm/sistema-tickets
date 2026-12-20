@@ -33,7 +33,7 @@ Tabela central.
 | nivel | nivel_suporte | |
 | fila_id | uuid | FK composta para `filas` |
 | status | status_ticket | Padrão `novo` |
-| prioridade | prioridade_ticket | Padrão `normal` |
+| prioridade | prioridade_ticket | Padrão `normal`. Sem uso nas telas desde 18/12/2026: o chamado do cliente nasce `normal` e só uma integração ou a API muda |
 | responsavel_id | uuid | FK composta para `usuarios`. Opcional |
 | campos_extras | jsonb | Objeto. Padrão `{}` |
 | sla_politica_id | uuid | FK composta para `politicas_sla`. Opcional |
@@ -47,12 +47,12 @@ Tabela central.
 | lembrete_enviado | boolean | Padrão `false`. Lembrete ao cliente na metade do prazo de encerramento automático |
 | primeira_resposta_em, resolvido_em, fechado_em | timestamptz | |
 | motivo_fechamento | text | |
-| reaberto_qtd | integer | Padrão 0 |
+| reaberto_qtd | integer | Padrão 0. Nada reabre mais (desde 18/12/2026, decisão 0027): a coluna fica com o valor dos chamados antigos, e o CSV de chamados ainda a traz |
 | origem | origem_ticket | Padrão `tela` |
 | ticket_principal_id | uuid | FK composta para `tickets`. Reservado para mesclar chamados (fase 3) |
 | expectativa_cliente_em | date | Para quando o cliente disse que precisa. Opcional, só na abertura. É o desejo dele, não um prazo: não muda o SLA. O gatilho `tickets_validar_expectativa` (só no `insert`) recusa data anterior a hoje no fuso da conta ou além de 1 ano (`23514`). Migration `20261218000100` |
 | sla_vence_original_em | timestamptz | Prazo do nível antes da primeira prorrogação. Nulo = nunca prorrogado neste prazo. Limpo por `sla_iniciar` (escalação e reabertura). Anda com a pausa, a não ser que já tivesse vencido antes dela |
-| prorrogacoes_qtd | integer | Padrão 0 (`>= 0`). Quantas vezes o prazo foi prorrogado. **Não** volta a zero ao escalar ou reabrir |
+| prorrogacoes_qtd | integer | Padrão 0 (`>= 0`). Quantas vezes o prazo foi prorrogado. **Não** volta a zero ao escalar |
 | sla_prazo_min | integer | Depois de prorrogar: minutos úteis do início até o prazo novo (`>= 0`). Substitui o prazo da política em `sla_retomar`, para a pausa continuar valendo sobre a data nova. Nulo = vale a política. Limpo por `sla_iniciar` |
 | sla_alerta_min | integer | O mesmo, até o alerta (`>= 0`). Nulo = vale `minutos_alerta(política)`. Limpo por `sla_iniciar` |
 | email_token | text | Token do endereço de resposta (`chamado+<token>@<domínio>`): HMAC feito pelo servidor, 26 caracteres em base32 minúsculo, gravado no primeiro e-mail enviado ao cliente. Único quando não nulo (`tickets_email_token_unico`). Só o servidor lê e grava, pelas funções `definir_email_token` e `chamado_do_email_token`. **A API não devolve este campo** |

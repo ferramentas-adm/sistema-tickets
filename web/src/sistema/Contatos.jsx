@@ -1,14 +1,15 @@
 // Aba "Contatos" do time: pedidos de contato do cliente ou do time. Clicar na linha abre a conversa em chat
 // em tela cheia (ContatoConversa.jsx); voltar traz a lista com os mesmos filtros. A tela abre em "Meus contatos".
 // A lista se atualiza sozinha. Na demonstração as rotas são as de demo/rotasContatos.js; no sistema, as do servidor.
-import { TriangleAlert } from "lucide-react";
+import { Search, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Cabecalho, MensagemErro, ThOrdenar } from "../componentes/comuns";
 import { PERMS_ADMINISTRACAO } from "../../../compartilhado/permissoes.js";
 import { Paginas } from "../componentes/Paginas";
 import { useCarregar, useSuporte } from "../contexto";
 import { dataHora, relativo } from "../util/formato";
-import { ContatoConversa, EtiquetaPrioridade, EtiquetaSituacao, Gaveta, iniciais } from "./ContatoConversa";
+import { ContatoConversa, EtiquetaPrioridade, EtiquetaSituacao, iniciais } from "./ContatoConversa";
+import { EscolhaAssunto, EscreverContato, faltaNaMensagem, PainelNovoContato } from "./ContatoFormulario";
 import { usePolling } from "./Chat";
 import { Icone } from "./icones";
 
@@ -93,7 +94,8 @@ export function Contatos() {
     const th = { ordenar, aoOrdenar: setOrdenar };
 
     if (aberto)
-        return <ContatoConversa key={aberto} api={api} id={aberto} equipe={equipe} eu={eu} aoVoltar={voltar} aoMudar={recarregar}/>;
+        return <ContatoConversa key={aberto} api={api} id={aberto} equipe={equipe} eu={eu} aoVoltar={voltar} aoMudar={recarregar}
+          aoNovo={podeAbrir ? (c) => { voltar(); setRascunho({ ...EM_BRANCO, cliente_id: c.cliente.id }); setNovo(true); } : undefined}/>;
 
     return (<div className="pagina contatos">
       <Cabecalho titulo={<span ref={titulo} tabIndex={-1}>Contatos</span>}>
@@ -216,7 +218,7 @@ function NovoContato({ api, assuntos, equipe, eu, meuNome, f, setF, aoFechar, ao
     const cliente = todos.find((c) => c.id === f.cliente_id);
     const termo = busca.trim().toLowerCase();
     const filtrados = todos.filter((c) => `${c.nome} ${c.email} ${c.empresa}`.toLowerCase().includes(termo)).slice(0, 8);
-    const letras = f.mensagem.trim().length;
+    const falta = !f.cliente_id ? "Falta escolher o cliente." : !f.assunto_id ? "Falta escolher o assunto." : faltaNaMensagem(f.mensagem);
 
     async function enviar(e) {
         e.preventDefault();
@@ -231,64 +233,41 @@ function NovoContato({ api, assuntos, equipe, eu, meuNome, f, setF, aoFechar, ao
         }
     }
 
-    return (<Gaveta idTitulo="novo-contato-titulo" aoFechar={aoFechar}>
-      <header className="gaveta-topo">
-        <h2 id="novo-contato-titulo">Novo contato</h2>
-        <button type="button" className="botao-icone contato-fechar" aria-label="Fechar" onClick={aoFechar}><Icone nome="fechar"/></button>
-      </header>
-      <form className="form-contato" onSubmit={enviar}>
-        <div className="form-contato-campos">
-        <fieldset>
-          <legend>Com quem</legend>
-          {cliente ? (<div className="contato-pessoa">
-              <span className="avatar" aria-hidden="true">{iniciais(cliente.nome)}</span>
-              <span><strong>{cliente.nome}</strong><small className="discreto">{cliente.empresa} · {cliente.email}</small></span>
-              <button type="button" className="botao-link" onClick={() => setF({ ...f, cliente_id: "" })}>Trocar</button>
-            </div>) : (<>
-              <label className="campo"><span>Cliente</span>
-                <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome, e-mail ou empresa" autoFocus/>
-              </label>
-              <ul className="contato-escolha" aria-label="Clientes">
-                {filtrados.map((c) => (<li key={c.id}>
-                    <button type="button" onClick={() => setF({ ...f, cliente_id: c.id })}><strong>{c.nome}</strong> <small className="discreto">{c.empresa}</small></button>
-                  </li>))}
-                {clientes.dados && filtrados.length === 0 && <li className="discreto">{todos.length ? "Nenhum cliente encontrado." : "Nenhum cliente na sua carteira. O Operador define a carteira."}</li>}
-              </ul>
-            </>)}
-        </fieldset>
-        <fieldset>
-          <legend>Sobre o quê</legend>
-          <label className="campo"><span>Assunto</span>
-            <select required value={f.assunto_id} onChange={(e) => setF({ ...f, assunto_id: e.target.value })}>
-              <option value="">Escolha o assunto</option>
-              {assuntos.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
-            </select>
-          </label>
-          <p className="dica">{assunto ? <>Prioridade definida pelo assunto: <EtiquetaPrioridade p={assunto.prioridade}/></> : "O assunto define a prioridade do contato."}</p>
-          <label className="campo"><span>Responsável</span>
-            <select value={responsavel} onChange={(e) => setF({ ...f, responsavel_id: e.target.value })}>
-              {pessoas.map((p) => <option key={p.id} value={p.id}>{p.id === eu ? `${p.nome} (eu)` : p.nome}{p.cargos?.length ? ` · ${p.cargos.join(", ")}` : ""}</option>)}
-            </select>
-          </label>
-          <p className="dica">Quem você escolher já pode responder ao cliente.</p>
-        </fieldset>
-        <fieldset>
-          <legend>O que será escrito</legend>
-          <label className="campo"><span>Mensagem para o cliente</span>
-            <textarea required minLength={10} rows={6} value={f.mensagem} onChange={(e) => setF({ ...f, mensagem: e.target.value })}
-              placeholder="O motivo do contato e o que você precisa do cliente."/>
-          </label>
-          <p className="dica">{letras < 10 ? `Mínimo de 10 caracteres (${letras}/10).` : "Não envie senhas ou chaves por aqui."}</p>
-          <label className="campo-check"><input type="checkbox" checked={f.avisar_email} onChange={(e) => setF({ ...f, avisar_email: e.target.checked })}/> Avisar o cliente por e-mail</label>
-        </fieldset>
-        </div>
-        <footer className="contato-rodape">
-          <MensagemErro erro={erro}/>
-          <div className="form-contato-acoes">
-            <button type="button" className="botao-neutro" onClick={aoFechar}>Cancelar</button>
-            <button type="submit" className="botao-principal" disabled={enviando || !f.cliente_id || !f.assunto_id || letras < 10}>{enviando ? "Criando…" : "Criar contato"}</button>
-          </div>
-        </footer>
-      </form>
-    </Gaveta>);
+    return (<PainelNovoContato descricao="Comece uma conversa com um cliente." botao="Criar contato" botaoEnviando="Criando…" falta={falta} erro={erro} enviando={enviando} aoFechar={aoFechar} aoEnviar={enviar}>
+      <fieldset>
+        <legend>Com quem você quer falar?</legend>
+        {cliente ? (<div className="contato-pessoa">
+            <span className="avatar" aria-hidden="true">{iniciais(cliente.nome)}</span>
+            <span className="contato-quem"><strong>{cliente.nome}</strong><small>{cliente.empresa} · {cliente.email}</small></span>
+            <button type="button" className="botao-link" onClick={() => setF({ ...f, cliente_id: "" })}>Trocar</button>
+          </div>) : (<>
+            <MensagemErro erro={clientes.erro} aoTentar={clientes.recarregar}/>
+            <label className="contato-busca"><Search size={20} strokeWidth={1.5} aria-hidden="true"/>
+              <input type="search" aria-label="Buscar cliente" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, e-mail ou empresa" autoFocus/>
+            </label>
+            <ul className="contato-escolha" aria-label="Clientes">
+              {filtrados.map((c) => (<li key={c.id}>
+                  <button type="button" onClick={() => setF({ ...f, cliente_id: c.id })}>
+                    <span className="avatar" aria-hidden="true">{iniciais(c.nome)}</span>
+                    <span className="contato-quem"><strong>{c.nome}</strong><small>{c.empresa}</small></span>
+                  </button>
+                </li>))}
+              {!clientes.dados && clientes.carregando && <li className="discreto">Carregando clientes…</li>}
+              {clientes.dados && filtrados.length === 0 && <li className="discreto">{todos.length ? "Nenhum cliente encontrado." : "Nenhum cliente na sua carteira. O Operador define a carteira."}</li>}
+            </ul>
+          </>)}
+      </fieldset>
+      <EscolhaAssunto pergunta="Qual é o assunto?" assuntos={assuntos} valor={f.assunto_id} aoEscolher={(id) => setF({ ...f, assunto_id: id })}>
+        <p className="dica">{assunto ? <>Prioridade definida pelo assunto: <EtiquetaPrioridade p={assunto.prioridade}/></> : "O assunto define a prioridade do contato."}</p>
+      </EscolhaAssunto>
+      <div>
+        <label className="contato-pergunta" htmlFor="contato-responsavel">Quem responde?</label>
+        <select id="contato-responsavel" value={responsavel} onChange={(e) => setF({ ...f, responsavel_id: e.target.value })}>
+          {pessoas.map((p) => <option key={p.id} value={p.id}>{p.id === eu ? `${p.nome} (eu)` : p.nome}{p.cargos?.length ? ` · ${p.cargos.join(", ")}` : ""}</option>)}
+        </select>
+        <p className="dica">Quem você escolher já pode responder ao cliente.</p>
+      </div>
+      <EscreverContato pergunta="Mensagem para o cliente" value={f.mensagem} onChange={(e) => setF({ ...f, mensagem: e.target.value })} placeholder="O motivo do contato e o que você precisa do cliente."/>
+      <label className="campo-check contato-avisar"><input type="checkbox" checked={f.avisar_email} onChange={(e) => setF({ ...f, avisar_email: e.target.checked })}/> Avisar o cliente por e-mail</label>
+    </PainelNovoContato>);
 }

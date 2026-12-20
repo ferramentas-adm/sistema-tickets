@@ -84,14 +84,14 @@
 | --- | --- | --- | --- | --- |
 | Ver central de ajuda | Sim | Sim | Sim | – |
 | Abrir chamado | Sim (para a própria empresa) | Sim (em nome de um cliente) | Sim | Sim |
-| Ver chamados | Só da própria empresa cliente | Das filas de que é membro + os atribuídos a ele | Todos da conta | Todos da conta |
+| Ver chamados | Só os que o cliente abriu, mais os que o time ou a API abriram em nome da empresa dele (decisão 0027, 18/12/2026; antes: todos da própria empresa) | Das filas de que é membro + os atribuídos a ele | Todos da conta | Todos da conta |
 | Responder (mensagem pública) | Sim, nos próprios | Sim | Sim | Sim |
 | Nota interna | Não (nem vê que existe) | Sim | Sim | Sim |
 | Anexar arquivo | Sim | Sim | Sim | Sim |
 | Assumir / atribuir responsável | Não | Assumir para si; atribuir na própria fila | Qualquer | Sim |
-| Mudar status | Só "reabrir" e "confirmar solução" | Sim | Sim | Sim |
+| Mudar status | Só "confirmar solução" e, se a conta deixar, encerrar o próprio chamado aberto (decisão 0027, 18/12/2026: nada reabre) | Sim | Sim | Sim |
 | Mudar nível / escalar | Não | Sim | Sim | Sim |
-| Mudar prioridade | Não | Sim | Sim | Sim |
+| Mudar prioridade | Não | Sim | Sim | Sim (só pela API desde 18/12/2026; as telas não têm prioridade de chamado, decisão 0027) |
 | Configurações (SLA, filas, categorias, calendário, respostas padrão) | Não | Não | Sim | Sim |
 | Relatórios | Não | Os próprios | Todos | Sim |
 
@@ -159,7 +159,7 @@ Referências: TomTicket (T), Zoho Desk (Z), Jira Service Management (J), Zendesk
 | M6 | Escalonamento de nível e alertas de prazo | T, Z |
 | M7 | Fila do atendente ordenada pelo SLA | J |
 | M8 | Notas internas, histórico, respostas padrão | T, ZD |
-| M9 | Painel do cliente: acompanhar, responder, reabrir, confirmar solução | T, J |
+| M9 | Painel do cliente: acompanhar, responder, confirmar solução (reabrir saiu em 18/12/2026, decisão 0027) | T, J |
 | M10 | Encerramento automático de chamados parados | T |
 | M11 | Notificações por e-mail e na plataforma | Todas |
 | M12 | API REST com autenticação por conta e SSO | T, Z |
@@ -222,7 +222,7 @@ Transições permitidas:
 | Aguardando cliente | Fechado | Sistema | Sem resposta do cliente no prazo de encerramento automático |
 | Em atendimento | Resolvido | Atendente | Marca como resolvido (mensagem de solução obrigatória) |
 | Resolvido | Fechado | Cliente ou sistema | Cliente confirma, ou acaba o prazo de reabertura |
-| Resolvido | Em atendimento | Cliente | Reabre dentro do prazo (motivo obrigatório) |
+| Resolvido | Em atendimento | Cliente | ~~Reabre dentro do prazo~~ Não existe mais: nada reabre (decisão 0027, 18/12/2026) |
 | Qualquer aberto | Fechado | Gestor | Encerramento manual com motivo (duplicado, indevido) |
 
 Qualquer outra transição é recusada pela API (erro 409).
@@ -374,7 +374,7 @@ Fase 2: **avaliacoes** (id, conta_id, ticket_id, nota 1–5, comentario, criado_
 | GET | /anexos/{id} | URL assinada temporária | Todos com acesso |
 | POST | /tickets/{id}/resolver | Marca resolvido com mensagem de solução | Atendente |
 | POST | /tickets/{id}/confirmar | Cliente confirma a solução (fecha) | Cliente |
-| POST | /tickets/{id}/reabrir | Reabre com motivo, dentro do prazo | Cliente |
+| POST | /tickets/{id}/reabrir | Mantida só por compatibilidade: responde sempre `409 reabertura_desativada` (decisão 0027, 18/12/2026) | Qualquer perfil que veja o chamado |
 | GET | /notificacoes | Notificações do usuário | Todos |
 | POST | /notificacoes/{id}/lida | Marca como lida | Todos |
 | CRUD | /filas, /filas/{id}/membros | Filas e membros | Gestor |
@@ -436,7 +436,7 @@ Eventos: `ticket.criado`, `ticket.status_alterado`, `ticket.mensagem_publica`, `
 | Lembrete de resposta pendente | Cliente | E-mail |
 | Escalado | Fila do novo nível | Plataforma |
 | SLA em alerta / vencido | Responsável e gestor | E-mail + plataforma |
-| Resolvido | Cliente (com botões confirmar/reabrir) | E-mail + plataforma |
+| Resolvido | Cliente (com botões confirmar e abrir novo contato; desde 18/12/2026 não reabre) | E-mail + plataforma |
 | Fechado automaticamente | Cliente | E-mail |
 
 E-mails com a marca da conta, link direto para o chamado, sem conteúdo de notas internas. Modelos de texto editáveis por conta (fase 2).
@@ -464,7 +464,7 @@ Acesso ao suporte fixo no Silva Connect: botão flutuante no canto inferior **ou
 
 **Meus chamados**
 - Lista: número, assunto, status (etiqueta colorida), última atualização. Filtro aberto/fechado.
-- Detalhe: conversa em ordem cronológica, anexos, status atual, previsão; caixa de resposta; botões "Confirmar solução" e "Reabrir" quando resolvido.
+- Detalhe: conversa em ordem cronológica, anexos, status atual, previsão; caixa de resposta; botões "Confirmar solução" e "Abrir novo contato" quando resolvido (a reabertura saiu em 18/12/2026, decisão 0027).
 
 ### 11.2 Atendente
 

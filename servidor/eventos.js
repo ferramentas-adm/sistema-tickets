@@ -36,12 +36,19 @@ export async function notificarResponsavelOuFila(tx, t, tipo, exceto) {
     return notificarFila(tx, t, t.fila_id, tipo, exceto);
 }
 
-/** Cliente que abriu o chamado (se quem abriu for cliente). */
+/**
+ * O cliente do chamado: quem abriu ou, se foi alguém do time em nome da empresa, todos os clientes ativos dela
+ * (os mesmos que enxergam o chamado). Chamado criado pela API sem pessoa não avisa ninguém.
+ */
 export async function notificarCliente(tx, t, tipo, exceto) {
     if (!t.aberto_por_id)
         return;
     const [u] = await tx `select perfil from tickets.usuarios where id = ${t.aberto_por_id}`;
     if (u?.perfil === "cliente")
-        await notificar(tx, t, t.aberto_por_id, tipo, exceto);
+        return notificar(tx, t, t.aberto_por_id, tipo, exceto);
+    await tx `
+    insert into tickets.notificacoes (conta_id, usuario_id, ticket_id, tipo)
+    select ${t.conta_id}, u.id, ${t.id}, ${tipo} from tickets.usuarios u
+    where u.empresa_cliente_id = ${t.empresa_cliente_id} and u.perfil = 'cliente' and u.ativo and u.id is distinct from ${exceto ?? null}::uuid`;
 }
 

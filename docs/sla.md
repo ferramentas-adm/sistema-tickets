@@ -74,7 +74,7 @@ Veja `docs/modelo-de-dados.md`. Os campos que mudam com o relógio:
 
 `sla_iniciar` serve para os três casos. Ela:
 
-1. Escolhe a política vigente pelo nível e pela prioridade atuais do chamado.
+1. Escolhe a política vigente pelo nível e pela prioridade atuais do chamado. As telas não têm prioridade de chamado (desde 18/12/2026) e a tela de políticas de SLA não mostra mais a coluna Prioridade; o chamado do cliente nasce `normal`, então vale a política sem prioridade (a coluna continua na API).
 2. Calcula o vencimento com o prazo integral, a partir de `p_agora`.
 3. Calcula o alerta (`minutos_alerta`) a partir de `p_agora`.
 4. Zera `sla_minutos_consumidos`, `sla_pausado_em`, `sla_alerta_enviado`, `sla_vencido` e `lembrete_enviado`.
@@ -106,7 +106,7 @@ Desde 17/12/2026 (decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-em
 
 Com o relógio pausado (Aguardando cliente), a prorrogação vale do mesmo jeito: os minutos consumidos ficam como estavam, e a retomada usa os minutos da prorrogação.
 
-Escalar ou reabrir chama `sla_iniciar`, que começa um prazo novo e **limpa** o prazo original e os minutos da prorrogação. A contagem `prorrogacoes_qtd` fica.
+Escalar chama `sla_iniciar`, que começa um prazo novo e **limpa** o prazo original e os minutos da prorrogação. A contagem `prorrogacoes_qtd` fica.
 
 Relatórios: o relatório `sla-atendentes` separa o chamado resolvido em "No prazo original", "Após prorrogação" e "Vencidos" (`situacaoPrazo` em `compartilhado/metricas.js`) e conta as prorrogações feitas por cada pessoa no período. Quem prorroga **antes** do vencimento e resolve antes do novo prazo, mas depois do original, entra em "Após prorrogação". O percentual "SLA cumprido" é o dos chamados que não venceram (`sla_vencido` falso): um chamado prorrogado antes do vencimento e resolvido no novo prazo conta como cumprido. Quem já tinha vencido antes de ser prorrogado continua em "Vencidos" e não conta como cumprido.
 
@@ -128,10 +128,12 @@ Passos de cada execução:
 1. **Alerta.** Chamados em "Novo" ou "Em atendimento" com `sla_alerta_em` vencido e sem alerta enviado. Marca `sla_alerta_enviado`, grava o evento `sla_alerta` e notifica o responsável e o Operador (`sla_alerta`).
 2. **Vencido.** Chamados em "Novo" ou "Em atendimento" com `sla_vence_em` vencido. Marca `sla_vencido`, grava o evento `sla_vencido` (com `sem_responsavel`) e notifica o responsável e o Operador (`sla_vencido`). Chamado sem responsável também chega ao Operador.
 3. **Aguardando cliente.** Para chamados em "Aguardando cliente" com `sla_pausado_em`:
-   - Encerramento automático: quando `p_agora` chega a `dias_encerramento_auto` dias úteis depois de `sla_pausado_em` (padrão 5), o chamado vai para "Fechado" com `motivo_fechamento = sem_resposta_cliente`. O job grava uma mensagem de sistema ("Chamado encerrado automaticamente porque não recebemos sua resposta. Se precisar, abra um novo chamado."), o evento `status` e notifica quem abriu o chamado (`fechado_automaticamente`).
+   - Encerramento automático: quando `p_agora` chega a `dias_encerramento_auto` dias úteis depois de `sla_pausado_em` (padrão 5), o chamado vai para "Fechado" com `motivo_fechamento = sem_resposta_cliente`. O job grava uma mensagem de sistema ("Chamado encerrado automaticamente porque não recebemos sua resposta. Se precisar, abra um novo contato."), o evento `status` e notifica quem abriu o chamado (`fechado_automaticamente`).
    - Lembrete: uma vez, quando passam `max(dias_encerramento_auto / 2, 1)` dias úteis (divisão inteira; com 5, são 2 dias). Notifica quem abriu (`lembrete_resposta`) e marca `lembrete_enviado`.
    - O dia útil usa o calendário da política do chamado. A hora local é mantida.
-4. **Resolvido.** Chamados em "Resolvido" com `resolvido_em` mais `dias_reabertura` dias corridos (padrão 7) vencidos vão para "Fechado" com `motivo_fechamento = prazo_reabertura_expirado`. O job grava o evento `status` e notifica quem abriu (`fechado_automaticamente`).
+4. **Resolvido.** Chamados em "Resolvido" com `resolvido_em` mais `dias_reabertura` dias corridos (padrão 7) vencidos vão para "Fechado" com `motivo_fechamento = prazo_reabertura_expirado`. O job grava o evento `status` e notifica quem abriu (`fechado_automaticamente`). Nada reabre (decisão 0027): o nome `dias_reabertura` ficou, mas é só o prazo para fechar sem confirmação.
+
+Os passos 3 e 4 só rodam para a conta com "Encerrar chamados parados automaticamente" ligado (`inativos.ativo`, padrão ligado; `PUT /admin/inativos`). Desligado, o job não lembra nem fecha. Desde a migration `20261225000100_politicas_de_chamados.sql`, aplicada na homologação em 18/12/2026.
 
 > A confirmar: "metade" do prazo de encerramento deve arredondar para baixo ou para cima? Hoje arredonda para baixo, com mínimo de 1 dia (5 dias úteis dão lembrete em 2 dias úteis).
 

@@ -225,7 +225,6 @@ export function gerarSistema(estado, slaVence) {
             nivel = nivel === "N1" ? "N2" : "N3";
             fila = nivel === "N2" ? "fila-intermediario" : "fila-avancado";
         }
-        const reaberto = resolvido && r() < 0.07 ? 1 : 0;
         const vence = slaVence(criado, nivel);
         const t = {
             id: `h-${i}`, numero: 0, empresa_cliente_id: cli.empresa_cliente_id, aberto_por_id: cli.id,
@@ -237,7 +236,7 @@ export function gerarSistema(estado, slaVence) {
             sla_alerta_enviado: false, sla_vencido: resolvido ? resolvido > vence : agora > vence,
             primeira_resposta_em: status === "novo" ? null : iso(primeira), resolvido_em: resolvido ? iso(resolvido) : null,
             fechado_em: status === "fechado" && resolvido ? iso(resolvido + 2 * 86_400_000) : null,
-            motivo_fechamento: status === "fechado" ? "confirmado_pelo_cliente" : null, reaberto_qtd: reaberto,
+            motivo_fechamento: status === "fechado" ? "confirmado_pelo_cliente" : null, reaberto_qtd: 0,
             criado_em: iso(criado), atualizado_em: iso(resolvido ?? primeira),
         };
         historicos.push(t);
@@ -248,10 +247,12 @@ export function gerarSistema(estado, slaVence) {
                 corpo: k === 0 ? "Olá! Estamos verificando." : "Atualização do atendimento.", corpo_mascarado: false,
                 criado_em: iso(primeira + k * 3_600_000) });
         }
+        // Mudanças de situação, para o histórico do chamado.
+        const situacoes = status === "novo" ? [] : [["novo", "em_atendimento", iso(primeira)], ...(status === "aguardando_cliente" ? [["em_atendimento", "aguardando_cliente", iso(primeira)]] : []),
+            ...(t.resolvido_em ? [["em_atendimento", "resolvido", t.resolvido_em]] : []), ...(t.fechado_em ? [["resolvido", "fechado", t.fechado_em]] : [])];
+        situacoes.forEach(([de, para, criado_em], k) => estado.eventos.push({ id: `hs-${i}-${k}`, ticket_id: t.id, autor_id: para === "fechado" ? cli.id : resp, tipo: "status", de, para, dados: {}, criado_em }));
         if (escalado)
             estado.eventos.push({ id: `he-${i}`, ticket_id: t.id, autor_id: resp, tipo: "nivel", de: cat.nivel_padrao, para: nivel, dados: {}, criado_em: iso(primeira) });
-        if (reaberto)
-            estado.eventos.push({ id: `hr-${i}`, ticket_id: t.id, autor_id: cli.id, tipo: "reaberto", de: "resolvido", para: "em_atendimento", dados: {}, criado_em: iso(resolvido) });
     }
     // Numera em ordem de criação, antes dos chamados de exemplo.
     historicos.sort((a, b) => a.criado_em.localeCompare(b.criado_em)).forEach((t, k) => (t.numero = k + 1));
@@ -263,10 +264,10 @@ export function gerarSistema(estado, slaVence) {
     // ---------------------------------------------------------------- avaliações de chamados
     const avaliacoes = [];
     const comentariosBons = ["Resolveram rápido, obrigado!", "Atendimento excelente.", "Muito atenciosos.", "Explicou tudo com calma.", null, null];
-    const comentariosRuins = ["Demorou para responder.", "Precisei reabrir.", "Não resolveu de primeira.", null];
+    const comentariosRuins = ["Demorou para responder.", "Precisei pedir de novo.", "Não resolveu de primeira.", null];
     const notaAleatoria = () => { const x = r(); return x < 0.55 ? 5 : x < 0.8 ? 4 : x < 0.9 ? 3 : x < 0.96 ? 2 : 1; };
     for (const t of historicos.filter((x) => x.status === "fechado" && r() < 0.62)) {
-        const nota = t.sla_vencido || t.reaberto_qtd ? Math.max(1, notaAleatoria() - 1) : notaAleatoria();
+        const nota = t.sla_vencido ? Math.max(1, notaAleatoria() - 1) : notaAleatoria();
         avaliacoes.push({
             id: `av-t-${t.id}`, origem: "chamado", referencia: t.id, numero: t.numero, cliente_nome: nomeDe(t.aberto_por_id) ?? "",
             empresa: empresaDe(t.aberto_por_id), atendente_id: t.responsavel_id, atendente_nome: nomeDe(t.responsavel_id),
@@ -335,7 +336,7 @@ export function gerarSistema(estado, slaVence) {
         const u = pick(estado.usuarios.filter((x) => x.ativo));
         const ok = r() > 0.06;
         return {
-            id: `log-${i}`, usuario_nome: u.nome, perfil: u.perfil, acao: ok ? pick(["Login (SSO)", "Login (SSO)", "Renovação de sessão"]) : "Tentativa recusada (token expirado)",
+            id: `log-${i}`, usuario_id: u.id, usuario_nome: u.nome, perfil: u.perfil, acao: ok ? pick(["Login (SSO)", "Login (SSO)", "Renovação de sessão"]) : "Tentativa recusada (token expirado)",
             ip: `177.${Math.floor(r() * 255)}.${Math.floor(r() * 255)}.${Math.floor(r() * 255)}`,
             dispositivo: pick(["Chrome · Windows", "Edge · Windows", "Safari · iPhone", "Chrome · Android"]), criado_em: iso(instanteUtil(14)), sucesso: ok,
         };
@@ -397,41 +398,22 @@ export function gerarSistema(estado, slaVence) {
         pausas: [{ id: "pausa-1", usuario_id: EQUIPE.marcos, motivo: "Almoço", inicio: iso(agora - 25 * 60_000), fim: null }],
         chats, mensagensChat, ultimoChat: chats.length, chatbots: [chatbot], avaliacoes, artigos, produtos, produtosDaEmpresa, logAcessos,
         politicas: {
-            "cliente.pode_definir_prioridade": false,
             "cliente.ver_historico_status": true,
-            "cliente.exigir_categoria": true,
             "cliente.ver_prazo": true,
-            "cliente.membros_veem_chamados_da_empresa": true,
             "cliente.pode_encerrar": false,
             "avaliacao.chamado_ao_finalizar": true,
             "avaliacao.chat_ao_finalizar": true,
             "avaliacao.nps": true,
             "avaliacao.dias_para_responder": 7,
-            "atendente.ve_todas_filas": false,
             "atendente.pode_transferir_chat": true,
-            "atendente.pode_encerrar_chamado": false,
-            "reabertura.permitida": true,
-            "reabertura.dias": 7,
-            "geral.mascarar_senhas": true,
-            "geral.anexo_max_mb": 20,
             "geral.atribuicao_automatica": "desativada",
-            "geral.remover_avaliacao_ao_reabrir": true,
             "geral.mensagem_finalizacao": "Chamado finalizado. Obrigado por falar com a gente!",
-            "atendente.aprovacao_gestor_para_encerrar": false,
             "atendente.justificar_prazo_vencido": true,
             "atendente.email_ao_ser_atribuido": true,
-            "atendente.cronometro": false,
-            "email.criar_chamado_de_novos_remetentes": true,
-            "email.apenas_clientes_cadastrados": false,
-            "email.confirmacao_ao_criar": true,
-            "email.reabrir_fechado_com_resposta": false,
-            "email.usar_copias": true,
-            "email.ocultar_copias": true,
             "email.notificar_criacao": true,
             "email.notificar_resposta": true,
             "email.notificar_status": true,
             "email.notificar_resolvido": true,
-            "email.notificar_reaberto": true,
         },
         configChat: {
             ativo: true, cor: "#1f5fbf", titulo: "Fale com o suporte", saudacao: "Olá! Como podemos ajudar?", posicao: "direita",

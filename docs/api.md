@@ -89,10 +89,10 @@ Todo e-mail recebido pela API passa por `validarEmail` (`compartilhado/email.js`
 | 409 | `cnpj_irregular` | Com `bloquear_cnpj_irregular` ligado: criar ou editar empresa cliente, convidar cliente de uma empresa cliente, ou aceitar convite de cliente sem empresa, com CNPJ baixado, inapto, suspenso ou nulo na Receita |
 | 409 | `dono_protegido` | Tentou desativar, desvincular, anonimizar, trocar o papel do Dono (Operador) ou, por `POST /usuarios` ou SSO, desativá-lo ou torná-lo cliente |
 | 409 | `identidade_existente` | Aceite de convite com "criar senha" para um e-mail que já tem login |
-| 409 | `prazo_reabertura_expirado` | Passou `dias_reabertura` |
+| 409 | `prazo_reabertura_expirado` | Não é mais devolvido pela API (desde 18/12/2026). Continua só como `motivo_fechamento` do chamado Resolvido que fechou sozinho |
 | 409 | `configuracao_incompleta` | Falta política de SLA ou fila ativa do nível |
-| 409 | `reabertura_desativada` | A política `reabertura.permitida` da conta está desligada |
-| 409 | `desativado` | Recurso desligado por política da conta (ex.: avaliação de chamados ou do chat) |
+| 409 | `reabertura_desativada` | Nada reabre (desde 18/12/2026, decisão 0027): `POST /tickets/{id}/reabrir`, `POST /contatos/{id}/reabrir`, resposta do cliente em chamado Resolvido e resposta por e-mail a chamado Resolvido |
+| 409 | `desativado` | Recurso desligado por política da conta (ex.: avaliação de chamados ou do chat; encerrar o próprio chamado, `cliente.pode_encerrar`) |
 | 409 | `chat_desativado` | O chat está desligado na conta (`chat_config.ativo`) |
 | 409 | `sem_fila` | A conta não tem fila ativa para receber a conversa |
 | 409 | `limite_chats` | O atendente já está no limite de conversas simultâneas |

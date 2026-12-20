@@ -11,7 +11,7 @@ const NA_BARRA = [
     [U.carla, "Cliente"], [U.bruno, "Cliente"], [U.andre, "Encarregado"], ["u-patricia", "Auditoria"], [U.gabriela, "Operadora"],
 ];
 const DICA = {
-    [U.carla]: "Cliente da Empresa Demonstração: abre chamados e contatos, avalia, confirma ou reabre.",
+    [U.carla]: "Cliente da Empresa Demonstração: abre chamados e contatos, avalia e confirma a solução.",
     [U.bruno]: "Cliente de outra empresa: não vê os chamados da Carla.",
     [U.andre]: "Colaborador, com os cargos Analista de CRM e Encarregado: vê e responde todos os chamados, contatos e clientes. Sem relatórios nem administração.",
     "u-patricia": "Colaboradora com o cargo Auditoria: responde contatos e acompanha chamados, sem responder ao cliente neles.",

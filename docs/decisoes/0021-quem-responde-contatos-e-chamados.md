@@ -96,3 +96,7 @@ Pedido do usuário em 18/12/2026. O texto acima fica como foi escrito; onde ele 
 - **Privacidade interna:** todo Encarregado lê as notas internas de todos os chamados. A nota interna continua sem aparecer para o cliente, na tela e na API.
 - **Princípios:** nenhum quebrado. Todas as consultas continuam por `comConta` e o isolamento entre contas (`conta_id`, RLS) não mudou.
 - **Testes:** `tests/api/cargos.test.mjs` ganhou o teste "todo Encarregado vê, assume, responde e resolve qualquer chamado, sem carteira e sem fila" e o de `tests/api/distribuicao.test.mjs` mudou para "Encarregado vê também os chamados de outro Encarregado". Passaram em 18/12/2026 (29 de 29).
+
+## Alteração de 18/12/2026: quem sai devolve o que estava aberto
+
+Decisão `docs/decisoes/0027-nada-reabre-sem-prioridade-e-cliente-ve-so-os-seus.md`. Quem perde o cargo Encarregado ou sai da equipe devolve os chamados abertos à distribuição; quem perde o cargo de contatos (e não é Operador) devolve os contatos à PM do cliente. A visibilidade do cliente passou a ser só os próprios chamados, mais os que o time ou a API abriu em nome da empresa. A regra do Encarregado (ver e agir em qualquer chamado da conta) não mudou.

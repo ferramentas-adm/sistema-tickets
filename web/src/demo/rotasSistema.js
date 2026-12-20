@@ -1,5 +1,6 @@
 // Rotas dos módulos do sistema completo na API de DEMONSTRAÇÃO. Definem o contrato que o
 // back-end real vai seguir (docs/api.md, seção "Protótipo").
+import { regraDaAvaliacao } from "../../../compartilhado/avaliacao.js";
 import { executarBot, proximoBloco } from "../../../compartilhado/chatbot.js";
 import { buscarArtigos, validarArtigo, visivelParaCliente } from "../../../compartilhado/conhecimento.js";
 import { PERMS_ADMINISTRACAO, PERMS_SO_OPERADOR } from "../../../compartilhado/permissoes.js";
@@ -34,6 +35,17 @@ export const respondeDe = (s, u) => {
     const cargos = u.ativo && u.perfil !== "cliente" ? cargosDe(s, u.id) : [];
     return { contatos: cargos.some((g) => g.atende_contatos), chamados: cargos.some((g) => g.atende_chamados) };
 };
+
+/** Igual a servidor/redistribuir.js: o que a pessoa não responde mais volta para a PM (contatos) ou para a distribuição (chamados). */
+function soltarAtendimentos(ctx, pessoa, motivo) {
+    const responde = respondeDe(ctx.s, pessoa);
+    if (!responde.contatos && !(pessoa.ativo && pessoa.perfil === "gestor"))
+        for (const k of ctx.s.contatos.contatos)
+            if (k.status !== "resolvido" && k.responsavel_id === pessoa.id)
+                k.responsavel_id = null;
+    if (!responde.chamados)
+        ctx.devolverChamados(pessoa.id, motivo);
+}
 
 /** PMs do cliente: as da carteira da empresa dele. */
 export const pmsDoClienteDemo = (s, e) => (clienteId) => pmsDaEmpresa(s, e, e.usuarios.find((x) => x.id === clienteId)?.empresa_cliente_id).map((x) => x.id);
@@ -177,7 +189,16 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
             throw ctx.erro(400, "validacao", "Cargo não encontrado.", "cargo_ids");
         if (!e.usuarios.some((x) => x.id === b && x.perfil !== "cliente" && x.ativo))
             throw ctx.erro(404, "nao_encontrado", "Pessoa da equipe não encontrada.");
-        mudarPms({ estado: e, s, u, id: ctx.id, erro: ctx.erro }, () => { s.cargosDoUsuario[b] = ids; });
+        const alvo = e.usuarios.find((x) => x.id === b);
+        mudarPms({ estado: e, s, u, id: ctx.id, erro: ctx.erro }, () => {
+            // Ex-PM que ficou na carteira sem responder chamados volta a ser PM sem bater em quem assumiu a empresa depois dela.
+            const jaTinhaPm = e.empresas.filter((x) => { const pms = pmsDaEmpresa(s, e, x.id); return pms.length && !pms.includes(alvo); });
+            s.cargosDoUsuario[b] = ids;
+            if (!respondeDe(s, alvo).chamados)
+                for (const x of jaTinhaPm.filter((y) => pmsDaEmpresa(s, e, y.id).includes(alvo)))
+                    s.carteira[x.id] = s.carteira[x.id].filter((y) => y !== b);
+        });
+        soltarAtendimentos(ctx, alvo, "Deixou o cargo Encarregado");
         return { id: b, cargos: cargosDe(s, b).map(({ id, nome }) => ({ id, nome })) };
     }
     if (a === "contatos") {
@@ -251,7 +272,7 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
         const empresa = (id) => e.empresas.find((x) => x.id === id)?.nome ?? "";
         const dados = {
             clientes: () => csv(e.usuarios.filter((x) => x.perfil === "cliente").map((x) => ({ nome: x.nome, email: x.email, empresa: empresa(x.empresa_cliente_id), ativo: x.ativo ? "sim" : "não", chamados: e.tickets.filter((t) => t.aberto_por_id === x.id).length }))),
-            chamados: () => csv(e.tickets.map((t) => ({ numero: t.numero, assunto: t.assunto, empresa: empresa(t.empresa_cliente_id), nivel: t.nivel, status: t.status, prioridade: t.prioridade, criado_em: t.criado_em, resolvido_em: t.resolvido_em ?? "", sla_vencido: t.sla_vencido ? "sim" : "não" }))),
+            chamados: () => csv(e.tickets.map((t) => ({ numero: t.numero, assunto: t.assunto, empresa: empresa(t.empresa_cliente_id), nivel: t.nivel, status: t.status, criado_em: t.criado_em, resolvido_em: t.resolvido_em ?? "", sla_vencido: t.sla_vencido ? "sim" : "não" }))),
             chats: () => csv(s.chats.map((x) => ({ numero: x.numero, cliente: e.usuarios.find((y) => y.id === x.cliente_id)?.nome, status: x.status, entrou_fila_em: x.entrou_fila_em ?? "", atendido_em: x.atendido_em ?? "", encerrado_em: x.encerrado_em ?? "", nota: x.nota ?? "" }))),
             avaliacoes: () => csv(s.avaliacoes.map((x) => ({ origem: x.origem, numero: x.numero, cliente: x.cliente_nome, atendente: x.atendente_nome ?? "", nota: x.nota, nps: x.nps ?? "", comentario: x.comentario ?? "", criado_em: x.criado_em }))),
             backup: () => JSON.stringify({ gerado_em: agoraIso(), conta: s.conta, chamados: e.tickets, mensagens: e.mensagens.filter((m) => m.tipo !== "nota_interna" || true), clientes: e.usuarios, empresas: e.empresas, chats: s.chats, avaliacoes: s.avaliacoes }, null, 2),
@@ -555,10 +576,13 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
         const nota = Number(c.nota);
         if (!(nota >= 1 && nota <= 5))
             throw ctx.erro(400, "validacao", "Escolha uma nota de 1 a 5.", "nota");
+        const regra = regraDaAvaliacao(s.politicas, t);
+        if (!regra.pode)
+            throw ctx.erro(409, s.politicas["avaliacao.chamado_ao_finalizar"] ? "transicao_invalida" : "desativado", s.politicas["avaliacao.chamado_ao_finalizar"] ? "O prazo para avaliar este chamado acabou." : "A avaliação de chamados está desligada nesta conta.");
         s.avaliacoes = s.avaliacoes.filter((x) => !(x.origem === "chamado" && x.referencia === t.id));
         s.avaliacoes.push({ id: ctx.id(), origem: "chamado", referencia: t.id, numero: t.numero, cliente_nome: u.nome, empresa: e.empresas.find((x) => x.id === t.empresa_cliente_id)?.nome ?? null,
             atendente_id: t.responsavel_id, atendente_nome: e.usuarios.find((x) => x.id === t.responsavel_id)?.nome ?? null, fila_nome: e.filas.find((x) => x.id === t.fila_id)?.nome ?? null,
-            nota, nps: c.nps === undefined || c.nps === null ? null : Number(c.nps), comentario: c.comentario || null, criado_em: agoraIso() });
+            nota, nps: !regra.nps || c.nps === undefined || c.nps === null ? null : Number(c.nps), comentario: c.comentario || null, criado_em: agoraIso() });
         return { ok: true };
     }
     if (a === "tickets" && d === "avaliacao" && metodo === "GET") {
@@ -713,7 +737,18 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
                 if (typeof c.ativo === "boolean") {
                     if (!c.ativo && alvo.id === u.id)
                         throw ctx.erro(409, "conflito", "Você não pode desativar o próprio acesso.");
-                    alvo.ativo = c.ativo;
+                    const saiu = alvo.ativo && !c.ativo;
+                    mudarPms({ estado: e, s, u, id: ctx.id, erro: ctx.erro }, () => {
+                        alvo.ativo = c.ativo;
+                        // O banco limpa os cargos e a carteira de quem sai.
+                        if (saiu) {
+                            s.cargosDoUsuario[alvo.id] = [];
+                            for (const [empresa, ids] of Object.entries(s.carteira))
+                                s.carteira[empresa] = ids.filter((x) => x !== alvo.id);
+                        }
+                    });
+                    if (saiu)
+                        soltarAtendimentos(ctx, alvo, "Saiu da equipe");
                 }
                 if (Array.isArray(c.filas)) {
                     e.membros = e.membros.filter((m) => m.usuario_id !== alvo.id);
@@ -741,7 +776,8 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
         }
         if (b === "log-acessos") {
             exigir(ctx, "admin.logs");
-            return { dados: s.logAcessos };
+            const pessoaId = q.get("usuario_id");
+            return { dados: pessoaId ? s.logAcessos.filter((l) => l.usuario_id === pessoaId) : s.logAcessos };
         }
         if (b === "auditoria") {
             exigir(ctx, "admin.logs");
@@ -790,15 +826,13 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
                 const ref = /\[#(\d+)\]/.exec(assunto);
                 if (ref) {
                     const t = e.tickets.find((x) => x.numero === Number(ref[1]));
-                    if (t && t.status !== "fechado") {
+                    if (t && !["resolvido", "fechado"].includes(t.status)) {
                         ctx.mensagemTicket(t, cli?.id ?? null, "publica", corpo || "(e-mail sem texto)");
                         ctx.notificar(t.responsavel_id, t, "mensagem_cliente");
                         return registrar("resposta_adicionada", "Resposta adicionada ao chamado.", t.numero);
                     }
-                    if (t && !s.politicas["email.reabrir_fechado_com_resposta"]) { /* cai para novo chamado */ }
+                    // Resolvido ou fechado não reabre: cai para um chamado novo.
                 }
-                if (!cli && s.politicas["email.apenas_clientes_cadastrados"])
-                    return registrar("recusado", "Remetente não é cliente cadastrado.", null);
                 let cliente = cli;
                 if (!cliente) {
                     cliente = { id: ctx.id(), id_externo: ctx.id().slice(0, 8), nome: de.split("@")[0], email: de, perfil: "cliente", ativo: true, empresa_cliente_id: e.empresas[0].id };
@@ -806,8 +840,7 @@ export function rotearSistema(ctx, metodo, partes, q, c) {
                 }
                 const t = ctx.novoTicket({ categoria_id: "cat-8", empresa: cliente.empresa_cliente_id, autor: cliente.id, assunto: (assunto || "Chamado por e-mail").padEnd(5, ".").slice(0, 150),
                     descricao: (corpo || "Chamado aberto por e-mail.").padEnd(10, "."), prioridade: "normal", extras: {}, origem: "email", quando: Date.now() });
-                if (s.politicas["email.confirmacao_ao_criar"])
-                    s.emailsEnviados.unshift({ id: ctx.id(), para: de, assunto: `[#${t.numero}] Recebemos seu chamado`, evento: "chamado_aberto", enviado_em: agoraIso(), status: "na_fila", ticket_numero: t.numero });
+                s.emailsEnviados.unshift({ id: ctx.id(), para: de, assunto: `[#${t.numero}] Recebemos seu chamado`, evento: "chamado_aberto", enviado_em: agoraIso(), status: "na_fila", ticket_numero: t.numero });
                 return registrar("chamado_criado", "Novo chamado aberto pelo e-mail.", t.numero);
             }
         }

@@ -11,6 +11,7 @@ const ABAS = [
 const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
 /** Executa uma ação, mostra erro ou "Salvo." e recarrega. */
+/** `rodar` devolve se deu certo: quem limpa o formulário espera por isso, para não perder o que foi digitado. */
 function useAcao(recarregar) {
     const [erro, setErro] = useState(null);
     const [ok, setOk] = useState(null);
@@ -23,9 +24,11 @@ function useAcao(recarregar) {
             await fn();
             setOk(msg);
             recarregar();
+            return true;
         }
         catch (e) {
             setErro(e);
+            return false;
         }
         finally {
             setOcupado(false);
@@ -76,7 +79,7 @@ function Geral() {
     return (<form className="bloco" onSubmit={(e) => { e.preventDefault(); rodar(() => api.put("/configuracoes", { ...v, url_chamado_modelo: v.url_chamado_modelo || null })); }}>
       <label className="campo-linha"><span>Encerrar "Aguardando cliente" após (dias úteis)</span>
         <input type="number" min={1} value={v.dias_encerramento_auto} onChange={(e) => set("dias_encerramento_auto", Number(e.target.value))}/></label>
-      <label className="campo-linha"><span>Prazo para o cliente reabrir (dias corridos)</span>
+      <label className="campo-linha"><span>Encerrar "Resolvido" sem confirmação após (dias corridos)</span>
         <input type="number" min={1} value={v.dias_reabertura} onChange={(e) => set("dias_reabertura", Number(e.target.value))}/></label>
       <label className="campo-linha"><span>Tamanho máximo de anexo (MB)</span>
         <input type="number" min={1} max={50} value={v.tamanho_max_anexo_mb} onChange={(e) => set("tamanho_max_anexo_mb", Number(e.target.value))}/></label>
@@ -213,7 +216,7 @@ function Filas() {
             </tr>))}
         </tbody>
       </table>
-      <form className="linha-campos" onSubmit={(e) => { e.preventDefault(); rodar(() => api.post("/filas", nova), "Fila criada."); setNova({ nome: "", nivel: "N1" }); }}>
+      <form className="linha-campos" onSubmit={(e) => { e.preventDefault(); rodar(() => api.post("/filas", nova), "Fila criada.").then((certo) => certo && setNova({ nome: "", nivel: "N1" })); }}>
         <input aria-label="Nome da fila" placeholder="Nova fila" value={nova.nome} required onChange={(e) => setNova({ ...nova, nome: e.target.value })}/>
         <select aria-label="Nível" value={nova.nivel} onChange={(e) => setNova({ ...nova, nivel: e.target.value })}>{NIVEIS.map((n) => <option key={n} value={n}>{NIVEL_TEXTO[n]}</option>)}</select>
         <button type="submit" className="botao-secundario" disabled={ocupado}>Criar fila</button>
@@ -226,7 +229,7 @@ function Filas() {
                 <button type="button" className="botao-link" onClick={() => rodar(() => api.apagar(`/filas/${selecionada}/membros/${m.id}`), "Membro removido.")}>remover</button></li>))}
             {membros.dados?.length === 0 && <li className="discreto">Nenhum membro.</li>}
           </ul>
-          <form className="linha-campos" onSubmit={(e) => { e.preventDefault(); rodar(() => api.post(`/filas/${selecionada}/membros`, { usuario_id: novoMembro }), "Membro adicionado."); setNovoMembro(""); }}>
+          <form className="linha-campos" onSubmit={(e) => { e.preventDefault(); rodar(() => api.post(`/filas/${selecionada}/membros`, { usuario_id: novoMembro }), "Membro adicionado.").then((certo) => certo && setNovoMembro("")); }}>
             <select aria-label="Atendente" value={novoMembro} required onChange={(e) => setNovoMembro(e.target.value)}>
               <option value="">Adicionar atendente…</option>
               {time.dados?.filter((u) => !membros.dados?.some((m) => m.id === u.id)).map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
@@ -250,10 +253,10 @@ function Politicas() {
       <p className="dica">Prazo de resolução em horas úteis (só conta o horário comercial, sem feriados). Mudanças valem para chamados novos e recalculados.</p>
       {feedback}
       <table className="tabela">
-        <thead><tr><th>Nível</th><th>Prioridade</th><th>Prazo (horas úteis)</th><th>Alerta (%)</th><th>Ativa</th><th /></tr></thead>
+        <thead><tr><th>Nível</th><th>Prazo (horas úteis)</th><th>Alerta (%)</th><th>Ativa</th><th /></tr></thead>
         <tbody>
           {pol.dados.dados.map((p) => (<tr key={p.id}>
-              <td>{NIVEL_TEXTO[p.nivel]}</td><td>{p.prioridade ?? "Todas"}</td>
+              <td>{NIVEL_TEXTO[p.nivel]}</td>
               <td><input type="number" min={1} aria-label={`Prazo ${NIVEL_TEXTO[p.nivel]}`} value={horas[p.id] ?? p.prazo_resolucao_min / 60} onChange={(e) => setHoras({ ...horas, [p.id]: Number(e.target.value) })}/></td>
               <td><input type="number" min={1} max={100} aria-label={`Alerta ${NIVEL_TEXTO[p.nivel]}`} value={alerta[p.id] ?? p.alerta_percentual} onChange={(e) => setAlerta({ ...alerta, [p.id]: Number(e.target.value) })}/></td>
               <td>{p.ativa ? "Sim" : "Não"}</td>

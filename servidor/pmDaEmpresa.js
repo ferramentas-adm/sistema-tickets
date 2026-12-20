@@ -3,6 +3,7 @@
 import { NOTIF_BOAS_VINDAS, textoBoasVindas } from "../compartilhado/clientes.js";
 import { boasVindasDaPm } from "../compartilhado/emailConvite.js";
 import { ErroApi } from "../compartilhado/http.js";
+import { devolverContatos } from "./redistribuir.js";
 import { enviarAgora } from "./rotas/emails.js";
 import { urlTelas } from "./supabaseAuth.js";
 
@@ -18,8 +19,8 @@ export async function pmsDasEmpresas(tx, empresaIds) {
 }
 
 /**
- * Compara as PMs de antes com as de agora, na mesma transação: recusa a segunda PM, grava a troca no histórico e prepara
- * as boas-vindas. Devolve as mensagens para mandarBoasVindas, depois da transação.
+ * Compara as PMs de antes com as de agora, na mesma transação: recusa a segunda PM, passa os contatos abertos de quem saiu
+ * para a PM nova, grava a troca no histórico e prepara as boas-vindas. Devolve as mensagens para mandarBoasVindas, depois da transação.
  */
 export async function aposMudarPms(tx, { contaId, autorId }, antes) {
     const depois = await pmsDasEmpresas(tx, [...antes.keys()]);
@@ -31,6 +32,8 @@ export async function aposMudarPms(tx, { contaId, autorId }, antes) {
             const [e] = await tx `select nome from tickets.empresas_clientes where id = ${empresaId}`;
             throw new ErroApi(409, "pm_unica", `${e.nome} só pode ter uma PM. Troque a PM na aba Clientes.`);
         }
+        for (const p of anteriores.filter((a) => !pms.some((b) => b.id === a.id)))
+            await devolverContatos(tx, contaId, p.id, empresaId);
         const de = anteriores[0]?.id ?? null, para = pms[0]?.id ?? null;
         if (de === para)
             continue;

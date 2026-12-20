@@ -6,7 +6,7 @@
 // - organizar: renomear, mover e mandar documentos para a lixeira;
 // - criar_pasta: criar pasta extra e renomear, mover ou mandar para a lixeira as pastas extras
 //   (a pasta do modelo não tem essas ações: a API responde 409 pasta_do_modelo);
-// - ver_lixeira, restaurar, apagar_de_vez: aba Lixeira (apagar de vez é só do Operador).
+// - ver_lixeira, restaurar, apagar_de_vez: botão Lixeira, na raiz (apagar de vez é só do Operador).
 import { useRef, useState } from "react";
 import { useCarregar, useSuporte } from "../contexto";
 import { Icone } from "../sistema/icones";
@@ -223,14 +223,14 @@ export function NavegadorDocumentos({ carregar, chave, cliente = false }) {
     function documentoParaLixeira(doc) {
         const aviso = cliente
             ? `Mandar "${doc.nome}" para a lixeira? Ele some da pasta e só a equipe consegue restaurar.`
-            : `Mandar "${doc.nome}" para a lixeira? Dá para restaurar pela aba Lixeira.`;
+            : `Mandar "${doc.nome}" para a lixeira? Dá para restaurar pela Lixeira.`;
         if (!window.confirm(aviso))
             return;
         rodar(() => documentosApi.documentoParaLixeira(api, doc.id), `"${doc.nome}" foi para a lixeira.`);
     }
 
     function pastaParaLixeira(p) {
-        if (!window.confirm(`Mandar a pasta "${p.nome}" para a lixeira? ${plural(p.arquivos, "arquivo", "arquivos")} e as subpastas vão junto. Dá para restaurar pela aba Lixeira.`))
+        if (!window.confirm(`Mandar a pasta "${p.nome}" para a lixeira? ${plural(p.arquivos, "arquivo", "arquivos")} e as subpastas vão junto. Dá para restaurar pela Lixeira.`))
             return;
         rodar(() => documentosApi.pastaParaLixeira(api, p.id), (r) => `Pasta "${p.nome}" foi para a lixeira com ${plural(r?.documentos ?? 0, "arquivo", "arquivos")}.`)
             .then((r) => r && p.id === pasta?.id && setAberta(p.pai_id ?? null));
@@ -299,15 +299,10 @@ export function NavegadorDocumentos({ carregar, chave, cliente = false }) {
         return null;
     }
 
-    const abas = perm.ver_lixeira && empresaId && (<div className="abas" role="tablist" aria-label="Documentos">
-        <button type="button" role="tab" aria-selected={vista === "pastas"} onClick={() => { limpar(); setVista("pastas"); carga.recarregar(); }}>Pastas</button>
-        <button type="button" role="tab" aria-selected={vista === "lixeira"} onClick={() => { limpar(); setAcao(null); setVista("lixeira"); }}>
-          <Icone nome="lixeira" tamanho={16}/> Lixeira
-        </button>
-      </div>);
-
     if (vista === "lixeira")
-        return (<div className="docs">{abas}<LixeiraDocumentos empresaId={empresaId} aoMudar={carga.recarregar}/></div>);
+        return (<div className="docs">
+          <div><button type="button" className="docs-botao" onClick={() => { limpar(); setVista("pastas"); carga.recarregar(); }}><Icone nome="voltar" tamanho={16}/> Voltar para as pastas</button></div>
+          <LixeiraDocumentos empresaId={empresaId} aoMudar={carga.recarregar}/></div>);
 
     const soltar = perm.enviar && pasta ? {
         onDragOver: (e) => { e.preventDefault(); setArrastando(true); },
@@ -332,7 +327,6 @@ export function NavegadorDocumentos({ carregar, chave, cliente = false }) {
     ].filter(Boolean).join(" · ");
 
     return (<div className="docs">
-      {abas}
       <MensagemErro erro={erro}/>
       <Aviso tipo="sucesso" texto={ok}/>
 
@@ -360,6 +354,7 @@ export function NavegadorDocumentos({ carregar, chave, cliente = false }) {
           </div>
           <div className="docs-barra-acoes">
             {pasta && acoesPasta(pasta)}
+            {!pasta && perm.ver_lixeira && empresaId && <button type="button" className="docs-botao" onClick={() => { limpar(); setAcao(null); setVista("lixeira"); }}><Icone nome="lixeira" tamanho={16}/> Lixeira</button>}
             {perm.criar_pasta && <button type="button" className="docs-botao" onClick={() => abrirAcao({ tipo: "nova-pasta", alvo: pasta, valor: "" })}><Icone nome="novaPasta" tamanho={16}/> Nova pasta</button>}
             {perm.enviar && pasta && (<>
                 <input ref={entrada} type="file" multiple hidden onChange={(e) => enviar(e.target.files)}/>

@@ -27,15 +27,19 @@ export function exigirRespondeChamados(c, mensagem = "Só quem tem o cargo Encar
 
 export const autorId = (c) => c.usuario?.id ?? null;
 
+/** Chamado (alias "t") aberto por esta pessoa ou por ninguém do lado do cliente: o do colega não entra. */
+export const abertoPeloCliente = (tx, usuarioId) => tx `and (t.aberto_por_id = ${usuarioId}
+      or not exists (select 1 from tickets.usuarios ab where ab.id = t.aberto_por_id and ab.perfil = 'cliente'))`;
+
 /**
  * Filtro de visibilidade de chamados (alias "t"):
- * - cliente: só da própria empresa cliente;
+ * - cliente: só os que ele abriu, mais os da empresa dele que ninguém do lado do cliente abriu (time ou API, em nome dela);
  * - quem responde chamados (cargo Encarregado), Operador e sistema: todos da conta (o RLS já limita à conta);
  * - atendente sem o cargo: os atribuídos a ele e os sem responsável das filas de que é membro e das empresas da carteira.
  */
 export function filtroVisibilidade(tx, c) {
     if (c.usuario?.perfil === "cliente")
-        return tx `and t.empresa_cliente_id = ${c.usuario.empresaClienteId}`;
+        return tx `and t.empresa_cliente_id = ${c.usuario.empresaClienteId} ${abertoPeloCliente(tx, c.usuario.id)}`;
     if (respondeChamados(c) || tem(c, "chamados.ver_todos"))
         return tx ``;
     const id = c.usuario.id;

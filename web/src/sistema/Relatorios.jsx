@@ -12,7 +12,7 @@ import { Avaliacoes } from "./Satisfacao";
 
 /** Abas da tela: quais indicadores, quais grupos do catálogo e quais bases podem ser exportadas. */
 const ABAS = [
-    { id: "chamados", rotulo: "Chamados", kpis: ["criados", "resolvidos", "backlog", "sla", "tmpr", "tmr", "fcr", "reabertura", "escalacao"], grupos: ["Chamados"],
+    { id: "chamados", rotulo: "Chamados", kpis: ["criados", "resolvidos", "backlog", "sla", "tmpr", "tmr", "fcr", "escalacao"], grupos: ["Chamados"],
         bases: [{ tipo: "chamados", rotulo: "Chamados" }, { tipo: "clientes", rotulo: "Clientes" }] },
     { id: "satisfacao", rotulo: "Satisfação", kpis: ["csat", "nota", "nps"], grupos: ["Satisfação"], perm: "satisfacao.ver",
         bases: [{ tipo: "avaliacoes", rotulo: "Avaliações" }] },
@@ -25,7 +25,7 @@ const ABAS = [
 /** Relatório que explica cada indicador (aberto ao clicar no cartão). */
 const RELATORIO_DO_KPI = {
     criados: "op-criados", resolvidos: "op-atendentes", backlog: "op-situacoes", sla: "sla-atendentes",
-    tmpr: "prod-tempos", tmr: "prod-tempos", fcr: "prod-reabertura", reabertura: "prod-reabertura", escalacao: "op-escalacoes",
+    tmpr: "prod-tempos", tmr: "prod-tempos", fcr: "prod-reabertura", escalacao: "op-escalacoes",
     csat: "sat-atendentes", nota: "sat-notas", nps: "sat-nps",
     tme: "chat-tempos", tma: "chat-tempos", abandono: "chat-diario", deflexao: "can-deflexao",
 };
@@ -149,7 +149,7 @@ function RelatorioAberto({ id, filtros, dias, aoFechar }) {
 /** Nomes amigáveis das colunas exportadas pela API (GET /exportar/{tipo}). */
 const ROTULO_COLUNA = {
     numero: "Número", assunto: "Assunto", empresa: "Empresa", categoria: "Categoria", fila: "Fila", nivel: "Nível", status: "Status",
-    prioridade: "Prioridade", origem: "Origem", responsavel: "Responsável", criado_em: "Criado em", primeira_resposta_em: "1ª resposta em",
+    origem: "Origem", responsavel: "Responsável", criado_em: "Criado em", primeira_resposta_em: "1ª resposta em",
     resolvido_em: "Resolvido em", fechado_em: "Fechado em", sla_vencido: "Prazo vencido", reaberto_qtd: "Reaberturas",
     nome: "Nome", email: "E-mail", ativo: "Ativo", chamados: "Chamados", chats: "Chats",
     cliente: "Cliente", atendente: "Atendente", entrou_fila_em: "Entrou na fila em", atendido_em: "Atendido em", encerrado_em: "Encerrado em",

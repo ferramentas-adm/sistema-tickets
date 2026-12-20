@@ -70,10 +70,10 @@ test("painel do Operador com filtros", async () => {
   assert.equal((await api("GET", "/painel?nivel=N9", ges)).status, 400);
 });
 
-test("catálogo: os 30 relatórios respondem", async () => {
+test("catálogo: os 29 relatórios respondem e o de prioridade não existe mais", async () => {
   const ges = s.operador.token_sessao;
   const cat = await api("GET", "/relatorios/catalogo", ges);
-  assert.equal(cat.corpo.dados.length, 30);
+  assert.equal(cat.corpo.dados.length, 29);
   for (const item of cat.corpo.dados) {
     const r = await api("GET", `/relatorios/${item.id}?dias=30`, ges);
     assert.equal(r.status, 200, `${item.id}: ${JSON.stringify(r.corpo)}`);
@@ -81,6 +81,7 @@ test("catálogo: os 30 relatórios respondem", async () => {
     assert.ok(Array.isArray(r.corpo.linhas) && Array.isArray(r.corpo.colunas), item.id);
   }
   assert.equal((await api("GET", "/relatorios/nao-existe", ges)).status, 404);
+  assert.equal((await api("GET", "/relatorios/op-prioridade", ges)).status, 404);
   const coment = await api("GET", "/relatorios/sat-comentarios?dias=1", ges);
   assert.ok(coment.corpo.linhas.some((l) => l.comentario === "Excelente (fase 3)"));
   const nps = await api("GET", "/relatorios/sat-nps?dias=1", ges);

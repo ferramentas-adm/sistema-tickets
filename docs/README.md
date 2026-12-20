@@ -20,6 +20,7 @@ O que ainda não foi construído aparece como **Planejado**. Onde o código dife
 - Em 18/12/2026, o convite de cliente passou a poder sair só com o e-mail: a empresa cliente nasce no aceite, com o CNPJ que o cliente informa (decisão 0025, que muda a 0018). A API e a tela de aceite estão prontas, e o formulário do Operador oferece "Empresa nova: o cliente informa o CNPJ" (decisão 0026). A migration `20261223000100_cnpj_no_aceite.sql` foi aplicada na homologação em 18/12/2026.
 - Em 18/12/2026, nasceu a **aba Clientes** (decisão 0026): uma tela só com a tabela de clientes (PM, cadastro e situação com o motivo escrito), ficha em gaveta, checklist de entrada e linha do tempo. Cada empresa tem no máximo uma PM (`409 pm_unica`), só o Operador a define, e o cliente recebe boas-vindas no sino e por e-mail na primeira vez. Saíram as telas Empresas e Importar clientes. A migration `20261224000100_aba_clientes.sql` foi aplicada na homologação em 18/12/2026. Rotas em [api/clientes-e-cnpj.md](api/clientes-e-cnpj.md), seção "Aba Clientes".
 - Em 18/12/2026 (alteração da decisão 0021), todo Encarregado passou a ver, assumir, responder, repassar e resolver qualquer chamado da conta, sem depender de carteira ou fila. A carteira e a fila só decidem para quem vai o chamado novo. Sem migration.
+- Em 18/12/2026 (decisão 0027), por escolha do usuário: **nada reabre** (chamado e contato encerrados; as rotas `/reabrir` respondem `409 reabertura_desativada`), **chamado não tem prioridade** nas telas, nos relatórios (29 agora) e no CSV, e **o cliente vê só os próprios chamados** (o que a equipe ou a API abre em nome da empresa, todos os clientes dela veem). As políticas de chamados passaram a funcionar uma a uma (migration `20261225000100_politicas_de_chamados.sql`, aplicada na homologação). Quem sai da equipe, perde o cargo ou deixa de ser PM devolve o que estava aberto (`servidor/redistribuir.js`). A aba Clientes ganhou o botão "Ver pastas" e o formulário "Novo contato" ganhou novo visual.
 - Níveis nas telas: **Básico** (N1), **Intermediário** (N2) e **Avançado** (N3). No código, banco e API continuam N1/N2/N3.
 
 ## Por onde começar
@@ -45,5 +46,5 @@ O que ainda não foi construído aparece como **Planejado**. Onde o código dife
 | [como-rodar.md](como-rodar.md) | Ambiente local, variáveis, testes, demonstração e deploy em homologação |
 | [escopo-integracao-silva-connect.html](escopo-integracao-silva-connect.html) ([PDF](escopo-integracao-silva-connect.pdf)) | Escopo, para validação, da integração com o Silva Connect: cliente na aba "Chamados" e no botão flutuante; time de suporte na Central de Suporte |
 | [CHANGELOG.md](CHANGELOG.md) | Histórico de mudanças e pendências (até 14/12/2026: [changelog/](changelog/)) |
-| [decisoes/](decisoes/) | Registros de decisões (0001 a 0026) |
+| [decisoes/](decisoes/) | Registros de decisões (0001 a 0027) |
 | [memos/](memos/) | Memos de discovery aprovados (hoje: [login autônomo](memos/login-autonomo.md)) |

@@ -41,7 +41,9 @@ const GRUPOS_MENU = [
 const ITENS_PE = ["artigos", "admin"];
 
 /** Tela corresponde ao item? (mesmo nome e mesmo preset/seção). */
-const igual = (a, b) => a.nome === b.nome && (a.preset ?? "") === (b.preset ?? "") && (b.secao === undefined || a.secao === b.secao);
+// As pastas dos clientes abrem por dentro da aba Clientes: o menu continua marcando ela.
+const DENTRO_DE = { "pastas-clientes": "clientes" };
+const igual = (a, b) => (DENTRO_DE[a.nome] ?? a.nome) === b.nome && (a.preset ?? "") === (b.preset ?? "") && (b.secao === undefined || a.secao === b.secao);
 
 export function Shell({ children }) {
     const { me, api, tela, navegar, ir, pode, temModulo } = useSuporte();

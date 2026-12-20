@@ -32,3 +32,7 @@ O usuário pediu uma aba Clientes que coordene tudo: a tabela de clientes, a PM 
 - **Demonstração:** `web/src/demo/rotasClientes.js` repete as rotas e a regra de uma PM por empresa em memória, com as mesmas contas puras de `compartilhado/clientes.js`.
 - **Próximas ideias** (não feitas): papéis das pessoas do cliente, avaliação do contato, lembrete de renovação do contrato, aviso para vários clientes e resumo semanal da carteira. Estão em `docs/funcionalidades.md`.
 - **Testes:** pgTAP `supabase/tests/database/15_aba_clientes.test.sql` (17), `tests/api/clientes.test.mjs` (7), `tests/unit/clientes.test.js` (12) e `tests/unit/saude-cliente.test.js` (6). Todos passaram em 18/12/2026, os de banco e de API na homologação.
+
+## Alteração de 18/12/2026: contato aberto passa para a PM nova
+
+Decisão `docs/decisoes/0027-nada-reabre-sem-prioridade-e-cliente-ve-so-os-seus.md`. O item 9 acima mudou: quando a PM muda ou sai da equipe, os contatos abertos dela passam para a PM nova (`servidor/redistribuir.js`, chamado por `aposMudarPms`). Sem PM nova, ficam sem responsável e os Operadores recebem `contato_sem_pm`. Também nesta data entrou o botão "Ver pastas" em cada cliente da aba, que abre a tela de Meus documentos da empresa (`ve_documentos` no painel), e o convite ficou só do Operador também na ficha.

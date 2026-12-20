@@ -68,7 +68,7 @@
           <li>Chat ao vivo.</li>
         </ul>
       </li>
-      <li>Vê <strong>só os chamados da própria empresa</strong>.</li>
+      <li>Vê <strong>só os próprios chamados</strong>, mais os que o time ou a API abriram em nome da empresa dele.</li>
       <li>Nunca vê notas internas, nomes de filas, distribuição, indicadores ou configurações.</li>
     </ul>
   </div>
@@ -89,7 +89,7 @@
   <tr><td>Abrir chamado</td><td class="sim">Sim</td><td class="sim">Sim (em nome do cliente)</td></tr>
   <tr><td>Ver e responder os próprios chamados</td><td class="sim">Sim</td><td class="sim">Sim, todos os da fila</td></tr>
   <tr><td>Anexar foto ou vídeo</td><td class="sim">Sim</td><td class="sim">Sim</td></tr>
-  <tr><td>Confirmar solução, reabrir e avaliar</td><td class="sim">Sim</td><td class="nao">Não</td></tr>
+  <tr><td>Confirmar solução e avaliar (nada reabre)</td><td class="sim">Sim</td><td class="nao">Não</td></tr>
   <tr><td>Chat ao vivo</td><td class="sim">Sim (janela flutuante)</td><td class="sim">Sim (console e janelas)</td></tr>
   <tr><td>Nota interna</td><td class="nao">Nunca</td><td class="sim">Sim</td></tr>
   <tr><td>Assumir, escalar, distribuir e mudar status</td><td class="nao">Não</td><td class="sim">Sim</td></tr>
@@ -133,7 +133,7 @@
   <li>O atendente assume, responde ao cliente ou grava nota interna, que o cliente não vê.</li>
   <li>Quando o atendente pede informação, o status vira "Aguardando cliente" e o prazo pausa.</li>
   <li>O cliente recebe e-mail a cada resposta e responde pela aba ou pelo botão flutuante.</li>
-  <li>O atendente marca como resolvido. O cliente confirma (ou reabre) e avalia o atendimento.</li>
+  <li>O atendente marca como resolvido. O cliente confirma (ou abre um novo contato) e avalia o atendimento.</li>
 </ol>
 
 <h3>4.3 Cliente chama o suporte no chat</h3>
@@ -178,7 +178,7 @@ GET /tickets?empresa_id_externo=&lt;id da empresa no Silva Connect&gt;</pre>
 <ul>
   <li>O cliente nunca digita senha no suporte: o login vem do Silva Connect.</li>
   <li>O token da conta e o segredo do SSO ficam <strong>só no servidor</strong>. Com o segredo do SSO, alguém poderia entrar como qualquer usuário.</li>
-  <li>Cada cliente vê apenas os chamados da própria empresa. Notas internas nunca saem da Central.</li>
+  <li>Cada cliente vê apenas os próprios chamados e os que o time abriu em nome da empresa dele. Notas internas nunca saem da Central.</li>
   <li>Anexos ficam em armazenamento privado, com links que expiram.</li>
   <li>Os dados de cada empresa que usa o sistema ficam isolados (multiempresa).</li>
 </ul>

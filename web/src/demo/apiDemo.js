@@ -1,13 +1,15 @@
 // API de DEMONSTRAÇÃO: imita a API real (docs/api.md) dentro do navegador, com dados fictícios.
 // Mesmas regras principais: perfis e visibilidade, transições de status, prazo em horas úteis
-// (turnos, feriados, pausa em "Aguardando cliente", escalação, reabertura), nota interna escondida
+// (turnos, feriados, pausa em "Aguardando cliente", escalação), nota interna escondida
 // do cliente, mascaramento de senhas/chaves e notificações. Os dados ficam no navegador (localStorage).
 // Não substitui os testes da API real: serve para navegar e entender as telas.
+import { regraDaAvaliacao } from "../../../compartilhado/avaliacao.js";
 import { AVISO_SEGREDO, mascararSegredos } from "../../../compartilhado/mascarar.js";
 import { DISTRIBUICAO_PADRAO, elegiveis, escolherResponsavel, validarDistribuicao } from "../../../compartilhado/distribuicao.js";
 import {
     classificarSituacao, colunasDaReceita, dadosFalsos, fichaDaConsulta, MSG_CNPJ_INVALIDO, normalizarCnpj, raizCnpj,
 } from "../../../compartilhado/cnpj.js";
+import { prazoPassou } from "../../../compartilhado/prazos.js";
 import { podeGerirClientes } from "../../../compartilhado/acesso.js";
 import {
     acessoDocumentos, arvoreDoModelo, criaCiclo, idsDaSubarvore, listaDeNomes, mesmoNome, montarArvore, NOME_DOCUMENTO_MAX, NOME_PASTA_MAX,
@@ -71,6 +73,7 @@ const naoEncontrado = (m = "Não encontrado.") => erro(404, "nao_encontrado", m)
 const semPermissao = (m = "Sem permissão para esta ação.") => erro(403, "sem_permissao", m);
 const invalido = (campo, m) => erro(400, "validacao", m, campo);
 const transicao = (m) => erro(409, "transicao_invalida", m, "status");
+const naoReabre = () => erro(409, "reabertura_desativada", "Um atendimento encerrado não reabre. Abra um novo contato.");
 
 // ---------------------------------------------------------------- horas úteis
 
@@ -182,9 +185,20 @@ function distribuir(t, gatilho, cfg = configDist()) {
     notificar(quem.id, t, "atribuido");
     return true;
 }
+/** Igual a devolverChamados (servidor/redistribuir.js): o que a pessoa não pode mais responder volta para a distribuição. */
+function devolverChamados(autor, pessoaId, motivo) {
+    const abertos = estado.tickets.filter((t) => t.responsavel_id === pessoaId && ABERTOS_DIST.includes(t.status));
+    for (const t of abertos) {
+        t.responsavel_id = null;
+        evento(t, autor, "responsavel", pessoaId, null, { motivo });
+        if (!distribuir(t, "saida"))
+            notificarFila(t, t.fila_id, "chamado_aberto");
+    }
+}
 function painelDist() {
     const cfg = configDist();
     return {
+        pela_carteira: false, // a demonstração distribui só pela fila
         config: cfg,
         filas: estado.filas.filter((f) => f.ativa !== false).map((f) => {
             const cand = candidatosDist(f.id);
@@ -210,6 +224,8 @@ function notificarCliente(t, tipo) {
     const u = estado.usuarios.find((x) => x.id === t.aberto_por_id);
     if (u?.perfil === "cliente")
         notificar(u.id, t, tipo);
+    else if (u) // aberto pelo time em nome da empresa
+        estado.usuarios.filter((x) => x.perfil === "cliente" && x.ativo && x.empresa_cliente_id === t.empresa_cliente_id).forEach((x) => notificar(x.id, t, tipo));
 }
 const notificarOperador = (t, tipo) => estado.usuarios.filter((u) => u.perfil === "gestor" && u.ativo).forEach((u) => notificar(u.id, t, tipo));
 
@@ -354,7 +370,7 @@ function visivel(u, t) {
     if (u.perfil === "gestor")
         return true;
     if (u.perfil === "cliente")
-        return t.empresa_cliente_id === u.empresa_cliente_id;
+        return t.empresa_cliente_id === u.empresa_cliente_id && (t.aberto_por_id === u.id || estado.usuarios.find((x) => x.id === t.aberto_por_id)?.perfil !== "cliente");
     // Quem responde chamados (cargo Encarregado) vê todos; sem o cargo, os dele e os sem responsável das filas e da carteira dele (igual à API).
     if (respondeChamados(u) || permissoesDe(estado.sistema, u).permissoes.includes("chamados.ver_todos"))
         return true;
@@ -384,6 +400,13 @@ function saida(t) {
     };
 }
 
+/** O cliente não vê o prazo quando a conta o esconde (cliente.ver_prazo). */
+function saidaPara(u, t) {
+    const r = saida(t);
+    return u.perfil !== "cliente" || estado.sistema.politicas["cliente.ver_prazo"] ? r
+        : { ...r, sla: { vence_em: null, pausado: r.sla.pausado, alerta: false, vencido: false } };
+}
+
 function detalhe(u, t) {
     const cliente = u.perfil === "cliente";
     const mensagens = estado.mensagens.filter((m) => m.ticket_id === t.id && !(cliente && m.tipo === "nota_interna"))
@@ -397,9 +420,14 @@ function detalhe(u, t) {
         const m = estado.mensagens.find((x) => x.id === a.mensagem_id);
         return m?.tipo !== "nota_interna" && (a.mensagem_id !== null || a.enviado_por_id === u.id);
     });
-    const base = { ...saida(t), mensagens, anexos };
-    if (cliente)
-        return base;
+    const base = { ...saidaPara(u, t), mensagens, anexos };
+    if (cliente) {
+        const pol = estado.sistema.politicas;
+        return { ...base, avaliacao: regraDaAvaliacao(pol, t), pode_encerrar: pol["cliente.pode_encerrar"] && ABERTOS.includes(t.status), ...(pol["cliente.ver_historico_status"] ? {
+            historico_status: estado.eventos.filter((e) => e.ticket_id === t.id && e.tipo === "status").sort((a, b) => a.criado_em.localeCompare(b.criado_em))
+                .map(({ id, de, para, criado_em }) => ({ id, de, para, criado_em })),
+        } : {}) };
+    }
     const eventos = estado.eventos.filter((e) => e.ticket_id === t.id).sort((a, b) => a.criado_em.localeCompare(b.criado_em))
         .map((e) => ({ ...e, autor_nome: nome(e.autor_id) }));
     const pode_responder = respondeChamados(u);
@@ -469,7 +497,7 @@ function listar(u, q) {
         return peso[b.prioridade] - peso[a.prioridade] || a.numero - b.numero;
     });
     const pagina = Math.max(1, Number(p.pagina) || 1), porPagina = Math.min(100, Math.max(1, Number(p.por_pagina) || 25));
-    return { dados: lista.slice((pagina - 1) * porPagina, pagina * porPagina).map(saida), pagina, por_pagina: porPagina, total: lista.length };
+    return { dados: lista.slice((pagina - 1) * porPagina, pagina * porPagina).map((t) => saidaPara(u, t)), pagina, por_pagina: porPagina, total: lista.length };
 }
 const txt = (c, campo, min = 1, max = 20000, obrigatorio = true) => {
     const v = c[campo];
@@ -508,7 +536,7 @@ function abrirChamado(u, c) {
         throw invalido("empresa_cliente_id", "Empresa cliente não encontrada.");
     const prioridade = u.perfil === "cliente" ? "normal" : (c.prioridade ?? "normal");
     const t = novoTicket({ categoria_id: cat.id, empresa, autor: u.id, assunto, descricao, prioridade, extras, origem: "tela", quando: Date.now() });
-    return comAviso({ id: t.id, numero: t.numero, status: t.status, nivel: t.nivel, prioridade: t.prioridade, fila: saida(t).fila, sla_vence_em: t.sla_vence_em, criado_em: t.criado_em }, avisos);
+    return comAviso({ id: t.id, numero: t.numero, status: t.status, nivel: t.nivel, prioridade: t.prioridade, fila: saida(t).fila, sla_vence_em: saidaPara(u, t).sla.vence_em, criado_em: t.criado_em }, avisos);
 }
 
 function escalar(u, t, nivel, motivoBruto) {
@@ -587,7 +615,7 @@ function acaoTicket(u, t, acao, c) {
             if (t.status === "fechado")
                 throw transicao("Chamado fechado. Abra um novo chamado.");
             if (u.perfil === "cliente" && t.status === "resolvido")
-                throw transicao("Chamado resolvido. Use reabrir ou confirmar a solução.");
+                throw naoReabre();
             const avisos = { m: false };
             const corpo = mascarar(txt(c, "corpo"), avisos);
             const m = mensagem(t, u.id, tipo, corpo, avisos.m);
@@ -626,11 +654,17 @@ function acaoTicket(u, t, acao, c) {
             exigirRespondeChamados(u);
             if (t.status !== "em_atendimento")
                 throw transicao("Só chamados Em atendimento podem ser resolvidos.");
+            const foraDoPrazo = prazoPassou(t.sla_vence_em);
+            const porque = txt(c, "justificativa", 1, 1000, false);
+            if (foraDoPrazo && !porque && estado.sistema.politicas["atendente.justificar_prazo_vencido"])
+                throw invalido("justificativa", "O prazo deste chamado venceu. Escreva a justificativa (só a equipe vê).");
             const avisos = { m: false };
+            if (foraDoPrazo && porque)
+                mensagem(t, u.id, "nota_interna", `Resolvido fora do prazo. Justificativa: ${mascarar(porque, avisos)}`, avisos.m);
             mensagem(t, u.id, "publica", mascarar(txt(c, "mensagem"), avisos), avisos.m);
             t.primeira_resposta_em ??= agoraIso();
             t.resolvido_em = agoraIso();
-            mudarStatus(t, u.id, "resolvido");
+            mudarStatus(t, u.id, "resolvido", foraDoPrazo && porque ? { motivo: `Fora do prazo: ${porque}` } : {});
             notificarCliente(t, "resolvido");
             return comAviso(saida(t), avisos);
         }
@@ -645,24 +679,21 @@ function acaoTicket(u, t, acao, c) {
             notificarResponsavelOuFila(t, "confirmado", u.id);
             return saida(t);
         }
-        case "reabrir": {
+        case "encerrar": {
             if (u.perfil !== "cliente")
-                throw semPermissao("Só o cliente reabre o chamado.");
-            if (t.status !== "resolvido")
-                throw transicao("Só chamados Resolvidos podem ser reabertos.");
-            if (Date.parse(t.resolvido_em) + estado.config.dias_reabertura * 86_400_000 < agora) {
-                throw erro(409, "prazo_reabertura_expirado", "O prazo para reabrir acabou. Abra um novo chamado.");
-            }
-            const avisos = { m: false };
-            const motivo = mascarar(txt(c, "motivo", 1, 5000), avisos);
-            mensagem(t, u.id, "publica", motivo, avisos.m);
-            t.resolvido_em = null;
-            t.reaberto_qtd++;
-            mudarStatus(t, u.id, "em_atendimento", { gatilho: "reabertura" });
-            evento(t, u.id, "reaberto", "resolvido", "em_atendimento", { motivo });
-            slaIniciar(t, agora, "reabertura", u.id);
-            notificarResponsavelOuFila(t, "reaberto", u.id);
-            return comAviso(saida(t), avisos);
+                throw semPermissao("Só o cliente encerra por aqui. A equipe usa PATCH /tickets/:id.");
+            if (!estado.sistema.politicas["cliente.pode_encerrar"])
+                throw erro(409, "desativado", "O encerramento pelo cliente está desligado nesta conta.");
+            if (!ABERTOS.includes(t.status))
+                throw transicao("Só é possível encerrar chamados abertos.");
+            t.fechado_em = agoraIso();
+            t.motivo_fechamento = "encerrado_pelo_cliente";
+            mudarStatus(t, u.id, "fechado", { motivo: "Encerrado pelo cliente, sem resolução" });
+            notificarResponsavelOuFila(t, "encerrado_pelo_cliente", u.id);
+            return saida(t);
+        }
+        case "reabrir": {
+            throw naoReabre();
         }
     }
     throw naoEncontrado("Rota não encontrada.");
@@ -671,7 +702,7 @@ function acaoTicket(u, t, acao, c) {
 function alterarTicket(u, t, c) {
     if (u.perfil === "cliente") {
         if ("status" in c)
-            throw transicao("O cliente só pode reabrir ou confirmar a solução.");
+            throw transicao("O cliente só pode confirmar a solução.");
         throw semPermissao();
     }
     const status = c.status;
@@ -699,7 +730,7 @@ function alterarTicket(u, t, c) {
             notificarCliente(t, "fechado");
         }
         else
-            throw transicao(`Transição de ${t.status} para ${status} não permitida. Use resolver, reabrir ou confirmar quando for o caso.`);
+            throw transicao(`Transição de ${t.status} para ${status} não permitida. Use resolver ou confirmar quando for o caso.`);
     }
     if (c.nivel && c.nivel !== t.nivel)
         escalar(u, t, c.nivel, motivo);
@@ -1572,7 +1603,7 @@ async function rotear(uid, metodo, caminho, corpo) {
 
     // Aba Clientes: vem antes da ficha da empresa (/empresas-clientes/:id), para "painel" não virar um id.
     const { papel, permissoes } = permissoesDe(estado.sistema, u);
-    const clientes = rotearClientes({ estado, s: estado.sistema, u, id, erro, papel, permissoes, visivel: (t) => visivel(u, t), fichaDe }, metodo, partes, url.searchParams, c);
+    const clientes = rotearClientes({ estado, s: estado.sistema, u, id, erro, papel, permissoes, visivel: (t) => visivel(u, t), veDocumentos: (e) => acessoDaEmpresa(sessaoDocs(u), e.id).ver, fichaDe }, metodo, partes, url.searchParams, c);
     if (clientes !== undefined)
         return clientes;
 
@@ -1642,6 +1673,7 @@ async function rotear(uid, metodo, caminho, corpo) {
         mensagemTicket: (t, autor, tipo, corpo) => { mensagem(t, autor, tipo, corpo); t.atualizado_em = agoraIso(); },
         ticketVisivel: (tid) => ticket(u, tid),
         notificar: (uid, t, tipo) => notificar(uid, t, tipo),
+        devolverChamados: (pessoaId, motivo) => devolverChamados(u.id, pessoaId, motivo),
     }, metodo, partes, url.searchParams, c);
     if (sist !== undefined)
         return sist;
@@ -1658,6 +1690,7 @@ async function rotear(uid, metodo, caminho, corpo) {
             usuario: { id: u.id, nome: u.nome, email: u.email, empresa_cliente_id: u.empresa_cliente_id },
             permissoes: { abrir_chamado: true, ver_notas_internas: ehTime(u), assumir: ehTime(u), escalar: ehTime(u), mudar_prioridade: ehTime(u), configurar: ehOperador(u), reabrir_e_confirmar: u.perfil === "cliente" },
             papel: ps.papel, permissoes_sistema: ps.permissoes, cargos: cargosDe(estado.sistema, u.id).map((g) => g.nome), responde: respondeDe(estado.sistema, u), status: estado.sistema.status[u.id] ?? "offline", demonstracao: true,
+            ...(ehTime(u) ? { mensagem_ao_resolver: estado.sistema.politicas["geral.mensagem_finalizacao"], justificar_prazo_vencido: estado.sistema.politicas["atendente.justificar_prazo_vencido"] } : {}),
         };
     }
     if (a === "categorias" && metodo === "GET") {

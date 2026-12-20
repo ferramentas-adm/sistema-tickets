@@ -314,7 +314,6 @@
 .suporte .contatos h1 [tabindex] { outline: none; }
 .suporte .contatos-intro { margin: 0 0 12px; max-width: 75ch; }
 .suporte .paginas { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 16px 0 0; }
-.suporte .contato-arquivos { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
 .suporte .tabela-contatos .col-mensagem { display: table-cell; }
 .suporte .etiqueta-prio-normal, .suporte .etiqueta-prio-baixa, .suporte .contato-aguardando_cliente { background: var(--cd-surface-alt); color: var(--cd-ink-muted); border-color: var(--cd-border); }
 .suporte .contato-novo { background: var(--cd-black); color: var(--cd-lime); }
@@ -533,34 +532,66 @@
   .suporte .atendimento-ficha .ficha-fechar { display: inline-grid; place-items: center; float: right; width: 40px; height: 40px; margin: 12px -8px 0 0; border-color: transparent; }
 }
 
-/* gaveta do novo contato */
+/* painel do novo contato (sistema/ContatoFormulario.jsx), igual para o cliente e o time */
+.suporte .novo-contato-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px 24px 0 32px; }
+.suporte .novo-contato-topo h2 { font-family: var(--cd-titulo); font-weight: 800; font-size: 28px; line-height: 36px; letter-spacing: -.02em; }
+.suporte .novo-contato-topo p { margin: 4px 0 0; color: var(--cd-ink-muted); }
 .suporte .form-contato { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.suporte .form-contato-campos { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.suporte .form-contato-campos { flex: 1; overflow-y: auto; padding: 32px; display: flex; flex-direction: column; gap: 32px; scrollbar-width: thin; scrollbar-color: var(--cd-highlight) transparent; }
 .suporte .form-contato-campos > * { margin: 0; }
-.suporte .form-contato .campo { margin: 0; }
-.suporte .form-contato .campo input, .suporte .form-contato .campo select, .suporte .form-contato .campo textarea { width: 100%; }
-.suporte .form-contato textarea { resize: vertical; }
-.suporte .form-contato-acoes { display: flex; justify-content: flex-end; gap: 8px; }
-.suporte .form-contato-acoes .botao-principal { min-height: 40px; padding: 8px 16px; font-size: 14px; }
-.suporte .contato-pessoa { display: flex; align-items: center; gap: 12px; }
-.suporte .contato-pessoa small { display: block; }
-.suporte .contato-pessoa .botao-link { margin-left: auto; }
-.suporte .contato-escolha { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--cd-border); border-radius: 8px; max-height: 240px; overflow-y: auto; }
-.suporte .contato-escolha li + li { border-top: 1px solid var(--cd-border); }
-.suporte .contato-escolha li.discreto { padding: 12px; }
-.suporte .contato-escolha button { width: 100%; min-height: 40px; padding: 8px 12px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.suporte .contato-escolha button:hover { background: var(--cd-surface-alt); }
-
 .suporte .form-contato fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-.suporte .form-contato legend { margin: 0 0 8px; padding: 0; font-family: var(--cd-titulo); font-weight: 700; font-size: 16px; line-height: 24px; }
-.suporte .contato-assuntos label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--cd-border); cursor: pointer; }
-.suporte .contato-assuntos label + label { border-top: 0; }
-.suporte .contato-assuntos legend + label { border-radius: 8px 8px 0 0; }
-.suporte .contato-assuntos label:last-child { border-radius: 0 0 8px 8px; }
-.suporte .contato-assuntos label:hover { background: var(--cd-surface-alt); }
-.suporte .contato-assuntos label:has(:checked) { background: #F3F4F1; font-weight: 600; }
-.suporte .contato-assuntos input { margin: 0; }
-.suporte .contato-briefing .dica { margin: 4px 0 12px; }
+.suporte .form-contato legend, .suporte .contato-pergunta { display: block; margin: 0 0 12px; padding: 0; font-family: var(--cd-titulo); font-weight: 700; font-size: 16px; line-height: 24px; }
+.suporte .form-contato .dica { margin: 8px 0 0; }
+.suporte .form-contato select { width: 100%; min-height: 48px; padding: 8px 12px; border-color: #C6CCBF; border-radius: 8px; }
+
+/* assuntos: o escolhido fica preto com verde-limão, como o item ativo do menu */
+.suporte .contato-assuntos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.suporte .contato-assuntos label { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 12px 16px; border: 1px solid #C6CCBF; border-radius: 8px; font-weight: 600; line-height: 20px; cursor: pointer; transition: background-color .16s, border-color .16s, color .16s; }
+.suporte .contato-assuntos span { min-width: 0; overflow-wrap: anywhere; }
+.suporte .contato-assuntos input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.suporte .contato-assuntos svg { flex: none; opacity: 0; transform: scale(.6); transition: opacity .16s, transform .2s cubic-bezier(.16, 1, .3, 1); }
+.suporte .contato-assuntos label:hover { border-color: var(--cd-olive); background: var(--cd-green-claro); }
+.suporte .contato-assuntos label:has(:checked) { border-color: var(--cd-black); background: var(--cd-black); color: var(--cd-lime); }
+.suporte .contato-assuntos label:has(:checked) svg { opacity: 1; transform: none; }
+.suporte .contato-assuntos label:has(:focus-visible) { outline: 3px solid var(--cd-green-deep); outline-offset: 2px; }
+
+/* mensagem: ocupa a altura que sobrar */
+.suporte .contato-mensagem { flex: 1 0 auto; display: flex; flex-direction: column; animation: contato-aparece .28s cubic-bezier(.16, 1, .3, 1); }
+@keyframes contato-aparece { from { transform: translateY(8px); opacity: .4; } }
+.suporte .contato-mensagem .contato-escrever { flex: 1 0 auto; max-height: 420px; display: flex; flex-direction: column; }
+.suporte .contato-mensagem .contato-escrever textarea { flex: 1; min-height: 120px; padding: 16px 16px 4px; }
+.suporte .contato-mensagem .contato-recusa { margin: 0; padding: 0 16px 4px; }
+.suporte .contato-anexar { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px; border: 0; border-radius: 4px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--cd-green-deep); cursor: pointer; }
+.suporte .contato-anexar:hover, .suporte .contato-cancelar:hover { background: var(--cd-green-claro); }
+.suporte .contato-seguro { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; line-height: 20px; color: var(--cd-ink-muted); }
+.suporte .contato-seguro svg { flex: none; }
+.suporte .contato-direto { display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: 8px; background: var(--cd-green-claro); animation: contato-aparece .28s cubic-bezier(.16, 1, .3, 1); }
+.suporte .contato-direto svg { flex: none; color: var(--cd-green-deep); }
+.suporte .contato-avisar { gap: 12px; min-height: 44px; margin-top: -20px; cursor: pointer; }
+.suporte .contato-avisar input { width: 18px; height: 18px; margin: 0; }
+
+/* com quem (time): busca colada na lista */
+.suporte .contato-busca { position: relative; display: block; }
+.suporte .contato-busca svg { position: absolute; left: 16px; top: 14px; color: var(--cd-ink-muted); pointer-events: none; }
+.suporte .contato-busca input[type=search]:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]) { width: 100%; min-height: 48px; padding: 8px 16px 8px 48px; border-color: #C6CCBF; border-radius: 8px 8px 0 0; }
+.suporte .contato-busca input[type=search]:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):focus { border-color: var(--cd-green-deep); box-shadow: inset 0 0 0 1px var(--cd-green-deep); }
+.suporte .contato-escolha { list-style: none; margin: 0; padding: 4px; border: 1px solid #C6CCBF; border-top: 0; border-radius: 0 0 8px 8px; max-height: 248px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--cd-highlight) transparent; }
+.suporte .contato-escolha li.discreto { padding: 12px; }
+.suporte .contato-escolha button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; border-radius: 4px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.suporte .contato-escolha button:hover { background: var(--cd-green-claro); }
+.suporte .contato-pessoa { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid #C6CCBF; border-radius: 8px; }
+.suporte .form-contato .avatar { flex: none; width: 40px; height: 40px; font-size: 14px; }
+.suporte .contato-quem { flex: 1; min-width: 0; }
+.suporte .contato-quem strong, .suporte .contato-quem small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
+.suporte .contato-quem small { font-size: 13px; color: var(--cd-ink-muted); }
+
+/* rodapé: o que falta, ao lado do botão */
+.suporte .gaveta-novo-contato .contato-rodape { padding: 16px 32px; }
+.suporte .form-contato-acoes { display: flex; align-items: center; gap: 8px; }
+.suporte .contato-falta { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 20px; color: var(--cd-ink-muted); }
+.suporte .contato-pronto { font-weight: 600; color: var(--cd-green-deep); }
+.suporte .form-contato-acoes button { min-height: 48px; white-space: nowrap; }
+.suporte .contato-cancelar { padding: 12px 16px; border: 0; border-radius: 4px; background: none; font: inherit; font-weight: 600; color: var(--cd-ink); cursor: pointer; }
 
 /* sem espaço para tudo numa linha: a pessoa em cima, as ações embaixo */
 @media (max-width: 1100px) {
@@ -587,9 +618,17 @@
   .suporte .contato-rodape, .suporte .atendimento .contato-rodape { padding: 12px 16px; }
   .suporte .contato-tecla { flex: 1; font-size: 0; }
   .suporte .contato-escolhidos li { width: 100%; }
-  .suporte .form-contato-campos { padding: 16px; }
+  .suporte .novo-contato-topo { padding: 16px 8px 0 16px; }
+  .suporte .novo-contato-topo h2 { font-size: 24px; line-height: 32px; }
+  .suporte .form-contato-campos { padding: 24px 16px; gap: 24px; }
+  .suporte .contato-assuntos label { padding: 10px 12px; font-size: 14px; }
+  .suporte .contato-avisar { margin-top: -12px; }
+  .suporte .gaveta-novo-contato .contato-rodape { padding: 12px 16px 16px; }
+  .suporte .form-contato-acoes { flex-wrap: wrap; }
+  .suporte .contato-falta { flex-basis: 100%; }
+  .suporte .form-contato-acoes .botao-principal { flex: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .suporte .fala { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .suporte .fala, .suporte .contato-mensagem, .suporte .contato-direto { animation: none; } .suporte .contato-assuntos label, .suporte .contato-assuntos svg { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .suporte .linha-esqueleto span, .suporte .contato-esqueleto span, .suporte .esqueleto-linhas span { animation: none; } }
 
 /* kanban */
@@ -845,6 +884,7 @@
 
 /* explorador: um cartão só, com a barra (caminho + ações), a tabela e o rodapé com a contagem */
 .suporte .tela-documentos { max-width: 1180px; }
+.suporte .docs-trocar-cliente { max-width: 280px; }
 .suporte .docs-explorador { position: relative; min-width: 0; border: 1px solid var(--cd-border); border-radius: 16px; background: var(--cd-surface); overflow: hidden; }
 .suporte .docs-explorador.arrastando { border-color: var(--cd-olive); }
 .suporte .docs-barra { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; min-height: 64px; padding: 12px 16px 12px 20px; border-bottom: 1px solid var(--cd-border); }
@@ -1137,6 +1177,7 @@
 .suporte .tabela-clientes td { vertical-align: top; }
 .suporte .tabela-clientes .col-cliente { min-width: 150px; max-width: 220px; }
 .suporte .tabela-clientes .col-cliente small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suporte .tabela-clientes .cli-pastas { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-top: 4px; font-size: 14px; white-space: nowrap; }
 .suporte .tabela-clientes select { width: 100%; min-width: 130px; max-width: 180px; min-height: 36px; padding: 4px 8px; }
 .suporte .tabela-clientes .cli-linha, .suporte .tabela-clientes .cli-motivo { display: block; }
 .suporte .tabela-clientes .col-situacao { min-width: 170px; max-width: 240px; }

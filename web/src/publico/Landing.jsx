@@ -363,7 +363,7 @@ const Corpo = memo(function Corpo() {
               <ul className="cd-fatos">
                 <li>Em Aguardando cliente, o relógio pausa.</li>
                 <li>Cada empresa define o horário e os feriados.</li>
-                <li>Um chamado resolvido pode ser reaberto.</li>
+                <li>Sem confirmação do cliente, o chamado resolvido fecha sozinho.</li>
               </ul>
               <a className="link" href="#perguntas">Ler as perguntas frequentes</a>
             </div>
@@ -482,7 +482,7 @@ const Corpo = memo(function Corpo() {
               <ConviteCliente/>
             </div>
             <div className="faq span-6 start-7">
-              <div className="faq__item"><h3>Como o meu cliente entra no ClivDesk?</h3><p>Pelo convite que a sua empresa manda por e-mail. Ele cria a senha no link e já entra vendo só os chamados da empresa dele.</p></div>
+              <div className="faq__item"><h3>Como o meu cliente entra no ClivDesk?</h3><p>Pelo convite que a sua empresa manda por e-mail. Ele cria a senha no link e já entra vendo só os chamados dele.</p></div>
               <div className="faq__item"><h3>Como a minha empresa começa a usar?</h3><p>O Grupo Silva cadastra a sua empresa e manda o convite ao responsável, que vira o Operador da conta. O Operador convida a equipe e os clientes por e-mail.</p></div>
               <div className="faq__item"><h3>Posso mudar os prazos e as filas?</h3><p>Sim. Prazos, horário comercial, feriados, categorias, filas e marca são configurados por empresa.</p></div>
               <div className="faq__item"><h3>O ClivDesk conversa com outros sistemas?</h3><p>Sim, por uma API. Avisos automáticos para outras plataformas ainda não existem.</p></div>
