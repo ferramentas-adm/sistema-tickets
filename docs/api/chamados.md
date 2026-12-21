@@ -386,7 +386,7 @@ O que vira trâmite:
 
 ## Cliente top no Helum
 
-Desde 20/12/2026 (decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-helum.md`). O Helum, outro sistema do grupo, diz se uma empresa é cliente top (algum card não cancelado do CNPJ marcado como Black). O ClivDesk só consulta, nunca grava no Helum, e guarda só o sim ou não. Código em `servidor/helum.js`.
+Desde 20/12/2026 (decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-helum.md`). O Helum, outro sistema do grupo, diz se uma empresa é cliente top (algum card não cancelado do CNPJ marcado como Black ou com uma venda VIP não cancelada; a venda VIP vale desde 21/12/2026). O ClivDesk só consulta, nunca grava no Helum, e guarda só o sim ou não. Código em `servidor/helum.js`.
 
 - **Quando liga.** Variáveis `HELUM_API_URL` e `HELUM_API_CHAVE` preenchidas (sem elas, nada é consultado) e a conta com `configuracoes_conta.helum_ativo` ligado (desligado por padrão: o CNPJ dos clientes das outras contas não sai do ClivDesk). Só a categoria com `prioridade_cliente_top` usa o resultado.
 - **A consulta.** `GET <HELUM_API_URL>/integracoes/clivdesk/clientes/{cnpj}` com `Authorization: Bearer <HELUM_API_CHAVE>`. Espera no máximo 3 segundos e não segue redirecionamento. Resposta esperada: `{ "data": { "cnpj": "11222333000181", "cliente_top": true, "atualizado_em": "2026-12-20T12:00:00Z" } }`. `404` vale como "não é top". A chave nunca vai para log.

@@ -1,7 +1,7 @@
 # 0028 – Abertura de chamado por e-mail, prioridade Crítica e cliente top no Helum
 
 - Data: 2026-12-20
-- Status: Aceita, pedida pelo usuário em 20/12/2026. A rota no Helum foi aprovada no mesmo dia ("cliente top" = `cs_clients.is_black`); a migration e o deploy da função no Helum ficam com o usuário. As migrations do ClivDesk foram aplicadas na homologação em 21/12/2026, e a prévia das telas foi aprovada no mesmo dia. Muda o item 2 da decisão 0027 (chamado sem prioridade): a prioridade volta à lista, ao filtro e ao detalhe do chamado. Amplia a decisão 0020 (resposta por e-mail).
+- Status: Aceita, pedida pelo usuário em 20/12/2026. A rota no Helum foi aprovada no mesmo dia ("cliente top" = `cs_clients.is_black`; em 21/12/2026 o usuário incluiu a venda VIP, `sales.is_vip` não cancelada, porque na produção havia 2 cards Black e 424 vendas VIP); a migration e o deploy da função no Helum ficam com o usuário. As migrations do ClivDesk foram aplicadas na homologação em 21/12/2026, e a prévia das telas foi aprovada no mesmo dia. Muda o item 2 da decisão 0027 (chamado sem prioridade): a prioridade volta à lista, ao filtro e ao detalhe do chamado. Amplia a decisão 0020 (resposta por e-mail).
 
 ## Contexto
 
