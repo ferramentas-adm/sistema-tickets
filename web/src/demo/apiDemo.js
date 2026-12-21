@@ -297,8 +297,22 @@ function mudarStatus(t, autor, para, dados = {}, quando = agoraIso()) {
     t.status = para;
 }
 
-function mensagem(t, autor, tipo, corpo, mascarado = false, quando = agoraIso()) {
-    const m = { id: id(), ticket_id: t.id, autor_id: autor, tipo, corpo, corpo_mascarado: mascarado, criado_em: quando };
+/** Prioridade do chamado novo: a da categoria ou a de cliente top, igual à API. Sem nenhuma, Normal. */
+function prioridadeDaCategoria(cat, empresaId) {
+    const top = !!estado.empresas.find((e) => e.id === empresaId)?.helum_top;
+    return (top && cat.prioridade_cliente_top) || cat.prioridade_padrao || "normal";
+}
+
+/** Endereços que recebem a resposta pública. A demonstração não manda e-mail: só finge o envio. */
+function emailsDaResposta(t) {
+    const cli = estado.usuarios.find((x) => x.id === t.aberto_por_id && x.perfil === "cliente" && x.ativo);
+    return cli && (t.origem === "email" || estado.sistema?.politicas["email.notificar_resposta"] !== false) ? [cli.email] : [];
+}
+
+function mensagem(t, autor, tipo, corpo, mascarado = false, quando = agoraIso(), envio = {}) {
+    const doTime = estado.usuarios.find((x) => x.id === autor)?.perfil !== "cliente";
+    const m = { id: id(), ticket_id: t.id, autor_id: autor, tipo, corpo, corpo_mascarado: mascarado, criado_em: quando, origem: envio.origem ?? "tela",
+        email_status: envio.email_status ?? (doTime && tipo === "publica" && emailsDaResposta(t).length ? "enviado" : null) };
     estado.mensagens.push(m);
     return m;
 }
@@ -316,7 +330,7 @@ function novoTicket(dados) {
     };
     estado.tickets.push(t);
     slaIniciar(t, dados.quando, "abertura", dados.autor);
-    evento(t, dados.autor, "criado", null, "novo", { origem: dados.origem }, iso);
+    evento(t, dados.autor, "criado", null, "novo", { origem: dados.origem, ...(dados.origem === "email" ? { motivo: "Criado por e-mail enviado para cancelamento@suporte.exemplo.com" } : {}) }, iso);
     if (!distribuir(t, "abertura"))
         notificarFila(t, t.fila_id, "chamado_aberto", dados.autor);
     notificarCliente(t, "chamado_aberto");
@@ -328,7 +342,8 @@ function criarExemplos(e) {
     delete e.__exemplos;
     for (const x of exemplos) {
         const inicio = Date.now() - x.minutos * 60_000;
-        const t = novoTicket({ categoria_id: x.cat, empresa: x.emp, autor: x.por, assunto: x.assunto, descricao: x.descricao, prioridade: "normal", extras: x.extras ?? {}, origem: "tela", quando: inicio });
+        const t = novoTicket({ categoria_id: x.cat, empresa: x.emp, autor: x.por, assunto: x.assunto, descricao: x.descricao,
+            prioridade: prioridadeDaCategoria(estado.categorias.find((k) => k.id === x.cat), x.emp), extras: x.extras ?? {}, origem: x.origem ?? "tela", quando: inicio });
         const depois = (min) => new Date(inicio + min * 60_000).toISOString();
         if (x.resp) {
             t.responsavel_id = x.resp;
@@ -337,6 +352,10 @@ function criarExemplos(e) {
         }
         if (x.nota)
             mensagem(t, x.resp ?? null, "nota_interna", x.nota, false, depois(25));
+        for (const [min, autor, corpo, envio] of x.conversa ?? [])
+            mensagem(t, autor, "publica", corpo, false, depois(min), { origem: envio ? "tela" : "email", email_status: envio ?? null });
+        if (x.conversa)
+            t.primeira_resposta_em = depois(x.conversa[0][0]);
         if (x.pergunta) {
             mensagem(t, x.resp ?? null, "publica", x.pergunta, false, depois(30));
             t.primeira_resposta_em = depois(30);
@@ -386,26 +405,32 @@ const nome = (uid) => estado.usuarios.find((x) => x.id === uid)?.nome ?? null;
 
 function saida(t) {
     const ref = (lista, i) => (i ? { id: i, nome: lista.find((x) => x.id === i)?.nome ?? "" } : null);
+    const empresa = estado.empresas.find((x) => x.id === t.empresa_cliente_id);
     return {
         id: t.id, numero: t.numero, assunto: t.assunto, descricao: t.descricao, status: t.status, prioridade: t.prioridade, nivel: t.nivel,
         fila: ref(estado.filas, t.fila_id), categoria: ref(estado.categorias, t.categoria_id),
-        empresa_cliente: { ...ref(estado.empresas, t.empresa_cliente_id), id_externo: estado.empresas.find((x) => x.id === t.empresa_cliente_id)?.id_externo ?? null },
+        empresa_cliente: { ...ref(estado.empresas, t.empresa_cliente_id), id_externo: empresa?.id_externo ?? null, cnpj: empresa?.cnpj ?? null },
         aberto_por_id: t.aberto_por_id,
         aberto_por: t.aberto_por_id ? { id: t.aberto_por_id, nome: nome(t.aberto_por_id), id_externo: estado.usuarios.find((x) => x.id === t.aberto_por_id)?.id_externo ?? null } : null,
         responsavel: t.responsavel_id ? { id: t.responsavel_id, nome: nome(t.responsavel_id) } : null,
         campos_extras: t.campos_extras, origem: t.origem,
-        // A demonstração não recebe e-mail nem fala com o Helum (decisão 0028).
-        email_origem: null, cliente_top: false,
+        // Dados de exemplo: a demonstração não recebe e-mail nem fala com o Helum (decisão 0028).
+        email_origem: t.origem === "email" ? estado.usuarios.find((x) => x.id === t.aberto_por_id)?.email ?? null : null, cliente_top: !!empresa?.helum_top,
         sla: { vence_em: t.sla_vence_em, pausado: t.sla_pausado_em !== null, alerta: t.sla_alerta_enviado, vencido: t.sla_vencido },
         primeira_resposta_em: t.primeira_resposta_em, resolvido_em: t.resolvido_em, fechado_em: t.fechado_em,
         motivo_fechamento: t.motivo_fechamento, reaberto_qtd: t.reaberto_qtd, criado_em: t.criado_em, atualizado_em: t.atualizado_em,
     };
 }
 
-/** O cliente não vê o prazo quando a conta o esconde (cliente.ver_prazo). */
+/** O cliente não recebe o CNPJ, o e-mail de origem nem se é cliente top; o prazo, só se a conta mostra (cliente.ver_prazo). */
 function saidaPara(u, t) {
-    const r = saida(t);
-    return u.perfil !== "cliente" || estado.sistema.politicas["cliente.ver_prazo"] ? r
+    const completo = saida(t);
+    if (u.perfil !== "cliente")
+        return completo;
+    const { email_origem, cliente_top, ...r } = completo;
+    const { cnpj, ...empresa_cliente } = r.empresa_cliente;
+    r.empresa_cliente = empresa_cliente;
+    return estado.sistema.politicas["cliente.ver_prazo"] ? r
         : { ...r, sla: { vence_em: null, pausado: r.sla.pausado, alerta: false, vencido: false } };
 }
 
@@ -413,7 +438,7 @@ function detalhe(u, t) {
     const cliente = u.perfil === "cliente";
     const mensagens = estado.mensagens.filter((m) => m.ticket_id === t.id && !(cliente && m.tipo === "nota_interna"))
         .sort((a, b) => a.criado_em.localeCompare(b.criado_em))
-        .map((m) => ({ ...m, autor_nome: nome(m.autor_id), autor_perfil: estado.usuarios.find((x) => x.id === m.autor_id)?.perfil ?? null }));
+        .map(({ email_status = null, ...m }) => ({ ...m, ...(cliente ? {} : { email_status }), autor_nome: nome(m.autor_id), autor_perfil: estado.usuarios.find((x) => x.id === m.autor_id)?.perfil ?? null }));
     const anexos = estado.anexos.filter((a) => {
         if (a.ticket_id !== t.id)
             return false;
@@ -436,7 +461,7 @@ function detalhe(u, t) {
     const pode_designar = ABERTOS.includes(t.status) && (u.perfil !== "atendente" || pode_responder);
     const designaveis = !pode_designar ? [] : estado.usuarios.filter(respondeChamados)
         .map((x) => ({ id: x.id, nome: x.nome, na_carteira: !!estado.sistema.carteira[t.empresa_cliente_id]?.includes(x.id), cargos: cargosDe(estado.sistema, x.id).map((g) => g.nome) })).sort((a, b) => Number(b.na_carteira) - Number(a.na_carteira) || a.nome.localeCompare(b.nome, "pt-BR"));
-    return { ...base, eventos, pode_responder, pode_designar, designaveis };
+    return { ...base, eventos, pode_responder, pode_designar, designaveis, emails_da_resposta: emailsDaResposta(t) };
 }
 
 function listar(u, q) {
@@ -536,7 +561,7 @@ function abrirChamado(u, c) {
     const empresa = u.perfil === "cliente" ? u.empresa_cliente_id : String(c.empresa_cliente_id ?? "");
     if (!estado.empresas.some((e) => e.id === empresa))
         throw invalido("empresa_cliente_id", "Empresa cliente não encontrada.");
-    const prioridade = u.perfil === "cliente" ? "normal" : (c.prioridade ?? "normal");
+    const prioridade = (u.perfil !== "cliente" && c.prioridade) || prioridadeDaCategoria(cat, empresa);
     const t = novoTicket({ categoria_id: cat.id, empresa, autor: u.id, assunto, descricao, prioridade, extras, origem: "tela", quando: Date.now() });
     return comAviso({ id: t.id, numero: t.numero, status: t.status, nivel: t.nivel, prioridade: t.prioridade, fila: saida(t).fila, sla_vence_em: saidaPara(u, t).sla.vence_em, criado_em: t.criado_em }, avisos);
 }
@@ -1694,6 +1719,13 @@ async function rotear(uid, metodo, caminho, corpo) {
             papel: ps.papel, permissoes_sistema: ps.permissoes, cargos: cargosDe(estado.sistema, u.id).map((g) => g.nome), responde: respondeDe(estado.sistema, u), status: estado.sistema.status[u.id] ?? "offline", demonstracao: true,
             ...(ehTime(u) ? { mensagem_ao_resolver: estado.sistema.politicas["geral.mensagem_finalizacao"], justificar_prazo_vencido: estado.sistema.politicas["atendente.justificar_prazo_vencido"] } : {}),
         };
+    }
+    if (a === "emails-recebidos" && !b && metodo === "GET") {
+        if (!ehOperador(u))
+            throw erro(403, "sem_permissao", "Só o Operador vê os e-mails recusados.");
+        const q = url.searchParams, pagina = Math.max(1, Number(q.get("pagina")) || 1), por_pagina = Math.min(100, Math.max(1, Number(q.get("por_pagina")) || 25));
+        const todos = estado.sistema.emailsRecusados;
+        return { dados: todos.slice((pagina - 1) * por_pagina, pagina * por_pagina), pagina, por_pagina, total: todos.length };
     }
     if (a === "categorias" && metodo === "GET") {
         const todas = url.searchParams.get("incluir_inativas") === "true" && ehOperador(u);

@@ -1,3 +1,4 @@
+import { MOTIVOS_EMAIL } from "../../../compartilhado/emailEntrada.js";
 import { colunasDaReceita, dadosFalsos, digitosCnpj } from "../../../compartilhado/cnpj.js";
 import { PERMISSOES } from "../api/tiposSistema";
 import { carteiraPorIndice, contatosIniciais } from "./rotasContatos.js";
@@ -451,6 +452,20 @@ export function gerarSistema(estado, slaVence) {
                 ticket_numero: res === "recusado" ? null : t.numero,
             };
         }).sort((a, b) => b.recebido_em.localeCompare(a.recebido_em)),
+        // O que não virou chamado nem trâmite (GET /emails-recebidos, decisão 0028).
+        emailsRecusados: Array.from({ length: 31 }, (_, i) => {
+            const fechado = historicos.find((t) => t.status === "fechado" && t.numero > i);
+            const [de, assunto, status, motivo, ticket] = [
+                ["jorge.almeida@exemplo.com", "Cancelamento urgente", "recusado", "remetente_nao_cadastrado"],
+                ["mailer-daemon@exemplo.com", "Delivery Status Notification (Failure)", "ignorado", "resposta_automatica"],
+                ["financeiro@exemplo.com", "Cancelamento dos dois contratos", "recusado", "remetente_ambiguo"],
+                ["carla@exemplo.com", `Re: [#${fechado.numero}] ${fechado.assunto}`, "ignorado", "chamado_fechado", fechado],
+                ["diretoria@exemplo.com", null, "recusado", "remetente_nao_confirmado"],
+                ["ferias@exemplo.com", "Resposta automática: Fora do escritório", "ignorado", "resposta_automatica"],
+            ][i % 6];
+            return { id: `rec-${i}`, de, assunto, status, motivo, motivo_texto: MOTIVOS_EMAIL[motivo], recebido_em: iso(agora - (40 + i * 1290) * 60_000),
+                ticket: ticket ? { id: ticket.id, numero: ticket.numero, assunto: ticket.assunto } : null };
+        }),
         emailsEnviados: Array.from({ length: 30 }, (_, i) => {
             const t = pick(historicos);
             const ev = pick(["chamado_aberto", "mensagem_publica", "resolvido", "aguardando_cliente", "sla_alerta"]);
