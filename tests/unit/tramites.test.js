@@ -44,9 +44,24 @@ test("nota interna e eventos internos nunca aparecem na visão do cliente", () =
 
 test("visão da equipe: mais recente primeiro, abertura por último, com nota e eventos", () => {
     const itens = linhaDoTempo(chamado(), { visaoCliente: false, nomeDe, textos });
-    assert.deepEqual(itens.map((i) => i.id), ["m4", "m3", "m2", "ev-e2", "m1", "ev-e1", "abertura"]);
+    assert.deepEqual(itens.map((i) => i.id), ["m4", "m3", "m2", "ev-e3", "ev-e2", "m1", "ev-e1", "abertura"]);
     assert.equal(itens.find((i) => i.id === "m2").interna, true);
     assert.equal(itens.find((i) => i.id === "m4").tipo, "evento");
+});
+
+test("prioridade e abertura por e-mail viram linha só para a equipe", () => {
+    const t = chamado({ mensagens: [], eventos: [
+        { id: "a1", tipo: "criado", de: null, para: "novo", dados: { origem: "email", motivo: "Criado por e-mail enviado para cancelamento@exemplo.com" }, criado_em: h(0) },
+        { id: "a2", tipo: "prioridade", de: "urgente", para: "critica", dados: { motivo: "Cliente top no Helum", automatico: true }, criado_em: h(1) },
+        { id: "a3", tipo: "criado", de: null, para: "novo", dados: { origem: "tela" }, criado_em: h(2) },
+    ] });
+    const comPrioridade = { ...textos, prioridade: { urgente: "Urgente", critica: "Crítica" } };
+    const eventos = linhaDoTempo(t, { visaoCliente: false, ordem: "antigo", nomeDe, textos: comPrioridade }).filter((i) => i.tipo === "evento");
+    assert.deepEqual(eventos.map((i) => i.texto), [
+        "Criado por e-mail enviado para cancelamento@exemplo.com",
+        "Prioridade mudou de Urgente para Crítica: cliente top no Helum. Mudança automática.",
+    ]);
+    assert.deepEqual(linhaDoTempo(t, { visaoCliente: true, nomeDe, textos: comPrioridade }).map((i) => i.id), ["abertura"]);
 });
 
 test("ordem antigo inverte a lista", () => {

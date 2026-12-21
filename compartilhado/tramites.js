@@ -1,10 +1,10 @@
 // Linha do tempo dos trâmites do chamado: a abertura, as mensagens (trâmites), as mensagens do sistema e,
-// só para a equipe, os eventos importantes (responsável, nível, status e reabertura). O cliente vê no máximo as
+// só para a equipe, os eventos importantes (responsável, nível, status, prioridade, reabertura e a abertura por e-mail). O cliente vê no máximo as
 // mudanças de situação (historico_status), se a conta deixa.
 // Função pura: a tela (web/src/componentes/conversa.jsx) só desenha o que sai daqui.
 // A nota interna nunca entra na visão do cliente.
 
-const EVENTOS_NA_LINHA = new Set(["responsavel", "nivel", "status", "reaberto"]);
+const EVENTOS_NA_LINHA = new Set(["responsavel", "nivel", "status", "prioridade", "reaberto", "criado"]);
 
 /**
  * Itens da linha do tempo, já na ordem pedida.
@@ -12,7 +12,7 @@ const EVENTOS_NA_LINHA = new Set(["responsavel", "nivel", "status", "reaberto"])
  * @param opcoes.visaoCliente sem nota interna e sem eventos internos.
  * @param opcoes.ordem "recente" (padrão: mais recente primeiro, abertura por último) ou "antigo".
  * @param opcoes.nomeDe id → nome da pessoa da equipe (ou null).
- * @param opcoes.textos { nivel: (n) => texto, status: { status: texto } }.
+ * @param opcoes.textos { nivel: (n) => texto, status: { status: texto }, prioridade: { prioridade: texto } }.
  * @param opcoes.rotuloCampo chave do campo extra → rótulo legível.
  */
 export function linhaDoTempo(ticket, { visaoCliente, ordem = "recente", nomeDe = () => null, textos = {}, rotuloCampo } = {}) {
@@ -71,9 +71,19 @@ function textoDoEvento(e, nomeDe, textos) {
         case "responsavel": return `Responsável: ${pessoa(e.de)} → ${pessoa(e.para)}`;
         case "nivel": return `Nível: ${nivel(e.de)} → ${nivel(e.para)}`;
         case "status": return `Status: ${status(e.de)} → ${status(e.para)}`;
+        case "prioridade": return textoDaPrioridade(e, textos);
+        // Só a abertura por e-mail vira linha ("Criado por e-mail enviado para ..."); as outras já estão no trâmite da abertura.
+        case "criado": return e.dados?.origem === "email" && e.dados.motivo ? e.dados.motivo : null;
         case "reaberto": return "Chamado reaberto";
         default: return null;
     }
+}
+
+/** "Prioridade mudou de Urgente para Crítica: cliente top no Helum. Mudança automática." */
+function textoDaPrioridade(e, textos) {
+    const nome = (p) => textos.prioridade?.[p] ?? p;
+    const motivo = typeof e.dados?.motivo === "string" && e.dados.motivo ? `: ${e.dados.motivo[0].toLowerCase()}${e.dados.motivo.slice(1)}` : "";
+    return `Prioridade mudou de ${nome(e.de)} para ${nome(e.para)}${motivo}.${e.dados?.automatico ? " Mudança automática." : ""}`;
 }
 
 /** Iniciais do avatar: primeira e última palavra que começam com letra ("Carla Lima (TI)" → "CL"). */

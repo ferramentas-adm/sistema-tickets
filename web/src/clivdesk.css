@@ -301,12 +301,40 @@
 .suporte .tabela-lista .trecho-mensagem { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--cd-ink-muted); }
 .suporte .tabela-lista .col-data { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .suporte .tabela-lista .etiqueta { font-size: 12px; line-height: 18px; padding: 1px 8px; }
+.suporte .etiqueta-prio-critica { background: var(--cd-danger); color: #FFFFFF; }
 .suporte .etiqueta-prio-alta { background: var(--cd-warning-fundo); color: var(--cd-warning); }
 .suporte .etiqueta-prio-urgente { background: var(--cd-danger-fundo); color: var(--cd-danger); }
+/* selos do chamado para a equipe: cliente top no Helum e aberto por e-mail (componentes/selos.jsx) */
+.suporte .etiqueta.selo-top { background: var(--cd-black); color: var(--cd-lime); }
+.suporte .etiqueta.selo-email { background: var(--cd-green-claro); color: var(--cd-green-deep); border-color: #D6E2CF; }
+.suporte .tabela-lista .col-cliente .selo-top { margin-top: 4px; }
+.suporte .selos-chamado { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
 .suporte .tabela-lista .vazio-tabela { padding: 40px 16px; text-align: center; }
 .suporte .total-lista { margin: 10px 0 0; }
-@media (max-width: 1500px) { .suporte .tabela-lista .col-mensagem { display: none; } }
-@media (max-width: 900px) { .suporte .resumo-lista { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .suporte .tabela-lista .col-atualizado { display: none; } }
+@media (max-width: 1600px) { .suporte .tabela-lista .col-mensagem { display: none; } }
+@media (max-width: 900px) { .suporte .resumo-lista { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+/* Com a coluna Prioridade, "Atualizado" só cabe em tela larga; a ordem por ele continua em Ordenar. */
+@media (max-width: 1500px) { .suporte .tabela-lista .col-atualizado { display: none; } }
+
+/* ================================================================ Administração › E-mails recusados (sistema/EmailsRecusados.jsx) */
+.suporte .emails-recusados-intro { max-width: 72ch; }
+.suporte .tabela-recusados .col-de { min-width: 170px; max-width: 240px; overflow-wrap: anywhere; }
+.suporte .tabela-recusados .col-assunto-email { min-width: 160px; max-width: 260px; overflow-wrap: anywhere; }
+.suporte .tabela-recusados .col-motivo { min-width: 240px; max-width: 380px; }
+/* O menu de Configurações ocupa 250px: em notebook a tabela aperta para a coluna Chamado caber sem rolar. */
+@media (max-width: 1600px) {
+  .suporte .tabela-recusados th, .suporte .tabela-recusados td { padding-left: 8px; padding-right: 8px; }
+  .suporte .tabela-recusados th:first-child, .suporte .tabela-recusados td:first-child { padding-left: 16px; }
+  .suporte .tabela-recusados .col-data { min-width: 84px; white-space: normal; }
+  .suporte .tabela-recusados .col-de { min-width: 176px; font-size: 13px; }
+  .suporte .tabela-recusados .col-assunto-email { min-width: 120px; }
+  .suporte .tabela-recusados .col-motivo { min-width: 176px; }
+}
+.suporte .tabela-recusados .link-chamado { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.suporte .email-recusado { background: var(--cd-danger-fundo); color: var(--cd-danger); border-color: #F7C9C4; }
+.suporte .email-ignorado { background: var(--cd-surface-alt); color: var(--cd-ink-muted); border-color: var(--cd-border); }
+.suporte .emails-recusados-vazio { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 56px 24px; text-align: center; }
+.suporte .emails-recusados-vazio svg { margin-bottom: 4px; color: var(--cd-olive); }
 
 /* ================================================================ Contatos
    sistema/Contatos.jsx (tabela), sistema/ContatoConversa.jsx (atendimento em tela cheia, time e cliente),
@@ -657,6 +685,7 @@
 .suporte .solicitacao-lateral .relogio strong { font-size: 28px; line-height: 36px; }
 .suporte .solicitacao-lateral .solicitacao-fatos { margin: 0; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .suporte .solicitacao-lateral .solicitacao-fatos dd { overflow-wrap: anywhere; }
+.suporte .solicitacao-fatos dd a { color: var(--cd-green-deep); text-underline-offset: 3px; }
 @media (max-width: 1100px) {
   .suporte .solicitacao { grid-template-columns: minmax(0, 1fr); padding: 24px; }
   .suporte .solicitacao-lateral .solicitacao-fatos { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
@@ -1086,7 +1115,12 @@
 .suporte .tramite-nome { font: 700 15px/24px Manrope, system-ui, sans-serif; }
 .suporte .tramite-quando { margin-left: auto; color: var(--cd-ink-muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .suporte .tramite-para { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--cd-ink-muted); font-size: 13px; line-height: 20px; }
-.suporte .tramite-canal { display: inline-flex; color: var(--cd-olive); }
+.suporte .tramite-via { display: inline-flex; align-items: center; gap: 4px; color: var(--cd-green-deep); font-size: 12px; font-weight: 600; }
+.suporte .tramite-envio { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 3px 10px; border: 1px solid var(--cd-border); border-radius: 999px; font-size: 13px; line-height: 20px; }
+.suporte .envio-enviado { background: var(--cd-green-claro); border-color: #D6E2CF; color: var(--cd-green-deep); }
+.suporte .envio-pendente { background: var(--cd-surface-alt); color: var(--cd-ink-muted); }
+.suporte .envio-falhou { background: var(--cd-danger-fundo); border-color: #F7C9C4; color: var(--cd-danger); }
+.suporte .tramite-envio-ajuda { margin: 6px 0 0; max-width: 72ch; color: var(--cd-ink-muted); font-size: 13px; line-height: 20px; }
 .suporte .tramite-texto { margin: 10px 0 0; max-width: 75ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 .suporte .tramite-dica { margin: 6px 0 0; color: var(--cd-warning); font-size: 13px; }
 .suporte .tramite-anexos { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 10px 0 0; padding: 0; }
@@ -1116,6 +1150,9 @@
   background: none; color: var(--cd-ink-muted); font: 600 13px/20px "Open Sans", system-ui, sans-serif; cursor: pointer; }
 .suporte .escrever-tipos button.ativo { border-color: var(--cd-border); background: var(--cd-surface-alt); color: var(--cd-ink); }
 .suporte .escrever-aviso-nota { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--cd-warning); font-size: 13px; }
+.suporte .escrever-aviso-email { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 8px 12px; border: 1px solid #D6E2CF; border-radius: 4px; background: var(--cd-green-claro); font-size: 14px; line-height: 20px; }
+.suporte .escrever-aviso-email svg { flex: none; color: var(--cd-green-deep); }
+.suporte .escrever-aviso-email strong { font-weight: 600; overflow-wrap: anywhere; }
 .suporte .escrever-campo textarea { width: 100%; min-height: 120px; margin-top: 8px; border: 0; padding: 0; background: transparent; color: var(--cd-ink);
   font: 15px/24px "Open Sans", system-ui, sans-serif; resize: vertical; box-shadow: none; }
 .suporte .escrever-campo textarea:focus { outline: none; }

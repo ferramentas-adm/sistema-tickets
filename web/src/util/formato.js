@@ -73,6 +73,9 @@ export const NIVEL_TEXTO = { N1: "Básico", N2: "Intermediário", N3: "Avançado
 export const NIVEIS = ["N1", "N2", "N3"];
 export const nomeNivel = (n) => (n && n in NIVEL_TEXTO ? NIVEL_TEXTO[n] : n ?? "—");
 
+/** Prioridade do chamado: Crítica fica acima de Urgente e é a do cliente top (decisão 0028). */
+export const PRIORIDADE_TEXTO = { critica: "Crítica", urgente: "Urgente", alta: "Alta", normal: "Normal", baixa: "Baixa" };
+
 export const STATUS_TEXTO = {
     novo: "Novo",
     em_atendimento: "Em atendimento",

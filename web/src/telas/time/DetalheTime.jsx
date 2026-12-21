@@ -1,6 +1,7 @@
 // Detalhe do chamado para o time (escopo 11.2). No topo, o resumo grande: o motivo do chamado (o assunto que o
 // cliente escreveu, o mesmo da lista de Chamados), a descrição inteira, o que ele preencheu e as provas; ao lado,
-// a situação, o prazo, o responsável e quem pediu, só para ler.
+// a situação, o prazo, o responsável, quem pediu, o CNPJ e o e-mail de origem, só para ler. Os selos (prioridade,
+// cliente top e aberto por e-mail) ficam logo abaixo do número.
 // Depois, as ações (assumir, passar para outra pessoa, escalar, resolver, encerrar).
 // Embaixo, abas: Trâmites (a troca de e-mails, com "Resposta ao cliente" e "Nota interna"), Cliente (quem é, empresa,
 // produtos, números e chamados recentes) e Histórico.
@@ -9,8 +10,10 @@ import { useState } from "react";
 import { Aviso, Cabecalho, Carregando, EtiquetaSla, EtiquetaStatus, MensagemErro, TempoCorrendo } from "../../componentes/comuns";
 import { prazoPassou } from "../../../../compartilhado/prazos.js";
 import { EscreverTramite, itensDoChamado, Tramites } from "../../componentes/conversa";
+import { formatarCnpj } from "../../componentes/cnpj";
+import { EtiquetaPrioridade, SeloClienteTop, SeloEmail } from "../../componentes/selos";
 import { useCarregar, useSuporte } from "../../contexto";
-import { dataHora, estadoSla, NIVEIS, NIVEL_TEXTO, nomeNivel, previsao, relativo, STATUS_TEXTO, tamanho, tempoRestante } from "../../util/formato";
+import { dataHora, estadoSla, NIVEIS, NIVEL_TEXTO, nomeNivel, previsao, PRIORIDADE_TEXTO, relativo, STATUS_TEXTO, tamanho, tempoRestante } from "../../util/formato";
 
 const EVENTO_TEXTO = {
     criado: "Chamado aberto", status: "Status", nivel: "Nível", responsavel: "Responsável", prioridade: "Prioridade",
@@ -72,7 +75,7 @@ function SolicitacaoCliente({ c, categoria }) {
       </div>
       <p className="discreto solicitacao-ultima">
         {ultimaAoCliente
-            ? <>Última resposta ao cliente: <strong>{ultimaAoCliente.autor_nome}</strong>, {relativo(ultimaAoCliente.criado_em)} (portal e e-mail)</>
+            ? <>Última resposta ao cliente: <strong>{ultimaAoCliente.autor_nome}</strong>, {relativo(ultimaAoCliente.criado_em)} ({ultimaAoCliente.email_status ? "portal e e-mail" : "portal"})</>
             : <>Ainda sem resposta ao cliente.</>}
         {respostasDoCliente > 0 && <> · o cliente escreveu {respostasDoCliente} vez{respostasDoCliente > 1 ? "es" : ""} depois de abrir</>}
       </p>
@@ -92,6 +95,8 @@ function SolicitacaoCliente({ c, categoria }) {
           </div>
           <div><dt>Responsável</dt><dd>{c.responsavel?.nome ?? <span className="discreto">Ninguém ainda</span>}</dd></div>
           <div><dt>Quem pediu</dt><dd>{c.aberto_por?.nome ?? "Sistema (API)"}<span className="discreto"> · {c.empresa_cliente.nome}</span></dd></div>
+          {c.empresa_cliente.cnpj && <div><dt>CNPJ</dt><dd>{formatarCnpj(c.empresa_cliente.cnpj)}</dd></div>}
+          {c.email_origem && <div><dt>E-mail de origem</dt><dd><a href={`mailto:${c.email_origem}`}>{c.email_origem}</a></dd></div>}
           <div><dt>Quando</dt><dd>{dataHora(c.criado_em, fuso)}</dd></div>
           <div><dt>Por onde</dt><dd>{ORIGEM_TEXTO[c.origem] ?? c.origem}</dd></div>
           <div><dt>Nível</dt><dd>{nomeNivel(c.nivel)}{c.fila.nome !== nomeNivel(c.nivel) && <span className="discreto"> · fila {c.fila.nome}</span>}</dd></div>
@@ -164,6 +169,8 @@ function fmtValor(tipo, v) {
         return "—";
     if (tipo === "nivel")
         return nomeNivel(v);
+    if (tipo === "prioridade")
+        return PRIORIDADE_TEXTO[v] ?? v;
     if ((tipo === "status" || tipo === "criado" || tipo === "reaberto") && v in STATUS_TEXTO) {
         return STATUS_TEXTO[v];
     }
@@ -237,6 +244,12 @@ export function DetalheTime({ id }) {
 
     return (<div className="tela tela-larga">
       <Cabecalho titulo={`Chamado #${c.numero}`} aoVoltar={voltar}/>
+      <div className="selos-chamado">
+        <EtiquetaPrioridade prioridade={c.prioridade}/>
+        {c.cliente_top && <SeloClienteTop />}
+        {c.origem === "email" && <SeloEmail texto="Aberto por e-mail"/>}
+        <EtiquetaStatus status={c.status}/>
+      </div>
       <SolicitacaoCliente c={c} categoria={categoria}/>
 
       <div className="acoes barra-acoes">

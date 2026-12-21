@@ -1,15 +1,16 @@
 // Trâmites do chamado (estilo troca de e-mails) e a caixa "Escrever trâmite", usados pelo time e pelo cliente.
 // A ordem e o filtro vêm de compartilhado/tramites.js; aqui só se desenha. Nota interna nunca aparece na
-// visão do cliente. Prévia aprovada: docs/designs/previas/chamado-tramites.html.
-import { ArrowDownUp, History, Lock, Mail, Paperclip, Send } from "lucide-react";
+// visão do cliente. A equipe também vê o que veio por e-mail e a situação do envio de cada resposta (decisão 0028).
+// Prévias aprovadas: docs/designs/previas/chamado-tramites.html e chamados-email-helum.html.
+import { ArrowDownUp, Check, Clock, History, Lock, Mail, Paperclip, Send, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { anexosDaAbertura, contarTramites, iniciais, linhaDoTempo } from "../../../compartilhado/tramites.js";
 import { useSuporte } from "../contexto";
-import { dataHora, nomeNivel, STATUS_TEXTO, STATUS_TEXTO_CLIENTE, tamanho } from "../util/formato";
+import { dataHora, nomeNivel, PRIORIDADE_TEXTO, STATUS_TEXTO, STATUS_TEXTO_CLIENTE, tamanho } from "../util/formato";
 import { Aviso, MensagemErro } from "./comuns";
 
 const MAX_ANEXOS = 10;
-const TEXTOS = { nivel: nomeNivel, status: STATUS_TEXTO };
+const TEXTOS = { nivel: nomeNivel, status: STATUS_TEXTO, prioridade: PRIORIDADE_TEXTO };
 const TEXTOS_CLIENTE = { status: STATUS_TEXTO_CLIENTE };
 
 /** "Para" da caixa e dos trâmites da equipe: o cliente e a empresa. */
@@ -33,6 +34,25 @@ function Evento({ item }) {
       <Quando iso={item.quando}/>
     </li>);
 }
+
+/** Situação do e-mail que levou a resposta ao cliente (email_status da API; nulo = não foi por e-mail). */
+const ENVIO = {
+    pendente: { Icone: Clock, texto: "Enviando por e-mail · pendente" },
+    enviado: { Icone: Check, texto: "Enviado por e-mail · entregue" },
+    falhou: { Icone: TriangleAlert, texto: "Envio por e-mail · falhou" },
+};
+
+function SituacaoEnvio({ status, emails }) {
+    const envio = ENVIO[status];
+    if (!envio)
+        return null;
+    return (<>
+      <span className={`tramite-envio envio-${status}`}><envio.Icone size={14} strokeWidth={1.5} aria-hidden="true"/>{envio.texto}</span>
+      {status === "falhou" && (<p className="tramite-envio-ajuda">O e-mail não chegou{emails?.length ? <> em {emails.join(", ")}</> : " ao cliente"}. A resposta está salva no chamado; confira o endereço com o cliente por outro canal.</p>)}
+    </>);
+}
+
+const ViaEmail = () => <span className="tramite-via"><Mail size={13} strokeWidth={1.5} aria-hidden="true"/>via e-mail</span>;
 
 export function Tramites({ ticket, visaoCliente, nomeDe, rotuloCampo }) {
     const { api } = useSuporte();
@@ -74,6 +94,8 @@ export function Tramites({ ticket, visaoCliente, nomeDe, rotuloCampo }) {
             if (i.tipo === "evento")
                 return <Evento key={i.id} item={i}/>;
             const abertura = i.tipo === "abertura";
+            // Só a equipe vê por onde veio: o e-mail que abriu o chamado ou a resposta do cliente por e-mail.
+            const viaEmail = !visaoCliente && (abertura ? ticket.origem === "email" : i.autor.cliente && i.mensagem.origem === "email");
             return (<li key={i.id}>
               <article className={`tramite ${i.interna ? "tramite-interna" : ""} ${abertura ? "tramite-abertura" : ""}`}>
                 <span className={`tramite-avatar ${i.autor.cliente ? "do-cliente" : "da-equipe"}`} aria-hidden="true">{iniciais(i.autor.nome)}</span>
@@ -81,14 +103,12 @@ export function Tramites({ ticket, visaoCliente, nomeDe, rotuloCampo }) {
                   <div className="tramite-linha1">
                     <strong className="tramite-nome">{i.autor.nome}</strong>
                     {abertura && <span className="discreto">abriu o chamado</span>}
+                    {viaEmail && <ViaEmail />}
                     {i.interna && <span className="tramite-selo-nota"><Lock size={13} strokeWidth={1.5} aria-hidden="true"/>Nota interna</span>}
                     <Quando iso={i.quando}/>
                   </div>
                   {!abertura && !i.interna && (<p className="tramite-para">
                       Para: {i.para}
-                      {!visaoCliente && !i.autor.cliente && (<span className="tramite-canal" title="Enviado ao cliente · portal e e-mail">
-                          <Mail size={13} strokeWidth={1.5} aria-hidden="true"/><span className="rotulo-oculto">Enviado ao cliente pelo portal e por e-mail</span>
-                        </span>)}
                     </p>)}
                   {abertura && (<dl className="tramite-campos">
                       {i.campos.map((c) => <div key={c.rotulo}><dt>{c.rotulo}</dt><dd>{c.valor}</dd></div>)}
@@ -96,6 +116,7 @@ export function Tramites({ ticket, visaoCliente, nomeDe, rotuloCampo }) {
                   <p className="tramite-texto">{i.texto}</p>
                   {i.mascarado && <p className="tramite-dica">Um dado sensível foi ocultado por segurança.</p>}
                   {anexos(abertura ? anexosAbertura : anexosDa(i.id))}
+                  {!visaoCliente && !abertura && !i.interna && <SituacaoEnvio status={i.mensagem.email_status} emails={ticket.emails_da_resposta}/>}
                 </div>
               </article>
             </li>);
@@ -126,6 +147,7 @@ export function EscreverTramite({ ticket, modoTime, aoEnviar }) {
 
     const nota = tipo === "nota_interna";
     const podeAguardar = modoTime && tipo === "publica" && ["novo", "em_atendimento"].includes(ticket.status);
+    const emails = modoTime ? ticket.emails_da_resposta ?? [] : [];
     const temConteudo = !!texto.trim() || arquivos.length > 0;
 
     useEffect(() => { if (aberta) areaTexto.current?.focus(); }, [aberta]);
@@ -214,6 +236,8 @@ export function EscreverTramite({ ticket, modoTime, aoEnviar }) {
       {nota
         ? <p className="escrever-aviso-nota"><Lock size={14} strokeWidth={1.5} aria-hidden="true"/>Visível só para o time. O cliente nunca vê.{soNota && " Só quem tem o cargo Encarregado responde ao cliente."}</p>
         : <p className="tramite-para">Para: {modoTime ? paraCliente(ticket) : "Equipe"}</p>}
+      {!nota && emails.length > 0 && (<p className="escrever-aviso-email" role="note"><Mail size={16} strokeWidth={1.5} aria-hidden="true"/>
+          <span>Esta resposta será enviada por e-mail para <strong>{emails.join(", ")}</strong></span></p>)}
       <label className="escrever-campo">
         <span className="rotulo-oculto">{nota ? "Nota interna" : "Trâmite"}</span>
         <textarea ref={areaTexto} value={texto} onChange={(e) => setTexto(e.target.value)} rows={5} maxLength={20000}

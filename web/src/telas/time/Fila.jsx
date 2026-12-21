@@ -1,21 +1,23 @@
 // Chamados do time (escopo 11.2): um bloco só, com abas. O Encarregado vê todos e começa por "Meus chamados"; quem tem
 // chamados.ver_todos tem "Sem responsável" e "Com responsável"; sem o cargo, cada um vê os dele (a API garante). Os filtros ficam dentro da tela (situação, fila,
-// nível, categoria, empresa, responsável, prazo e período) e a visualização (Lista ou Quadro) também.
-// Lista: cartões de resumo que filtram, e tabela com colunas que ordenam (número, cliente e empresa, motivo (o assunto do cliente) com
+// prioridade, origem, nível, categoria, empresa, responsável, prazo e período) e a visualização (Lista ou Quadro) também.
+// Lista: cartões de resumo que filtram, e tabela com colunas que ordenam (número, prioridade, cliente e empresa, motivo (o assunto do cliente) com
 // categoria, trecho da mensagem, datas, responsável, prazo e situação). Padrão: vencimento mais
 // próximo primeiro. Cor do SLA (verde, amarelo, vermelho, cinza) sempre com ícone e texto.
 import { useEffect, useState } from "react";
 import { consulta } from "../../api/cliente";
 import { Cabecalho, Carregando, EtiquetaSla, EtiquetaStatus, MensagemErro, ThOrdenar } from "../../componentes/comuns";
+import { EtiquetaPrioridade, SeloClienteTop, SeloEmail } from "../../componentes/selos";
 import { useCarregar, useSuporte } from "../../contexto";
 import { Kanban } from "../../sistema/Kanban";
-import { dataHora, estadoSla, nomeNivel, relativo, tempoRestante } from "../../util/formato";
+import { dataHora, estadoSla, nomeNivel, PRIORIDADE_TEXTO, relativo, tempoRestante } from "../../util/formato";
 
 const ATUALIZAR_MS = 60_000;
 
 const ORDEM_PADRAO = "sla_vence_em";
 const ORDENS = [
     ["sla_vence_em", "Prazo mais próximo"],
+    ["-prioridade", "Prioridade mais alta"],
     ["-criado_em", "Mais novo primeiro"],
     ["criado_em", "Mais antigo primeiro"],
     ["-atualizado_em", "Atualizado há pouco"],
@@ -24,9 +26,13 @@ const ORDENS = [
 ];
 /** Nome da coluna, para quando a ordem veio do cabeçalho e não está em ORDENS. */
 const COLUNA_TEXTO = {
-    numero: "número", cliente: "cliente", assunto: "motivo", criado_em: "abertura", atualizado_em: "última atualização",
+    numero: "número", prioridade: "prioridade", cliente: "cliente", assunto: "motivo", criado_em: "abertura", atualizado_em: "última atualização",
     responsavel: "responsável", sla_vence_em: "prazo",
 };
+
+/** Da mais alta para a mais baixa. */
+const PRIORIDADES = ["critica", "urgente", "alta", "normal", "baixa"];
+const ORIGENS = [["email", "E-mail"], ["tela", "Tela"], ["api", "API"], ["chat", "Chat"]];
 
 /** Cartões do resumo: cada um mostra um total da API e, ao clicar, abre a lista com o mesmo recorte. */
 const CARTOES = [
@@ -38,7 +44,7 @@ const CARTOES = [
 
 /** situacao: "abertos" (padrão), "todos", "fechados" ou um status específico. */
 export const FILTROS_VAZIOS = {
-    busca: "", situacao: "abertos", fila_id: "", nivel: "", categoria_id: "",
+    busca: "", situacao: "abertos", prioridade: "", origem: "", fila_id: "", nivel: "", categoria_id: "",
     empresa_cliente_id: "", responsavel_id: "", sla: "", criado_de: "", criado_ate: "",
 };
 
@@ -206,6 +212,14 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
             <option value="resolvido">Resolvido</option>
             <option value="fechado">Fechado</option>
           </select>)}
+        <select aria-label="Prioridade" {...filtro("prioridade")}>
+          <option value="">Prioridade</option>
+          {PRIORIDADES.map((p) => <option key={p} value={p}>{PRIORIDADE_TEXTO[p]}</option>)}
+        </select>
+        <select aria-label="Origem" {...filtro("origem")}>
+          <option value="">Origem</option>
+          {ORIGENS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+        </select>
         <select aria-label="Fila" {...filtro("fila_id")}>
           <option value="">Todas as filas</option>
           {apoio.dados?.filas.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
@@ -256,6 +270,7 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
               <thead>
                 <tr>
                   <ThOrdenar campo="numero" primeiroDesc {...th}>Nº</ThOrdenar>
+                  <ThOrdenar campo="prioridade" primeiroDesc {...th}>Prioridade</ThOrdenar>
                   <ThOrdenar campo="cliente" {...th}>Cliente</ThOrdenar>
                   <ThOrdenar campo="assunto" {...th}>Motivo do chamado</ThOrdenar>
                   <th scope="col" className="col-mensagem">Mensagem</th>
@@ -270,14 +285,17 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
                 {dados?.dados.map((t) => (<tr key={t.id} tabIndex={0} className={t.status === "novo" || estadoSla(t) === "vencido" ? "linha-pendente" : undefined}
                     onClick={() => abrir(t)} onKeyDown={(e) => e.key === "Enter" && abrir(t)}>
                     <td className="numero">#{t.numero}</td>
+                    <td><EtiquetaPrioridade prioridade={t.prioridade}/></td>
                     <td className="col-cliente">
                       <strong>{t.aberto_por?.nome ?? t.empresa_cliente.nome}</strong>
                       {t.aberto_por && <small>{t.empresa_cliente.nome}</small>}
+                      {t.cliente_top && <SeloClienteTop />}
                     </td>
                     <td className="col-assunto">
                       <span className="celula-titulo">{t.assunto}</span>
                       <span className="celula-meta">
                         {t.categoria && <small>{t.categoria.nome}</small>}
+                        {t.origem === "email" && <SeloEmail />}
                       </span>
                     </td>
                     <td className="col-mensagem"><span className="trecho-mensagem">{t.descricao}</span></td>
@@ -287,7 +305,7 @@ export function Fila({ preset, visao: visaoInicial } = {}) {
                     <td>{estadoSla(t) === "concluido" ? <span className="discreto">—</span> : <EtiquetaSla ticket={t} texto={tempoRestante(t)}/>}</td>
                     <td><EtiquetaStatus status={t.status}/></td>
                   </tr>))}
-                {dados?.dados.length === 0 && (<tr><td colSpan={9} className="discreto vazio-tabela">Nenhum chamado com estes filtros.</td></tr>)}
+                {dados?.dados.length === 0 && (<tr><td colSpan={10} className="discreto vazio-tabela">Nenhum chamado com estes filtros.</td></tr>)}
               </tbody>
             </table>
           </div>

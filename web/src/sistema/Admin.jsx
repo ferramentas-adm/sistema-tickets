@@ -12,6 +12,7 @@ import { dataHora, relativo } from "../util/formato";
 import { AssuntosContato } from "./AssuntosContato";
 import { EquipeChat } from "./Chat";
 import { Distribuicao } from "./Distribuicao";
+import { EmailsRecusados } from "./EmailsRecusados";
 import { Icone } from "./icones";
 import { Chatbots } from "./Satisfacao";
 import { AcessosClientes } from "./AcessosClientes";
@@ -583,7 +584,10 @@ export function Administracao({ secao }) {
             ] },
         // Sem permissão própria: vale para quem já acessa a Administração.
         { titulo: "Contatos", secoes: [{ id: "assuntos-contato", rotulo: "Assuntos de contato", render: () => <AssuntosContato /> }] },
-        { titulo: "Canais de comunicação", secoes: [{ id: "email", rotulo: "E-mail", perm: "admin.conta", render: () => <EmailTela /> }] },
+        { titulo: "Canais de comunicação", secoes: [
+                { id: "email", rotulo: "E-mail", perm: "admin.conta", render: () => <EmailTela /> },
+                { id: "emails-recusados", rotulo: "E-mails recusados", perm: "admin.conta", soDono: true, render: () => <EmailsRecusados /> },
+            ] },
         { titulo: "Integrações", secoes: [
                 { id: "api", rotulo: "API e tokens", perm: "admin.conta", render: () => <ApiTela /> },
                 { id: "webhooks", rotulo: "Webhooks", perm: "admin.conta", render: () => <WebhooksTela /> },
