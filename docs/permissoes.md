@@ -6,7 +6,7 @@ Parte das ações depende também das **permissões do papel** (seção "Papéis
 
 | Ação | Cliente | Colaborador (perfil `atendente`) | Operador (perfil `gestor`) | Sistema |
 | --- | --- | --- | --- | --- |
-| Abrir chamado | Sim (própria empresa; sempre prioridade normal: chamado não tem prioridade nas telas) | Sim (informa a empresa) | Sim | Sim (informa a empresa) |
+| Abrir chamado | Sim (própria empresa; nunca escolhe a prioridade: ela vem da categoria, ou da de cliente top no Helum; decisão 0028) | Sim (informa a empresa) | Sim | Sim (informa a empresa) |
 | Ver chamados | Só os que ele abriu, mais os que o time ou a API abriram em nome da empresa dele (esses todos os clientes da empresa veem). Não vê o chamado de um colega (desde 18/12/2026, decisão 0027) | Com o cargo de chamados (Encarregado): todos os da conta, sem depender de carteira ou fila (desde 18/12/2026, decisão 0021). Sem o cargo: os atribuídos a ele e os sem responsável das filas de que é membro e das empresas da carteira dele; a não ser que o papel tenha `chamados.ver_todos` (padrão desligado). Sem o cargo, não vê chamado de outro colaborador fora disso, mesmo da mesma fila (veja "Visibilidade de chamados") | Todos da conta (`chamados.ver_todos`) | Todos da conta |
 | Responder (mensagem pública) | Sim | Só com cargo de chamados (Encarregado); sem ele, `403`. Sem o cargo, a tela mostra só a nota interna | Só com cargo de chamados; sem ele, `403` (nem o Operador responde sem o cargo) | Sim |
 | Nota interna (criar e ver) | Não, nem vê | Sim, mesmo sem cargo de chamados | Sim | Sim |

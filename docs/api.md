@@ -11,7 +11,7 @@ Base: `https://<seu-servidor>/api/v1`. Local: `http://127.0.0.1:3000/api/v1`. To
 | Arquivo | Seções |
 | --- | --- |
 | [api/autenticacao.md](api/autenticacao.md) | Autenticação; Públicos; Login autônomo e equipe |
-| [api/chamados.md](api/chamados.md) | Objeto chamado; Chamados; Resposta por e-mail |
+| [api/chamados.md](api/chamados.md) | Objeto chamado; Chamados; Resposta por e-mail (inclui a abertura de chamado por e-mail); Cliente top no Helum |
 | [api/equipe-e-convites.md](api/equipe-e-convites.md) | Login autônomo e equipe |
 | [api/clientes-e-cnpj.md](api/clientes-e-cnpj.md) | Públicos; Login autônomo e equipe; Dados da empresa e CNPJ; Meus documentos; Aba Clientes; Sincronização com a plataforma de origem |
 | [api/cargos-e-carteira.md](api/cargos-e-carteira.md) | Cargos e carteira de clientes |

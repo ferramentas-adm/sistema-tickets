@@ -46,7 +46,9 @@ Há dois modelos. Copie cada um e preencha. Os arquivos `.env` nunca vão para o
    - `TICKETS_CRON_SEGREDO`: segredo das rotas internas (`/interno/emails` e `/interno/cnpj/revalidar`), igual ao `tickets_cron_segredo` do Vault.
    - `EMAIL_PROVEDOR` (`desligado`, `mailpit` ou `resend`), `EMAIL_REMETENTE` e, só para `resend`, `EMAIL_API_KEY`.
    - `EMAIL_ENVIO_NODE_SEGUNDOS`: use `60` quando o servidor roda no seu computador e o `pg_cron` do Supabase não o alcança.
-   - `EMAIL_ENTRADA_PROVEDOR`, `EMAIL_ENTRADA_DOMINIO` e `EMAIL_WEBHOOK_SEGREDO` (opcionais): ligam a resposta do cliente por e-mail (desde 17/12/2026). Vazios, a rota `POST /webhooks/email` responde `404` e os e-mails saem sem endereço de resposta. Passo a passo em "Resposta por e-mail (opcional)", mais abaixo.
+   - `EMAIL_ENTRADA_PROVEDOR`, `EMAIL_ENTRADA_DOMINIO` e `EMAIL_WEBHOOK_SEGREDO` (opcionais): ligam a resposta do cliente por e-mail (desde 17/12/2026). Vazios, a rota `POST /webhooks/email` responde `404` e os e-mails saem sem endereço de resposta. Passo a passo em "Resposta por e-mail (opcional)", mais abaixo. Ligadas, também abrem chamado por e-mail (decisão 0028): veja "Abertura de chamado por e-mail" na mesma seção.
+   - `HELUM_API_URL` e `HELUM_API_CHAVE` (opcionais, desde 20/12/2026): ligam a consulta de cliente top no Helum. `HELUM_API_URL` é o endereço da API do Helum sem a barra final (`https://<projeto>.supabase.co/functions/v1/api-v1/v1`); `HELUM_API_CHAVE` é a key da API de clientes do Helum, com o escopo `clientes:read_top` e as três carteiras (`padrao`, `terceirizacao`, `terceirizacao_marketing`), criada na tela de keys do Helum. Vazias, nada é consultado e o chamado abre com a prioridade padrão da categoria. Nunca grave a chave em código, log ou documento.
+   - `HELUM_SINCRONIZAR_NODE_MINUTOS`: o próprio Node consulta o Helum a cada N minutos (rotina `POST /interno/helum/sincronizar`). 0 (padrão) desliga. Use `15` quando o `pg_cron` não alcança o servidor (ex.: rodando no computador). Sem `HELUM_API_URL`, não faz nada.
    - `CNPJ_PROVEDOR`: quem responde à consulta de CNPJ. `brasilapi` (padrão, internet; sem chave), `falso` (dados fictícios, sem rede; para testes e desenvolvimento; desde 18/12/2026, CNPJ com raiz `97` responde como Receita fora do ar) ou `desligado` (toda consulta responde `502 servico_cnpj`, bom para testar a Receita fora do ar). Com `falso`, um CNPJ cuja raiz (8 primeiros caracteres) começa com `99` volta BAIXADA (irregular) e com `98` volta MEI. Atenção: o cache global (`tickets.cnpj_consultas`) vale com qualquer provedor, mas `consultar()` só usa o dado do cache se a `fonte` gravada for igual ao provedor atual: dado do provedor falso não sai como se fosse da BrasilAPI. Mesmo assim, evite rodar `falso` num banco que vai receber dados reais.
    - `CNPJ_BRASILAPI_URL`: opcional. Endereço da BrasilAPI (padrão `https://brasilapi.com.br/api/cnpj/v1`). Útil para apontar para um servidor de teste.
    - `CNPJ_REVALIDAR_NODE_HORAS`: o próprio Node completa, a cada N horas, os dados da Receita que ficaram faltando (CNPJ sem `dados_receita_em`). A primeira rodada sai 1 minuto depois de o servidor subir. 0 (padrão) desliga. Use `24` enquanto a API não tem endereço público para o `pg_cron` chamar `POST /interno/cnpj/revalidar`.
@@ -506,6 +508,22 @@ Notas:
 - A URL do webhook tem de ser a do servidor Node, a mesma da API. Atrás de proxy, passe o corpo sem alterações: a assinatura é calculada sobre o corpo exato.
 - Em desenvolvimento, `EMAIL_ENTRADA_PROVEDOR=falso` aceita o conteúdo no próprio webhook (a assinatura continua exigida). É o modo dos testes: não use em ambiente com dados reais.
 - Registros de e-mail recebido saem do banco em 90 dias.
+
+#### Abertura de chamado por e-mail
+
+Desde 20/12/2026 (decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-helum.md`). Usa a mesma entrada de e-mail acima, com estas diferenças e mais estes passos. As migrations `20261227000100_prioridade_critica.sql` e `20261227000200_abertura_por_email_e_helum.sql` precisam estar aplicadas (na homologação, estão desde 21/12/2026).
+
+1. **Domínio.** O domínio da empresa fica no Resend só para **envio**, e o MX dele continua no Gmail. Para receber, use o domínio de recebimento que o Resend dá (`<id>.resend.app`) em `EMAIL_ENTRADA_DOMINIO`. Cadastre o webhook `email.received` como no passo 3 acima.
+2. **Encaminhamento no Gmail.** A caixa da empresa encaminha para o endereço no domínio de recebimento do Resend. No e-mail encaminhado, o Para continua o endereço original e o endereço do Resend vem em `received_for`: o servidor procura o endereço de abertura nos dois. A caixa de teste é pessoal: crie um filtro no encaminhamento, senão todo e-mail que chega a ela, de qualquer pessoa, recebe o aviso "não cadastrado".
+3. **Cadastre o endereço de abertura e a categoria** com o script. Sem `--aplicar`, só mostra o que faria. O banco vem de `DB_URL` ou `SUPABASE_DB_URL`:
+   ```
+   node --env-file=servidor/.env scripts/configurar-abertura-email.mjs --conta <slug-da-conta> \
+     --endereco <endereco-de-abertura> --categoria Cancelamento [--prioridade urgente] [--prioridade-top critica] [--helum sim|nao] [--aplicar]
+   node --env-file=servidor/.env scripts/configurar-abertura-email.mjs --conta <slug-da-conta> --endereco <endereco-de-abertura> --desativar --aplicar
+   ```
+   O script cria a categoria, se não existir (nível Básico, na primeira fila ativa do nível; prioridade Urgente e Crítica para cliente top por padrão), reativa a que estiver desativada, dá a prioridade só à categoria que ainda não tem nenhuma, liga ou desliga `helum_ativo` da conta com `--helum` e cadastra o endereço. Roda numa transação e nada é apagado: `--desativar` só desliga o endereço. O endereço é único no sistema todo.
+4. **Cliente top.** Para a prioridade de cliente top valer, preencha `HELUM_API_URL` e `HELUM_API_CHAVE` e ligue o Helum na conta (`--helum sim`). Veja `docs/api/chamados.md`, seção "Cliente top no Helum".
+5. **Teste.** Escreva de um e-mail de cliente cadastrado para o endereço de abertura e confira o chamado e a confirmação "Chamado #N aberto". De um e-mail não cadastrado, confira o aviso "Não conseguimos abrir seu chamado". As recusas aparecem em `GET /emails-recebidos`.
 
 > A confirmar: a política de reenvio do webhook do Resend e se ele mantém o `Message-ID` próprio dos e-mails enviados não foram confirmados pela documentação. Veja a decisão 0020.
 

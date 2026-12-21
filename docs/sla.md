@@ -74,7 +74,7 @@ Veja `docs/modelo-de-dados.md`. Os campos que mudam com o relógio:
 
 `sla_iniciar` serve para os três casos. Ela:
 
-1. Escolhe a política vigente pelo nível e pela prioridade atuais do chamado. As telas não têm prioridade de chamado (desde 18/12/2026) e a tela de políticas de SLA não mostra mais a coluna Prioridade; o chamado do cliente nasce `normal`, então vale a política sem prioridade (a coluna continua na API).
+1. Escolhe a política vigente pelo nível e pela prioridade atuais do chamado. As telas não têm prioridade de chamado (desde 18/12/2026) e a tela de políticas de SLA não mostra mais a coluna Prioridade. Desde 20/12/2026 (decisão 0028) o chamado pode nascer com outra prioridade (a da categoria, até `critica`, ou a de cliente top no Helum); a política vigente continua a de prioridade exata, se existir, ou a sem prioridade. Como a tela não cria política por prioridade, na prática vale a sem prioridade e o prazo não muda com a prioridade (a coluna continua na API). Mudar a prioridade depois da abertura, inclusive quando a rotina do Helum a sobe, só troca o campo e grava o evento: não refaz a política nem o prazo.
 2. Calcula o vencimento com o prazo integral, a partir de `p_agora`.
 3. Calcula o alerta (`minutos_alerta`) a partir de `p_agora`.
 4. Zera `sla_minutos_consumidos`, `sla_pausado_em`, `sla_alerta_enviado`, `sla_vencido` e `lembrete_enviado`.

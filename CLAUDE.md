@@ -22,7 +22,7 @@ Stack: JavaScript (ESM) e JSX, **sem TypeScript**. Node + Express em `servidor/`
 - **Cliente vê só os próprios chamados**, não os dos colegas. Chamado que a equipe ou a API abre em nome da empresa aparece para todos os clientes dela.
 - **Quem sai da equipe ou perde o cargo** devolve o que estava aberto para a distribuição (`servidor/redistribuir.js`).
 - **Níveis e SLA** (horas úteis): Básico (N1) 24h, Intermediário (N2) 48h, Avançado (N3) 72h. Nas telas, só os nomes.
-- **Status:** Novo → Em atendimento ⇄ Aguardando cliente (pausa o SLA) → Resolvido → Fechado. Nem chamado nem contato encerrado reabre: abre-se um novo contato. Chamado não tem prioridade nas telas (todos são urgentes).
+- **Status:** Novo → Em atendimento ⇄ Aguardando cliente (pausa o SLA) → Resolvido → Fechado. Nem chamado nem contato encerrado reabre: abre-se um novo contato. Prioridade do chamado vem da categoria: a padrão, ou a de cliente top quando o Helum diz que o CNPJ é top (Crítica, acima de Urgente). O cliente nunca escolhe (decisão 0028).
 
 ## Como trabalhar
 

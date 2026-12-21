@@ -248,6 +248,7 @@ A API lista as notificações da plataforma. Parte dos tipos também vai por e-m
 - Tipos de Contatos (desde 18/12/2026): `contato_atribuido`, `contato_mensagem_cliente`, `contato_mensagem_time`, `contato_sem_pm`, `contato_resolvido` e `contato_reaberto` (este não é mais gravado desde 18/12/2026). Vêm **sem chamado** e com `contato_id`, `contato_numero` e `contato_assunto` preenchidos (a tela abre a conversa pelo `contato_id`). Não vão por e-mail. Quando e para quem cada um é gravado está na seção Contatos, em "Avisos".
 - Tipos gravados pela API: `chamado_aberto`, `mensagem_cliente`, `mensagem_publica`, `aguardando_cliente`, `atribuido`, `escalado`, `resolvido`, `confirmado`, `encerrado_pelo_cliente` (para o responsável ou a fila, quando o cliente encerra o chamado aberto; desde 18/12/2026), `fechado`, `prazo_prorrogado` (para o cliente do chamado, quando a conta deixa ele ver a prorrogação e o prazo; vai também por e-mail). `reaberto` não é mais gravado (nada reabre) e fica só nos avisos antigos e `email_recusado` (para o responsável ou a fila: um e-mail de resposta foi recusado por remetente desconhecido ou não confirmado; não vai por e-mail). O job de SLA grava `sla_alerta`, `sla_vencido`, `lembrete_resposta` e `fechado_automaticamente`. Quem fez a ação não é notificado.
 - Tipos do CNPJ, só para o Operador (Dono) ativo da conta: `cnpj_irregular_cliente` ("Cliente com CNPJ irregular na Receita": a rotina de preenchimento achou situação irregular num CNPJ que o cliente informou, em dados antigos) e `cnpj_informado_cliente` ("CNPJ informado pelo cliente, confira"). Este último **deixou de ser gerado** com o fim do código de cliente (decisão 0018); notificações antigas continuam sendo listadas. Vêm **sem chamado** (`ticket_id`, `ticket_numero` e `ticket_assunto` são `null`) e com `empresa_cliente_id` e `empresa_nome`. Não geram e-mail: a fila de e-mails só enfileira notificação com chamado.
+- Tipos da abertura por e-mail e do cliente top (desde 20/12/2026, decisão 0028): `prioridade_cliente_top` (para o responsável ou a fila, com chamado: o Helum disse que a empresa é cliente top e a prioridade do chamado subiu para a da categoria; não vai por e-mail) e `email_remetente_ambiguo` (só para o Operador, sem chamado, com `texto` pronto: "O e-mail ... está cadastrado em mais de uma empresa cliente e tentou abrir um chamado. Deixe-o em uma empresa só."; não repete enquanto o aviso anterior não for lido).
 - Tipos do aceite de convite de cliente (desde 18/12/2026, decisão 0025), também só para o Operador e sem chamado: `cliente_aceitou` (a primeira pessoa de uma empresa aceitou o convite), `cliente_aceitou_sem_pm` (idem, e a empresa não tem PM na carteira: defina a PM) e `cliente_cnpj_repetido` (alguém tentou aceitar um convite com o CNPJ de uma empresa já cadastrada; não vinculou). Vêm com `empresa_cliente_id` e `empresa_nome`. Um aviso igual ainda não lido, da mesma empresa, não se repete (vale também para `cnpj_irregular_cliente`).
 - Tipo da aba Clientes (desde 18/12/2026, decisão 0026): `boas_vindas_pm`, para as pessoas do **cliente** com acesso à empresa, quando a empresa tem PM pela primeira vez (uma vez por empresa). Vem sem chamado, com `empresa_cliente_id` e `empresa_nome`, e o campo `texto` traz a frase pronta ("Sua PM é Ana Prado. Ela vai entrar em contato pelo WhatsApp."). `texto` é nulo nos outros tipos. A tela abre Contatos ao clicar. O mesmo texto vai por e-mail, fora da fila de `email_envios`. Depende da migration `20261224000100_aba_clientes.sql`, aplicada na homologação em 18/12/2026: num banco sem ela, `GET /notificacoes` falha para todos, porque a consulta lê `notificacoes.texto`.
 - Erros: `403 sem_permissao`.
@@ -675,7 +676,7 @@ Combinações aceitas (`OPCOES_PERSONALIZADO`):
 
 ## Rotas internas
 
-> Não é para as telas nem para integrações. `POST /interno/emails` é chamada pelo `pg_cron` do banco ou pelo próprio servidor; `POST /interno/cnpj/revalidar` só pelo próprio servidor. Não use token de usuário nem da conta.
+> Não é para as telas nem para integrações. `POST /interno/emails` é chamada pelo `pg_cron` do banco ou pelo próprio servidor; `POST /interno/cnpj/revalidar` só pelo próprio servidor; `POST /interno/helum/sincronizar` pelo `pg_cron` ou pelo próprio servidor. Não use token de usuário nem da conta.
 
 ### POST /interno/emails
 
@@ -708,6 +709,16 @@ Os tipos de notificação que viram e-mail estão em `docs/arquitetura.md` (seç
 > A confirmar: o desenho quer a chamada diária pelo `pg_cron` com `pg_net`, que depende de a API ter endereço público (a hospedagem ainda não foi definida).
 
 `url_chamado_modelo` (opcional): link do chamado nos e-mails, uma URL http(s) com `{id}` no lugar do id do chamado (ex.: `https://app.exemplo.com/suporte/chamados/{id}`). `null` remove. Sem ele, o e-mail vai sem link. Erro: `400 validacao` se a URL não for http(s) ou não tiver `{id}`.
+
+### POST /interno/helum/sincronizar
+
+- Perfis: nenhum perfil de usuário. Mesma autenticação de `POST /interno/emails`: cabeçalho `X-Tickets-Cron` com o valor de `TICKETS_CRON_SEGREDO` (comparado em tempo constante; mínimo de 32 caracteres). Código em `servidor/helum.js` e `servidor/cron.js`.
+- Parâmetros: nenhum (corpo `{}`).
+- Quem chama: o `pg_cron` do banco, a cada 15 minutos (job `tickets-sincronizar-helum`, função `tickets.disparar_helum`, que só chama quando há empresa para consultar; a URL vem dos segredos `tickets_api_url` e `tickets_cron_segredo` do Vault, mais `/v1/interno/helum/sincronizar`). O próprio servidor também chama quando `HELUM_SINCRONIZAR_NODE_MINUTOS` é maior que 0 (útil quando o `pg_cron` não alcança o servidor).
+- Requisição: `curl -X POST $BASE/interno/helum/sincronizar -H "X-Tickets-Cron: <segredo-do-cron>" -H "Content-Type: application/json" -d '{}'`
+- O que faz: pega até 50 empresas clientes ativas, com CNPJ e com chamado aberto, das contas com `configuracoes_conta.helum_ativo`, que nunca foram consultadas ou foram há mais de 24 horas (função `tickets.helum_pendentes`, as nunca consultadas primeiro), e consulta cada uma no Helum. Se a empresa é top, sobe a prioridade dos chamados abertos dela (regras em `docs/api/chamados.md`, seção "Cliente top no Helum"). Falha só de um CNPJ marca a tentativa e segue para o próximo; três falhas gerais seguidas (Helum fora do ar, chave errada, limite) param a rodada.
+- Resposta `200`: `{ "ligado": true, "consultadas": 3, "falhas": 0, "chamados_alterados": 1 }`. Sem `HELUM_API_URL` ou `HELUM_API_CHAVE`: `{ "ligado": false, "consultadas": 0, "falhas": 0, "chamados_alterados": 0 }`.
+- Erros: `401 nao_autenticado` (cabeçalho ausente ou errado, ou `TICKETS_CRON_SEGREDO` não definido ou curto).
 
 ## Contrato proposto (protótipo)
 

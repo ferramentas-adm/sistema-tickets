@@ -33,7 +33,7 @@ Tabela central.
 | nivel | nivel_suporte | |
 | fila_id | uuid | FK composta para `filas` |
 | status | status_ticket | Padrão `novo` |
-| prioridade | prioridade_ticket | Padrão `normal`. Sem uso nas telas desde 18/12/2026: o chamado do cliente nasce `normal` e só uma integração ou a API muda |
+| prioridade | prioridade_ticket | Padrão `normal`. Vem da categoria (`prioridade_padrao` ou, para cliente top no Helum, `prioridade_cliente_top`); a equipe e a API podem escolher na abertura. Valores de `baixa` a `critica` (acima de `urgente`; migration `20261227000100`). Sem uso nas telas desde 18/12/2026; a decisão 0028 devolve a prioridade à lista, ao filtro e ao detalhe, ainda não feito nas telas |
 | responsavel_id | uuid | FK composta para `usuarios`. Opcional |
 | campos_extras | jsonb | Objeto. Padrão `{}` |
 | sla_politica_id | uuid | FK composta para `politicas_sla`. Opcional |
@@ -55,6 +55,8 @@ Tabela central.
 | prorrogacoes_qtd | integer | Padrão 0 (`>= 0`). Quantas vezes o prazo foi prorrogado. **Não** volta a zero ao escalar |
 | sla_prazo_min | integer | Depois de prorrogar: minutos úteis do início até o prazo novo (`>= 0`). Substitui o prazo da política em `sla_retomar`, para a pausa continuar valendo sobre a data nova. Nulo = vale a política. Limpo por `sla_iniciar` |
 | sla_alerta_min | integer | O mesmo, até o alerta (`>= 0`). Nulo = vale `minutos_alerta(política)`. Limpo por `sla_iniciar` |
+| email_origem | text | E-mail de quem abriu o chamado por e-mail. Nulo nos outros. Trocado pelo e-mail anonimizado quando o usuário é anonimizado (LGPD, `anonimizarUsuario`). Migration `20261227000200` |
+| email_message_id | text | `Message-ID` do e-mail que abriu o chamado. Os e-mails do sistema respondem a ele e caem na mesma conversa do cliente. Migration `20261227000200` |
 | email_token | text | Token do endereço de resposta (`chamado+<token>@<domínio>`): HMAC feito pelo servidor, 26 caracteres em base32 minúsculo, gravado no primeiro e-mail enviado ao cliente. Único quando não nulo (`tickets_email_token_unico`). Só o servidor lê e grava, pelas funções `definir_email_token` e `chamado_do_email_token`. **A API não devolve este campo** |
 
 Únicos: `(conta_id, numero)`, `(conta_id, id)`.
@@ -135,14 +137,14 @@ O gatilho `ticket_eventos_imutavel` recusa `UPDATE` e `DELETE`, e `ticket_evento
 
 ### email_envios
 
-Fila de e-mails das notificações. Migration `20261130000900_emails.sql`. Fluxo em `docs/arquitetura.md`. A API (`tickets_api`) lê, insere e altera só a coluna `para` (para a anonimização LGPD).
+Fila de e-mails das notificações. Migration `20261130000900_emails.sql`. Fluxo em `docs/arquitetura.md`. A API (`tickets_api`) lê, insere e altera só a coluna `para` (para a anonimização LGPD). Desde a migration `20261227000200`, também recebe o aviso a quem escreveu de um e-mail não cadastrado.
 
 | Coluna | Tipo | Observação |
 | --- | --- | --- |
 | id | uuid | PK |
 | conta_id | uuid | FK `contas` |
 | notificacao_id | uuid | FK `notificacoes`. Opcional |
-| usuario_id | uuid | FK composta para `usuarios` |
+| usuario_id | uuid | FK composta para `usuarios`. **Nulo só no aviso a quem não está cadastrado** (`aviso` preenchido; desde a migration `20261227000200`) |
 | ticket_id | uuid | FK composta para `tickets`. Opcional |
 | para | text | E-mail do usuário no momento do enfileiramento |
 | remetente_nome | text | Nome da conta |
@@ -154,9 +156,12 @@ Fila de e-mails das notificações. Migration `20261130000900_emails.sql`. Fluxo
 | enviado_em | timestamptz | Preenchido ao enviar |
 | conversa_id | uuid | Primeiro e-mail desta conversa (mesmo chamado e mesma pessoa). O primeiro aponta para si mesmo. Vira o `In-Reply-To` e o `References` dos seguintes. Migration `20261218000100` |
 | para_cliente | boolean | Padrão `false`. `true` quando o destinatário é cliente: só esses e-mails levam `Reply-To` com o token do chamado |
+| mensagem_id | uuid | FK composta `(conta_id, mensagem_id)` para `ticket_mensagens`. A mensagem do chamado que este e-mail leva ao cliente (resposta pública ou solução); a tela mostra se foi entregue. Índice parcial `email_envios_mensagem_idx`. Migration `20261227000200` |
+| em_resposta_a | text | `Message-ID` do e-mail do cliente que começou a conversa (chamado aberto por e-mail); vira `In-Reply-To` e `References`. Migration `20261227000200` |
+| aviso | text | Só `remetente_nao_cadastrado`: o aviso a quem escreveu de um e-mail que não é de cliente. Nulo nos demais. Índice parcial `email_envios_aviso_idx (conta_id, para, criado_em)`. Migration `20261227000200` |
 | criado_em, atualizado_em | timestamptz | |
 
-Índices: `email_envios_fila_idx (status, proxima_tentativa_em)` e `email_envios_conversa_idx (ticket_id, usuario_id, criado_em)`. RLS com a política `isolamento_conta`.
+Índices: `email_envios_fila_idx (status, proxima_tentativa_em)` e `email_envios_conversa_idx (ticket_id, usuario_id, criado_em)`. RLS com a política `isolamento_conta`. A restrição `email_envios_aviso_sem_usuario` exige: com `aviso` nulo, `usuario_id` preenchido; com `aviso`, sem `usuario_id`, sem chamado, sem notificação e `para_cliente` falso. O aviso tem o e-mail de alguém de fora e sai depois de 90 dias (job `tickets-limpar-avisos-email`, pg_cron, todo dia às 04:32).
 
 > Atenção: o índice `email_envios_fila_idx` não começa por `conta_id`. É de propósito: o job de envio lê a fila de todas as contas.
 
@@ -202,6 +207,23 @@ Um registro por e-mail que chegou com um token válido de chamado. **Não guarda
 Retenção: o job `tickets-limpar-emails-recebidos` (pg_cron, todo dia às 04:27) apaga os registros com mais de 90 dias, porque têm o e-mail de quem escreveu. A API mostra só os últimos 30 dias.
 
 > Atenção: `provedor_id` é único na tabela inteira, sem `conta_id`. É o id do e-mail no provedor, não repete entre contas na prática, mas o índice não é isolado por conta como o das outras tabelas.
+
+### enderecos_abertura
+
+Endereços de e-mail que abrem chamado (decisão 0028). Migration `20261227000200_abertura_por_email_e_helum.sql`. A API (`tickets_api`) só lê (`select`). Os endereços entram pelo script `scripts/configurar-abertura-email.mjs`, não pela API nem por migration.
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| id | uuid | PK |
+| conta_id | uuid | FK `contas` |
+| endereco | text | Em minúsculas, no formato `algo@algo`. **Único no sistema todo** (sem `conta_id` na unicidade): é pelo endereço que se descobre a conta |
+| categoria_id | uuid | FK composta `(conta_id, categoria_id)` para `categorias`: o assunto do chamado aberto neste endereço |
+| ativo | boolean | Padrão `true`. O script desliga com `--desativar` |
+| criado_em, atualizado_em | timestamptz | Gatilho `enderecos_abertura_atualizado_em` |
+
+RLS com a política `isolamento_conta`. Categoria desativada ou conta inativa deixam o endereço mudo (função `endereco_de_abertura`).
+
+> Atenção: a unicidade de `endereco` não é por conta. É de propósito: o webhook de e-mail não tem conta na sessão e acha a conta pelo endereço.
 
 ### limite_requisicoes
 

@@ -1,6 +1,8 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261224000100`).
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261227000200`).
+
+> As migrations `20261227000100_prioridade_critica.sql` e `20261227000200_abertura_por_email_e_helum.sql` (decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-helum.md`, pedido do usuário em 20/12/2026) acrescentam a prioridade `critica` ao enum `prioridade_ticket` (sozinha na primeira, porque o Postgres não deixa usar valor novo de enum na transação que o cria), a tabela `enderecos_abertura`, colunas de prioridade em `categorias`, de cliente top em `empresas_clientes` e `configuracoes_conta`, de e-mail de origem em `tickets` e de mensagem, conversa e aviso em `email_envios`, seis funções e dois jobs do `pg_cron`. Detalhes em `docs/modelo-de-dados/chamados.md`, `contas-e-configuracao.md` e `funcoes-e-storage.md`. **Aplicadas na homologação em 21/12/2026** (`supabase db push`), por ordem do usuário. `enderecos_abertura` tem `conta_id`, RLS e `isolamento_conta`; nenhuma tabela sem `conta_id`.
 
 > A migration `20261224000100_aba_clientes.sql` (decisão `docs/decisoes/0026-aba-clientes-e-uma-pm-por-empresa.md`, pedido do usuário em 18/12/2026) acrescenta 12 colunas de "informações do time" em `empresas_clientes` (produto, função contratada, datas do contrato, WhatsApp comercial, link do grupo, canal e horário preferidos, cadência de contato, próxima reunião, anotações internas e `boas_vindas_enviadas_em`), cria as tabelas `empresas_eventos` e `empresas_checklist` (as duas com `conta_id`, RLS e `isolamento_conta`) e a coluna `notificacoes.texto`. Veja "Contas, empresas e usuários". **Não foi aplicada na homologação**: espera ordem do usuário. Teste pgTAP: `supabase/tests/database/15_aba_clientes.test.sql`. Nenhuma tabela sem `conta_id`.
 
@@ -30,8 +32,8 @@ Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migratio
 
 | Arquivo | Seções |
 | --- | --- |
-| [modelo-de-dados/contas-e-configuracao.md](modelo-de-dados/contas-e-configuracao.md) | Contas, empresas e usuários (inclui as informações do time e o histórico da aba Clientes); Configuração por conta |
-| [modelo-de-dados/chamados.md](modelo-de-dados/chamados.md) | Chamados |
+| [modelo-de-dados/contas-e-configuracao.md](modelo-de-dados/contas-e-configuracao.md) | Contas, empresas e usuários (inclui as informações do time, o histórico da aba Clientes e o cliente top do Helum); Configuração por conta (inclui as prioridades da categoria) |
+| [modelo-de-dados/chamados.md](modelo-de-dados/chamados.md) | Chamados (inclui os endereços de abertura por e-mail) |
 | [modelo-de-dados/equipe-cargos-e-convites.md](modelo-de-dados/equipe-cargos-e-convites.md) | Papéis, atendimento e avaliações (fase 1 do sistema completo); Login autônomo (convites e códigos de cliente); Cargos e carteira de clientes |
 | [modelo-de-dados/cnpj-e-documentos.md](modelo-de-dados/cnpj-e-documentos.md) | CNPJ (cache global e rotina de preenchimento); Meus documentos |
 | [modelo-de-dados/contatos.md](modelo-de-dados/contatos.md) | Contatos |
@@ -55,7 +57,7 @@ Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migratio
 | --- | --- |
 | nivel_suporte | N1, N2, N3 (para o usuário: Básico, Intermediário e Avançado; veja `docs/arquitetura.md`) |
 | status_ticket | novo, em_atendimento, aguardando_cliente, resolvido, fechado |
-| prioridade_ticket | baixa, normal, alta, urgente |
+| prioridade_ticket | baixa, normal, alta, urgente, critica (nesta ordem; `critica` entrou na migration `20261227000100`) |
 | perfil_usuario | cliente, atendente, gestor |
 | tipo_mensagem | publica, nota_interna, sistema |
 | origem_ticket | tela, api, email, chat |

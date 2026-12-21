@@ -95,6 +95,20 @@ Funções de trâmites, prazos e resposta por e-mail (migration `20261218000100_
 | `tickets.definir_email_token(p_ticket, p_token)` | `tickets_api` (`security definer`; `revoke` de `public`) | Grava `tickets.email_token`. Roda como dono porque o envio não tem conta na sessão |
 | `tickets.chamado_do_email_token(p_token)` | `tickets_api` (`security definer`; `revoke` de `public`) | Devolve `conta_id` e `ticket_id` do chamado com esse token, ou nada. Alimenta `POST /webhooks/email` |
 
+Funções da abertura por e-mail e do cliente top (migration `20261227000200_abertura_por_email_e_helum.sql`, decisão 0028). Todas com `revoke` de `public` e `grant` para `tickets_api`, menos `disparar_helum`, que só o `pg_cron` chama.
+
+| Função | Quem executa | O que faz |
+| --- | --- | --- |
+| `tickets.endereco_de_abertura(p_enderecos text[])` | `tickets_api` (`security definer`) | Devolve `conta_id`, `endereco` e `categoria_id` do primeiro endereço da lista (na ordem dada) que está ativo, de conta ativa e com categoria ativa, ou nada. Alimenta `POST /webhooks/email`, que não tem conta na sessão |
+| `tickets.chamado_do_email_enviado(p_ids uuid[])` | `tickets_api` (`security definer`) | Devolve `conta_id` e `ticket_id` do e-mail do sistema (para cliente, com chamado) mais novo da lista de ids: é como a resposta sem token acha o chamado pelo `In-Reply-To` e pelo `References` |
+| `tickets.helum_pendentes(p_limite integer)` | `tickets_api` (`security definer`) | Empresas ativas, com CNPJ e chamado aberto, de conta ativa com `helum_ativo`, nunca consultadas ou consultadas há mais de 24 horas, as nunca consultadas primeiro. Limite de 1 a 500 (padrão 50) |
+| `tickets.disparar_helum()` | Só o `pg_cron` (`security definer`) | Se `helum_pendentes(1)` tem alguém, chama `POST /v1/interno/helum/sincronizar` por `pg_net`, com o segredo do Vault (`tickets_api_url`, `tickets_cron_segredo`). Sem o que consultar, não chama |
+| `tickets.ultima_resposta_do_time(p_ticket uuid)` | `tickets_api` | Última mensagem pública da equipe do chamado (id e corpo). Nota interna nunca entra |
+| `tickets.limpar_helum_do_cnpj()` | Gatilho `empresas_clientes_helum_cnpj` | Zera `helum_top` e `helum_consultado_em` quando o CNPJ da empresa muda |
+| `tickets.montar_email(...)` e `tickets.enfileirar_email()` | Mesmas de antes | Recriadas. `montar_email`: no chamado aberto por e-mail, o assunto é `[#<número>] <assunto>` e a resposta do time e a solução levam o texto da última resposta pública no corpo (só para o cliente). `enfileirar_email`: grava `mensagem_id` e `em_resposta_a` (o `Message-ID` do e-mail do cliente que abriu), e no chamado aberto por e-mail a resposta pública e a solução saem mesmo com as políticas `email.notificar_resposta` e `email.notificar_resolvido` desligadas |
+
+Jobs do `pg_cron` da mesma migration: `tickets-sincronizar-helum` (a cada 15 minutos, chama `disparar_helum`) e `tickets-limpar-avisos-email` (todo dia às 04:32, apaga de `email_envios` o aviso com mais de 90 dias).
+
 > Atenção: `definir_email_token` e `chamado_do_email_token` rodam como dono e não filtram por `conta_id`: o token é a prova. A API confere o token de novo com o HMAC do servidor antes de aceitar (`servidor/rotas/email-entrada.js`), então um valor gravado no banco por outro caminho não abre nada.
 
 > Atenção: `definir_email_token` grava o token que a API calcula, e a função não valida o formato nem que o token é o do chamado. Quem chama é só o servidor.

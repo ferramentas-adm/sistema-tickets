@@ -89,7 +89,9 @@ servidor/                 API: servidor Node + Express (JavaScript, ESM)
   rotas/lgpd.js           Exportar e anonimizar usuário
   rotas/saude.js          GET /saude
   rotas/emails.js         Rota interna e fila de envio de e-mails (chamada pelo pg_cron ou pelo agendador do Node). Monta os cabeçalhos da conversa (`cabecalhosDoEmail`: Message-ID, In-Reply-To, References, Auto-Submitted) e o `Reply-To` com o token do chamado
-  rotas/email-entrada.js  Resposta do cliente por e-mail: `POST /webhooks/email` (webhook do provedor, conferido pela assinatura) e `GET /emails-recebidos` (só o Operador)
+  rotas/email-entrada.js  E-mail recebido: resposta do cliente e abertura de chamado (decisão 0028): `POST /webhooks/email` (webhook do provedor, conferido pela assinatura) e `GET /emails-recebidos` (só o Operador)
+  helum.js                Cliente top no Helum (decisão 0028): consulta por CNPJ, só leitura, limite de 3 segundos, grava só o sim ou não; `helumAntesDeAbrir` (chamado), `sincronizarHelum` (rotina) e `POST /interno/helum/sincronizar`
+  cron.js                 Conferência do segredo `X-Tickets-Cron` das rotas internas chamadas pelo pg_cron (`segredoDoCronConfere`)
   emailEntrada.js         Entrada de e-mail: configuração (`entradaDeEmail`), token do chamado (HMAC), assinatura Svix do webhook e leitura do e-mail e dos anexos no provedor (resend ou falso)
 compartilhado/            Funções puras, usadas pela API, pelas telas e pela demonstração
   http.js                 Respostas JSON, erro padrão, CORS e tradução de erros do banco
@@ -101,7 +103,7 @@ compartilhado/            Funções puras, usadas pela API, pelas telas e pela d
   chatbot.js              Motor do chatbot
   metricas.js             KPIs, gráficos, 29 relatórios, personalizados e CSV
   email.js                Validação e normalização de e-mail
-  emailEntrada.js         Resposta por e-mail: texto novo sem a citação e a assinatura (`textoDaResposta`), resposta automática (`motivoAutomatico`), endereço, token no destinatário e os motivos de recusa em palavras
+  emailEntrada.js         Resposta por e-mail: texto novo sem a citação e a assinatura (`textoDaResposta`), resposta automática (`motivoAutomatico`), endereço, token no destinatário e os motivos de recusa em palavras. Abertura por e-mail: `textoInteiro`, `remetenteAutomatico` (robô, devolução e lista), `numeroNoAssunto` (`[#N]`), `idsDosNossosEmails`, `messageIdSeguro` e `motivoDoEmail` (assunto sem `Re:`/`Fwd:`)
   avaliacao.js            Regra da nota do chamado (`regraDaAvaliacao`: dias para responder, pesquisa ligada, NPS); a mesma na API e na demonstração
   prazos.js               Data esperada pelo cliente: dia de hoje no fuso da conta e a regra de 0 a 1 ano (a mesma na API, na tela e na demonstração)
   tramites.js             Linha do tempo dos trâmites do chamado: abertura, mensagens e, só para o time, eventos de responsável, nível, status e reabertura (eventos antigos). O cliente vê só as mudanças de situação (`historico_status`), se a conta deixa. A nota interna nunca entra na visão do cliente. A tela (`web/src/componentes/conversa.jsx`) só desenha o que sai daqui; teste em `tests/unit/tramites.test.js`
@@ -217,7 +219,7 @@ Ficam em `servidor/.env` (modelo `servidor/.env.example`; o `.env` nunca vai par
 | `TICKETS_URL_TELAS` | URL pública das telas, usada nos links dos e-mails (nova senha e convite `/?convite=`, de equipe, de cliente e do Operador). Padrão `http://localhost:5173`. Precisa estar em "Redirect URLs" do Supabase Auth |
 | `TICKETS_SESSAO_SEGREDO` | Obrigatória. Assina as sessões e o token de identidade (mínimo 32 caracteres). Desde 17/12/2026 também é a chave do HMAC do token do endereço de resposta por e-mail: trocar o valor invalida os endereços já enviados. Era também a chave do HMAC dos códigos de cliente, que saíram em 13/12/2026 (decisão 0018) |
 | `TICKETS_URL_PUBLICA` | Opcional. URL pública do projeto nos links assinados de anexos (padrão `SUPABASE_URL`) |
-| `TICKETS_CRON_SEGREDO` | Segredo das rotas internas, `/interno/emails` e `/interno/cnpj/revalidar` (mínimo 32 caracteres). Igual ao `tickets_cron_segredo` do Vault |
+| `TICKETS_CRON_SEGREDO` | Segredo das rotas internas, `/interno/emails`, `/interno/cnpj/revalidar` e `/interno/helum/sincronizar` (mínimo 32 caracteres; a conferência das rotas de e-mail e do Helum está em `servidor/cron.js`). Igual ao `tickets_cron_segredo` do Vault |
 | `CNPJ_PROVEDOR` | Quem responde à consulta de CNPJ: `brasilapi` (padrão), `falso` (dados fictícios, sem rede, para testes) ou `desligado` (toda consulta responde `502 servico_cnpj`) |
 | `CNPJ_BRASILAPI_URL` | Opcional. Endereço da BrasilAPI. Padrão `https://brasilapi.com.br/api/cnpj/v1` |
 | `CNPJ_REVALIDAR_NODE_HORAS` | O próprio Node preenche, a cada N horas, os dados da Receita que faltam. 0 (padrão) desliga. Use enquanto a API não tem endereço público para o `pg_cron` chamar `POST /interno/cnpj/revalidar` |
@@ -227,6 +229,9 @@ Ficam em `servidor/.env` (modelo `servidor/.env.example`; o `.env` nunca vai par
 | `EMAIL_API_KEY` | Chave do provedor (só `resend`) |
 | `EMAIL_ENTRADA_PROVEDOR` | Resposta do cliente por e-mail (decisão 0020): `resend` ou `falso` (só testes, com o conteúdo no próprio webhook). Vazio ou `desligado` (padrão): `POST /webhooks/email` responde `404` e os e-mails saem sem `Reply-To` |
 | `EMAIL_ENTRADA_DOMINIO` | Domínio que recebe as respostas, com o MX apontado para o provedor (`chamado+<token>@<domínio>`). Sem ele, a entrada fica desligada |
+| `HELUM_API_URL` | Endereço da API do Helum, sem a barra final, para saber se a empresa é cliente top (decisão 0028). Vazio = desligado |
+| `HELUM_API_CHAVE` | Key da API de clientes do Helum (escopo `clientes:read_top`). Vai só no cabeçalho `Authorization`; nunca em log |
+| `HELUM_SINCRONIZAR_NODE_MINUTOS` | O próprio Node consulta o Helum a cada N minutos. 0 (padrão) desliga. Use quando o `pg_cron` não alcança o servidor |
 | `EMAIL_WEBHOOK_SEGREDO` | Segredo de assinatura do webhook (`whsec_...`), mostrado pelo provedor. Sem ele toda chamada ao webhook responde `401` |
 | `EMAIL_MAILPIT_URL` | Endereço do Mailpit (só `mailpit`). Padrão `http://inbucket:8025`. Não está no `.env.example` |
 | `TICKETS_PROXY_CONFIAVEL` | Proxy reverso na frente do servidor: número de saltos (ex.: `1`) ou `loopback`. Vazio = nenhum: o IP do cliente é o da conexão. Sem isso atrás de um proxy, todos aparecem com o IP dele e o limite de tentativas do login pega todos juntos |
@@ -456,6 +461,7 @@ Decisão em `docs/decisoes/0004-motor-sla-no-postgres.md`. Regras em `docs/sla.m
 - Rodar a migration de novo substitui o agendamento do mesmo nome.
 - Verificado localmente: `cron.job_run_details` mostra execuções com status `succeeded`.
 - A migration `20261214000100_cnpj.sql` agenda o job `tickets-limpar-cache-cnpj` (`17 4 * * *`, todo dia às 04h17 UTC). Comando: `select tickets.cnpj_cache_limpar()`. Apaga do cache a consulta com mais de 30 dias cujo CNPJ não está em nenhuma conta nem empresa cliente. Consulta de CNPJ que já virou cadastro fica.
+- A migration `20261227000200_abertura_por_email_e_helum.sql` agenda dois jobs: `tickets-sincronizar-helum` (`*/15 * * * *`; `select tickets.disparar_helum()`, que chama `POST /interno/helum/sincronizar` por `pg_net` só quando há empresa para consultar) e `tickets-limpar-avisos-email` (`32 4 * * *`; apaga de `email_envios` o aviso a remetente não cadastrado com mais de 90 dias).
 - A migration `20261218000100_tramites_prazos_email.sql` agenda o job `tickets-limpar-emails-recebidos` (`27 4 * * *`, todo dia às 04h27 UTC). Apaga de `tickets.emails_recebidos` o que tem mais de 90 dias (o registro guarda o e-mail de quem escreveu).
 
 ### Monitoramento
@@ -512,7 +518,8 @@ cliente responde ─► provedor (Resend, MX do domínio) ─► POST /api/v1/we
 - **Quem pode.** Cliente ativo com acesso ao chamado: quem o abriu ou, se o time ou a API o abriu em nome da empresa, qualquer cliente ativo dela. O e-mail do próprio sistema e dos endereços do domínio de entrada são ignorados. Se o provedor informar DMARC com falha, é recusado.
 - **O que vira trâmite.** Só o texto novo (sem citação e sem assinatura), mascarado como na tela, mais os anexos que passam nas regras de anexo. Passa pelas mesmas regras da resposta pela tela (`responderPorEmail` em `servidor/rotas/tickets.js`): tira de Aguardando cliente e retoma o SLA. Chamado Resolvido ou Fechado não recebe a resposta (nada reabre; desde 18/12/2026).
 - **Uma vez só.** `emails_recebidos` tem `provedor_id` único e `message_id` único por conta. O processamento é por etapas e retomável: uma falha no meio devolve erro ao provedor e o reenvio recomeça da linha em `recebido`.
-- **Token inválido.** Só vai para o log do servidor (`email_recusado`): a tabela exige `conta_id`, e esse e-mail não tem conta.
+- **Token inválido.** Só vai para o log do servidor (`email_recusado`): a tabela exige `conta_id`, e esse e-mail não tem conta. O mesmo vale para `destino_desconhecido` e `sem_remetente`.
+- **Abertura de chamado (decisão 0028, 20/12/2026).** Sem o token, o servidor acha o endereço de abertura (`tickets.endereco_de_abertura`, no Para, no Cc ou em `received_for`) e o chamado citado (`tickets.chamado_do_email_enviado`, por `In-Reply-To`/`References`, ou `[#N]` no assunto). Chamado citado que serve recebe a resposta; senão o e-mail abre um chamado novo (`processarAbertura`, que usa `abrirPorEmail` e `inserirChamado` de `servidor/rotas/tickets.js`). Não abre nem responde: DMARC falho, robô, devolução e lista de e-mails. E-mail não cadastrado recebe um aviso (no máximo um por endereço em 24 horas, sem usuário em `email_envios`); o mesmo e-mail em mais de uma empresa avisa os Operadores. A confirmação sai na hora, sem esperar a rotina. Como ligar: `docs/como-rodar.md`. Rotas e motivos: `docs/api/chamados.md`.
 - **Limites.** 20 e-mails por remetente em 10 minutos. O aviso automático de chamado encerrado sai uma vez a cada 24 horas por pessoa e chamado. Retenção de 90 dias (`tickets-limpar-emails-recebidos`).
 - **Provedor.** `resend`: o webhook traz só os metadados; o texto, os cabeçalhos e os anexos são lidos pela API do Resend (`EMAIL_API_KEY`). `falso`: só para testes, com tudo no próprio webhook. A assinatura continua exigida.
 
@@ -524,6 +531,7 @@ cliente responde ─► provedor (Resend, MX do domínio) ─► POST /api/v1/we
 
 - Envio de e-mail das notificações: provedor [A DEFINIR] (código pronto para `resend`; `mailpit` no ambiente local).
 - Recebimento de respostas por e-mail (opcional, desligado por padrão): Resend (webhook `email.received` e API de e-mail recebido), com um domínio de entrada de MX apontado para ele. Chamado só pelo servidor.
+- Cliente top: API de clientes do Helum (função `api-v1`, só leitura, por CNPJ), chamada só pelo servidor, com limite de 3 segundos e só para a conta com `helum_ativo` (decisão 0028). Nenhuma tabela do Helum foi criada ou alterada.
 - Armazenamento de anexos: Supabase Storage (bucket `ticket-anexos`).
 - Dados do CNPJ: BrasilAPI (`https://brasilapi.com.br/api/cnpj/v1`), chamada só pelo servidor, com limite de 3 segundos. Serviço público e gratuito, sem contrato. A BrasilAPI responde `429` ao `User-Agent` padrão do Node, por isso o servidor manda `user-agent: ClivDesk/1.0`. Testado em 13/12/2026: `POST /cnpj/consultar` com `00000000000191`, pela API ligada à homologação na nuvem, devolveu BANCO DO BRASIL SA, ATIVA. Provedor de reserva: não há (etapa 2).
 

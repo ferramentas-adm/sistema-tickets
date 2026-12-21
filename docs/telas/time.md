@@ -39,6 +39,17 @@ O que **ainda não** existe:
 
 > Atualização de 18/12/2026: a demonstração (`web/src/demo/apiDemo.js`) tem os cargos e a regra de quem responde chamados (`responde`, `pode_responder`, `pode_designar`, `designaveis`) e agora lê a carteira (`estado.sistema.carteira`) para `na_carteira` e para a visibilidade de quem não tem o cargo. Quem tem o cargo Encarregado vê todos os chamados, como na API (decisão 0021). Na tela Chamados o Encarregado tem as abas "Meus chamados", "Sem responsável" e "Todos" (`Fila.jsx`).
 
+### Abertura por e-mail, prioridade Crítica e cliente top: planejado (ainda não feito)
+
+Decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-helum.md` (20/12/2026). O servidor e a API estão prontos (`docs/api/chamados.md`). **Nenhuma destas telas existe em `web/` ainda.** Só há a prévia `docs/designs/previas/chamados-email-helum.html`, aprovada pelo usuário em 21/12/2026; o código vem na próxima etapa. O que a prévia mostra e a API já entrega:
+
+- **Fila de Chamados:** filtros de prioridade (de Baixa a Crítica) e de origem (`origem`, incluindo E-mail) e os selos "E-mail" (`origem: "email"`) e "Cliente top" (`cliente_top`). Hoje a lista não mostra a prioridade nem a origem.
+- **Detalhe do chamado (time):** o motivo (assunto), o CNPJ (`empresa_cliente.cnpj`) e o e-mail de origem (`email_origem`); a situação do envio de cada resposta por e-mail (`email_status`: pendente, enviado ou falhou) e, no compositor da resposta pública, o aviso de para qual e-mail ela vai (`emails_da_resposta`; vazio = não vai por e-mail).
+- **Administração › E-mails recusados:** lista de `GET /emails-recebidos` (30 dias, com o motivo em palavras), só para o Operador. Também ainda não existe tela para `GET /emails-recebidos`.
+- **Categorias:** os campos `prioridade_padrao` e `prioridade_cliente_top` aceitam `PATCH /categorias/{id}`, mas não há tela para editá-los. Hoje o script `scripts/configurar-abertura-email.mjs` os define na criação da categoria do endereço de abertura.
+
+O que **já está** nas telas (só texto): o sino (`web/src/componentes/notificacoes.jsx`) mostra os avisos `email_recusado`, `email_remetente_ambiguo` e `prioridade_cliente_top`. A demonstração (`web/src/demo/apiDemo.js`) aceita o filtro `origem`, ordena com `critica` acima de `urgente` e devolve `email_origem: null` e `cliente_top: false`; ela não recebe e-mail nem fala com o Helum.
+
 ## Tela do gestor: Configurações
 
 É a tela do Operador. O arquivo mudou de `web/src/telas/gestor/Configuracoes.jsx` para `web/src/telas/operador/Configuracoes.jsx` em 18/12/2026.

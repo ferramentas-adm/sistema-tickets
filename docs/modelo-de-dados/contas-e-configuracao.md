@@ -69,6 +69,8 @@ Empresas atendidas pela conta.
 | proxima_reuniao_em | timestamptz | Opcional |
 | anotacoes_internas | text | Até 5000 caracteres. Nunca vai para o perfil cliente |
 | boas_vindas_enviadas_em | timestamptz | Quando o cliente recebeu "Sua PM é ...". Vai uma vez por empresa |
+| helum_top | boolean | Cliente top no Helum (decisão 0028, migration `20261227000200`). Nulo = nunca consultado. Só o sim ou não: nenhum número do Helum fica aqui. Quem grava é `servidor/helum.js` |
+| helum_consultado_em | timestamptz | Quando o Helum foi consultado para o CNPJ da empresa. Também marca a recusa de um CNPJ pelo Helum, para a rotina voltar só em 24 horas. O gatilho `empresas_clientes_helum_cnpj` zera `helum_top` e `helum_consultado_em` quando o CNPJ muda |
 
 > A migration `20261224000100_aba_clientes.sql` foi aplicada na homologação em 18/12/2026. Teste pgTAP: `supabase/tests/database/15_aba_clientes.test.sql` (17 testes).
 
@@ -159,6 +161,7 @@ Uma linha por conta (PK `conta_id`, FK `contas`).
 | chat_config | jsonb | `{}` | Objeto. Configuração do chat (aparência, horário, limite por atendente, `chatbot_id`). A API do chat lê daqui; o que falta usa o padrão do código (`CHAT_PADRAO`) |
 | seguranca | jsonb | `{}` | Objeto. Sessão, 2FA e bloqueio (guardados; ainda não aplicados) |
 | url_chamado_modelo | text | Nulo | Modelo do link do chamado nos e-mails. Precisa conter `{id}`, trocado pelo id do chamado (ex.: `https://app.exemplo.com/suporte/chamados/{id}`). Sem ele, o e-mail sai sem link |
+| helum_ativo | boolean | `false` | Not null. Liga a consulta de cliente top no Helum para esta conta. Desligado por padrão: sem isso o CNPJ dos clientes de outra conta iria para o Helum. Ligado por `scripts/configurar-abertura-email.mjs --helum sim`. Migration `20261227000200` |
 | bloquear_cnpj_irregular | boolean | `false` | Ligado, a API recusa criar ou editar empresa cliente com CNPJ irregular na Receita e gerar código para ela (`409 cnpj_irregular`). Nunca bloqueia o cliente final. Not null |
 | prorrogacao_visivel_cliente | boolean | `true` | O cliente vê a prorrogação do prazo com o motivo e recebe e-mail. Desligado, vê só a previsão nova. Not null. Desde a migration `20261218000100` |
 
@@ -252,6 +255,8 @@ Quem atende cada fila. PK `(fila_id, usuario_id)`.
 | fila_padrao_id | uuid | FK composta para `filas` |
 | campos_extras_schema | jsonb | Lista (array). Itens: `{chave, rotulo, tipo, obrigatorio}`. Padrão `[]` |
 | artigos_sugeridos | jsonb | Lista (array). Itens: `{titulo, url}`. Padrão `[]` |
+| prioridade_padrao | prioridade_ticket | Prioridade do chamado aberto nesta categoria (tela, API ou e-mail). Nulo = `normal`. Migration `20261227000200` |
+| prioridade_cliente_top | prioridade_ticket | Prioridade quando a empresa é cliente top no Helum. Nulo = a padrão. Migration `20261227000200` |
 | ordem | integer | Padrão 0 |
 | ativa | boolean | Padrão `true` |
 

@@ -53,11 +53,13 @@ Parte de `docs/api.md` (índice e convenções gerais).
       "id": "…", "nome": "Relatórios", "descricao": null, "nivel_padrao": "N1", "fila_padrao_id": "…",
       "campos_extras_schema": [{ "chave": "modulo", "rotulo": "Módulo", "obrigatorio": false }],
       "artigos_sugeridos": [{ "titulo": "Como exportar um relatório", "url": "https://exemplo.com/ajuda/1" }],
-      "ordem": 1, "ativa": true
+      "ordem": 1, "ativa": true,
+      "prioridade_padrao": "normal", "prioridade_cliente_top": null
     }],
     "mensagem_deflexao": "Isto resolveu seu problema?"
   }
   ```
+- `prioridade_padrao` e `prioridade_cliente_top` (desde 20/12/2026, decisão 0028) só vêm para a equipe; o cliente não os recebe. `prioridade_padrao` é a prioridade do chamado aberto nesta categoria (`null` = `normal`); `prioridade_cliente_top` é a que vale quando o Helum diz que a empresa é cliente top (`null` = a padrão). Valores: `baixa`, `normal`, `alta`, `urgente` ou `critica`. Vale para chamado aberto pela tela, pela API e por e-mail.
 - Erros: `401`.
 
 > Divergência do planejado: `artigos_sugeridos` continua sendo só uma lista de links por categoria, e a `mensagem_deflexao` vem da conta. A busca de perguntas e respostas está em `GET /artigos` (seção "Base de conhecimento (FAQ) por produto"). Ainda não há métrica de deflexão por artigo.
@@ -69,7 +71,7 @@ Escrita só com a permissão `admin.estrutura` (e token da conta). Leitura: veja
 | Recurso | Lê | Campos (obrigatórios em negrito na criação) | DELETE |
 | --- | --- | --- | --- |
 | `/filas` | time | **nome**, **nivel**, ativa | Não |
-| `/categorias` | todos (`GET` em "Usuário e categorias") | **nome**, descricao, **nivel_padrao**, **fila_padrao_id**, campos_extras_schema (lista), artigos_sugeridos (lista), ordem, ativa | Não |
+| `/categorias` | todos (`GET` em "Usuário e categorias") | **nome**, descricao, **nivel_padrao**, **fila_padrao_id**, campos_extras_schema (lista), artigos_sugeridos (lista), prioridade_padrao (ou `null`), prioridade_cliente_top (ou `null`), ordem, ativa | Não |
 | `/politicas-sla` | time | **nivel**, prioridade (ou `null`), **prazo_resolucao_min**, prazo_primeira_resposta_min, alerta_percentual, **calendario_id**, ativa | Não |
 | `/calendarios` | `admin.estrutura` | **nome**, fuso (ex.: `America/Sao_Paulo`), padrao | Não |
 | `/feriados` | `admin.estrutura` (filtro `calendario_id`) | **calendario_id**, **data** (AAAA-MM-DD), **descricao**, recorrente_anual | Sim |

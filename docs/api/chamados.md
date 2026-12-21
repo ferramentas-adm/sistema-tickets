@@ -37,13 +37,15 @@ Usado nas respostas de chamado (`GET /tickets`, `GET /tickets/{id}` e ações):
 }
 ```
 
-`prioridade` continua no objeto, mas as telas, os relatórios e o CSV não a usam mais (desde 18/12/2026): chamado não tem prioridade nas telas. O campo fica para integrações e o cliente nunca a escolhe.
+`prioridade` é `baixa`, `normal`, `alta`, `urgente` ou `critica` (a Crítica é a mais alta, acima de Urgente; desde 20/12/2026, decisão 0028). Os relatórios e o CSV não a usam (desde 18/12/2026). Quem escolhe é a categoria, nunca o cliente: a prioridade padrão dela (`prioridade_padrao`) ou, quando a empresa é cliente top no Helum, a de cliente top (`prioridade_cliente_top`). Veja `GET /categorias` e "Cliente top no Helum" abaixo. A tela ainda não mostra a prioridade: as telas novas estão só em prévia (`docs/designs/previas/chamados-email-helum.html`).
 
-`responsavel` é `null` sem responsável. `categoria` é `null` quando quem abriu só escreveu o assunto (desde 17/12/2026; é o normal nas telas). Quem lê o objeto precisa tratar o nulo. `origem` é `tela` (usuário), `api` (token da conta) ou `chat` (aberto a partir de uma conversa do chat). Status: `novo`, `em_atendimento`, `aguardando_cliente`, `resolvido`, `fechado`.
+`responsavel` é `null` sem responsável. `categoria` é `null` quando quem abriu só escreveu o assunto (desde 17/12/2026; é o normal nas telas). Quem lê o objeto precisa tratar o nulo. `origem` é `tela` (usuário), `api` (token da conta), `email` (aberto por e-mail enviado a um endereço de abertura; desde 20/12/2026) ou `chat` (aberto a partir de uma conversa do chat). Status: `novo`, `em_atendimento`, `aguardando_cliente`, `resolvido`, `fechado`.
 
 `expectativa_cliente_em` (desde 17/12/2026) é a data que o cliente disse que precisa (`AAAA-MM-DD`), ou `null`. É informação: não é o prazo e não muda o SLA. Quem abre informa na criação e ninguém edita depois.
 
 Para o **time** (atendente, gestor e token da conta), `sla` traz dois campos a mais: `vence_original_em` (o prazo do nível antes da primeira prorrogação, ou `null` se o prazo atual nunca foi prorrogado) e `prorrogacoes` (quantas vezes o prazo foi prorrogado; não volta a zero ao escalar). O cliente não recebe esses dois campos: ele vê só `sla.vence_em`, com a previsão atual. Com a política `cliente.ver_prazo` desligada (padrão: ligada), o cliente recebe `sla.vence_em: null`, `alerta` e `vencido` falsos e só `pausado` com o valor real; a previsão também some do `sla_vence_em` da resposta da abertura e dos e-mails dele. Exemplo do time: `"sla": { "vence_em": "2026-12-08T18:00:00Z", "pausado": false, "alerta": false, "vencido": false, "vence_original_em": "2026-12-03T16:00:00Z", "prorrogacoes": 1 }`.
+
+Para o **time**, o objeto traz ainda (desde 20/12/2026, decisão 0028): `email_origem` (o e-mail de quem escreveu, só nos chamados `origem: "email"`; `null` nos outros), `cliente_top` (`true` quando o Helum disse que a empresa é cliente top; só o sim ou não, sem nenhum número do Helum) e `empresa_cliente.cnpj` (ou `null`). O cliente não recebe nenhum dos três. A demonstração devolve `email_origem: null` e `cliente_top: false`.
 
 Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: ...`, sequências longas), grava o texto mascarado e acrescenta `"aviso": "Não envie senhas ou chaves por aqui."` à resposta. Vale para abertura, mensagens, resolver e escalar.
 
@@ -59,7 +61,7 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
 | `categoria_id` | Não | Categoria ativa. Se vier, define nível, fila, campos extras e SLA. Se não vier, o chamado nasce no nível Básico (N1), na primeira fila ativa do nível, com o SLA do Básico, e quem cuida do cliente faz a triagem. Desde 17/12/2026 (antes era obrigatório) |
 | `assunto` | Sim | 5 a 150 caracteres |
 | `descricao` | Sim | 10 a 20000 caracteres |
-| `prioridade` | Não | `baixa`, `normal`, `alta`, `urgente`. Padrão `normal`. Só para integrações: as telas não mandam o campo. Para cliente é ignorada e vale `normal` |
+| `prioridade` | Não | `baixa`, `normal`, `alta`, `urgente` ou `critica`. Só para integrações e para o time: as telas não mandam o campo. Sem ela, vale a da categoria: `prioridade_cliente_top` se a empresa é cliente top no Helum, senão `prioridade_padrao`, senão `normal`. Para cliente é ignorada. Prioridade enviada fica marcada no evento `criado` (`prioridade_escolhida`) e a rotina do Helum não a muda |
 | `campos_extras` | Não | Objeto. Só chaves do `campos_extras_schema` da categoria; as obrigatórias precisam vir. Sem categoria, não há chaves permitidas: qualquer chave dá `400 validacao` ("Campo extra desconhecido") |
 | `empresa_cliente_id` | Só time | Cliente usa a própria empresa. Time precisa informar |
 | `expectativa_cliente_em` | Não | Data (`AAAA-MM-DD`) para a qual o cliente precisa da entrega. De hoje até 1 ano à frente, no fuso da conta. Não muda o SLA. Desde 17/12/2026 |
@@ -78,12 +80,15 @@ Sempre que a API mascara uma senha ou chave no texto enviado (`sk-...`, `senha: 
 - Efeitos: inicia o SLA, grava o evento `criado` e notifica o cliente (`chamado_aberto`): quem abriu ou, quando o time ou a API abriu em nome da empresa, todos os clientes ativos dela. Para esses o e-mail diz que o nosso time abriu o chamado e só sai com `email.notificar_criacao` ligada. Chamado aberto pela API sem pessoa (token da conta) não avisa ninguém do cliente. Se alguém que responde chamados (cargo Encarregado) está na carteira da empresa cliente, o chamado já nasce com essa pessoa como responsável, mesmo com a distribuição desligada (regra `carteira`). Senão, com a distribuição automática ligada e alguém apto na fila, nasce com responsável da fila (regra `fila`). Nos dois casos a API grava o evento `responsavel` e notifica só essa pessoa (`atribuido`). Se ninguém recebe, notifica os membros da fila que respondem chamados (`chamado_aberto`) ou, se nenhum membro da fila responde, todas as pessoas da conta com cargo de chamados. Só entre os que respondem chamados: quem não tem o cargo não é avisado. O status continua `novo`. O status continua `novo`. Veja "GET, PUT /admin/distribuicao e POST /admin/distribuicao/executar".
 - Erros: `400 validacao` (campos, categoria, empresa; `expectativa_cliente_em` fora do formato, inexistente, anterior a hoje ou além de 1 ano, com `campo: "expectativa_cliente_em"`), `409 configuracao_incompleta` (sem política de SLA do nível).
 
-> Divergência do planejado: o cliente nunca escolhe prioridade e todo chamado dele nasce `normal`. A política `cliente.pode_definir_prioridade` foi retirada em 18/12/2026.
+- Cliente top: antes de gravar, se a conta usa o Helum (`configuracoes_conta.helum_ativo`), a categoria tem `prioridade_cliente_top` e a empresa nunca foi consultada ou foi há mais de 24 horas, a API consulta o Helum por até 3 segundos. Sem resposta, o chamado abre com o último valor conhecido (ou a prioridade padrão) e a rotina tenta de novo. O Helum nunca barra a abertura.
+- A criação (gravar, iniciar o SLA, evento `criado`, distribuir e avisar) é a mesma da abertura por e-mail (`inserirChamado` em `servidor/rotas/tickets.js`).
+
+> Divergência do planejado: o cliente nunca escolhe prioridade. A política `cliente.pode_definir_prioridade` foi retirada em 18/12/2026. Desde 20/12/2026 o chamado do cliente não nasce mais sempre `normal`: nasce com a prioridade da categoria (decisão 0028, que muda o item 2 da 0027).
 
 ### GET /tickets
 
 - Perfis: cliente (só os chamados que ele abriu e os da empresa dele que o time ou a API abriram em nome dela, que todos os clientes da empresa veem; o chamado de um colega não aparece; desde 18/12/2026, decisão 0027), atendente com cargo de chamados (Encarregado) vê **todos** os chamados da conta, sem depender de carteira ou fila (desde 18/12/2026, decisão 0021); atendente sem o cargo e sem `chamados.ver_todos` vê os atribuídos a ele e os sem responsável das filas de que é membro e das empresas da carteira dele, e não vê chamado de outro atendente fora disso, mesmo da mesma fila; gestor (Operador) e sistema veem todos. Veja `docs/permissoes.md`.
-- Parâmetros (todos opcionais): `status`, `nivel` (N1, N2, N3), `prioridade`, `sla` (`no_prazo`, `alerta`, `vencido`), `fila_id`, `responsavel_id`, `atribuicao` (`sem_responsavel` ou `com_responsavel`), `empresa_cliente_id`, `numero` (número exato do chamado; aceita `123` ou `#123`), `cliente_id_externo` (`id_externo` de quem abriu o chamado), `empresa_id_externo` (`id_externo` da empresa cliente), `categoria_id`, `situacao` (`abertos`: tudo que não está Fechado, inclusive Resolvido; `fechados`: só Fechado), `criado_de` e `criado_ate` (data ISO 8601), `expectativa_de` e `expectativa_ate` (data `AAAA-MM-DD`; filtram por `expectativa_cliente_em`, com os dois extremos incluídos), `busca` (trecho do assunto ou número, com ou sem `#`), `ordenar` (aceita também `expectativa_cliente_em`), `pagina`, `por_pagina`.
+- Parâmetros (todos opcionais): `status`, `nivel` (N1, N2, N3), `prioridade` (`baixa`, `normal`, `alta`, `urgente` ou `critica`), `origem` (`tela`, `api`, `email` ou `chat`; desde 20/12/2026), `sla` (`no_prazo`, `alerta`, `vencido`), `fila_id`, `responsavel_id`, `atribuicao` (`sem_responsavel` ou `com_responsavel`), `empresa_cliente_id`, `numero` (número exato do chamado; aceita `123` ou `#123`), `cliente_id_externo` (`id_externo` de quem abriu o chamado), `empresa_id_externo` (`id_externo` da empresa cliente), `categoria_id`, `situacao` (`abertos`: tudo que não está Fechado, inclusive Resolvido; `fechados`: só Fechado), `criado_de` e `criado_ate` (data ISO 8601), `expectativa_de` e `expectativa_ate` (data `AAAA-MM-DD`; filtram por `expectativa_cliente_em`, com os dois extremos incluídos), `busca` (trecho do assunto ou número, com ou sem `#`), `ordenar` (aceita também `expectativa_cliente_em`), `pagina`, `por_pagina`.
 - Requisição: `curl "$BASE/tickets?status=novo&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "dados": [<objeto chamado>], "pagina": 1, "por_pagina": 25, "total": 1 }`
 - Erros: `400 validacao` (filtro, data ou `ordenar` inválidos; `atribuicao` fora dos dois valores; `expectativa_de` ou `expectativa_ate` fora do formato `AAAA-MM-DD` (com `campo` igual ao nome do parâmetro); `numero` que não seja de 1 a 9 dígitos, com `#` opcional, com `campo` `numero`; `cliente_id_externo` ou `empresa_id_externo` vazios ou com mais de 200 caracteres).
@@ -102,7 +107,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
 - Parâmetros: `id` na rota.
 - Requisição: `curl $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001 -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: o objeto chamado mais:
-  - `mensagens`: `[{ "id", "tipo" ("publica" ou "nota_interna"), "corpo", "corpo_mascarado", "autor_id", "autor_nome", "autor_perfil", "origem", "criado_em" }]`. `origem` diz de onde veio a mensagem: `tela`, `api` ou `email` (resposta do cliente por e-mail). O time recebe também `autor_cargos`: os nomes dos cargos do autor (ex.: `["Project Manager"]`; lista vazia para quem não tem cargo, como o cliente). O cliente não recebe `autor_cargos`
+  - `mensagens`: `[{ "id", "tipo" ("publica" ou "nota_interna"), "corpo", "corpo_mascarado", "autor_id", "autor_nome", "autor_perfil", "origem", "criado_em" }]`. `origem` diz de onde veio a mensagem: `tela`, `api` ou `email` (resposta do cliente por e-mail). O time recebe também `autor_cargos`: os nomes dos cargos do autor (ex.: `["Project Manager"]`; lista vazia para quem não tem cargo, como o cliente) e `email_status` (desde 20/12/2026): a situação do e-mail que levou aquela mensagem ao cliente, `pendente`, `enviado` ou `falhou`, ou `null` se ela não foi por e-mail. Com mais de um cliente recebendo, vale a pior situação (`falhou`, depois `pendente`). O cliente não recebe `autor_cargos` nem `email_status`
   - `prorrogacoes`: `[{ "id", "vence_antes_em", "vence_depois_em", "justificativa", "autor_nome", "criado_em" }]`, da mais antiga para a mais nova. `autor_nome` é `null` quando o token da conta prorrogou. O cliente só recebe a lista se a conta deixa (`prorrogacao_visivel_cliente`, padrão ligado) e se mostra o prazo (`cliente.ver_prazo`); senão o campo não vem
   - `anexos`: `[{ "id", "mensagem_id", "nome_arquivo", "tamanho_bytes", "tipo_mime", "criado_em" }]`
   - `eventos` (só para o time): `[{ "id", "tipo", "de", "para", "dados", "autor_id", "autor_nome", "criado_em" }]`. Na atribuição automática, `dados.regra` diz quem escolheu: `carteira` (quem tem cargo de chamados na carteira do cliente) ou `fila`. Os eventos antigos, gravados antes de 17/12/2026, podem ter `pm_da_carteira` ou `pm`
@@ -111,6 +116,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
   - `historico_status` (só para o cliente, desde 18/12/2026, e só com `cliente.ver_historico_status` ligada, que é o padrão): `[{ "id", "de", "para", "criado_em" }]`, as mudanças de situação em ordem. Sem autor e sem motivo, de propósito: podem vir de conversa interna
   - `responsavel.cargos` (só para o time): os nomes dos cargos do responsável, quando há responsável
   - `pode_responder` (só para o time): `true` quando quem consulta responde chamados: tem cargo de chamados (Encarregado), seja qual for o papel, ou é o token da conta. É o que a tela deve usar para mostrar ou esconder responder, assumir e resolver
+  - `emails_da_resposta` (só para o time, desde 20/12/2026): lista dos e-mails dos clientes que receberiam a próxima resposta pública por e-mail: quem abriu o chamado ou, se a equipe abriu, os clientes ativos da empresa. Vem vazia quando a conta desligou "Quando o time responder" (`email.notificar_resposta`) e o chamado não foi aberto por e-mail: nesses chamados a resposta sai sempre. A tela usa a lista para avisar antes de enviar
   - `pode_designar` (só para o time): `true` quando o chamado está aberto (Novo, Em atendimento ou Aguardando cliente) e quem consulta pode escolher o responsável: Operador e token da conta (mesmo sem cargo) ou o atendente que tem cargo de chamados. O atendente sem o cargo recebe `false`
   - `designaveis` (só para o time): com `pode_designar` verdadeiro, as pessoas ativas da equipe com cargo de chamados, as da carteira da empresa primeiro e depois por nome: `[{ "id", "nome", "na_carteira": true, "cargos": ["Encarregado"] }]` (`cargos` são nomes). Sem `pode_designar`, lista vazia. Substitui o campo `carteira` (que existiu só entre 17/12/2026 e esta mudança, sem e-mail e com cargos como objetos)
 - O cliente nunca recebe notas internas, nem os anexos delas, nem `eventos` (a situação ele só vê em `historico_status`), nem `pode_responder`, `pode_designar` e `designaveis`, nem `autor_cargos` e `responsavel.cargos`. Do cliente, só vê anexos ligados a mensagens e os que ele mesmo enviou e ainda não ligou.
@@ -147,7 +153,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&situacao=abertos" -H "Authorization
 | --- | --- |
 | `status` | Só `em_atendimento` (de Novo), `aguardando_cliente` (de Em atendimento) ou `fechado` (de aberto ou Resolvido; exige `motivo` e a permissão `chamados.encerrar`, que o token da conta tem) |
 | `nivel` | Escala o chamado. Exige `motivo`. Mesmas regras de `POST /tickets/{id}/escalar` |
-| `prioridade` | Só para integrações: as telas não mostram nem mudam. Não muda o prazo. Quem quer mais prazo usa `POST /tickets/{id}/prorrogar` |
+| `prioridade` | `baixa`, `normal`, `alta`, `urgente` ou `critica`. Só para integrações: as telas não mostram nem mudam. Não muda o prazo. Quem quer mais prazo usa `POST /tickets/{id}/prorrogar`. Chamado cuja prioridade alguém já mudou (evento `prioridade`) não é mais mexido pela rotina do Helum |
 | `responsavel_id` | Alguém ativo da equipe **com cargo de chamados**, ou `null` para tirar. Quem não tem o cargo recebe `400` no campo `responsavel_id` ("Escolha alguém ativo da equipe com o cargo Encarregado."). O atendente com cargo de chamados atribui em qualquer chamado aberto que vê, sem depender de fila ou carteira (desde 18/12/2026; antes valia `403` com "Este chamado não é da sua fila nem da sua carteira de clientes.", mensagem que saiu). Operador e token da conta atribuem a qualquer pessoa com cargo de chamados. A lista de quem pode ser escolhido vem em `designaveis`, em `GET /tickets/{id}`. O banco também confere (gatilho): se o chamado já tinha responsável sem o cargo, ele continua até alguém passar adiante |
 | `motivo` | Até 2000 caracteres |
 
@@ -291,13 +297,31 @@ Como funciona:
 2. O cliente responde. O provedor (Resend) recebe e chama `POST /webhooks/email`.
 3. A API processa uma vez cada e-mail e grava o resultado em `emails_recebidos`.
 
-O assunto dos e-mails do chamado é sempre `Chamado #<número>: <assunto do chamado>`, e todos saem com `Auto-Submitted: auto-generated`. Os e-mails do mesmo chamado para a mesma pessoa apontam para o primeiro (`In-Reply-To` e `References`).
+O assunto dos e-mails do chamado é sempre `Chamado #<número>: <assunto do chamado>`, e todos saem com `Auto-Submitted: auto-generated`. Os e-mails do mesmo chamado para a mesma pessoa apontam para o primeiro (`In-Reply-To` e `References`). Exceção: no chamado aberto por e-mail o assunto é `[#<número>] <assunto do chamado>`, e os e-mails apontam também para o e-mail do cliente que abriu o chamado (o `Message-ID` dele fica em `tickets.email_message_id`), para a conversa continuar na mesma linha no programa de e-mail do cliente.
+
+### Abertura de chamado por e-mail
+
+Desde 20/12/2026 (decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-helum.md`). Além de responder, o e-mail abre chamado: o cliente escreve para um endereço de abertura e o sistema cria o chamado, confirma e segue a conversa por e-mail nos dois sentidos. Usa o mesmo webhook (`POST /webhooks/email`) e a mesma entrada de e-mail (`EMAIL_ENTRADA_PROVEDOR`, `EMAIL_ENTRADA_DOMINIO` e `EMAIL_WEBHOOK_SEGREDO`); desligada, a rota responde `404`.
+
+- **Endereço de abertura.** A tabela `tickets.enderecos_abertura` liga cada endereço a uma conta e a uma categoria (o assunto do chamado). Hoje há um endereço e uma categoria, Cancelamento. Ele entra pelo script `scripts/configurar-abertura-email.mjs` (veja `docs/como-rodar.md`), não pela API. O servidor procura o endereço no Para, no Cc e em `received_for` (o e-mail chega encaminhado do Gmail para o domínio de recebimento do provedor).
+- **O que vira o quê.**
+  - Assunto do e-mail = motivo do chamado (`assunto`): sem `Re:`, `Fwd:`, `Enc:`, `RES:` e sem `[#N]`, até 150 caracteres. Assunto vazio ou com menos de 5 caracteres vira `(sem assunto)` seguido do começo do texto.
+  - Corpo, sem citação e sem assinatura = `descricao`. Se só havia citação (um encaminhamento), vale o texto inteiro. Senhas e chaves são mascaradas; o texto vai até 20000 caracteres. Sem texto, a descrição diz que o e-mail veio só com anexos ou só com o assunto.
+  - Anexos = anexos do chamado (mesmas regras e limites da resposta por e-mail; o que não passa fica no texto como "Anexos não aceitos: ...").
+  - `origem` = `email`; `email_origem` = quem escreveu; `aberto_por` = o cliente. Evento `criado` com o motivo "Criado por e-mail enviado para {endereço}".
+  - Categoria, nível, fila, SLA, prioridade, distribuição e avisos: os mesmos de `POST /tickets` (a categoria do endereço define a prioridade, inclusive a de cliente top).
+- **Quem pode abrir.** Só cliente ativo, de empresa ativa, na conta do endereço. Detalhes e saída de cada caso estão na tabela de motivos abaixo: não cadastrado (não abre; recebe o aviso "Não conseguimos abrir seu chamado", no máximo um por endereço em 24 horas), cadastrado em mais de uma empresa (não abre, não responde e avisa os Operadores com `email_remetente_ambiguo`), DMARC com falha, resposta automática, devolução (`mailer-daemon`, `postmaster`, "não responda") e lista de e-mails (`List-Id`, `List-Unsubscribe`) (não abre e não responde, para não conversar com um robô).
+- **Confirmação.** Assim que o chamado é aberto, sai o e-mail "Chamado #N aberto", pelo `EMAIL_REMETENTE`, sem esperar a rotina de envio. Falha aqui só atrasa até a próxima rodada.
+- **Conversa.** No chamado aberto por e-mail, cada resposta pública do time e a solução levam o texto no corpo do e-mail e saem mesmo que a conta tenha desligado "Quando o time responder" (`email.notificar_resposta`) ou `email.notificar_resolvido`. Nota interna nunca vira e-mail. A resposta vai para o e-mail cadastrado da pessoa que abriu.
+- **Resposta do cliente sem o token.** Além do token do endereço de resposta (`chamado+<token>@...`), o e-mail achou o chamado por `In-Reply-To` ou `References` que citam um e-mail do sistema, ou pelo `[#N]` no assunto de um e-mail enviado ao endereço de abertura. Quem pode responder segue a regra de sempre (quem abriu ou, se a equipe abriu, qualquer cliente da empresa). Num e-mail ao endereço de abertura, se o chamado citado está Resolvido ou Fechado, ou se quem escreveu não pode responder nele (outra empresa, por exemplo), o e-mail abre um chamado novo em vez de ser recusado.
+
+> Segurança: sem o token, quem garante o remetente é o DMARC do e-mail; o e-mail encaminhado pelo Gmail costuma manter o DKIM. Remetente sem DMARC pode ser imitado, como em qualquer e-mail: o risco é abrir chamado ou responder num chamado em nome do cliente, nunca ler um.
 
 ### POST /webhooks/email
 
 - Perfis: nenhum. Rota pública, chamada só pelo provedor de e-mail. Não usa token: a assinatura do aviso é a prova.
 - Cabeçalhos: `svix-id`, `svix-timestamp` (segundos; tolerância de 5 minutos) e `svix-signature` (`v1,<base64>`), no padrão Svix. A assinatura é o HMAC-SHA256 de `<svix-id>.<svix-timestamp>.<corpo>` com `EMAIL_WEBHOOK_SEGREDO`.
-- Corpo: o aviso `email.received` do provedor. Só estes campos importam: `data.email_id` (id do e-mail no provedor), `data.message_id`, `data.from`, `data.to`, `data.cc`, `data.subject` e `data.attachments`. O texto, os cabeçalhos e os anexos são lidos depois, pela API do provedor.
+- Corpo: o aviso `email.received` do provedor. Só estes campos importam: `data.email_id` (id do e-mail no provedor), `data.message_id`, `data.from`, `data.to`, `data.cc`, `data.received_for` (o endereço de recebimento do provedor, quando o e-mail chega encaminhado), `data.subject` e `data.attachments`. O texto, os cabeçalhos e os anexos são lidos depois, pela API do provedor.
 - Requisição (fictícia):
   ```
   curl -X POST $BASE/webhooks/email -H "Content-Type: application/json" \
@@ -311,7 +335,8 @@ O assunto dos e-mails do chamado é sempre `Chamado #<número>: <assunto do cham
 Ordem das conferências (a primeira que falhar decide):
 
 1. Assinatura do webhook.
-2. Token do endereço. A API refaz o token do chamado com o segredo do servidor e compara. Token ausente, desconhecido ou que não confere responde `{ "status": "recusado", "motivo": "token_invalido" }`, **só escreve no log do servidor** (`email_recusado token_invalido`) e não grava nada no banco: `emails_recebidos` exige `conta_id`, e esse e-mail não tem conta.
+2. Token do endereço. A API refaz o token do chamado com o segredo do servidor e compara. Token desconhecido ou que não confere responde `{ "status": "recusado", "motivo": "token_invalido" }`, **só escreve no log do servidor** (`email_recusado token_invalido`) e não grava nada no banco: `emails_recebidos` exige `conta_id`, e esse e-mail não tem conta.
+2b. Sem token (desde 20/12/2026): a API procura o endereço de abertura no Para, no Cc e em `received_for` (função `tickets.endereco_de_abertura`) e o chamado citado (função `tickets.chamado_do_email_enviado`, por `In-Reply-To` e `References`, ou o `[#N]` do assunto). Chamado citado que serve recebe o e-mail como resposta (passos 3 a 6). Senão, se há endereço de abertura, o e-mail abre chamado (veja "Abertura de chamado por e-mail"). Senão, `{ "status": "recusado", "motivo": "destino_desconhecido" }`, só no log, pelo mesmo motivo do token. Sem remetente, `recusado` com `sem_remetente`, também só no log.
 3. Cada e-mail é registrado uma vez (pelo id do provedor e pelo `Message-ID`). A cópia de um e-mail já tratado responde `ignorado` com `repetido`.
 4. Remetente. Precisa ser cliente ativo da mesma empresa do chamado e ter acesso a ele: quem abriu o chamado ou, se o time ou a API abriu em nome da empresa, qualquer cliente ativo dela. O colega de um chamado aberto por outro cliente é recusado (desde 18/12/2026). O e-mail do remetente da conta e o de qualquer endereço do domínio de entrada são ignorados. Mais de 20 e-mails da mesma pessoa em 10 minutos também.
 5. Conteúdo: se o provedor informar que o DMARC do remetente falhou, o e-mail é recusado. Resposta automática (`Auto-Submitted` diferente de `no`, `X-Autoreply`, `X-Autorespond` ou `Precedence` `bulk`, `junk`, `list` ou `auto_reply`) é ignorada. Fica só o que a pessoa escreveu agora, sem a conversa citada e sem assinatura; se não sobrar texto nem anexo, é ignorado.
@@ -319,13 +344,17 @@ Ordem das conferências (a primeira que falhar decide):
 
 | `status` | `motivo` | Significado |
 | --- | --- | --- |
-| `processado` | | Virou mensagem pública do chamado, com `origem: "email"` |
+| `processado` | | Virou mensagem pública do chamado, com `origem: "email"`; ou, num e-mail ao endereço de abertura, abriu um chamado (a resposta traz `ticket: { "id", "numero" }`) |
 | `recusado` | `token_invalido` | Token que não aponta chamado. Só no log |
+| `recusado` | `destino_desconhecido` | Não foi para um endereço de abertura nem respondia a um chamado. Só no log |
+| `recusado` | `sem_remetente` | O aviso veio sem remetente. Só no log |
+| `recusado` | `remetente_nao_cadastrado` | Num e-mail de abertura: quem escreveu não é cliente ativo. A pessoa recebe o aviso "Não conseguimos abrir seu chamado" (no máximo um por endereço em 24 horas) |
+| `recusado` | `remetente_ambiguo` | Num e-mail de abertura: o mesmo e-mail é cliente de mais de uma empresa. Não abre e não responde; avisa os Operadores (`email_remetente_ambiguo`) |
 | `recusado` | `remetente_desconhecido` | Quem escreveu não é cliente ativo com acesso ao chamado. Notifica o responsável (ou a fila) com `email_recusado` |
 | `recusado` | `remetente_nao_confirmado` | O servidor de e-mail do remetente reportou DMARC com falha. Notifica como acima |
 | `ignorado` | `repetido` | Cópia de um e-mail já tratado |
 | `ignorado` | `remetente_do_sistema` | O e-mail saiu do próprio sistema |
-| `ignorado` | `resposta_automatica` | Aviso de férias, robô ou lista |
+| `ignorado` | `resposta_automatica` | Aviso de férias, robô ou lista. Na abertura, vale também o endereço de devolução ou "não responda" e os cabeçalhos `List-Id` e `List-Unsubscribe` |
 | `ignorado` | `sem_texto` | Só havia conversa anterior ou assinatura |
 | `ignorado` | `limite_remetente` | Mais de 20 e-mails da mesma pessoa em 10 minutos |
 | `ignorado` | `chamado_fechado` | Chamado Resolvido ou Fechado (nada reabre). Nada é gravado no chamado e a pessoa recebe um e-mail automático com o link das telas para abrir outro, no máximo um a cada 24 horas por chamado. Vale também para quem só manda anexo |
@@ -343,7 +372,7 @@ O que vira trâmite:
 - Perfis: Operador (papel `Dono`) e token da conta. Os demais recebem `403 sem_permissao`.
 - Parâmetros: `pagina`, `por_pagina`.
 - Requisição: `curl $BASE/emails-recebidos -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: os e-mails `recusado` e `ignorado` dos últimos 30 dias, do mais novo ao mais antigo. Os processados não entram (viraram mensagem do chamado), nem o `token_invalido` (só no log).
+- Resposta `200`: os e-mails `recusado` e `ignorado` dos últimos 30 dias, do mais novo ao mais antigo. Os processados não entram (viraram mensagem ou chamado), nem o `token_invalido` e o `destino_desconhecido` (só no log). Motivos novos desde 20/12/2026: `remetente_nao_cadastrado` e `remetente_ambiguo`. Em e-mail de abertura recusado, `ticket` é `null`.
   ```json
   { "dados": [{ "id": "…", "de": "estranho@exemplo.com", "assunto": "Re: Chamado #12: Não consigo ver o relatório",
                 "status": "recusado", "motivo": "remetente_desconhecido",
@@ -354,3 +383,14 @@ O que vira trâmite:
   ```
 - Erros: `403 sem_permissao`.
 - Retenção: o banco apaga os registros com mais de 90 dias.
+
+## Cliente top no Helum
+
+Desde 20/12/2026 (decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-helum.md`). O Helum, outro sistema do grupo, diz se uma empresa é cliente top (algum card não cancelado do CNPJ marcado como Black). O ClivDesk só consulta, nunca grava no Helum, e guarda só o sim ou não. Código em `servidor/helum.js`.
+
+- **Quando liga.** Variáveis `HELUM_API_URL` e `HELUM_API_CHAVE` preenchidas (sem elas, nada é consultado) e a conta com `configuracoes_conta.helum_ativo` ligado (desligado por padrão: o CNPJ dos clientes das outras contas não sai do ClivDesk). Só a categoria com `prioridade_cliente_top` usa o resultado.
+- **A consulta.** `GET <HELUM_API_URL>/integracoes/clivdesk/clientes/{cnpj}` com `Authorization: Bearer <HELUM_API_CHAVE>`. Espera no máximo 3 segundos e não segue redirecionamento. Resposta esperada: `{ "data": { "cnpj": "11222333000181", "cliente_top": true, "atualizado_em": "2026-12-20T12:00:00Z" } }`. `404` vale como "não é top". A chave nunca vai para log.
+- **O que fica gravado.** `empresas_clientes.helum_top` (sim, não ou nulo = nunca consultada) e `helum_consultado_em`. Trocar o CNPJ volta a empresa a "nunca consultada". Quem consulta de novo: a abertura de um chamado (se faz mais de 24 horas) e a rotina `POST /interno/helum/sincronizar`.
+- **Sem resposta.** Vale o último valor. Empresa nunca consultada abre com a prioridade padrão da categoria e a rotina tenta de novo a cada 15 minutos. O Helum nunca atrasa mais de 3 segundos nem impede um chamado.
+- **Quando a empresa é top.** Os chamados abertos dela (Novo, Em atendimento ou Aguardando cliente) sobem para a `prioridade_cliente_top` da categoria, se ela for maior que a atual. A API grava o evento `prioridade` (de, para e `dados.motivo` "Cliente top no Helum") e avisa o responsável ou a fila (`prioridade_cliente_top`). Fica como está o chamado cuja prioridade alguém já mudou, ou que a equipe ou a API abriu com prioridade escolhida (evento `criado` com `prioridade_escolhida`).
+- **Recusas do Helum.** Resposta 4xx (menos 401, 403 e 429) ou sem `cliente_top` boolean e sem o mesmo CNPJ: a tentativa fica marcada e a empresa volta só em 24 horas, e a rotina segue para a próxima. 401, 403, 429, 5xx e falta de resposta contam como falha geral: três seguidas param a rodada, que recomeça na próxima.
