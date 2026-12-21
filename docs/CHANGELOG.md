@@ -6,6 +6,7 @@
   - Os avisos de chamado (cliente e equipe), o de chamado já encerrado, o de e-mail não cadastrado e o de mensagem em contato saem em HTML, no visual dos convites, com o texto puro junto (`compartilhado/emailAviso.js`, `servidor/rotas/emails.js`, `servidor/rotas/contatos.js`). O HTML é montado na hora do envio, a partir do texto da fila.
   - Endereço de teste (`exemplo.com`, `example.*`, `.invalid`, `.test`) não sai pelo Resend (`emailDeTeste`): na fila, vira `falhou` depois das tentativas.
   - Testado em 21/12/2026 com o Resend: 18 amostras entregues a uma caixa real. Testes: `tests/unit/email-aviso.test.js` (7) e um caso em `tests/unit/email.test.js`; unitários 204 de 204.
+  - Para receber e-mail com a API no computador: `scripts/tunel-email.mjs` abre um túnel do Cloudflare só para `POST /webhooks/email`.
   - O e-mail de nova senha continua saindo pelo Supabase Auth, com o modelo dele.
 
 - Abertura de chamado por e-mail, prioridade Crítica e cliente top pelo Helum (20/12/2026, a pedido do usuário; migrations aplicadas na homologação em 21/12/2026, por ordem do usuário). Decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-helum.md` (índice de decisões agora vai de 0001 a 0028), que muda o item 2 da 0027 (a prioridade volta à lista, ao filtro e ao detalhe) e amplia a 0020 (resposta por e-mail). **Servidor, API e telas prontos.** **Mudança de comportamento da API; sem código de erro novo** (a seção 23 de `docs/guia-integracao.html` não precisa de linha nova).
