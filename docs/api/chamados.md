@@ -37,7 +37,7 @@ Usado nas respostas de chamado (`GET /tickets`, `GET /tickets/{id}` e ações):
 }
 ```
 
-`prioridade` é `baixa`, `normal`, `alta`, `urgente` ou `critica` (a Crítica é a mais alta, acima de Urgente; desde 20/12/2026, decisão 0028). Os relatórios e o CSV não a usam (desde 18/12/2026). Quem escolhe é a categoria, nunca o cliente: a prioridade padrão dela (`prioridade_padrao`) ou, quando a empresa é cliente top no Helum, a de cliente top (`prioridade_cliente_top`). Veja `GET /categorias` e "Cliente top no Helum" abaixo. A tela ainda não mostra a prioridade: as telas novas estão só em prévia (`docs/designs/previas/chamados-email-helum.html`).
+`prioridade` é `baixa`, `normal`, `alta`, `urgente` ou `critica` (a Crítica é a mais alta, acima de Urgente; desde 20/12/2026, decisão 0028). Os relatórios e o CSV não a usam (desde 18/12/2026). Quem escolhe é a categoria, nunca o cliente: a prioridade padrão dela (`prioridade_padrao`) ou, quando a empresa é cliente top no Helum, a de cliente top (`prioridade_cliente_top`). Veja `GET /categorias` e "Cliente top no Helum" abaixo. A tela da equipe mostra a prioridade na lista e no detalhe (`docs/telas/time.md`).
 
 `responsavel` é `null` sem responsável. `categoria` é `null` quando quem abriu só escreveu o assunto (desde 17/12/2026; é o normal nas telas). Quem lê o objeto precisa tratar o nulo. `origem` é `tela` (usuário), `api` (token da conta), `email` (aberto por e-mail enviado a um endereço de abertura; desde 20/12/2026) ou `chat` (aberto a partir de uma conversa do chat). Status: `novo`, `em_atendimento`, `aguardando_cliente`, `resolvido`, `fechado`.
 

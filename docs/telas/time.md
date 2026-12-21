@@ -39,16 +39,22 @@ O que **ainda não** existe:
 
 > Atualização de 18/12/2026: a demonstração (`web/src/demo/apiDemo.js`) tem os cargos e a regra de quem responde chamados (`responde`, `pode_responder`, `pode_designar`, `designaveis`) e agora lê a carteira (`estado.sistema.carteira`) para `na_carteira` e para a visibilidade de quem não tem o cargo. Quem tem o cargo Encarregado vê todos os chamados, como na API (decisão 0021). Na tela Chamados o Encarregado tem as abas "Meus chamados", "Sem responsável" e "Todos" (`Fila.jsx`).
 
-### Abertura por e-mail, prioridade Crítica e cliente top: planejado (ainda não feito)
+### Abertura por e-mail, prioridade Crítica e cliente top
 
-Decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-helum.md` (20/12/2026). O servidor e a API estão prontos (`docs/api/chamados.md`). **Nenhuma destas telas existe em `web/` ainda.** Só há a prévia `docs/designs/previas/chamados-email-helum.html`, aprovada pelo usuário em 21/12/2026; o código vem na próxima etapa. O que a prévia mostra e a API já entrega:
+Decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-helum.md`; telas feitas em 21/12/2026, a partir da prévia aprovada `docs/designs/previas/chamados-email-helum.html`. Só a equipe vê o que está aqui: a API não manda estes campos ao cliente. Os selos ficam em `web/src/componentes/selos.jsx` (`EtiquetaPrioridade`, `SeloClienteTop`, `SeloEmail`).
 
-- **Fila de Chamados:** filtros de prioridade (de Baixa a Crítica) e de origem (`origem`, incluindo E-mail) e os selos "E-mail" (`origem: "email"`) e "Cliente top" (`cliente_top`). Hoje a lista não mostra a prioridade nem a origem.
-- **Detalhe do chamado (time):** o motivo (assunto), o CNPJ (`empresa_cliente.cnpj`) e o e-mail de origem (`email_origem`); a situação do envio de cada resposta por e-mail (`email_status`: pendente, enviado ou falhou) e, no compositor da resposta pública, o aviso de para qual e-mail ela vai (`emails_da_resposta`; vazio = não vai por e-mail).
-- **Administração › E-mails recusados:** lista de `GET /emails-recebidos` (30 dias, com o motivo em palavras), só para o Operador. Também ainda não existe tela para `GET /emails-recebidos`.
-- **Categorias:** os campos `prioridade_padrao` e `prioridade_cliente_top` aceitam `PATCH /categorias/{id}`, mas não há tela para editá-los. Hoje o script `scripts/configurar-abertura-email.mjs` os define na criação da categoria do endereço de abertura.
+- **Fila de Chamados** (`Fila.jsx`): coluna **Prioridade** (de Baixa a Crítica), que ordena pelo título, e a ordem "Prioridade mais alta"; filtros **Prioridade** e **Origem**; selo "Cliente top" junto do cliente e selo "E-mail" junto da categoria. Para caber, a coluna "Atualizado" some em tela de até 1500px (a ordem por ela continua em "Ordenar").
+- **Detalhe do chamado** (`DetalheTime.jsx`): faixa de selos no topo (prioridade, "Cliente top", "Aberto por e-mail" e situação) e, na coluna ao lado, **CNPJ** (`empresa_cliente.cnpj`) e **E-mail de origem** (`email_origem`, com link para escrever). O motivo do chamado é o assunto do e-mail.
+- **Trâmites** (`conversa.jsx`): a mensagem que chegou por e-mail traz "via e-mail". A resposta da equipe que saiu por e-mail mostra a situação do envio (`email_status`): pendente, entregue ou falhou; quando falha, a tela diz o endereço e pede para conferir com o cliente. Resposta que não foi por e-mail não mostra nada. A mudança automática de prioridade ("cliente top no Helum") aparece na linha do tempo da equipe.
+- **Caixa de escrever:** em "Resposta ao cliente", o aviso fixo "Esta resposta será enviada por e-mail para {e-mail}" (`emails_da_resposta`; vazio = sem aviso). Em "Nota interna" o aviso não aparece, porque a nota nunca vira e-mail.
+- **Administração › E-mails recusados** (`web/src/sistema/EmailsRecusados.jsx`, grupo Canais de comunicação, só o Operador): lista de `GET /emails-recebidos`, 25 por página, com data, remetente, assunto, situação (Recusado ou Ignorado), motivo em palavras e o link para o chamado, quando há um.
+- **Sino** (`notificacoes.jsx`): avisos `email_recusado`, `email_remetente_ambiguo` e `prioridade_cliente_top`.
 
-O que **já está** nas telas (só texto): o sino (`web/src/componentes/notificacoes.jsx`) mostra os avisos `email_recusado`, `email_remetente_ambiguo` e `prioridade_cliente_top`. A demonstração (`web/src/demo/apiDemo.js`) aceita o filtro `origem`, ordena com `critica` acima de `urgente` e devolve `email_origem: null` e `cliente_top: false`; ela não recebe e-mail nem fala com o Helum.
+> Atenção: "entregue" quer dizer que o provedor de e-mail aceitou a mensagem (`email_status: "enviado"`). O sistema não recebe do provedor a confirmação de entrega nem a devolução.
+
+> Falta: não há tela para editar `prioridade_padrao` e `prioridade_cliente_top` da categoria (a API aceita em `PATCH /categorias/{id}`; hoje o script `scripts/configurar-abertura-email.mjs` define na criação). O Quadro aceita os filtros novos, mas os cartões não mostram prioridade nem selos.
+
+A demonstração tem dois chamados abertos por e-mail (um deles Crítico, de cliente top) e 31 e-mails recusados de exemplo. Ela não recebe e-mail nem fala com o Helum.
 
 ## Tela do gestor: Configurações
 
