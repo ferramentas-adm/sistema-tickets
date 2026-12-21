@@ -1,22 +1,28 @@
-// Resposta do cliente por e-mail (decisão 0020).
-// POST /webhooks/email     aviso do provedor (email.received): vira trâmite do chamado.
+// E-mail recebido: resposta do cliente (decisão 0020) e abertura de chamado (decisão 0028).
+// POST /webhooks/email     aviso do provedor (email.received): vira trâmite do chamado ou chamado novo.
 // GET  /emails-recebidos   recusados e ignorados dos últimos 30 dias (só o Operador).
 //
-// Ordem: assinatura → token do endereço (conta e chamado) → remetente → resposta automática → texto novo →
-// anexos → trâmite. Cada e-mail é gravado uma vez em emails_recebidos e processado uma vez: se algo falhar no
+// Destino, depois da assinatura: 1) token do endereço de resposta (chamado+<token>@...); 2) sem token, resposta a um
+// e-mail do sistema (In-Reply-To ou References) ou [#N] no assunto, para um endereço de abertura; 3) endereço de
+// abertura (enderecos_abertura, no Para, no Cc ou em received_for, porque o e-mail chega encaminhado pelo Gmail);
+// 4) nenhum: recusado só no log, porque não há conta para gravar.
+// Resposta: remetente → resposta automática → texto novo → anexos → trâmite. Cada e-mail é gravado uma vez em emails_recebidos e processado uma vez: se algo falhar no
 // meio, a resposta é erro, o provedor manda de novo e o processamento recomeça da linha "recebido".
-import { enderecoDe, motivoAutomatico, MOTIVOS_EMAIL, textoDaResposta, tokenDosEnderecos } from "../../compartilhado/emailEntrada.js";
+import { enderecoDe, idsDosNossosEmails, messageIdSeguro, motivoAutomatico, motivoDoEmail, MOTIVOS_EMAIL, numeroNoAssunto, remetenteAutomatico, textoDaResposta,
+    textoInteiro, tokenDosEnderecos } from "../../compartilhado/emailEntrada.js";
 import { ErroApi, naoEncontrado } from "../../compartilhado/http.js";
 import { mascararSegredos } from "../../compartilhado/mascarar.js";
 import { comConta, semConta } from "../db.js";
 import { assinaturaConfere, entradaDeEmail, lerEmail, listarAnexos, tokenDoServidor } from "../emailEntrada.js";
 import { notificarResponsavelOuFila } from "../eventos.js";
+import { helumAntesDeAbrir } from "../helum.js";
 import { carregarTicket } from "../permissoes.js";
 import { urlTelas } from "../supabaseAuth.js";
 import { paginacao } from "../util.js";
 import { apagarObjetos, BUCKET, limiteDaConta, MAX_POR_ENVIO, subirObjeto, validarArquivos } from "./anexos.js";
 import { exigirOperador } from "./cargos.js";
-import { responderPorEmail } from "./tickets.js";
+import { processarFilaEmails } from "./emails.js";
+import { abrirPorEmail, responderPorEmail } from "./tickets.js";
 
 const LIMITE_REMETENTE = 20;
 const JANELA_MIN = 10;
@@ -111,20 +117,34 @@ async function guardarAnexos(lista, limite, pasta) {
     return { aceitos, naoAceitos };
 }
 
-async function processar(entrada, alvo, dados, de) {
-    // 1. Registro, limite por remetente e quem escreveu. Não precisa ler o e-mail no provedor.
-    const inicio = await comConta(alvo.conta_id, async (tx) => {
-        const linha = await registrar(tx, alvo, dados, de);
-        if (!linha)
-            return { fim: ignorado("repetido") };
-        const [{ n }] = await tx `
+/** Registro, limite por remetente e e-mail do próprio sistema: o começo de toda entrada. { linha } ou { fim }. */
+async function comecar(tx, entrada, alvo, dados, de) {
+    const linha = await registrar(tx, alvo, dados, de);
+    if (!linha)
+        return { fim: ignorado("repetido") };
+    const [{ n }] = await tx `
       select count(*)::int as n from tickets.emails_recebidos
       where de = ${de} and recebido_em > now() - make_interval(mins => ${JANELA_MIN})`;
-        if (n > LIMITE_REMETENTE)
-            return { fim: await encerrar(tx, linha, ignorado("limite_remetente")) };
-        const proprio = enderecoDe(process.env.EMAIL_REMETENTE);
-        if (de === proprio || de.endsWith(`@${entrada.dominio}`))
-            return { fim: await encerrar(tx, linha, ignorado("remetente_do_sistema")) };
+    if (n > LIMITE_REMETENTE)
+        return { fim: await encerrar(tx, linha, ignorado("limite_remetente")) };
+    const proprio = enderecoDe(process.env.EMAIL_REMETENTE);
+    if (de === proprio || de.endsWith(`@${entrada.dominio}`))
+        return { fim: await encerrar(tx, linha, ignorado("remetente_do_sistema")) };
+    return { linha };
+}
+
+/** A confirmação do chamado sai na hora, sem esperar a rotina de envio. Falha aqui só atrasa até a próxima rodada. */
+function enviarFilaAgora() {
+    processarFilaEmails().catch((e) => console.error("erro_fila_emails", e instanceof Error ? e.message : String(e)));
+}
+
+async function processar(entrada, alvo, dados, de, conteudoLido) {
+    // 1. Registro, limite por remetente e quem escreveu. Não precisa ler o e-mail no provedor.
+    const inicio = await comConta(alvo.conta_id, async (tx) => {
+        const r = await comecar(tx, entrada, alvo, dados, de);
+        if (r.fim)
+            return r;
+        const { linha } = r;
         const [t] = await tx `select * from tickets.tickets where id = ${alvo.ticket_id}`;
         const cliente = await clienteDoEmail(tx, t, de);
         if (!cliente)
@@ -137,7 +157,7 @@ async function processar(entrada, alvo, dados, de) {
     const terminar = (r) => comConta(alvo.conta_id, (tx) => encerrar(tx, linha, r));
 
     // 2. Conteúdo.
-    const conteudo = await lerEmail(entrada, dados);
+    const conteudo = conteudoLido ?? await lerEmail(entrada, dados);
     // O servidor de quem envia disse que o remetente é falso. O token no endereço não basta: ele pode ter vazado.
     if (conteudo.dmarc === "fail")
         return comConta(alvo.conta_id, (tx) => recusarEAvisar(tx, linha, antes, "remetente_nao_confirmado"));
@@ -182,6 +202,141 @@ async function processar(entrada, alvo, dados, de) {
     return r;
 }
 
+// ---------------------------------------------------------------- abertura de chamado
+
+const AVISO_ASSUNTO = "Não conseguimos abrir seu chamado";
+const avisoTexto = (de, conta) => `Olá. Recebemos seu e-mail, mas o endereço ${de} não está cadastrado na base de dados da empresa, por isso o chamado não foi aberto. Envie de novo pelo e-mail cadastrado ou peça ao responsável da sua empresa para cadastrar este endereço.\n\n${conta} · Suporte`;
+
+/**
+ * Aviso a quem escreveu de um e-mail que não é de cliente: no máximo um por endereço em 24 horas, para não conversar
+ * com um robô que responde sem os cabeçalhos do padrão. É o único e-mail sem usuário (migration 20261227000200).
+ */
+async function avisarNaoCadastrado(tx, contaId, de, messageId) {
+    await tx `select pg_advisory_xact_lock(hashtext(${`aviso-email:${contaId}:${de}`}))`;
+    const [recente] = await tx `
+    select 1 from tickets.email_envios
+    where aviso = 'remetente_nao_cadastrado' and para = ${de} and criado_em > now() - interval '24 hours' limit 1`;
+    if (recente)
+        return;
+    const [conta] = await tx `select nome from tickets.contas where id = ${contaId}`;
+    await tx `
+    insert into tickets.email_envios (conta_id, usuario_id, ticket_id, para, remetente_nome, assunto, corpo, aviso, em_resposta_a)
+    values (${contaId}, null, null, ${de}, ${conta.nome}, ${AVISO_ASSUNTO}, ${avisoTexto(de, conta.nome)}, 'remetente_nao_cadastrado', ${messageId})`;
+}
+
+/** Aviso aos Operadores: o mesmo e-mail é de clientes de mais de uma empresa, então ninguém sabe de quem é o chamado. */
+async function avisarAmbiguo(tx, contaId, de) {
+    const texto = `O e-mail ${de} está cadastrado em mais de uma empresa cliente e tentou abrir um chamado. Deixe-o em uma empresa só.`.slice(0, 500);
+    await tx `
+    insert into tickets.notificacoes (conta_id, usuario_id, tipo, texto)
+    select u.conta_id, u.id, 'email_remetente_ambiguo', ${texto}
+    from tickets.usuarios u join tickets.papeis p on p.id = u.papel_id
+    where u.conta_id = ${contaId} and u.ativo and u.perfil <> 'cliente' and p.nome = 'Dono'
+      and not exists (select 1 from tickets.notificacoes n where n.usuario_id = u.id and n.texto = ${texto} and not n.lida)`;
+}
+
+/** Clientes ativos com este e-mail, em empresas ativas da conta. */
+const clientesDoEmail = (tx, de) => tx `
+  select u.id, u.empresa_cliente_id from tickets.usuarios u
+  join tickets.empresas_clientes e on e.id = u.empresa_cliente_id and e.ativa
+  where lower(u.email) = ${de} and u.perfil = 'cliente' and u.ativo
+  order by u.criado_em, u.id`;
+
+/** E-mail para um endereço de abertura: abre o chamado com o assunto (motivo), o texto (1º trâmite) e os anexos. */
+async function processarAbertura(entrada, abertura, dados, de, conteudo) {
+    const contaId = abertura.conta_id;
+    const alvo = { conta_id: contaId, ticket_id: null };
+    const inicio = await comConta(contaId, (tx) => comecar(tx, entrada, alvo, dados, de));
+    if (inicio.fim)
+        return inicio.fim;
+    const { linha } = inicio;
+    const terminar = (r) => comConta(contaId, (tx) => encerrar(tx, linha, r));
+    const messageId = messageIdSeguro(dados.message_id);
+
+    // Remetente falso, robô ou lista de e-mails: não abre e não responde (responder a um robô vira conversa sem fim).
+    if (conteudo.dmarc === "fail")
+        return terminar(recusado("remetente_nao_confirmado"));
+    if (remetenteAutomatico(de, conteudo.headers))
+        return terminar(ignorado("resposta_automatica"));
+    const clientes = await comConta(contaId, (tx) => clientesDoEmail(tx, de));
+    if (!clientes.length) {
+        return comConta(contaId, async (tx) => {
+            await avisarNaoCadastrado(tx, contaId, de, messageId);
+            return encerrar(tx, linha, recusado("remetente_nao_cadastrado"));
+        });
+    }
+    if (new Set(clientes.map((x) => x.empresa_cliente_id)).size > 1) {
+        return comConta(contaId, async (tx) => {
+            await avisarAmbiguo(tx, contaId, de);
+            return encerrar(tx, linha, recusado("remetente_ambiguo"));
+        });
+    }
+    const cliente = clientes[0];
+
+    // Sem citação e sem assinatura; se só havia isso (um encaminhamento, por exemplo), o texto inteiro.
+    const texto = textoDaResposta(conteudo) || textoInteiro(conteudo);
+    const anexos = (await listarAnexos(entrada, dados)).filter((a) => !(a.embutido && a.tamanho < LOGO_BYTES));
+    // Mascara antes de cortar: "senha: 12" vira "senha: ****" e passaria do limite de 150 do assunto.
+    const motivo = mascararSegredos(motivoDoEmail(dados.subject, texto)).texto.slice(0, 150).trim();
+    if (!texto && !anexos.length && motivo.startsWith("(sem assunto)"))
+        return terminar(ignorado("sem_texto"));
+    const limite = await comConta(contaId, (tx) => limiteDaConta(tx, contaId));
+    const { aceitos, naoAceitos } = await guardarAnexos(anexos, limite, `${contaId}/email-${linha.id}`);
+    const { texto: limpo } = mascararSegredos(texto.slice(0, 20_000));
+    const descricao = [
+        limpo || (aceitos.length ? "Enviou anexos por e-mail." : "O e-mail veio sem texto, só com o assunto."),
+        naoAceitos.length && `Anexos não aceitos: ${naoAceitos.join(", ")}.`,
+    ].filter(Boolean).join("\n\n");
+    // Cliente top no Helum: no máximo 3 segundos; sem resposta, vale o último valor (helum.js).
+    await helumAntesDeAbrir(contaId, cliente.empresa_cliente_id, abertura.categoria_id);
+
+    const r = await comConta(contaId, async (tx) => {
+        const [atual] = await tx `select status from tickets.emails_recebidos where id = ${linha.id} for update`;
+        if (atual?.status !== "recebido")
+            return ignorado("repetido");
+        const c = { contaId, sistema: false, usuario: { id: cliente.id, perfil: "cliente", empresaClienteId: cliente.empresa_cliente_id, permissoes: [] } };
+        const novo = await abrirPorEmail(tx, c, { categoriaId: abertura.categoria_id, assunto: motivo.padEnd(5, "."), descricao: descricao.padEnd(10, "."), de, messageId, endereco: abertura.endereco });
+        for (const a of aceitos) {
+            await tx `
+        insert into tickets.ticket_anexos (conta_id, ticket_id, nome_arquivo, chave_storage, tamanho_bytes, tipo_mime, enviado_por_id)
+        values (${contaId}, ${novo.id}, ${a.nome}, ${a.chave}, ${a.tamanho}, ${a.tipo}, ${cliente.id})`;
+        }
+        await tx `update tickets.emails_recebidos set ticket_id = ${novo.id} where id = ${linha.id}`;
+        return { ...(await encerrar(tx, linha, { status: "processado" })), ticket: { id: novo.id, numero: novo.numero } };
+    });
+    if (r.status === "processado")
+        enviarFilaAgora();
+    return r;
+}
+
+/** Chamado de que o e-mail fala sem usar o token: resposta a um e-mail do sistema ou [#N] no assunto. */
+async function chamadoCitado(entrada, abertura, dados, conteudo) {
+    const ids = idsDosNossosEmails(conteudo.headers, entrada.dominio);
+    if (ids.length) {
+        const [alvo] = await semConta((tx) => tx `select conta_id, ticket_id from tickets.chamado_do_email_enviado(${ids}::uuid[])`);
+        if (alvo)
+            return alvo;
+    }
+    const numero = numeroNoAssunto(dados.subject);
+    if (!abertura || !numero)
+        return null;
+    const [alvo] = await comConta(abertura.conta_id, (tx) => tx `select conta_id, id as ticket_id from tickets.tickets where numero = ${numero}`);
+    return alvo ?? null;
+}
+
+/**
+ * O chamado citado recebe este e-mail? Só se ele está aberto e quem escreveu pode responder nele (o [#N] de outra
+ * empresa ou de um chamado encerrado não conta). Para um endereço de abertura, se não serve, o e-mail abre um chamado novo.
+ */
+async function citadoServe(alvo, abertura, de) {
+    if (alvo.conta_id !== abertura.conta_id)
+        return false;
+    return comConta(alvo.conta_id, async (tx) => {
+        const [t] = await tx `select * from tickets.tickets where id = ${alvo.ticket_id}`;
+        return !!t && !["resolvido", "fechado"].includes(t.status) && !!(await clienteDoEmail(tx, t, de));
+    });
+}
+
 /** POST /webhooks/email — responde 200 quando o e-mail teve um destino e erro quando vale tentar de novo. */
 export async function receberEmail(req) {
     const entrada = entradaDeEmail();
@@ -202,13 +357,29 @@ export async function receberEmail(req) {
     const de = enderecoDe(dados.from);
     const destinos = [dados.to, dados.cc, dados.received_for].flat().filter(Boolean);
     const token = tokenDosEnderecos(destinos, entrada.dominio);
-    const [alvo] = token ? await semConta((tx) => tx `select conta_id, ticket_id from tickets.chamado_do_email_token(${token})`) : [];
-    // O token é refeito com o segredo do servidor: um valor gravado no banco por outro caminho não abre nada.
-    if (!de || !alvo || tokenDoServidor(alvo.conta_id, alvo.ticket_id) !== token) {
-        console.warn("email_recusado", "token_invalido", dados.email_id);
-        return recusado("token_invalido");
+    if (!de) {
+        console.warn("email_recusado", "sem_remetente", dados.email_id);
+        return recusado("sem_remetente");
     }
-    return processar(entrada, alvo, dados, de);
+    if (token) {
+        const [alvo] = await semConta((tx) => tx `select conta_id, ticket_id from tickets.chamado_do_email_token(${token})`);
+        // O token é refeito com o segredo do servidor: um valor gravado no banco por outro caminho não abre nada.
+        if (!alvo || tokenDoServidor(alvo.conta_id, alvo.ticket_id) !== token) {
+            console.warn("email_recusado", "token_invalido", dados.email_id);
+            return recusado("token_invalido");
+        }
+        return processar(entrada, alvo, dados, de);
+    }
+    const enderecos = [...new Set(destinos.map(enderecoDe).filter(Boolean))];
+    const [abertura] = enderecos.length ? await semConta((tx) => tx `select * from tickets.endereco_de_abertura(${enderecos}::text[])`) : [];
+    const conteudo = await lerEmail(entrada, dados);
+    const alvo = await chamadoCitado(entrada, abertura, dados, conteudo);
+    if (alvo && (!abertura || await citadoServe(alvo, abertura, de)))
+        return processar(entrada, alvo, dados, de, conteudo);
+    if (abertura)
+        return processarAbertura(entrada, abertura, dados, de, conteudo);
+    console.warn("email_recusado", "destino_desconhecido", dados.email_id);
+    return recusado("destino_desconhecido");
 }
 
 /** GET /emails-recebidos — o que chegou e não virou trâmite nos últimos 30 dias, com o motivo. */

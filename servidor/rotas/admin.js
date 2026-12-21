@@ -93,6 +93,8 @@ export const RECURSOS = {
             fila_padrao_id: { tipo: "uuid", obrigatorio: true },
             campos_extras_schema: { tipo: "lista" },
             artigos_sugeridos: { tipo: "lista" },
+            prioridade_padrao: { tipo: "prioridade", nulo: true },
+            prioridade_cliente_top: { tipo: "prioridade", nulo: true },
             ordem: { tipo: "int" },
             ativa: { tipo: "bool" },
         },

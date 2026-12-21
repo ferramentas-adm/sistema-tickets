@@ -101,6 +101,7 @@ export async function anonimizarUsuario(c, id) {
       where lower(responsavel_email) = lower(${u.email})`;
         await tx `update tickets.email_envios set para = ${email} where usuario_id = ${id}`;
         await tx `update tickets.emails_recebidos set de = ${email} where de = lower(${u.email})`;
+        await tx `update tickets.tickets set email_origem = ${email} where email_origem = lower(${u.email})`;
         // Registro de quem pediu (sem dados pessoais).
         console.log("lgpd_anonimizacao", JSON.stringify({ conta: c.contaId, usuario: id, por: c.usuario?.id ?? "sistema" }));
         return {

@@ -10,7 +10,8 @@ import { evento, notificar, notificarCliente, notificarFila, notificarResponsave
 import { autorId, carregarTicket, ehAtendente, ehCliente, ehTime, exigir, exigirRespondeChamados, filtroVisibilidade, respondeChamados, tem, } from "../permissoes.js";
 import { exigirOperador, quemRespondeChamados } from "./cargos.js";
 import { politicas } from "./fase1.js";
-import { NIVEIS, paginacao, PRIORIDADES, STATUS, texto, umDe, UUID, uuid } from "../util.js";
+import { helumAntesDeAbrir } from "../helum.js";
+import { NIVEIS, ORIGENS, paginacao, PRIORIDADES, STATUS, texto, umDe, UUID, uuid } from "../util.js";
 
 const ABERTOS = ["novo", "em_atendimento", "aguardando_cliente"];
 
@@ -54,10 +55,13 @@ function ticketSaida(t) {
     };
 }
 
-/** Chamado como o time vê: inclui o prazo original e quantas vezes ele foi prorrogado. */
+/**
+ * Chamado como o time vê: inclui o prazo original e quantas vezes ele foi prorrogado, o CNPJ, de qual e-mail veio e
+ * se a empresa é cliente top no Helum (só o sim ou não). O cliente nunca recebe estes campos.
+ */
 function ticketDoTime(t) {
     const r = ticketSaida(t);
-    return { ...r, sla: { ...r.sla, vence_original_em: t.sla_vence_original_em, prorrogacoes: t.prorrogacoes_qtd } };
+    return { ...r, empresa_cliente: { ...r.empresa_cliente, cnpj: t.empresa_cnpj ?? null }, email_origem: t.email_origem, cliente_top: t.empresa_helum_top === true, sla: { ...r.sla, vence_original_em: t.sla_vence_original_em, prorrogacoes: t.prorrogacoes_qtd } };
 }
 
 /** Política "Mostrar a previsão de retorno ao cliente". */
@@ -74,7 +78,8 @@ async function saidaPara(tx, c) {
 async function recarregar(tx, id) {
     const [t] = await tx `
     select t.*, f.nome as fila_nome, cat.nome as categoria_nome, e.nome as empresa_nome, r.nome as responsavel_nome,
-           ab.nome as aberto_por_nome, e.id_externo as empresa_id_externo, ab.id_externo as aberto_por_id_externo
+           ab.nome as aberto_por_nome, e.id_externo as empresa_id_externo, ab.id_externo as aberto_por_id_externo,
+           e.cnpj as empresa_cnpj, e.helum_top as empresa_helum_top
     from tickets.tickets t
     join tickets.filas f on f.id = t.fila_id
     left join tickets.categorias cat on cat.id = t.categoria_id
@@ -152,14 +157,67 @@ async function destinoDoChamado(tx, categoriaId) {
     return { id: null, nivel_padrao: "N1", fila_padrao_id: fila.id, campos_extras_schema: [] };
 }
 
+/** Prioridade que a categoria dá ao chamado desta empresa: a de cliente top (Helum), a padrão ou normal. */
+async function prioridadeDaCategoria(tx, cat, empresaId) {
+    if (cat.prioridade_cliente_top) {
+        const [e] = await tx `select helum_top from tickets.empresas_clientes where id = ${empresaId}`;
+        if (e?.helum_top === true)
+            return cat.prioridade_cliente_top;
+    }
+    return cat.prioridade_padrao ?? "normal";
+}
+
+/**
+ * Grava o chamado, inicia o prazo, distribui e avisa a equipe e o cliente. É o caminho de quem abre pela tela, pela
+ * API e por e-mail: quem chama já validou os dados e mascarou os segredos.
+ * @param d { empresaId, categoriaId, assunto, descricao, origem, prioridade?, extras?, expectativa?, emailOrigem?, emailMessageId?, evento? }
+ */
+async function inserirChamado(tx, c, cat, d) {
+    const [novo] = await tx `
+      insert into tickets.tickets ${tx({
+        conta_id: c.contaId,
+        empresa_cliente_id: d.empresaId,
+        aberto_por_id: autorId(c),
+        assunto: d.assunto,
+        descricao: d.descricao,
+        categoria_id: cat.id,
+        nivel: cat.nivel_padrao,
+        fila_id: cat.fila_padrao_id,
+        prioridade: d.prioridade ?? await prioridadeDaCategoria(tx, cat, d.empresaId),
+        campos_extras: tx.json(d.extras ?? {}),
+        expectativa_cliente_em: d.expectativa ?? null,
+        origem: d.origem,
+        email_origem: d.emailOrigem ?? null,
+        email_message_id: d.emailMessageId ?? null,
+    })}
+      returning *`;
+    await tx `select tickets.sla_iniciar(${novo.id})`;
+    // Prioridade escolhida por quem abriu (equipe ou API): a rotina do Helum não mexe nela (helum.js).
+    await evento(tx, c, novo, "criado", null, "novo", { origem: novo.origem, ...(d.prioridade ? { prioridade_escolhida: true } : {}), ...d.evento });
+    // Distribuição automática (se a conta ligou); sem responsável, a fila toda é avisada.
+    if (!(await distribuirTicket(tx, novo, "abertura")))
+        await notificarFila(tx, novo, novo.fila_id, "chamado_aberto", autorId(c));
+    await notificarCliente(tx, novo, "chamado_aberto");
+    return novo;
+}
+
+/** Chamado de um e-mail recebido, na transação de quem chama. `c` é o cliente que escreveu. */
+export async function abrirPorEmail(tx, c, d) {
+    const cat = await destinoDoChamado(tx, d.categoriaId);
+    return inserirChamado(tx, c, cat, {
+        empresaId: c.usuario.empresaClienteId, assunto: d.assunto, descricao: d.descricao, origem: "email",
+        emailOrigem: d.de, emailMessageId: d.messageId, evento: { motivo: `Criado por e-mail enviado para ${d.endereco}` },
+    });
+}
+
 export async function criarTicket(c, corpo) {
     // Sem categoria, quem abre só escreve o assunto: o chamado nasce no nível Básico e quem cuida do cliente faz a triagem.
     const categoriaId = uuid(corpo, "categoria_id") ?? null;
     const avisos = { mascarado: false };
     const assunto = mascarar(texto(corpo, "assunto", { obrigatorio: true, min: 5, max: 150 }), avisos);
     const descricao = mascarar(texto(corpo, "descricao", { obrigatorio: true, min: 10, max: 20000 }), avisos);
-    // As telas não têm prioridade de chamado. O campo fica para integrações; o cliente nunca escolhe.
-    const prioridadePedida = umDe(corpo, "prioridade", PRIORIDADES) ?? "normal";
+    // Ninguém escolhe a prioridade nas telas: ela vem da categoria. O campo fica para integrações; o do cliente é ignorado.
+    const prioridadePedida = umDe(corpo, "prioridade", PRIORIDADES);
     const expectativa = corpo.expectativa_cliente_em || corpo.expectativa_cliente_em === 0 ? corpo.expectativa_cliente_em : null;
 
     const extrasBrutos = corpo.campos_extras ?? {};
@@ -176,8 +234,8 @@ export async function criarTicket(c, corpo) {
         empresaId = uuid(corpo, "empresa_cliente_id", true);
     }
 
+    await helumAntesDeAbrir(c.contaId, empresaId, categoriaId);
     return await comConta(c.contaId, async (tx) => {
-        const prioridade = ehCliente(c) ? "normal" : prioridadePedida;
         if (expectativa !== null) {
             const [conta] = await tx `select fuso_padrao from tickets.contas where id = ${c.contaId}`;
             const motivo = motivoDataEsperada(expectativa, hojeNoFuso(conta.fuso_padrao));
@@ -210,29 +268,9 @@ export async function criarTicket(c, corpo) {
                 throw invalido("empresa_cliente_id", "Empresa cliente não encontrada.");
         }
 
-        const [novo] = await tx `
-      insert into tickets.tickets ${tx({
-            conta_id: c.contaId,
-            empresa_cliente_id: empresaId,
-            aberto_por_id: autorId(c),
-            assunto,
-            descricao,
-            categoria_id: cat.id,
-            nivel: cat.nivel_padrao,
-            fila_id: cat.fila_padrao_id,
-            prioridade,
-            campos_extras: tx.json(extras),
-            expectativa_cliente_em: expectativa,
-            origem: c.sistema ? "api" : "tela",
-        })}
-      returning *`;
-
-        await tx `select tickets.sla_iniciar(${novo.id})`;
-        await evento(tx, c, novo, "criado", null, "novo", { origem: novo.origem });
-        // Distribuição automática (se a conta ligou); sem responsável, a fila toda é avisada.
-        if (!(await distribuirTicket(tx, novo, "abertura")))
-            await notificarFila(tx, novo, novo.fila_id, "chamado_aberto", autorId(c));
-        await notificarCliente(tx, novo, "chamado_aberto");
+        const novo = await inserirChamado(tx, c, cat, {
+            empresaId, assunto, descricao, extras, expectativa, origem: c.sistema ? "api" : "tela", prioridade: ehCliente(c) ? undefined : prioridadePedida,
+        });
 
         const t = await recarregar(tx, novo.id);
         return {
@@ -262,6 +300,7 @@ export async function listarTickets(c, url) {
     const status = p.status ? umDe(p, "status", STATUS) : undefined;
     const nivel = p.nivel ? umDe(p, "nivel", NIVEIS) : undefined;
     const prioridade = p.prioridade ? umDe(p, "prioridade", PRIORIDADES) : undefined;
+    const origem = p.origem ? umDe(p, "origem", ORIGENS) : undefined;
     const sla = p.sla ? umDe(p, "sla", ["no_prazo", "alerta", "vencido"]) : undefined;
     const situacao = p.situacao ? umDe(p, "situacao", ["abertos", "fechados"]) : undefined;
     const atribuicao = p.atribuicao ? umDe(p, "atribuicao", ["sem_responsavel", "com_responsavel"]) : undefined;
@@ -312,7 +351,8 @@ export async function listarTickets(c, url) {
         const linhas = await tx `
       select t.*, f.nome as fila_nome, cat.nome as categoria_nome, e.nome as empresa_nome,
              r.nome as responsavel_nome, ab.nome as aberto_por_nome,
-             e.id_externo as empresa_id_externo, ab.id_externo as aberto_por_id_externo, count(*) over () as total
+             e.id_externo as empresa_id_externo, ab.id_externo as aberto_por_id_externo,
+             e.cnpj as empresa_cnpj, e.helum_top as empresa_helum_top, count(*) over () as total
       from tickets.tickets t
       join tickets.filas f on f.id = t.fila_id
       left join tickets.categorias cat on cat.id = t.categoria_id
@@ -326,6 +366,7 @@ export async function listarTickets(c, url) {
         ${situacao === "fechados" ? tx `and t.status = 'fechado'` : tx ``}
         ${nivel ? tx `and t.nivel = ${nivel}` : tx ``}
         ${prioridade ? tx `and t.prioridade = ${prioridade}` : tx ``}
+        ${origem ? tx `and t.origem = ${origem}` : tx ``}
         ${p.fila_id ? tx `and t.fila_id = ${p.fila_id}` : tx ``}
         ${p.categoria_id ? tx `and t.categoria_id = ${p.categoria_id}` : tx ``}
         ${p.responsavel_id ? tx `and t.responsavel_id = ${p.responsavel_id}` : tx ``}
@@ -376,7 +417,10 @@ export async function detalharTicket(c, id) {
         // Nota interna nunca aparece para o cliente.
         const mensagens = await tx `
       select m.id, m.tipo, m.corpo, m.corpo_mascarado, m.autor_id, u.nome as autor_nome, u.perfil as autor_perfil, m.origem, m.criado_em
-        ${cliente ? tx `` : tx `, ${nomesDosCargos(tx, tx `m.autor_id`)} as autor_cargos`}
+        ${cliente ? tx `` : tx `, ${nomesDosCargos(tx, tx `m.autor_id`)} as autor_cargos,
+        -- Situação do e-mail que levou esta mensagem ao cliente; com vários clientes, a pior delas. Nulo = não foi por e-mail.
+        (select case when bool_or(x.status = 'falhou') then 'falhou' when bool_and(x.status = 'enviado') then 'enviado' else 'pendente' end
+         from tickets.email_envios x where x.mensagem_id = m.id having count(*) > 0) as email_status`}
       from tickets.ticket_mensagens m left join tickets.usuarios u on u.id = m.autor_id
       where m.ticket_id = ${id} ${cliente ? tx `and m.tipo <> 'nota_interna'` : tx ``}
       order by m.criado_em, m.id`;
@@ -417,6 +461,13 @@ export async function detalharTicket(c, id) {
                 resposta.responsavel.cargos = r.cargos;
             }
             resposta.pode_responder = respondeChamados(c);
+            // Para onde vai a próxima resposta pública: a tela avisa antes de enviar. Vazio = a conta desligou este e-mail.
+            resposta.emails_da_resposta = t.origem === "email" || pol["email.notificar_resposta"] !== false ? (await tx`
+        select u.email from tickets.usuarios u
+        where u.perfil = 'cliente' and u.ativo and (u.id = ${t.aberto_por_id}
+          or (u.empresa_cliente_id = ${t.empresa_cliente_id} and exists (
+            select 1 from tickets.usuarios ab where ab.id = ${t.aberto_por_id} and ab.perfil <> 'cliente')))
+        order by u.nome`).map((u) => u.email) : [];
             // Quem administra e quem responde chamados passam o chamado para alguém que também responde.
             resposta.pode_designar = ABERTOS.includes(t.status) && (!ehAtendente(c) || respondeChamados(c));
             resposta.designaveis = resposta.pode_designar ? await quemRespondeChamados(tx, t.empresa_cliente_id) : [];

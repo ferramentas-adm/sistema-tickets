@@ -78,6 +78,7 @@ export function paginacao(url) {
 
 export const NIVEIS = ["N1", "N2", "N3"];
 export const STATUS = ["novo", "em_atendimento", "aguardando_cliente", "resolvido", "fechado"];
-export const PRIORIDADES = ["baixa", "normal", "alta", "urgente"];
+export const PRIORIDADES = ["baixa", "normal", "alta", "urgente", "critica"];
+export const ORIGENS = ["tela", "api", "email", "chat"];
 export const PERFIS = ["cliente", "atendente", "gestor"];
 

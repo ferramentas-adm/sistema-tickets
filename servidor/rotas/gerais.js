@@ -55,6 +55,7 @@ export async function listarCategorias(c, url) {
     return await comConta(c.contaId, async (tx) => {
         const dados = await tx `
       select id, nome, descricao, nivel_padrao, fila_padrao_id, campos_extras_schema, artigos_sugeridos, ordem, ativa
+        ${ehCliente(c) ? tx`` : tx`, prioridade_padrao, prioridade_cliente_top`}
       from tickets.categorias ${todas ? tx `` : tx `where ativa`}
       order by ordem, nome`;
         const [cfg] = await tx `select mensagem_deflexao from tickets.configuracoes_conta`;

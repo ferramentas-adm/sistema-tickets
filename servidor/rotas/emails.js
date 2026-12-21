@@ -8,22 +8,12 @@
 //   "desligado" → padrão: não envia; os e-mails ficam na fila até um provedor ser configurado.
 import { ErroApi } from "../../compartilhado/http.js";
 import { semConta } from "../db.js";
+import { segredoDoCronConfere } from "../cron.js";
 import { entradaDeEmail, tokenDoServidor } from "../emailEntrada.js";
-
-function igualSeguro(a, b) {
-    const x = new TextEncoder().encode(a);
-    const y = new TextEncoder().encode(b);
-    if (x.length !== y.length)
-        return false;
-    let diferenca = 0;
-    for (let i = 0; i < x.length; i++)
-        diferenca |= x[i] ^ y[i];
-    return diferenca === 0;
-}
 
 /**
  * Cabeçalhos da conversa e endereço de resposta. Todos os e-mails do mesmo chamado para a mesma pessoa apontam
- * para o primeiro (References), e só o cliente tem endereço de resposta, quando a entrada de e-mail está ligada.
+ * para o primeiro (References); no chamado aberto por e-mail, também para o e-mail do cliente que o abriu. Só o cliente tem endereço de resposta, quando a entrada de e-mail está ligada.
  */
 export function cabecalhosDoEmail(e, remetente) {
     const entrada = entradaDeEmail();
@@ -32,8 +22,11 @@ export function cabecalhosDoEmail(e, remetente) {
     const headers = { "Auto-Submitted": "auto-generated" };
     if (e.id)
         headers["Message-ID"] = `<${e.id}@${dominio}>`;
-    if (e.conversa_id && e.conversa_id !== e.id)
-        headers["In-Reply-To"] = headers.References = `<${e.conversa_id}@${dominio}>`;
+    const anteriores = [e.em_resposta_a, e.conversa_id && e.conversa_id !== e.id && `<${e.conversa_id}@${dominio}>`].filter(Boolean);
+    if (anteriores.length) {
+        headers["In-Reply-To"] = anteriores.at(-1);
+        headers.References = anteriores.join(" ");
+    }
     const token = entrada && e.para_cliente && e.ticket_id ? tokenDoServidor(e.conta_id, e.ticket_id) : null;
     return { headers, token, responderPara: token ? `chamado+${token}@${dominio}` : null };
 }
@@ -92,11 +85,8 @@ export async function enviarAgora(e) {
 }
 
 export async function processarEmails(req) {
-    const segredo = process.env.TICKETS_CRON_SEGREDO;
-    const recebido = req.headers.get("x-tickets-cron") ?? "";
-    if (!segredo || segredo.length < 32 || !igualSeguro(recebido, segredo)) {
+    if (!segredoDoCronConfere(req))
         throw new ErroApi(401, "nao_autenticado", "Rota interna.");
-    }
     return processarFilaEmails();
 }
 
@@ -107,7 +97,7 @@ export async function processarFilaEmails() {
         return { enviados: 0, falhas: 0, provedor };
 
     const emails = await semConta((tx) => tx `
-    select id, conta_id, ticket_id, conversa_id, para_cliente, para, remetente_nome, assunto, corpo from tickets.reservar_emails(50)`);
+    select id, conta_id, ticket_id, conversa_id, para_cliente, para, remetente_nome, assunto, corpo, em_resposta_a from tickets.reservar_emails(50)`);
 
     let enviados = 0;
     let falhas = 0;

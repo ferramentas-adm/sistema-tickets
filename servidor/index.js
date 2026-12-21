@@ -29,6 +29,7 @@ import * as plataforma from "./rotas/plataforma.js";
 import { saude } from "./rotas/saude.js";
 import * as tickets from "./rotas/tickets.js";
 import { lerJson, UUID } from "./util.js";
+import { sincronizarInterno as sincronizarHelum } from "./helum.js";
 
 const rotas = [];
 function rota(metodo, caminho, fn, publica = false) {
@@ -57,6 +58,8 @@ rota("POST", "/webhooks/email", ({ req }) => emailEntrada.receberEmail(req), tru
 // painel ou da equipe, conferida dentro da rota) e a rotina de preenchimento.
 rota("POST", "/cnpj/consultar", async ({ req }) => cnpj.consultarFicha(await lerJson(req), req), true);
 rota("POST", "/interno/cnpj/revalidar", ({ req }) => cnpj.revalidarInterno(req), true);
+// Cliente top no Helum (servidor/helum.js): rotina chamada pelo pg_cron com o segredo do cron.
+rota("POST", "/interno/helum/sincronizar", ({ req }) => sincronizarHelum(req), true);
 // Painel da plataforma (rotas/plataforma.js): sessão do gestor do produto, sem conta, conferida dentro de cada rota.
 rota("GET", "/plataforma/sessao", ({ req }) => plataforma.sessao(req), true);
 rota("POST", "/plataforma/renovar", ({ req }) => plataforma.renovar(req), true);

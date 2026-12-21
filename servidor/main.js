@@ -17,6 +17,7 @@ const { default: express } = await import("express");
 const { criarApp } = await import("./index.js");
 const { processarFilaEmails } = await import("./rotas/emails.js");
 const { preencherPendentes } = await import("./rotas/cnpj.js");
+const { sincronizarHelum } = await import("./helum.js");
 
 const app = criarApp();
 
@@ -50,4 +51,14 @@ if (horasCnpj > 0) {
   setTimeout(rodar, 60_000);
   setInterval(rodar, horasCnpj * 3_600_000);
   console.log(`Preenchimento de CNPJ pelo Node a cada ${horasCnpj}h.`);
+}
+
+// Cliente top no Helum pelo Node, enquanto o pg_cron não alcança este servidor (POST /interno/helum/sincronizar).
+// Ligue com HELUM_SINCRONIZAR_NODE_MINUTOS=15. Sem HELUM_API_URL, não faz nada.
+const minutosHelum = Number(process.env.HELUM_SINCRONIZAR_NODE_MINUTOS || 0);
+if (minutosHelum > 0) {
+  setInterval(() => {
+    sincronizarHelum().catch((e) => console.error("erro_helum", e instanceof Error ? e.message : String(e)));
+  }, minutosHelum * 60_000);
+  console.log(`Cliente top no Helum pelo Node a cada ${minutosHelum} min.`);
 }
