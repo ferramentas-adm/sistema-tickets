@@ -1,36 +1,37 @@
 // E-mails de convite: assunto, texto puro e HTML. Funções puras, sem banco (tests/unit/email-convite.test.js).
+// As peças do visual daqui também montam os avisos de chamado e de contato (compartilhado/emailAviso.js).
 // Visual: design system do ClivDesk, linha GS do Grupo Silva (docs/designs/clivdesk-design-system.md).
 // HTML de e-mail: tabelas, estilo na própria tag e nenhuma imagem, para abrir igual no Gmail, no Outlook e no celular.
 // O <style> do topo só melhora (fonte e telas estreitas); sem ele o e-mail continua inteiro.
 
-const COR = { lime: "#D2D93D", preto: "#0D0D0D", branco: "#FFFFFF", tinta: "#0A1008", suave: "#666960", claro: "#FAFAFA", neutro: "#A1A69F", linha: "#E3E6DF", fundo: "#EEF1EA", verde: "#075101", pontilhado: "#4A4D45" };
-const TITULO = "font-family:Manrope,'Segoe UI',Arial,sans-serif;font-weight:800;";
-const TEXTO = "font-family:'Open Sans','Segoe UI',Arial,sans-serif;";
+export const COR = { lime: "#D2D93D", preto: "#0D0D0D", branco: "#FFFFFF", tinta: "#0A1008", suave: "#666960", claro: "#FAFAFA", neutro: "#A1A69F", linha: "#E3E6DF", fundo: "#EEF1EA", verde: "#075101", pontilhado: "#4A4D45" };
+export const TITULO = "font-family:Manrope,'Segoe UI',Arial,sans-serif;font-weight:800;";
+export const TEXTO = "font-family:'Open Sans','Segoe UI',Arial,sans-serif;";
 
-const escapar = (t) => String(t).replace(/[&<>"']/g, (x) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[x]);
+export const escapar = (t) => String(t).replace(/[&<>"']/g, (x) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[x]);
 const umaLinha = (t) => String(t).replace(/\s+/g, " ").trim();
 const primeiroNome = (nome) => umaLinha(nome ?? "").split(" ")[0];
 const lista = (itens) => itens.length < 2 ? itens.join("") : `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}`;
 const diaPorExtenso = (data) => new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: "America/Sao_Paulo" }).format(new Date(data));
 
-const tabela = (conteudo, extra = "") => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${extra}>${conteudo}</table>`;
+export const tabela = (conteudo, extra = "") => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${extra}>${conteudo}</table>`;
 
 /** "Cliv" + "Desk" com marca-texto, como o componente Logo das telas. */
-function logo(corCliv, fundoDesk, corDesk) {
+export function logo(corCliv, fundoDesk, corDesk) {
     return `<span style="${TITULO}font-size:24px;line-height:32px;letter-spacing:-0.02em;color:${corCliv};">Cliv<span style="background-color:${fundoDesk};color:${corDesk};border-radius:4px;padding:1px 5px;">Desk</span></span>`;
 }
 
-function botao(rotulo, link, fundo, cor) {
+export function botao(rotulo, link, fundo, cor) {
     return `<table role="presentation" class="botao" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="${fundo}" style="border-radius:4px;background-color:${fundo};">`
         + `<a href="${escapar(link)}" style="${TITULO}display:block;padding:16px 32px;font-size:17px;line-height:24px;color:${cor};text-decoration:none;border-radius:4px;">${rotulo}</a></td></tr></table>`;
 }
 
-function linkPorExtenso(link) {
+export function linkPorExtenso(link) {
     return `<p style="${TEXTO}margin:0;font-size:13px;line-height:20px;color:${COR.suave};">Se o botão não abrir, copie este endereço no navegador:<br>`
         + `<a href="${escapar(link)}" style="color:${COR.verde};word-break:break-all;">${escapar(link)}</a></p>`;
 }
 
-function documento({ titulo, previa, conteudo, rodape = "Se você não esperava este convite, ignore esta mensagem." }) {
+export function documento({ titulo, previa, conteudo, rodape = "Se você não esperava este convite, ignore esta mensagem." }) {
     return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>

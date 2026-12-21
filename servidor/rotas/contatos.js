@@ -4,6 +4,7 @@
 // pessoa. O banco entrega o contato na PM (tickets.entregar_contatos) e confere as regras de novo nos gatilhos.
 // A demonstração tem as mesmas rotas em memória (web/src/demo/rotasContatos.js): ao mudar uma, confira a outra.
 // Na API as mensagens se chamam "tramites"; nas telas, "mensagens".
+import { avisoDeContato } from "../../compartilhado/emailAviso.js";
 import { podeGerirClientes } from "../../compartilhado/acesso.js";
 import { extensaoDe, MAX_ANEXOS_CONTATO, recusaDoAnexo, TIPO_MIME_CONTATO } from "../../compartilhado/anexosContato.js";
 import { conteudoConfere } from "../../compartilhado/arquivos.js";
@@ -427,6 +428,7 @@ async function avisarPorEmail(c, { contatoId, tramiteId, corpo }) {
             return;
         const enviado = await enviarAgora({
             para: d.email, remetente_nome: d.conta, assunto: `${d.conta}: ${d.assunto}`,
+            html: avisoDeContato({ nome: d.nome, conta: d.conta, quem: c.usuario?.nome ?? d.conta, assunto: d.assunto, numero: d.numero, mensagem: corpo, link: `${urlTelas()}/entrar` }),
             corpo: [`Olá, ${d.nome}!`, "", `${c.usuario?.nome ?? d.conta} escreveu para você sobre "${d.assunto}":`, "", corpo || "(mensagem com arquivo)", "",
                 `Para responder, entre em ${urlTelas()}/entrar e abra Contatos (contato #${d.numero}).`].join("\n"),
         });
