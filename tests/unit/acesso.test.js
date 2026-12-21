@@ -143,6 +143,8 @@ test("motivoErroAuth reconhece os formatos do Supabase Auth", () => {
     assert.equal(motivoErroAuth(400, { error_code: "email_not_confirmed" }), "email_nao_confirmado");
     assert.equal(motivoErroAuth(400, { error_description: "Email not confirmed" }), "email_nao_confirmado");
     assert.equal(motivoErroAuth(422, { code: "weak_password", msg: "Password should be at least 6 characters" }), "senha_fraca");
+    assert.equal(motivoErroAuth(422, { error_code: "same_password", msg: "New password should be different from the old password." }), "senha_igual");
+    assert.equal(motivoErroAuth(422, { msg: "New password should be different from the old password." }), "senha_igual");
     assert.equal(motivoErroAuth(422, { error_code: "email_exists" }), "identidade_existente");
     assert.equal(motivoErroAuth(422, { msg: "A user with this email address has already been registered" }), "identidade_existente");
     assert.equal(motivoErroAuth(429, { error_code: "over_email_send_rate_limit" }), "limite");

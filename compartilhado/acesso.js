@@ -248,6 +248,9 @@ export function motivoErroAuth(status, corpo) {
         return "email_nao_confirmado";
     if (codigo === "invalid_credentials" || texto.includes("invalid login credentials"))
         return "credenciais_invalidas";
+    // Antes da senha fraca: a frase "New password should be different..." também tem "password should".
+    if (codigo === "same_password" || texto.includes("should be different from the old password"))
+        return "senha_igual";
     if (codigo === "weak_password" || texto.includes("password should"))
         return "senha_fraca";
     if (codigo === "user_already_exists" || codigo === "email_exists" || texto.includes("already been registered") || texto.includes("already registered"))

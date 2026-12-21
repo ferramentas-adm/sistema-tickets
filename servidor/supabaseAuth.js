@@ -57,6 +57,8 @@ function erroDoAuth(status, dados) {
             return new ErroApi(401, "credenciais_invalidas", "E-mail ou senha incorretos.");
         case "email_nao_confirmado":
             return new ErroApi(403, "email_nao_confirmado", "Confirme o seu e-mail antes de entrar. Procure a mensagem que enviamos (veja também o spam).");
+        case "senha_igual":
+            return new ErroApi(400, "validacao", "Esta já é a sua senha atual. Entre com ela ou escolha outra.", "senha");
         case "senha_fraca":
             return new ErroApi(400, "validacao", "Senha fraca. Use pelo menos 8 caracteres, com letras e números.", "senha");
         case "identidade_existente":

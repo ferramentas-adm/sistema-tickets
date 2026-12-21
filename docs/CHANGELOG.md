@@ -2,6 +2,8 @@
 
 ## [Não publicado]
 
+- Correção (21/12/2026): em "Criar uma senha nova", digitar a senha que já era a atual mostrava "Senha fraca". Agora diz "Esta já é a sua senha atual. Entre com ela ou escolha outra." (`motivoErroAuth` em `compartilhado/acesso.js`). A regra de senha não mudou, e não há código de erro novo.
+
 - E-mails no layout do ClivDesk e envio pelo Resend (21/12/2026, a pedido do usuário). Sem mudança na API nem no banco.
   - Os avisos de chamado (cliente e equipe), o de chamado já encerrado, o de e-mail não cadastrado e o de mensagem em contato saem em HTML, no visual dos convites, com o texto puro junto (`compartilhado/emailAviso.js`, `servidor/rotas/emails.js`, `servidor/rotas/contatos.js`). O HTML é montado na hora do envio, a partir do texto da fila.
   - Endereço de teste (`exemplo.com`, `example.*`, `.invalid`, `.test`) não sai pelo Resend (`emailDeTeste`): na fila, vira `falhou` depois das tentativas.
