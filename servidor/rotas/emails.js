@@ -6,6 +6,7 @@
 //   "resend"    → API do Resend (EMAIL_API_KEY, EMAIL_REMETENTE). Sugestão do escopo.
 //   "mailpit"   → servidor de teste local do Supabase (http://127.0.0.1:44324 para ver os e-mails).
 //   "desligado" → padrão: não envia; os e-mails ficam na fila até um provedor ser configurado.
+import { emailDeTeste } from "../../compartilhado/email.js";
 import { ErroApi } from "../../compartilhado/http.js";
 import { semConta } from "../db.js";
 import { segredoDoCronConfere } from "../cron.js";
@@ -32,6 +33,8 @@ export function cabecalhosDoEmail(e, remetente) {
 }
 
 async function enviar(provedor, e) {
+    if (provedor === "resend" && emailDeTeste(e.para))
+        throw new Error("endereço de teste: não enviado");
     const remetente = process.env.EMAIL_REMETENTE || "suporte@exemplo.com";
     const { headers, token, responderPara } = cabecalhosDoEmail(e, remetente);
     if (token)

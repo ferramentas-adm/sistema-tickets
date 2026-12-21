@@ -1,7 +1,7 @@
 // Validação de e-mail (usada na sincronização, no SSO e no cadastro da equipe). Rodar: npm run test:unit
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validarEmail } from "../../compartilhado/email.js";
+import { emailDeTeste, validarEmail } from "../../compartilhado/email.js";
 
 test("e-mail válido volta normalizado: sem espaços nas pontas e em minúsculas", () => {
     assert.deepEqual(validarEmail("  Ana.Souza@Exemplo.COM.br "), { ok: true, email: "ana.souza@exemplo.com.br" });
@@ -42,3 +42,9 @@ test("recusa caracteres de controle e de cabeçalho de e-mail na parte local", (
     }
 });
 
+test("emailDeTeste: domínio inventado não sai pelo provedor real; domínio parecido sai", () => {
+    for (const e of ["a@exemplo.com", "a@EXEMPLO.com.br", "a@sub.exemplo.com", "a@example.org", "a@clivdesk.example", "a@teste.invalid", "a@x.test"])
+        assert.equal(emailDeTeste(e), true, e);
+    for (const e of ["a@ogruposilva.com.br", "a@meuexemplo.com", "a@exemplo.com.vc", "a@latest.com", "a@gmail.com"])
+        assert.equal(emailDeTeste(e), false, e);
+});

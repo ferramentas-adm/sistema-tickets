@@ -28,3 +28,10 @@ export function validarEmail(entrada) {
     return { ok: true, email };
 }
 
+// exemplo.com é o domínio dos dados de teste daqui, mas existe e é de outra pessoa; os outros são reservados para exemplos.
+const DOMINIOS_DE_TESTE = /(^|\.)(exemplo\.com|exemplo\.com\.br|example\.(com|net|org)|example|test|invalid|localhost)$/i;
+
+/** E-mail inventado (dados de teste): nunca sai pelo provedor real, para não incomodar ninguém nem gerar devolução. */
+export function emailDeTeste(email) {
+    return DOMINIOS_DE_TESTE.test(String(email ?? "").trim().split("@").pop());
+}
