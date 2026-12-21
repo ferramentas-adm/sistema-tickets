@@ -394,6 +394,8 @@ function saida(t) {
         aberto_por: t.aberto_por_id ? { id: t.aberto_por_id, nome: nome(t.aberto_por_id), id_externo: estado.usuarios.find((x) => x.id === t.aberto_por_id)?.id_externo ?? null } : null,
         responsavel: t.responsavel_id ? { id: t.responsavel_id, nome: nome(t.responsavel_id) } : null,
         campos_extras: t.campos_extras, origem: t.origem,
+        // A demonstração não recebe e-mail nem fala com o Helum (decisão 0028).
+        email_origem: null, cliente_top: false,
         sla: { vence_em: t.sla_vence_em, pausado: t.sla_pausado_em !== null, alerta: t.sla_alerta_enviado, vencido: t.sla_vencido },
         primeira_resposta_em: t.primeira_resposta_em, resolvido_em: t.resolvido_em, fechado_em: t.fechado_em,
         motivo_fechamento: t.motivo_fechamento, reaberto_qtd: t.reaberto_qtd, criado_em: t.criado_em, atualizado_em: t.atualizado_em,
@@ -458,7 +460,7 @@ function listar(u, q) {
         lista = lista.filter((t) => !t.responsavel_id);
     if (p.atribuicao === "com_responsavel")
         lista = lista.filter((t) => !!t.responsavel_id);
-    for (const campo of ["status", "nivel", "prioridade", "fila_id", "responsavel_id", "empresa_cliente_id", "categoria_id"]) {
+    for (const campo of ["status", "nivel", "prioridade", "origem", "fila_id", "responsavel_id", "empresa_cliente_id", "categoria_id"]) {
         if (p[campo])
             lista = lista.filter((t) => String(t[campo]) === p[campo]);
     }
@@ -475,7 +477,7 @@ function listar(u, q) {
     const ordem = p.ordenar ?? "sla_vence_em";
     const desc = ordem.startsWith("-");
     const campo = (desc ? ordem.slice(1) : ordem);
-    const peso = { baixa: 0, normal: 1, alta: 2, urgente: 3 };
+    const peso = { baixa: 0, normal: 1, alta: 2, urgente: 3, critica: 4 };
     // Mesmas colunas de GET /tickets na API.
     const ORDENAVEIS = {
         sla_vence_em: (t) => t.sla_vence_em, criado_em: (t) => t.criado_em, atualizado_em: (t) => t.atualizado_em, numero: (t) => t.numero,

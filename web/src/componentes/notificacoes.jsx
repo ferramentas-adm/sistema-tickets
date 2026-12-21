@@ -35,6 +35,11 @@ const TEXTO = {
     cliente_cnpj_repetido: (n) => `Alguém tentou entrar com o CNPJ de ${n.empresa_nome}, que já está cadastrada. Se for da empresa, convide por ela.`,
     // PM definida pela primeira vez (decisão 0026): o texto vem pronto da API.
     boas_vindas_pm: (n) => n.texto,
+    // Abertura por e-mail e cliente top (decisão 0028).
+    email_recusado: "E-mail do cliente recusado",
+    email_remetente_ambiguo: (n) => n.texto,
+    // A categoria define para qual prioridade o chamado sobe (nem sempre Crítica).
+    prioridade_cliente_top: "Cliente top no Helum: a prioridade do chamado subiu",
 };
 
 const INTERVALO_MS = 60_000;
