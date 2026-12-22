@@ -157,12 +157,11 @@
 .cd-codigo__nota { margin: 0; padding-top: var(--s-3); border-top: 1px solid var(--u-line); font-size: 13px; line-height: 1.5; color: var(--u-muted); }
 @media (max-width: 639px) { #perguntas { --hm: 2; } }
 
-/* ---------------- grupo de WhatsApp x ClivDesk (comparison-table) ---------------- */
+/* ---------------- contato x chamado (comparison-table) ---------------- */
 .cd-tabela { margin-top: var(--s-7); border-top: 1px solid var(--cd-border); }
 .cd-tabela__linha { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 4fr) minmax(0, 5fr); column-gap: 24px; border-bottom: 1px solid var(--cd-border); }
 .cd-tabela__linha > span { padding: 20px 0; font-size: var(--t-body); line-height: 1.5; }
 .cd-tabela__linha > [role="rowheader"] { font-weight: 600; }
-.cd-tabela__linha > :nth-child(2) { color: var(--muted); }
 /* a coluna do ClivDesk é uma faixa só, de cima a baixo */
 .cd-tabela__linha > :nth-child(3) { padding-inline: 24px; background: #eef2ea; }
 .cd-tabela__topo > span { font-family: var(--font-display); font-weight: 600; }

@@ -12,9 +12,10 @@
 //   fundos CSS: bg-dusk em #prazos, bg-band em #nota; momento letters-assemble em #nota.
 //   Cores e fontes: design system do cliente (start.mjs brand; Manrope e Open Sans).
 //
-// Texto (22/12/2026): parte do problema que deu origem ao produto, o suporte perdido no grupo de WhatsApp
-// (docs/ESCOPO_Sistema_de_Tickets.md, seção 1), e segue um chamado só, o #1042, pela página. Só entra função
-// que está nas telas hoje: chat, chatbot e rodízio saíram do texto.
+// Texto (22/12/2026): fala com o cliente do Grupo Silva. O site existe para centralizar as demandas, facilitar o
+// contato e dar agilidade ao atendimento (respostas do usuário). Não cita preço, números da empresa nem a origem do
+// produto. O acesso vem depois da assinatura do contrato. O chamado #1042 é o exemplo que percorre a página, e só
+// entra função que está nas telas hoje: chat, chatbot e rodízio ficam fora do texto.
 //
 // Três entradas: "Entrar como cliente", "Entrar como colaborador" e "Entrar como empresa". Não há cadastro público
 // (decisão 0018): o Grupo Silva cadastra a empresa e cada pessoa entra pelo convite do e-mail.
@@ -47,7 +48,7 @@ const ESTILOS = [
 ];
 const ATRIBUTOS_HTML = { "data-type": "software", "data-radius": "soft", "data-ground": "sage", "data-buttons": "solid", "data-motion": "" };
 const METAS = [["site-kind", "software"], ["page-type", "software"]];
-const TITULO = "ClivDesk: sistema de chamados para quem atende empresas";
+const TITULO = "ClivDesk: central de chamados e contatos do Grupo Silva";
 
 // Os módulos do kit rodam o init ao serem importados; numa segunda montagem da landing eles já estão
 // no cache do navegador, então o init é chamado de novo à mão.
@@ -283,12 +284,13 @@ const CANAIS = JSON.stringify({
     ],
 });
 
-const COMPARACAO = [
-    ["Quem resolve", "Quem ler a mensagem primeiro", "Uma pessoa com nome em cada chamado"],
-    ["Quando fica pronto", "Quando alguém lembrar", "24, 48 ou 72 horas úteis, conforme o nível"],
-    ["O que já foi dito", "Rolando a conversa para cima", "No histórico do chamado, com os anexos"],
-    ["O que é só da equipe", "Em outro grupo", "Na nota interna, que o cliente não vê"],
-    ["Como termina", "O assunto some", "O cliente confirma a solução e dá uma nota"],
+/** [pergunta, contato, chamado]: os dois caminhos que o cliente tem para falar com a equipe. */
+const CAMINHOS = [
+    ["Serve para", "Dúvida, pedido ou recado do dia a dia", "Problema que precisa de solução"],
+    ["Quem recebe", "A Project Manager que cuida da sua empresa", "O Encarregado do atendimento"],
+    ["Prazo", "Sem prazo fixo", "24, 48 ou 72 horas úteis, conforme o nível"],
+    ["O que você manda", "Mensagem e até 5 arquivos por vez", "Descrição, prints e vídeo do problema"],
+    ["Como termina", "A equipe encerra quando o assunto se resolve", "Você confirma a solução e dá uma nota"],
 ];
 
 const CHECK = (<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>);
@@ -319,7 +321,7 @@ function ConviteCliente() {
       <div className="cd-codigo__topo"><MailCheck size={16} strokeWidth={1.5} aria-hidden="true"/><b>Convite de cliente</b><span className="ui-win__st cd-st-dia">Enviado</span></div>
       <p className="cd-codigo__valor">Padaria Sol</p>
       <p className="cd-codigo__link"><Mail size={14} strokeWidth={1.5} aria-hidden="true"/>maria@padariasol.com.br</p>
-      <p className="cd-codigo__nota">O Operador da conta convida cada cliente por e-mail. O link vale 7 dias.</p>
+      <p className="cd-codigo__nota">Enviado depois da assinatura do contrato. O link vale 7 dias.</p>
     </div>);
 }
 
@@ -360,25 +362,25 @@ function CalendarioPrazo() {
 /** Corpo fixo da página (sem estado): memorizado, para o React não mexer no que o kit anima. */
 const Corpo = memo(function Corpo() {
     return (<>
-      <section className="section" id="grupo" aria-labelledby="grupo-h">
+      <section className="section" id="canais" aria-labelledby="canais-h">
         <div className="wrap">
           <div className="grid">
-            <h2 id="grupo-h" className="span-5">Suporte no grupo e suporte no ClivDesk</h2>
+            <h2 id="canais-h" className="span-5">Contato para dúvida, chamado para problema</h2>
             <div className="span-6 start-7 stack-4">
-              <p>O ClivDesk nasceu de um problema do próprio Grupo Silva: cada cliente tinha um grupo de WhatsApp, e o pedido de suporte ficava no meio da conversa.</p>
+              <p>São dois caminhos, no mesmo lugar. Você escolhe pelo assunto, e a mensagem chega direto em quem cuida dele.</p>
               <a className="link" href="#fila">Ver um chamado aberto</a>
             </div>
           </div>
-          <div className="cd-tabela" role="table" aria-label="Comparação entre o suporte em um grupo de WhatsApp e no ClivDesk">
+          <div className="cd-tabela" role="table" aria-label="Diferenças entre abrir um contato e abrir um chamado">
             <div className="cd-tabela__linha cd-tabela__topo" role="row">
               <span role="columnheader"><span className="sr-only">Pergunta</span></span>
-              <span role="columnheader">No grupo de WhatsApp</span>
-              <span role="columnheader">No ClivDesk</span>
+              <span role="columnheader">Contato</span>
+              <span role="columnheader">Chamado</span>
             </div>
-            {COMPARACAO.map(([pergunta, grupo, clivdesk]) => (<div key={pergunta} className="cd-tabela__linha" role="row">
+            {CAMINHOS.map(([pergunta, contato, chamado]) => (<div key={pergunta} className="cd-tabela__linha" role="row">
                 <span role="rowheader">{pergunta}</span>
-                <span role="cell" data-coluna="No grupo">{grupo}</span>
-                <span role="cell" data-coluna="No ClivDesk">{clivdesk}</span>
+                <span role="cell" data-coluna="Contato">{contato}</span>
+                <span role="cell" data-coluna="Chamado">{chamado}</span>
               </div>))}
           </div>
         </div>
@@ -389,7 +391,7 @@ const Corpo = memo(function Corpo() {
           <div className="grid">
             <h2 id="fila-h" className="span-5">A fila mostra o chamado que vence primeiro</h2>
             <div className="span-6 start-7 stack-4">
-              <p>O #1042 é da Bruna: a nota fiscal parou na assinatura. A equipe lê o caso, combina na nota interna e responde ali mesmo.</p>
+              <p>O #1042 é da Bruna: a nota fiscal parou na assinatura. A equipe lê o caso, responde ali mesmo e vê quanto tempo falta.</p>
               <a className="link" href="#prazos">Ver como o prazo conta</a>
             </div>
           </div>
@@ -426,12 +428,12 @@ const Corpo = memo(function Corpo() {
         <div className="wrap">
           <div className="group">
             <div className="section-head">
-              <h2 id="recursos-h">Recursos para a equipe que atende. <span className="muted">Responsáveis, avisos, notas e anexos.</span></h2>
+              <h2 id="recursos-h">Recursos para responder mais rápido. <span className="muted">Responsáveis, avisos, notas e anexos.</span></h2>
             </div>
             <div className="grid">
               <article className="card card--row card--open m-nolift span-6">
-                <h3>Separa a dúvida do problema</h3>
-                <p>A dúvida vai para a Project Manager do cliente. O problema vira chamado, com o Encarregado.</p>
+                <h3>Entrega na pessoa certa</h3>
+                <p>A dúvida vai para a Project Manager da sua empresa. O problema vira chamado, com o Encarregado.</p>
                 <div className="panel" data-fx="silk-folds" data-fx-seed="11" data-fx-params='{"speed":0,"drift":0}' data-fx-palette={PALETA_SAGE}>
                   <div className="dg" data-diagram={CANAIS}/>
                 </div>
@@ -458,7 +460,7 @@ const Corpo = memo(function Corpo() {
           <div className="grid">
             <article className="card card--row card--open m-nolift span-6">
               <h3>Pede a nota quando o chamado termina</h3>
-              <p>O cliente avalia o atendimento e responde ao NPS. O resultado sai nos relatórios, por atendente.</p>
+              <p>Você avalia o atendimento de 1 a 5. A nota aparece nos relatórios da equipe, por atendente.</p>
               <div className="panel" data-fx="silk-folds" data-fx-seed="37" data-fx-params='{"speed":0,"drift":0}' data-fx-palette={PALETA_SAGE}>
                 <div className="stage stage--fade-b">
                   <div className="at-corner" style={{ "--ax": "32px", "--ay": "40px" }}>
@@ -489,7 +491,7 @@ const Corpo = memo(function Corpo() {
             </article>
             <article className="card card--row card--open m-nolift span-6">
               <h3>Junta o print e o vídeo ao chamado</h3>
-              <p>O cliente manda a tela do erro junto com o pedido. O link para baixar cada arquivo vale 5 minutos.</p>
+              <p>Você manda a tela do erro junto com o pedido. O link para baixar cada arquivo vale 5 minutos.</p>
               <div className="panel" data-fx="silk-folds" data-fx-seed="41" data-fx-params='{"speed":0,"drift":0}' data-fx-palette={PALETA_SAGE}>
                 <div className="stage stage--fade-br">
                   <div className="at-corner wide" style={{ "--w": "680px", "--ax": "32px", "--ay": "40px" }}>
@@ -515,7 +517,7 @@ const Corpo = memo(function Corpo() {
       <section className="section bg-band" id="nota" data-moment="letters-assemble" aria-labelledby="nota-h">
         <div className="wrap">
           <h2 className="mo-la__type" id="nota-h">Nota interna fica na equipe</h2>
-          <p className="mo-la__sub">O cliente acompanha a conversa e o status. O que a equipe combina na nota interna não chega até ele, nem pela API.</p>
+          <p className="mo-la__sub">Você acompanha a conversa e o status do chamado. O que a equipe combina entre si fica na nota interna, que o cliente não vê.</p>
         </div>
       </section>
 
@@ -523,15 +525,15 @@ const Corpo = memo(function Corpo() {
         <div className="wrap">
           <div className="grid grid--top">
             <div className="span-5 stack-4">
-              <h2 id="limites-h">O que o ClivDesk não faz</h2>
-              <p>Quatro limites para conferir antes de começar.</p>
+              <h2 id="limites-h">Regras do atendimento, direto ao ponto</h2>
+              <p>Quatro combinados para conhecer antes de abrir um chamado.</p>
               <ChamadoFechado/>
             </div>
             <div className="faq span-6 start-7">
-              <div className="faq__item"><h3>Ler o seu WhatsApp</h3><p>O cliente abre o chamado pela tela. Os avisos chegam por e-mail, e a resposta que ele manda por lá entra no chamado.</p></div>
-              <div className="faq__item"><h3>Reabrir chamado</h3><p>Se o problema voltar, o cliente abre um novo contato. O chamado antigo continua no histórico.</p></div>
-              <div className="faq__item"><h3>Deixar o cliente marcar “urgente”</h3><p>A prioridade vem da categoria do chamado, e quem define a categoria é a sua empresa.</p></div>
-              <div className="faq__item"><h3>Aceitar cadastro aberto</h3><p>Cada pessoa entra por um convite de e-mail, que vale 7 dias.</p></div>
+              <div className="faq__item"><h3>Chamado encerrado não reabre</h3><p>Se o problema voltar, abra um novo contato. O chamado antigo continua no seu histórico.</p></div>
+              <div className="faq__item"><h3>A prioridade vem da categoria</h3><p>Você escolhe o assunto, e o sistema define a ordem. Ninguém passa na frente por escrever “urgente”.</p></div>
+              <div className="faq__item"><h3>O relógio para quando a resposta é sua</h3><p>Se a equipe precisa de uma informação, o prazo fica pausado até você responder.</p></div>
+              <div className="faq__item"><h3>O acesso vem depois do contrato</h3><p>Não há cadastro aberto. Cada pessoa da sua empresa entra com o próprio convite.</p></div>
             </div>
           </div>
         </div>
@@ -542,16 +544,16 @@ const Corpo = memo(function Corpo() {
           <div className="grid grid--top">
             <div className="span-5 stack-4">
               <h2 id="perguntas-h">Perguntas frequentes</h2>
-              <p>Acesso, privacidade, equipe e preço.</p>
+              <p>Acesso, privacidade e equipe.</p>
               <ConviteCliente/>
             </div>
             <div className="faq span-6 start-7">
-              <div className="faq__item"><h3>Como o meu cliente entra?</h3><p>Pelo convite que você manda por e-mail. No link, ele cria a senha, e na primeira vez informa o CNPJ da empresa.</p></div>
-              <div className="faq__item"><h3>Um cliente vê o chamado do colega?</h3><p>Não. Cada pessoa vê os chamados que abriu. Os que a sua equipe abre em nome da empresa aparecem para todos os clientes dela.</p></div>
-              <div className="faq__item"><h3>E quando alguém sai da minha equipe?</h3><p>Os chamados abertos dessa pessoa são distribuídos de novo, e os contatos voltam para a Project Manager de cada cliente.</p></div>
-              <div className="faq__item"><h3>Posso mudar os prazos?</h3><p>Sim. Prazos, horário de atendimento, feriados, categorias e filas são de cada empresa.</p></div>
-              <div className="faq__item"><h3>Dá para ligar a outro sistema?</h3><p>Sim, por uma API. O envio automático de avisos para outros sistemas ainda não existe.</p></div>
-              <div className="faq__item"><h3>Quanto custa?</h3><p>Preço sob consulta. O Grupo Silva é a primeira empresa a usar o ClivDesk.</p></div>
+              <div className="faq__item"><h3>Quando recebo o acesso?</h3><p>Depois da assinatura do contrato. O time do Grupo Silva manda o convite, e no link você cria a sua senha.</p></div>
+              <div className="faq__item"><h3>O convite venceu. E agora?</h3><p>Ele vale 7 dias. Passou disso, peça um novo para quem enviou.</p></div>
+              <div className="faq__item"><h3>Meu colega vê o meu chamado?</h3><p>Não. Cada pessoa vê os chamados que abriu. Os que a equipe abre em nome da sua empresa aparecem para todos dela.</p></div>
+              <div className="faq__item"><h3>E se quem me atende sair da equipe?</h3><p>O chamado passa para outra pessoa, com todo o histórico. O contato volta para a Project Manager da sua empresa.</p></div>
+              <div className="faq__item"><h3>Posso responder pelo e-mail?</h3><p>Sim. A resposta que você manda ao aviso do chamado entra na conversa dele.</p></div>
+              <div className="faq__item"><h3>Preciso instalar algum programa?</h3><p>Não. O ClivDesk abre no navegador, no computador e no celular.</p></div>
             </div>
           </div>
         </div>
@@ -576,7 +578,7 @@ export function Landing({ ir, aviso, aoVoltar, rodape }) {
           <nav className="nav__links" aria-label="Principal">
             {aoVoltar && <div className="nav__item"><button type="button" className="nav__link" onClick={aoVoltar}>Voltar ao sistema</button></div>}
             <div className="nav__item">
-              <a className="nav__link" href="#grupo">Recursos <svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></a>
+              <a className="nav__link" href="#canais">Recursos <svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></a>
               <div className="nav__menu">
                 <div className="wrap grid">
                   <div className="menu-col span-3">
@@ -587,14 +589,14 @@ export function Landing({ ir, aviso, aoVoltar, rodape }) {
                   </div>
                   <div className="menu-col span-3">
                     <p className="t-label">Equipe</p>
-                    <a href="#recursos">Contatos e chamados<span>Quem responde cada um</span></a>
+                    <a href="#canais">Contato ou chamado<span>Quando usar cada um</span></a>
                     <a href="#recursos">Avisos de prazo<span>No sistema e por e-mail</span></a>
                     <a href="#recursos">Satisfação<span>Nota e NPS por chamado</span></a>
                   </div>
                   <div className="menu-col span-3">
                     <p className="t-label">Dúvidas</p>
-                    <a href="#perguntas">Perguntas frequentes<span>Acesso, equipe e preço</span></a>
-                    <a href="#limites">Limites<span>O que o ClivDesk não faz</span></a>
+                    <a href="#perguntas">Perguntas frequentes<span>Acesso, privacidade e equipe</span></a>
+                    <a href="#limites">Regras<span>Prioridade, pausa e acesso</span></a>
                   </div>
                 </div>
               </div>
@@ -618,14 +620,14 @@ export function Landing({ ir, aviso, aoVoltar, rodape }) {
             <div className="hero-text grid hero__grid">
               <div className="hero__text span-5">
                 {aviso && <p className="hero-notice" role="status">{aviso}</p>}
-                <h1 id="hero-h">Sistema de <mark className="cd-marca-texto">chamados</mark> para quem atende empresas</h1>
-                <p className="hero__lead">O pedido que hoje se perde no grupo de WhatsApp ganha número, responsável e um prazo de 24, 48 ou 72 horas úteis. O cliente acompanha até o fim.</p>
+                <h1 id="hero-h">Central de <mark className="cd-marca-texto">chamados</mark> e contatos num lugar só</h1>
+                <p className="hero__lead">Dúvida, pedido ou problema: você escreve aqui e a pessoa certa recebe. Cada chamado tem prazo de 24 a 72 horas úteis, e você acompanha até o fim.</p>
                 <div className="btn-row">
-                  <LinkTela ir={ir} tela={{ nome: "entrar-empresa" }} href="/entrar/empresa" className="btn btn--primary">Entrar como empresa<Seta/></LinkTela>
+                  <LinkTela ir={ir} tela={{ nome: "entrar-cliente" }} href="/entrar" className="btn btn--primary">Entrar como cliente<Seta/></LinkTela>
                   <LinkTela ir={ir} tela={{ nome: "entrar-colaborador" }} href="/entrar/colaborador" className="btn btn--secondary">Entrar como colaborador</LinkTela>
-                  <LinkTela ir={ir} tela={{ nome: "entrar-cliente" }} href="/entrar" className="btn btn--secondary">Entrar como cliente</LinkTela>
+                  <LinkTela ir={ir} tela={{ nome: "entrar-empresa" }} href="/entrar/empresa" className="btn btn--secondary">Entrar como empresa</LinkTela>
                 </div>
-                <p className="hero__proof">Acesso só por convite de e-mail.</p>
+                <p className="hero__proof">O acesso é criado depois da assinatura do contrato.</p>
               </div>
               <div className="hero__art span-6 start-7" role="img" aria-label="Fila do ClivDesk com seis chamados e o resumo do chamado 1042, resolvido dentro do prazo" data-fx="fluted-glass" data-fx-seed="31" data-fx-params='{"speed":0.03,"calm":0.5}' data-fx-palette={PALETA_SAGE}>
                 <div className="ly-piece ly-piece--main" aria-hidden="true"><JanelaFila linhas={FILA_HERO}/></div>
@@ -648,8 +650,8 @@ export function Landing({ ir, aviso, aoVoltar, rodape }) {
         <div className="wrap">
           <div className="closing__cta close--word">
             <div className="section-head--split">
-              <div><h2 id="close-h">Tire o suporte do grupo de WhatsApp</h2><p className="t-lead">O Grupo Silva cadastra a sua empresa pelo CNPJ e manda o convite ao responsável. Ele convida a equipe e os clientes.</p></div>
-              <LinkTela ir={ir} tela={{ nome: "entrar-empresa" }} href="/entrar/empresa" className="btn btn--primary">Entrar como empresa<Seta/></LinkTela>
+              <div><h2 id="close-h">Todas as demandas num lugar só</h2><p className="t-lead">O acesso é criado depois da assinatura do contrato. Se o seu convite já chegou, é só entrar.</p></div>
+              <LinkTela ir={ir} tela={{ nome: "entrar-cliente" }} href="/entrar" className="btn btn--primary">Entrar como cliente<Seta/></LinkTela>
             </div>
             <p className="close__word" aria-hidden="true">ClivDesk</p>
           </div>

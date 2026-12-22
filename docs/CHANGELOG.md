@@ -2,6 +2,12 @@
 
 ## [Não publicado]
 
+- Landing page com texto novo (22/12/2026, a pedido do usuário). Sem mudança na API nem no banco. Prévia em `docs/designs/previas/landing-nova.html`.
+  - O texto fala com o cliente do Grupo Silva: um lugar só para as demandas, contato para dúvida e chamado para problema, com prazo.
+  - O botão principal passou a ser "Entrar como cliente". As três entradas continuam.
+  - O acesso é apresentado como criado depois da assinatura do contrato. Saíram a pergunta de preço, o chat, o chatbot e o rodízio.
+  - Imagem de compartilhamento (`web/public/landing/share.jpg`), título e descrição da página atualizados.
+
 - Documentos no banco (22/12/2026). Decisão `docs/decisoes/0029-documentos-no-banco.md`. Sem código de erro novo.
   - O arquivo novo de Meus documentos fica em `tickets.documentos_arquivos`, comprimido sem perda (brotli, `servidor/compactar.js`), na mesma transação do documento. Não vai mais para o Storage.
   - Migration `20261226000100_documentos_no_banco.sql`: tabela nova e `documentos.chave_storage` opcional. **Já aplicada na homologação** (conferido em 22/12/2026 por leitura de `schema_migrations`).

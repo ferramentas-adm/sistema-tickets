@@ -40,5 +40,4 @@ As telas das etapas 6 e 7 estão em `web/` (React 19, JavaScript e Vite; arquivo
 - Botão flutuante ou item de menu no Silva Connect: a cargo da plataforma.
 - Chat sem tempo real: as telas usam polling (consulta periódica), sem Supabase Realtime (o chat saiu das telas em 18/12/2026).
 - Contatos tem back-end desde 18/12/2026. Com o chat fora das telas, a conversa com o cliente é em Contatos; o cliente do sistema real vê o menu Contatos quando o módulo `contatos` está na lista de `GET /me`.
-- A landing (`Landing.jsx`) ainda anuncia chat com chatbot, que saiu das telas.
 - Conversa esquecida na fila não é marcada como abandonada: não há job para isso (veja `docs/arquitetura.md`).
