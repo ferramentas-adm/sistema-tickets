@@ -11,8 +11,8 @@ Risque o item quando ele for resolvido.
 ### Decisões
 
 - [x] Hospedagem do servidor: Cloudflare Containers (22/12/2026). Veja "Publicar no Cloudflare".
-- [ ] Assinar o plano Workers Paid na conta do Cloudflare. O plano grátis não tem Containers.
-- [ ] Domínio público, por exemplo `clivdesk.<domínio da empresa>`.
+- [x] Plano do Cloudflare com Containers: o contêiner subiu em 22/12/2026.
+- [x] Domínio público da homologação: `https://clivdesk.silvaconnect.com`. O da produção ainda será definido.
 - [ ] Texto dos termos de uso e da política de privacidade. A tela `/termos` ainda diz "em aprovação".
 - [ ] Plano do Supabase de produção e frequência do backup do banco.
 
@@ -23,7 +23,7 @@ Risque o item quando ele for resolvido.
 - [ ] Configurar o SMTP do Supabase Auth, usado só pelo e-mail de nova senha.
 - [ ] Criar `tickets_api_url` e `tickets_cron_segredo` no Vault (veja "Rotinas automáticas"). Em 22/12/2026 não existiam.
 - [x] E-mails parados na fila conferidos em 22/12/2026: 15, todos para endereço de teste (`exemplo.com`, `clivdesk.example`), que o Resend não recebe.
-- [ ] Preencher as variáveis na hospedagem (veja "Variáveis").
+- [x] Variáveis preenchidas no Cloudflare (22/12/2026).
 - [x] Webhook `email.received` cadastrado no Resend (informado pelo usuário em 22/12/2026).
 - [ ] Conferir se a URL do webhook é a do servidor publicado (`https://<endereço>/api/v1/webhooks/email`). Endereço `trycloudflare.com` é do túnel de teste e muda a cada vez.
 - [ ] Testar de ponta a ponta com e-mail real: convite, abertura por e-mail, resposta por e-mail, nova senha e cliente top do Helum.
@@ -80,7 +80,9 @@ npx wrangler deploy --secrets-file <arquivo com os segredos, fora do Git>
 - As variáveis a preencher estão em `cloudflare/.env.example`, repetidas no `.env.example` da raiz, que o painel do Cloudflare lê. `TICKETS_URL_TELAS` é o endereço público, não o `localhost` de `servidor/.env`.
 - As rotinas rodam pelo servidor (`vars` do `wrangler.jsonc`): não crie os segredos no Vault.
 - > Atenção: o wrangler avisa que a política de agendamento `default` está em descontinuação. Ela foi mantida porque a nova não deixa escolher a região.
-- > A confirmar: o caminho Worker → contêiner só foi validado com `--dry-run`. A imagem foi testada no Docker local em 22/12/2026, com o banco da homologação.
+- **Publicação automática.** O Worker `cliv-desk` está ligado a `ferramentas-adm/sistema-tickets`: cada envio para a `main` publica. No painel, em Settings › Builds: Root directory `cloudflare`, Build command vazio, Deploy command `npx wrangler deploy`.
+- As variáveis ficam em **Runtime variables and secrets**, não nas de build. Quando uma muda, o `worker.js` reinicia o contêiner sozinho.
+- Conferido no ar em 22/12/2026: `/api/v1/saude` com `status: ok`, telas, `401` do webhook sem assinatura e a fila de e-mails andando.
 
 ## Variáveis
 
