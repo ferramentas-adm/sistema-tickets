@@ -3,9 +3,9 @@
 // Abra pelo simulador (npm run local:connect → botão "Plataforma" de um cliente).
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { API } from "./api/endereco";
 import { MenuSuporte } from "./MenuSuporte";
 
-const API = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:3000/api/v1";
 const CHAVE = "suporte-plataforma-sso";
 
 function lerToken() {

@@ -18,19 +18,28 @@ const { criarApp } = await import("./index.js");
 const { processarFilaEmails } = await import("./rotas/emails.js");
 const { preencherPendentes } = await import("./rotas/cnpj.js");
 const { sincronizarHelum } = await import("./helum.js");
+const { cabecalhosDasTelas } = await import("./cabecalhos.js");
+const { sql } = await import("./db.js");
 
 const app = criarApp();
 
 // Telas já compiladas (npm run web:build) servidas pelo mesmo servidor, se existirem.
 const telas = join(aqui, "..", "web", "dist");
 if (existsSync(telas)) {
+  app.use(cabecalhosDasTelas);
   app.use(express.static(telas));
   app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(join(telas, "index.html")));
 }
 
 const porta = Number(process.env.PORT || 3000);
-app.listen(porta, () => {
+const servidor = app.listen(porta, () => {
   console.log(`API de tickets em http://127.0.0.1:${porta}/api/v1 (saúde: /api/v1/saude)`);
+});
+
+// A hospedagem manda SIGTERM ao trocar de versão: termina os pedidos em andamento, fecha o banco e sai.
+process.once("SIGTERM", () => {
+  servidor.close(() => sql.end({ timeout: 5 }).finally(() => process.exit(0)));
+  setTimeout(() => process.exit(0), 10_000).unref();
 });
 
 // Envio de e-mails pelo Node. Útil quando o pg_cron do Supabase não alcança este servidor

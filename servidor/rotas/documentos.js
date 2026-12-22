@@ -7,16 +7,19 @@
 //   empresa cliente, item de outra empresa (ou na lixeira) devolve 404; para a equipe, vale a
 //   permissão (documentos.ver / documentos.gerenciar) ou ser o colaborador responsável da empresa.
 // - Toda escrita grava eventos em tickets.documentos_eventos na mesma transação.
-// - O arquivo é gravado no Storage antes do commit (como os anexos de chamado): se a transação
-//   falhar depois, o objeto fica órfão no bucket (pendência de engenharia: limpeza de órfãos).
+// - O arquivo fica no banco, comprimido sem perda (tickets.documentos_arquivos, servidor/compactar.js),
+//   na mesma transação do documento. Os antigos podem estar só no bucket documentos-clientes até
+//   scripts/comprimir-documentos.mjs trazê-los; o download funciona nos dois casos.
 import { PAPEL_DONO } from "../../compartilhado/acesso.js";
 import {
     acessoDocumentos, arvoreDoModelo, criaCiclo, listaDeNomes, montarArvore, NOME_DOCUMENTO_MAX, NOME_PASTA_MAX,
     permissoesParaTela, validarNome,
 } from "../../compartilhado/documentos.js";
 import { ErroApi, invalido, naoEncontrado, semPermissao } from "../../compartilhado/http.js";
+import { emitirLinkDocumento, lerLinkDocumento } from "../auth.js";
+import { descompactar, gravarArquivo } from "../compactar.js";
 import { comConta } from "../db.js";
-import { apagarObjetos, lerArquivos, limiteDaConta, linkAssinado, storage, subirObjeto, validarArquivos } from "./anexos.js";
+import { apagarObjetos, lerArquivos, limiteDaConta, linkAssinado, validarArquivos, VALIDADE_URL_SEG } from "./anexos.js";
 import { uuid } from "../util.js";
 
 const BUCKET = "documentos-clientes";
@@ -342,7 +345,6 @@ export async function restaurarPasta(c, id) {
 
 /** DELETE /pastas-documentos/:id — apaga de vez (só o Dono, só da lixeira) a pasta, as subpastas e os documentos. */
 export async function apagarPasta(c, id) {
-    storage(); // falha cedo (500) se o Storage não estiver configurado
     return await emConta(c, async (tx) => {
         const { pasta, acesso } = await pastaComAcesso(tx, c, id, true);
         exigir(acesso, "apagarDeVez", "Só o Operador apaga de vez.");
@@ -361,7 +363,7 @@ export async function apagarPasta(c, id) {
             ...sub.map((p) => ({ empresa, tipo: "pasta_apagada", alvo: p.id, dados: { nome: p.nome } })),
         ]);
         // Dentro da transação: se o Storage falhar, nada é apagado do banco e o Operador tenta de novo.
-        await apagarObjetos(BUCKET, docs.map((d) => d.chave_storage));
+        await apagarObjetos(BUCKET, docs.map((d) => d.chave_storage).filter(Boolean));
         return { id, pastas: sub.length, documentos: docs.length };
     });
 }
@@ -372,7 +374,6 @@ export async function apagarPasta(c, id) {
 export async function enviarDocumentos(c, pastaId, req) {
     recusarToken(c);
     const arquivos = await lerArquivos(req);
-    storage();
     return await emConta(c, async (tx) => {
         const { pasta, acesso } = await pastaComAcesso(tx, c, pastaId);
         if (pasta.lixeira_em)
@@ -384,12 +385,11 @@ export async function enviarDocumentos(c, pastaId, req) {
             const nomeOk = validarNome(a.name, { max: NOME_DOCUMENTO_MAX });
             const nome = nomeOk.ok ? nomeOk.valor : a.name.replace(/[\\/\u0000-\u001f\u007f]/g, "_").trim().slice(-NOME_DOCUMENTO_MAX) || "arquivo";
             const id = crypto.randomUUID();
-            const chave = `${c.contaId}/${pasta.empresa_cliente_id}/${id}`;
-            await subirObjeto(BUCKET, chave, a);
             const [d] = await tx `
-        insert into tickets.documentos (id, conta_id, empresa_cliente_id, pasta_id, nome, chave_storage, tamanho_bytes, tipo_mime, enviado_por_id)
-        values (${id}, ${c.contaId}, ${pasta.empresa_cliente_id}, ${pastaId}, ${nome}, ${chave}, ${a.size}, ${a.type}, ${c.usuario.id})
+        insert into tickets.documentos (id, conta_id, empresa_cliente_id, pasta_id, nome, tamanho_bytes, tipo_mime, enviado_por_id)
+        values (${id}, ${c.contaId}, ${pasta.empresa_cliente_id}, ${pastaId}, ${nome}, ${a.size}, ${a.type}, ${c.usuario.id})
         returning *`;
+            await gravarArquivo(tx, c.contaId, id, Buffer.from(await a.arrayBuffer()));
             criados.push(saidaDocumento({ ...d, enviado_por_nome: c.usuario.nome }));
         }
         await eventos(tx, c, criados.map((d) => ({
@@ -401,11 +401,39 @@ export async function enviarDocumentos(c, pastaId, req) {
 }
 
 /** GET /documentos/:id/link — link assinado de 5 minutos para baixar. */
-export async function linkDocumento(c, id) {
+export async function linkDocumento(c, id, origem) {
     return await emConta(c, async (tx) => {
         const { documento } = await documentoComAcesso(tx, c, id);
-        const link = await linkAssinado(BUCKET, documento.chave_storage, documento.nome);
-        return { ...link, nome: documento.nome };
+        const [noBanco] = await tx `select 1 from tickets.documentos_arquivos where conta_id = ${c.contaId} and documento_id = ${id}`;
+        if (!noBanco) // ainda só no Storage
+            return { ...await linkAssinado(BUCKET, documento.chave_storage, documento.nome), nome: documento.nome };
+        return {
+            url: `${origem}/api/v1/documentos/${id}/arquivo?token=${await emitirLinkDocumento(c.contaId, id, VALIDADE_URL_SEG)}`,
+            expira_em: new Date(Date.now() + VALIDADE_URL_SEG * 1000).toISOString(),
+            nome: documento.nome,
+        };
+    });
+}
+
+/** GET /documentos/:id/arquivo?token= — baixa o arquivo. Sem sessão: vale o token do link, só deste documento. */
+export async function baixarDocumento(id, token) {
+    const contaId = await lerLinkDocumento(token, id);
+    const a = await comConta(contaId, async (tx) => (await tx `
+    select d.nome, d.tipo_mime, a.conteudo, a.compressao, a.tamanho_original, a.sha256
+    from tickets.documentos d join tickets.documentos_arquivos a on a.conta_id = d.conta_id and a.documento_id = d.id
+    where d.id = ${id}`)[0]);
+    if (!a)
+        throw documentoNaoEncontrado();
+    return new Response(await descompactar(a), {
+        headers: {
+            "Content-Type": a.tipo_mime,
+            // attachment, nosniff e sandbox: o navegador baixa, nunca abre como página (defesa contra script).
+            "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(a.nome).replace(/['()*]/g, (x) => `%${x.charCodeAt(0).toString(16).toUpperCase()}`)}`,
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+            "Cache-Control": "private, no-store",
+            "Referrer-Policy": "no-referrer",
+        },
     });
 }
 
@@ -475,9 +503,8 @@ export async function restaurarDocumento(c, id) {
     });
 }
 
-/** DELETE /documentos/:id — apaga de vez (só o Dono, só da lixeira): linha, objeto do Storage e evento. */
+/** DELETE /documentos/:id — apaga de vez (só o Dono, só da lixeira): linha, arquivo e evento. */
 export async function apagarDocumento(c, id) {
-    storage();
     return await emConta(c, async (tx) => {
         const { documento: d, acesso } = await documentoComAcesso(tx, c, id, true);
         exigir(acesso, "apagarDeVez", "Só o Operador apaga de vez.");
@@ -485,7 +512,7 @@ export async function apagarDocumento(c, id) {
             throw foraDaLixeira();
         await tx `delete from tickets.documentos where id = ${id}`;
         await eventos(tx, c, [{ empresa: d.empresa_cliente_id, tipo: "documento_apagado", alvo: id, dados: { nome: d.nome } }]);
-        await apagarObjetos(BUCKET, [d.chave_storage]);
+        await apagarObjetos(BUCKET, [d.chave_storage].filter(Boolean));
         return { id, apagado: true };
     });
 }

@@ -224,7 +224,9 @@ rota("PATCH", "/pastas-documentos/:id", async ({ c, p, req }) => documentos.alte
 rota("POST", "/pastas-documentos/:id/lixeira", ({ c, p }) => documentos.pastaParaLixeira(c, p.id));
 rota("POST", "/pastas-documentos/:id/restaurar", ({ c, p }) => documentos.restaurarPasta(c, p.id));
 rota("DELETE", "/pastas-documentos/:id", ({ c, p }) => documentos.apagarPasta(c, p.id));
-rota("GET", "/documentos/:id/link", ({ c, p }) => documentos.linkDocumento(c, p.id));
+rota("GET", "/documentos/:id/link", ({ c, p, url }) => documentos.linkDocumento(c, p.id, url.origin));
+// Sem sessão: o navegador abre o link direto; vale o token de 5 minutos da rota acima.
+rota("GET", "/documentos/:id/arquivo", ({ p, url }) => documentos.baixarDocumento(p.id, url.searchParams.get("token")), true);
 rota("PATCH", "/documentos/:id", async ({ c, p, req }) => documentos.alterarDocumento(c, p.id, await lerJson(req)));
 rota("POST", "/documentos/:id/lixeira", ({ c, p }) => documentos.documentoParaLixeira(c, p.id));
 rota("POST", "/documentos/:id/restaurar", ({ c, p }) => documentos.restaurarDocumento(c, p.id));
@@ -328,6 +330,8 @@ export function criarRoteadorApi() {
                 const url = new URL(webReq.url);
                 const c = r.publica ? null : await autenticar(webReq);
                 const resultado = await r.fn({ req: webReq, url, p: { ...req.params }, c });
+                if (resultado instanceof Response) // arquivo
+                    return await enviar(res, resultado);
                 if (resultado && typeof resultado === "object" && "status" in resultado && "corpo" in resultado) {
                     return await enviar(res, respostaJson(resultado.corpo, resultado.status));
                 }
@@ -352,6 +356,7 @@ export function criarApp() {
     app.use((req, res, next) => {
         for (const [k, v] of Object.entries(cabecalhosCors))
             res.setHeader(k, v);
+        res.setHeader("X-Content-Type-Options", "nosniff");
         if (req.method === "OPTIONS")
             return res.status(204).end();
         next();

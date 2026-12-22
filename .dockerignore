@@ -1,0 +1,15 @@
+# Só entra o que o Dockerfile usa. Nenhum .env, .local.md nem pasta de build local.
+*
+!package.json
+!package-lock.json
+!compartilhado
+!servidor
+!web
+**/.env
+**/.env.*
+**/node_modules
+web/dist
+web/dist-lib
+web/dist-demo
+web/.taste-skill
+web/.impeccable

@@ -45,7 +45,8 @@ O que ainda não foi construído aparece como **Planejado**. Onde o código dife
 | [telas.md](telas.md) | Índice e funcionamento geral; as telas ficam em [telas/](telas/) |
 | [permissoes.md](permissoes.md) | Perfis e o que cada um pode fazer |
 | [como-rodar.md](como-rodar.md) | Ambiente local, variáveis, testes, demonstração e deploy em homologação |
+| [deploy.md](deploy.md) | Como publicar o servidor e o que falta: hospedagem, variáveis, rotinas e conferências |
 | [escopo-integracao-silva-connect.html](escopo-integracao-silva-connect.html) ([PDF](escopo-integracao-silva-connect.pdf)) | Escopo, para validação, da integração com o Silva Connect: cliente na aba "Chamados" e no botão flutuante; time de suporte na Central de Suporte |
 | [CHANGELOG.md](CHANGELOG.md) | Histórico de mudanças e pendências (até 14/12/2026: [changelog/](changelog/)) |
-| [decisoes/](decisoes/) | Registros de decisões (0001 a 0028) |
+| [decisoes/](decisoes/) | Registros de decisões (0001 a 0029) |
 | [memos/](memos/) | Memos de discovery aprovados (hoje: [login autônomo](memos/login-autonomo.md)) |

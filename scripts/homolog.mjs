@@ -18,7 +18,7 @@ if (!ref || !/^[a-z0-9]+$/.test(ref)) {
 const comandos = {
   link: ["link", "--project-ref", ref],
   // Usa o projeto ligado pelo "link"; a senha do banco vem de SUPABASE_DB_PASSWORD.
-  migrations: ["db", "push", "--linked"],
+  migrations: ["db", "push", "--remote"],
 };
 
 const acao = process.argv[2];

@@ -23,6 +23,8 @@ Base: `https://<seu-servidor>/api/v1`. Local: `http://127.0.0.1:3000/api/v1`. To
 - Corpo e resposta em JSON (UTF-8), exceto o envio de anexo (`multipart/form-data`). Datas em ISO 8601, UTC.
 - Ids são UUID. Id malformado na URL responde `404 nao_encontrado`, como um id que não existe.
 - `OPTIONS` responde `204` com CORS aberto.
+- Toda resposta leva `X-Content-Type-Options: nosniff`.
+- `GET /documentos/{id}/arquivo` responde o arquivo (não JSON) e não usa sessão: vale o token do link (veja [api/clientes-e-cnpj.md](api/clientes-e-cnpj.md)).
 - Rota ou método inexistente responde `404 nao_encontrado`.
 
 ### Paginação

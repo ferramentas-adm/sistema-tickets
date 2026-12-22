@@ -45,6 +45,7 @@ npm run web:dev        # telas em :5173
 npm run test:unit      # sem banco
 npm run test:api       # exige API e banco no ar
 npm run test:db        # pgTAP
+npm run docs:comprimir # documentos do Storage para o banco (-- --simular só conta)
 npm --prefix web run build        # ou build:demo (HTML único), build:lib
 ```
 
@@ -53,4 +54,5 @@ npm --prefix web run build        # ou build:demo (HTML único), build:lib
 - `docs/contexto-do-projeto.md`: histórico, arquitetura e migrations aplicadas
 - `docs/designs/clivdesk-design-system.md`: design system
 - `docs/api.md`, `docs/telas.md`, `docs/modelo-de-dados.md`: índices; abra só o arquivo do assunto
+- `docs/deploy.md`: como publicar (Dockerfile ou `npm run build` + `npm start`), variáveis e o que falta
 - `docs/permissoes.md`, `docs/sla.md`, `docs/como-rodar.md`, `docs/decisoes/`

@@ -46,7 +46,7 @@ Decisão registrada em `docs/decisoes/0002-stack-supabase.md`.
 - Banco: PostgreSQL (Supabase), versão 17 no ambiente local.
 - API: Node 20.12 ou mais novo, Express 5, JavaScript (ESM). Decisão em `docs/decisoes/0014-js-node-express-no-lugar-de-ts-edge-functions.md` (substitui em parte a 0002: antes eram Supabase Edge Functions em Deno e TypeScript).
 - Login: Supabase Auth (identidade) mais sessão emitida pela própria API.
-- Armazenamento de anexos: Supabase Storage (bucket privado `ticket-anexos`).
+- Armazenamento de anexos: Supabase Storage (bucket privado `ticket-anexos`). Os documentos das empresas clientes ficam no banco (decisão `docs/decisoes/0029-documentos-no-banco.md`).
 - Bibliotecas da API (`package.json` da raiz): `express` (5.3), `postgres` (postgres.js 3.4.5, conexão direta) e `jose` (JWT, 5.9.6).
 - Jobs agendados (SLA, alertas): `pg_cron`. Veja "Jobs agendados" abaixo.
 - Ferramenta de linha de comando: Supabase CLI 3.4.0, instalada como dependência do projeto (`devDependencies`) e chamada com `npx supabase`.
@@ -85,6 +85,8 @@ servidor/                 API: servidor Node + Express (JavaScript, ESM)
   rotas/equipe-acesso.js  Login autônomo, lado da empresa: convites de equipe, desvincular, transferir Dono, empresa cliente nova e convites de clientes
   rotas/plataforma.js     Painel da plataforma (gestor do produto): sessão, renovar, lista de empresas assinantes, cadastro de empresa e convite do Operador
   rotas/cnpj.js           CNPJ: consulta do resumo (exige sessão), fichas e edição da empresa cliente e da conta, "Atualizar da Receita", avisos de CNPJ e rotina de preenchimento (POST /interno/cnpj/revalidar)
+  compactar.js            Compressão sem perda (brotli) e SHA-256 dos documentos; usada pela API e por scripts/comprimir-documentos.mjs
+  cabecalhos.js           Cabeçalhos de segurança das telas publicadas (CSP, X-Frame-Options, HSTS em HTTPS)
   cnpj.js                 Consulta do CNPJ: cache global de 30 dias, BrasilAPI (limite de 3 segundos) e o provedor falso para testes
   rotas/lgpd.js           Exportar e anonimizar usuário
   rotas/saude.js          GET /saude
@@ -177,7 +179,7 @@ A API é um servidor Express (`servidor/index.js`, `criarApp()`), versionado em 
 - URL local: `http://127.0.0.1:3000/api/v1/<rota>`
 - URL em produção: `https://<seu-servidor>/api/v1/<rota>`
 
-Todas as rotas implementadas estão em `docs/api.md`. Há rotas públicas (`GET /saude`, `POST /auth/sso`, o grupo `/auth/*` do login próprio e `POST /interno/emails`, que tem segredo próprio) e as demais exigem token.
+Todas as rotas implementadas estão em `docs/api.md`. Há rotas públicas (`GET /saude`, `POST /auth/sso`, o grupo `/auth/*` do login próprio e `POST /interno/emails`, que tem segredo próprio, e `GET /documentos/:id/arquivo`, que exige o token do link de download) e as demais exigem token.
 
 Cada rota da lista de `index.js` vira uma rota do Express. O servidor converte o pedido do Express num `Request` padrão da web, e os manipuladores de `servidor/rotas/` seguem recebendo esse formato. O IP de quem chama é gravado no cabeçalho interno `x-ip-cliente` (sobrescreve o que vier do navegador).
 
@@ -191,7 +193,9 @@ Erro não tratado responde `500` com o código `erro_interno`. O log guarda só 
 
 Requisições `OPTIONS` respondem `204` com os cabeçalhos de CORS. O CORS está aberto (`Access-Control-Allow-Origin: *`).
 
-Se existir `web/dist` (`npm run web:build`), o mesmo servidor entrega as telas compiladas: arquivos estáticos e `index.html` para qualquer caminho que não comece com `/api/`.
+Se existir `web/dist` (`npm run web:build`), o mesmo servidor entrega as telas compiladas: arquivos estáticos e `index.html` para qualquer caminho que não comece com `/api/`. No build publicado, as telas chamam `/api/v1` no mesmo endereço (`web/src/api/endereco.js`; em desenvolvimento, `http://127.0.0.1:3000/api/v1`; `VITE_API_URL` vale mais que os dois).
+
+As telas saem com `Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` e `Permissions-Policy` (`servidor/cabecalhos.js`), e com `Strict-Transport-Security` só em HTTPS. Toda resposta leva `X-Content-Type-Options: nosniff`. Ao receber `SIGTERM`, o servidor termina os pedidos em andamento, fecha o banco e sai (no máximo 10 segundos). Para publicar (Dockerfile, `npm run build`, variáveis), veja [deploy.md](deploy.md).
 
 ### Autenticação
 
@@ -314,9 +318,9 @@ Bucket privado `contatos-anexos` (migration `20261222000100_contatos.sql`; limit
 
 ### Meus documentos
 
-Fase 1 (14/12/2026; desenho em `docs/designs/meus-documentos.md`; rotas em `docs/api.md`; tabelas em `docs/modelo-de-dados.md`). O modelo de pastas (`pastas_modelo`) é materializado em pastas reais por empresa cliente (`pastas_documentos`) pela função `tickets.materializar_modelo`, o único ponto que faz isso: a API a chama ao criar pasta no modelo, e o gatilho `after insert` de `empresas_clientes` a chama para empresa nova, o que cobre tela, sincronização e SQL. Os documentos ficam no bucket privado `documentos-clientes` (limite de 50 MB no bucket; limite por arquivo da conta, padrão 20 MB), no caminho `<conta_id>/<empresa_cliente_id>/<documento_id>`, com URL assinada de 5 minutos. Os ajudantes de Storage são os de `servidor/rotas/anexos.js` (a mesma conferência de tipo, extensão e assinatura do arquivo). Toda escrita grava um evento em `documentos_eventos` na mesma transação: é a fila de saída da fase 2 (robô do Google Drive), que **não foi construída**. O token da conta é recusado (`403`); a pessoa da empresa cliente só alcança a própria empresa (outra: `404`). Regras de quem pode o quê em `compartilhado/documentos.js` (`acessoDocumentos`) e em `docs/permissoes.md`.
+Fase 1 (14/12/2026; desenho em `docs/designs/meus-documentos.md`; rotas em `docs/api.md`; tabelas em `docs/modelo-de-dados.md`). O modelo de pastas (`pastas_modelo`) é materializado em pastas reais por empresa cliente (`pastas_documentos`) pela função `tickets.materializar_modelo`, o único ponto que faz isso: a API a chama ao criar pasta no modelo, e o gatilho `after insert` de `empresas_clientes` a chama para empresa nova, o que cobre tela, sincronização e SQL. Desde 22/12/2026 o arquivo fica no banco (`documentos_arquivos`), comprimido sem perda por `servidor/compactar.js`, na mesma transação do documento (limite por arquivo da conta, padrão 20 MB). O download passa pela API com um token de 5 minutos (`servidor/auth.js`). Os antigos podem estar só no bucket privado `documentos-clientes` até `npm run docs:comprimir`. A conferência de tipo, extensão e assinatura do arquivo é a de `servidor/rotas/anexos.js`. Toda escrita grava um evento em `documentos_eventos` na mesma transação: é a fila de saída da fase 2 (robô do Google Drive), que **não foi construída**. O token da conta é recusado (`403`); a pessoa da empresa cliente só alcança a própria empresa (outra: `404`). Regras de quem pode o quê em `compartilhado/documentos.js` (`acessoDocumentos`) e em `docs/permissoes.md`.
 
-Pendências de engenharia: o objeto fica órfão no Storage se a transação falhar depois do envio (sem limpeza); `documentos_eventos` não tem retenção; "documentos" não está em `modulos` de `GET /me` (a confirmar).
+Pendências de engenharia: `documentos_eventos` não tem retenção; "documentos" não está em `modulos` de `GET /me` (a confirmar).
 
 ### Respostas e registros
 
@@ -540,7 +544,7 @@ cliente responde ─► provedor (Resend, MX do domínio) ─► POST /api/v1/we
 
 - Local: servidor Node na máquina (`npm run dev`) e, se quiser banco local, Supabase em Docker (`npm run db:start`). Veja `docs/como-rodar.md`.
 - Homologação: projeto Supabase de homologação (banco, login, anexos e jobs), criado em 13/12/2026 (`tacijmnykceoseapwojb`, São Paulo), com todas as migrations aplicadas, inclusive a do CNPJ. O servidor Node de homologação (hospedagem própria) ainda não existe: a API roda na máquina e aponta para esse projeto.
-- Produção: [A DEFINIR]
+- Produção: ainda não existe. Hospedagem [A DEFINIR]; o passo a passo está em [deploy.md](deploy.md).
 
 ## Base de conhecimento (FAQ) por produto
 
@@ -571,7 +575,7 @@ Migration `20261203000100_base_conhecimento.sql`, `servidor/rotas/conhecimento.j
 ## Pendências de arquitetura
 
 - Seeds só rodam localmente. Para homologação será preciso outro caminho para criar a conta e a configuração inicial.
-- O `homolog:deploy` foi removido do `package.json`. `npm run homolog:migrations` envia só as migrations. Publicar o servidor Node é uma etapa nova, sem script e sem hospedagem definida.
+- O `homolog:deploy` foi removido do `package.json`. `npm run homolog:migrations` envia só as migrations. A publicação do servidor Node está preparada (`Dockerfile` e [deploy.md](deploy.md)), mas sem hospedagem definida.
 - O `scripts/homolog.mjs` ainda aceita o argumento `deploy` (`supabase functions deploy api`), que não faz mais sentido.
 - O envio de e-mails depende de o `pg_cron` do Supabase alcançar o servidor (`tickets_api_url` no Vault). Sem isso, use `EMAIL_ENVIO_NODE_SEGUNDOS`.
 - O preenchimento dos dados da Receita só roda pelo agendador do Node (`CNPJ_REVALIDAR_NODE_HORAS`). O `pg_cron` não chama `POST /interno/cnpj/revalidar`: só limpa o cache. A etapa 2 (revalidação de dados com mais de 30 dias, aviso quando o CNPJ vira irregular, provedor de reserva) não foi construída.

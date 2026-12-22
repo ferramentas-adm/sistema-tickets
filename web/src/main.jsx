@@ -9,11 +9,11 @@
 // um link com ?sso=<jwt>; o simulador do Silva Connect (`npm run local:connect`) também abre por aqui.
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { API } from "./api/endereco";
 import { PainelPlataforma } from "./painel/PainelPlataforma";
 import { Publico, telaDaUrl } from "./publico/Publico";
 import { SuporteTickets } from "./SuporteTickets";
 
-const API = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:3000/api/v1";
 const CHAVE_SSO = "suporte-dev-sso";
 const CHAVE_SESSAO = "suporte-sessao";
 // Link direto para um chamado: http://localhost:5173/?chamado=<id>
