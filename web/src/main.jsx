@@ -1,0 +1,135 @@
+// Página das telas (npm run web:dev, ou web/dist servido pelo servidor Express).
+//
+// Login autônomo: sem sessão, mostra a parte pública (landing, entrar, convite, senha).
+// Com a sessão emitida pela API, mostra <SuporteTickets>; se a sessão é de um operador da
+// plataforma (sessao.plataforma, decisão 0018), mostra o painel da plataforma. A sessão fica só
+// nesta aba (sessionStorage).
+//
+// SSO (segundo caminho, ambiente local): `npm run web:sso -- cliente` (ou atendente) imprime
+// um link com ?sso=<jwt>; o simulador do Silva Connect (`npm run local:connect`) também abre por aqui.
+import { StrictMode, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { API } from "./api/endereco";
+import { PainelPlataforma } from "./painel/PainelPlataforma";
+import { Publico, telaDaUrl } from "./publico/Publico";
+import { SuporteTickets } from "./SuporteTickets";
+
+const CHAVE_SSO = "suporte-dev-sso";
+const CHAVE_SESSAO = "suporte-sessao";
+// Link direto para um chamado: http://localhost:5173/?chamado=<id>
+const CHAMADO = new URLSearchParams(location.search).get("chamado");
+// Lida uma vez ao carregar (telaDaUrl limpa a barra de endereço; o StrictMode chama inicializadores duas vezes).
+const TELA_DA_URL = telaDaUrl();
+
+function guardar(chave, valor) {
+    try {
+        if (valor === null)
+            sessionStorage.removeItem(chave);
+        else
+            sessionStorage.setItem(chave, typeof valor === "string" ? valor : JSON.stringify(valor));
+    }
+    catch { /* sem storage: segue só na memória */ }
+}
+
+/** O que fica guardado da sessão: o token, a validade e se é do painel da plataforma. */
+function sessaoGuardada(s, plataforma = !!s.plataforma) {
+    return { token_sessao: s.token_sessao, expira_em: s.expira_em, ...(plataforma ? { plataforma: true } : {}) };
+}
+
+function lerSso() {
+    const daUrl = new URLSearchParams(location.search).get("sso");
+    if (daUrl) {
+        guardar(CHAVE_SSO, daUrl);
+        history.replaceState(null, "", location.pathname); // tira o token da barra de endereço
+        return daUrl;
+    }
+    try {
+        return sessionStorage.getItem(CHAVE_SSO);
+    }
+    catch {
+        return null;
+    }
+}
+
+function lerSessao() {
+    try {
+        const s = JSON.parse(sessionStorage.getItem(CHAVE_SESSAO) ?? "null");
+        return s?.token_sessao && Date.parse(s.expira_em) > Date.now() ? s : null;
+    }
+    catch {
+        return null;
+    }
+}
+
+/** Só no ambiente local: colar um JWT SSO (o mesmo que o simulador do Silva Connect gera). */
+function EntrarSsoLocal({ aoEntrar, aoCancelar }) {
+    const [colado, setColado] = useState("");
+    return (<div className="suporte">
+      <main className="tela">
+        <h1>Entrar com JWT SSO (ambiente local)</h1>
+        <p>Use o simulador do Silva Connect (<code>npm run local:connect</code>, depois <a href="http://localhost:5180">localhost:5180</a>) ou gere um link com <code>npm run web:sso -- cliente</code> (ou <code>atendente</code>). Também dá para colar o JWT:</p>
+        <form onSubmit={(e) => { e.preventDefault(); aoEntrar(colado.trim()); }}>
+          <label className="campo"><span>JWT SSO</span><textarea rows={4} value={colado} onChange={(e) => setColado(e.target.value)}/></label>
+          <div className="acoes">
+            <button type="button" className="botao-secundario" onClick={aoCancelar}>Voltar</button>
+            <button type="submit" className="botao-principal" disabled={!colado.trim()}>Entrar</button>
+          </div>
+        </form>
+      </main>
+    </div>);
+}
+
+function App() {
+    const [sso, setSso] = useState(lerSso);
+    const [ssoManual, setSsoManual] = useState(false);
+    const [sessao, setSessao] = useState(lerSessao);
+    // Remonta <SuporteTickets> (ou o painel) ao entrar ou trocar de empresa (renovar a sessão não remonta).
+    const [chave, setChave] = useState(0);
+    // Tela pública pedida pela URL (?convite=, nova senha, /entrar, /entrar/colaborador, /entrar/empresa, /termos).
+    const [publico, setPublico] = useState(TELA_DA_URL ? { inicial: TELA_DA_URL } : null);
+
+    if (sso) {
+        return (<>
+          <SuporteTickets apiUrl={API} obterTokenSso={() => sso} chamadoInicial={CHAMADO ?? undefined}/>
+          <p className="rodape-dev">
+            Ambiente local (SSO) · <button type="button" className="botao-link" onClick={() => { guardar(CHAVE_SSO, null); setSso(null); }}>sair</button>
+          </p>
+        </>);
+    }
+    if (ssoManual)
+        return <EntrarSsoLocal aoEntrar={(t) => { guardar(CHAVE_SSO, t); setSso(t); setSsoManual(false); }} aoCancelar={() => setSsoManual(false)}/>;
+
+    function entrar(s) {
+        const guardada = sessaoGuardada(s);
+        guardar(CHAVE_SESSAO, guardada);
+        setSessao(guardada);
+        setPublico(null);
+        setChave((k) => k + 1);
+    }
+    function sair(motivo) {
+        guardar(CHAVE_SESSAO, null);
+        setSessao(null);
+        // o aviso vai para a landing (linha de aviso acima do título do hero)
+        setPublico(motivo === "expirou" ? { inicial: { nome: "landing", aviso: "Sua sessão terminou. Entre de novo." } } : null);
+    }
+
+    if (!sessao || publico) {
+        return (<>
+          <Publico key={JSON.stringify(publico?.inicial ?? null)} apiUrl={API} inicial={publico?.inicial ?? null}
+            aoEntrar={entrar} aoVoltar={sessao ? () => setPublico(null) : undefined}
+            rodape={import.meta.env.DEV ? <button type="button" className="botao-link" onClick={() => setSsoManual(true)}>Ambiente local: entrar com JWT SSO</button> : null}/>
+        </>);
+    }
+    // Operador da plataforma: a sessão dele só abre /plataforma/* e /cnpj/consultar.
+    if (sessao.plataforma) {
+        return (<PainelPlataforma key={chave} apiUrl={API} sessao={sessao}
+          aoSessaoNova={(s) => guardar(CHAVE_SESSAO, sessaoGuardada(s, true))}
+          aoSair={sair}/>);
+    }
+    return (<SuporteTickets key={chave} apiUrl={API} sessao={sessao} chamadoInicial={CHAMADO ?? undefined}
+      aoSessaoNova={(s) => guardar(CHAVE_SESSAO, sessaoGuardada(s, false))}
+      aoSair={sair}
+      aoTrocarSessao={entrar}/>);
+}
+
+createRoot(document.getElementById("raiz")).render(<StrictMode><App /></StrictMode>);

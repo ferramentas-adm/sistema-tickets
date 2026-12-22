@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClivDesk · prévia de chamados por e-mail e cliente top</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{--lime:#D2D93D;--black:#0D0D0D;--alt:#FAFAFA;--ink:#0A1008;--muted:#666960;--green:#075101;--verde-claro:#EEF3EA;--hl:#B5C7AC;--olive:#72884B;--border:#E3E6DF;
+    --danger:#B42318;--danger-f:#FEF3F2;--warning:#B54708;--warning-f:#FFFAEB;--nota:#FFF8E8;--nota-b:#F0DDB0;--sombra:0 1px 2px rgba(10,16,8,.06),0 8px 24px rgba(10,16,8,.06)}
+  *{box-sizing:border-box}
+  ::selection{background:var(--hl);color:var(--ink)}
+  html{scrollbar-color:var(--hl) transparent}
+  body{margin:0;font:15px/24px "Open Sans",system-ui,sans-serif;color:var(--ink);background:#fff;caret-color:var(--green)}
+  h1,h2,.btn,.chip,.nome,th,.previa,.abas button{font-family:Manrope,system-ui,sans-serif}
+  a{color:var(--green);text-underline-offset:3px}
+  svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  :focus-visible{outline:2px solid var(--olive);outline-offset:2px}
+
+  /* barra da prévia (não faz parte do sistema) */
+  .previa{position:sticky;top:0;z-index:10;background:var(--black);color:#FAFAFA;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:8px 20px;font-size:13px}
+  .previa .seg{display:flex;border:1px solid #333;border-radius:999px;overflow:hidden}
+  .previa .seg button{background:none;border:0;color:#FAFAFA;padding:6px 14px;font:700 13px Manrope;cursor:pointer}
+  .previa .seg button[aria-pressed="true"]{background:var(--lime);color:var(--ink)}
+  .previa .extra{display:none;align-items:center;gap:8px}
+  .previa .extra.on{display:flex}
+  .previa label{display:flex;gap:6px;align-items:center;cursor:pointer;margin-left:auto}
+  body.destacar .novo{outline:2px dashed var(--olive);outline-offset:3px;border-radius:6px}
+
+  .app{display:grid;grid-template-columns:232px 1fr;min-height:calc(100vh - 44px)}
+  aside{background:var(--black);color:#FAFAFA;padding:20px 12px}
+  .logo{font:800 22px Manrope;padding:4px 10px 20px}.logo span{background:var(--lime);color:var(--ink);padding:0 4px;border-radius:4px}
+  .menu-rot{font:700 11px/16px Manrope;letter-spacing:.08em;text-transform:uppercase;color:#A1A69F;padding:14px 12px 6px}
+  aside a{display:flex;gap:10px;align-items:center;color:#FAFAFA;text-decoration:none;min-height:44px;padding:0 12px;border-radius:8px;font-size:14px}
+  aside a svg{color:#A1A69F}
+  aside a:hover{background:#1c1c1c}
+  aside a.on{background:var(--lime);color:var(--ink);font-weight:600}
+  aside a.on svg{color:var(--ink)}
+  @media (max-width:900px){.app{grid-template-columns:1fr}aside{display:none}}
+
+  main{padding:28px 40px 64px;min-width:0}
+  @media (max-width:640px){main{padding:20px 16px 48px}}
+  .tela{display:none}.tela.on{display:block}
+  h1{font-weight:800;font-size:40px;line-height:48px;letter-spacing:-.02em;margin:0;text-wrap:balance}
+  @media (max-width:640px){h1{font-size:26px;line-height:32px}}
+  .sub{color:var(--muted);margin:6px 0 0;max-width:72ch}
+
+  /* etiquetas */
+  .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:1px 9px;font-size:12px;line-height:18px;font-weight:700;letter-spacing:.02em;border:1px solid var(--border);color:var(--ink);background:#fff;white-space:nowrap}
+  .chip svg.i{width:13px;height:13px}
+  .p-critica{background:var(--danger);border-color:var(--danger);color:#fff}
+  .p-urgente{background:var(--danger-f);border-color:#F7C9C4;color:var(--danger)}
+  .p-alta{background:var(--warning-f);border-color:#F5D9B8;color:var(--warning)}
+  .p-normal,.p-baixa{background:var(--alt);color:var(--muted)}
+  .top{background:var(--black);border-color:var(--black);color:var(--lime)}
+  .orig{background:var(--verde-claro);border-color:#D6E2CF;color:var(--green)}
+  .st{background:var(--alt);color:var(--muted)}
+  .st-novo{background:#fff;color:var(--ink);border-color:var(--ink)}
+  .st-at{background:var(--hl);border-color:var(--hl);color:var(--ink)}
+  .st-ag{background:var(--warning-f);border-color:#F5D9B8;color:var(--warning)}
+  .sla{font-weight:600}
+  .sla-ok{background:var(--hl);border-color:var(--hl)}
+  .sla-venc{background:var(--danger-f);border-color:#F7C9C4;color:var(--danger)}
+  .sla-pausa{background:var(--alt);color:var(--muted)}
+  .rec{background:var(--danger-f);border-color:#F7C9C4;color:var(--danger)}
+  .ign{background:var(--alt);color:var(--muted)}
+
+  .btn{border:1px solid transparent;border-radius:4px;padding:9px 18px;font-size:14px;font-weight:700;cursor:pointer;display:inline-flex;gap:8px;align-items:center;transition:background .15s,border-color .15s}
+  .btn.p{background:var(--black);color:var(--lime)}.btn.p:hover{background:#262626}
+  .btn.s{background:var(--lime);color:var(--ink)}.btn.s:hover{background:#C3CA2E}
+  .btn.o{background:#fff;border-color:var(--border);color:var(--ink)}.btn.o:hover{border-color:var(--olive)}
+  .btn.t{background:none;color:var(--green);padding:9px 6px}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  /* ---------- lista ---------- */
+  .cab{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+  .abas{display:flex;gap:4px;border-bottom:1px solid var(--border);margin:28px 0 0}
+  .abas button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px;font-size:14px;font-weight:700;color:var(--muted);cursor:pointer;display:inline-flex;gap:8px;align-items:center}
+  .abas button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+  .abas .n{font-size:12px;background:var(--alt);border:1px solid var(--border);border-radius:999px;padding:0 7px;font-variant-numeric:tabular-nums}
+  .filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0}
+  @media (max-width:640px){.filtros{display:grid;grid-template-columns:1fr 1fr}.filtros .busca{grid-column:1/-1;min-width:0}.filtros select{width:100%}.abas{overflow-x:auto}.abas button{white-space:nowrap;flex:none}}
+  .campo,select{height:38px;border:1px solid var(--border);border-radius:4px;background:#fff;font:14px "Open Sans";color:var(--ink);padding:0 10px}
+  .campo:focus,select:focus{outline:none;border:2px solid var(--olive);padding:0 9px}
+  .busca{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:4px;padding:0 10px;height:38px;min-width:240px;color:var(--muted)}
+  .busca:focus-within{border:2px solid var(--olive);padding:0 9px}
+  .busca input{border:0;outline:0;font:14px "Open Sans";color:var(--ink);flex:1;min-width:0;background:transparent}
+  .busca input::placeholder{color:var(--muted)}
+  select.ativo{border-color:var(--ink);font-weight:600}
+  .limpar{background:none;border:0;color:var(--green);font:600 14px "Open Sans";cursor:pointer;padding:6px}
+
+  .tabela-rolagem{overflow-x:auto;border:1px solid var(--border);border-radius:16px;box-shadow:var(--sombra);background:#fff}
+  table{width:100%;border-collapse:collapse;font-size:14px;line-height:20px}
+  th{font-weight:700;font-size:12px;line-height:16px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;padding:12px;border-bottom:1px solid var(--border);background:var(--alt);white-space:nowrap}
+  td{padding:14px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+  th:first-child,td:first-child{padding-left:18px}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr{cursor:pointer;transition:background .12s}
+  tbody tr:hover{background:var(--alt)}
+  .num{font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .cli strong{display:block;font-weight:600}
+  .cli small,.meta-cel small{display:block;color:var(--muted);font-size:13px;line-height:18px}
+  .cli .linha{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px}
+  .titulo-cel{display:block;font-weight:600}
+  .meta-cel{display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap;margin-top:4px}
+  .trecho{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);max-width:280px}
+  .data{white-space:nowrap;font-variant-numeric:tabular-nums}
+  .ninguem{color:var(--muted)}
+  @media (max-width:1600px){.col-msg{display:none}}
+  @media (max-width:900px){.col-atual{display:none}}
+  .rodape-lista{display:flex;align-items:center;gap:12px;margin-top:14px;font-size:14px;color:var(--muted)}
+  .rodape-lista .dir{margin-left:auto;display:flex;gap:8px}
+
+  /* ---------- detalhe ---------- */
+  .col{max-width:1100px}
+  .voltar{display:inline-flex;gap:6px;align-items:center;font-size:13px;text-decoration:none}
+  .topo{display:flex;gap:24px;align-items:flex-start;margin:12px 0 0;flex-wrap:wrap}
+  .topo h1{font-size:32px;line-height:40px}
+  .topo h1 .n{color:var(--muted);font-weight:700;margin-right:8px}
+  .topo .acoes{margin-left:auto;display:flex;gap:8px;flex:none}
+  .selos{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}
+  .ficha{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0;margin:20px 0 0;border:1px solid var(--border);border-radius:16px;background:#fff;box-shadow:var(--sombra)}
+  .ficha div{padding:14px 18px;border-top:1px solid var(--border);min-width:0}
+  .ficha div:first-child{border-top:0}
+  .ficha dt{font:700 12px/16px Manrope;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .ficha dd{margin:4px 0 0;font-weight:600;overflow-wrap:anywhere}
+  .ficha dd .disc{font-weight:400;color:var(--muted);font-size:13px}
+  .ficha .motivo{grid-column:1/-1}
+  @media (min-width:1100px){.ficha{grid-template-columns:repeat(3,1fr)}}
+  .ficha .motivo dd{font:800 18px/26px Manrope}
+  .ficha dd .copiar{background:none;border:0;padding:0 0 0 6px;color:var(--olive);cursor:pointer;vertical-align:-2px}
+
+  .escrever{margin:28px 0 8px;border:1px solid var(--border);border-radius:16px;background:#fff;transition:border-color .15s,background .15s}
+  .escrever:focus-within{border-color:var(--olive)}
+  .escrever .box{padding:10px 18px 16px}
+  .tipos{display:flex;gap:4px;margin:2px 0 10px}
+  .tipos button{background:none;border:1px solid transparent;border-radius:999px;padding:3px 12px;font:600 13px "Open Sans";color:var(--muted);cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+  .tipos button[aria-selected="true"]{border-color:var(--border);background:var(--alt);color:var(--ink)}
+  .aviso-email{display:flex;gap:8px;align-items:center;background:var(--verde-claro);border:1px solid #D6E2CF;border-radius:4px;padding:8px 12px;font-size:14px;color:var(--ink);margin-bottom:10px}
+  .aviso-email svg{color:var(--green)}
+  .aviso-email b{font-weight:600;overflow-wrap:anywhere}
+  .aviso-nota{display:none;font-size:13px;color:var(--warning);margin-bottom:8px;align-items:center;gap:6px}
+  .escrever.nota{background:var(--nota);border-color:var(--nota-b)}
+  .escrever.nota .aviso-nota{display:flex}
+  .escrever.nota .aviso-email{display:none}
+  textarea{width:100%;min-height:110px;border:0;padding:0;font:15px/24px "Open Sans";resize:vertical;color:var(--ink);background:transparent}
+  textarea:focus{outline:none}
+  textarea::placeholder{color:var(--muted)}
+  .rod{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;border-top:1px solid var(--border);padding-top:12px;margin-top:8px}
+  .rod label{font-size:13px;display:flex;gap:6px;align-items:center}
+  .rod input[type=checkbox]{accent-color:var(--green)}
+  .rod .dir{margin-left:auto}
+
+  .lista-cab{display:flex;align-items:baseline;gap:10px;margin:36px 0 4px}
+  .lista-cab h2{font:700 22px/28px Manrope;margin:0}
+  .lista-cab .qtd{color:var(--muted);font-size:14px}
+  .tramite{display:grid;grid-template-columns:40px 1fr;gap:0 16px;padding:22px 0;border-top:1px solid var(--border)}
+  .av{width:40px;height:40px;border-radius:999px;display:grid;place-items:center;font:800 14px Manrope}
+  .av.cli{background:var(--hl)}
+  .av.eq{background:var(--black);color:var(--lime)}
+  .l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .nome{font-weight:700;font-size:15px}
+  .via{display:inline-flex;gap:4px;align-items:center;font-size:12px;font-weight:600;color:var(--green)}
+  .quando{margin-left:auto;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .dest{color:var(--muted);font-size:13px;line-height:20px}
+  .txt{margin-top:10px;max-width:72ch}
+  .txt p{margin:0 0 10px}
+  .anexo{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--border);border-radius:4px;padding:3px 10px;font-size:13px;text-decoration:none}
+  .anexo:hover{border-color:var(--olive)}
+  .envio{display:inline-flex;gap:6px;align-items:center;font-size:13px;margin-top:10px;padding:3px 10px;border-radius:999px;border:1px solid var(--border)}
+  .envio.ok{color:var(--green);background:var(--verde-claro);border-color:#D6E2CF}
+  .envio.pend{color:var(--muted);background:var(--alt)}
+  .envio.falha{color:var(--danger);background:var(--danger-f);border-color:#F7C9C4}
+  .envio-ajuda{font-size:13px;color:var(--muted);margin:6px 0 0;max-width:72ch}
+  .evento{grid-column:2;display:flex;gap:6px;align-items:flex-start;font-size:13px;line-height:20px;color:var(--muted);margin-top:12px}
+  .evento svg{color:var(--olive);margin-top:2px}
+  .evento b{color:var(--ink);font-weight:600}
+  .tramite.interna{background:var(--nota);border:1px solid var(--nota-b);border-radius:16px;padding:18px;margin:10px 0}
+  .tramite.interna + .tramite{border-top:0}
+  .tag-int{display:inline-flex;gap:4px;align-items:center;font-size:12px;font-weight:600;color:var(--warning)}
+  .abertura dl{display:grid;grid-template-columns:72px 1fr;gap:2px 12px;margin:10px 0 0;font-size:14px}
+  .abertura dt{color:var(--muted)}
+  .abertura dd{margin:0;font-weight:600}
+
+  /* ---------- e-mails recusados ---------- */
+  .admin{display:grid;grid-template-columns:220px 1fr;gap:32px;margin-top:24px}
+  @media (max-width:1100px){.admin{grid-template-columns:1fr}.admin nav{display:none}}
+  .admin nav{font-size:14px}
+  .admin nav .g{font:700 11px/16px Manrope;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 0 4px}
+  .admin nav .g:first-child{margin-top:0}
+  .admin nav a{display:block;padding:6px 10px;border-radius:4px;color:var(--ink);text-decoration:none}
+  .admin nav a:hover{background:var(--alt)}
+  .admin nav a.on{background:var(--black);color:var(--lime);font-weight:600}
+  .admin h2{font:700 22px/28px Manrope;margin:0}
+  .admin .desc{color:var(--muted);margin:6px 0 16px;max-width:72ch}
+  .motivo-cel{max-width:380px;color:var(--ink)}
+  .assunto-cel{max-width:260px;overflow-wrap:anywhere}
+  .de-cel{overflow-wrap:break-word;min-width:170px;max-width:240px}
+  td .link-ch{display:inline-flex;gap:4px;align-items:center;font-weight:600;text-decoration:none;white-space:nowrap}
+  td .link-ch:hover{text-decoration:underline}
+  .vazio{padding:56px 24px;text-align:center;color:var(--muted)}
+  .vazio svg{width:28px;height:28px;color:var(--olive);margin-bottom:8px}
+  .vazio strong{display:block;color:var(--ink);font:700 16px/24px Manrope}
+  .com-vazio .tem-dados{display:none}
+  .sem-vazio .so-vazio{display:none}
+</style>
+</head>
+<body class="destacar sem-vazio">
+<div class="previa" role="region" aria-label="Controles da prévia">
+  <span>Prévia: chamados por e-mail e cliente top. Nada foi mudado no sistema.</span>
+  <div class="seg" role="group" aria-label="Tela">
+    <button type="button" aria-pressed="true" data-tela="lista">Lista</button>
+    <button type="button" aria-pressed="false" data-tela="detalhe">Detalhe</button>
+    <button type="button" aria-pressed="false" data-tela="recusados">E-mails recusados</button>
+  </div>
+  <div class="extra" data-de="detalhe">
+    <span>Envio da última resposta:</span>
+    <div class="seg" role="group" aria-label="Situação do envio">
+      <button type="button" aria-pressed="false" data-envio="pend">Pendente</button>
+      <button type="button" aria-pressed="true" data-envio="ok">Entregue</button>
+      <button type="button" aria-pressed="false" data-envio="falha">Falhou</button>
+    </div>
+  </div>
+  <div class="extra" data-de="recusados">
+    <div class="seg" role="group" aria-label="Conteúdo">
+      <button type="button" aria-pressed="true" data-vazio="nao">Com e-mails</button>
+      <button type="button" aria-pressed="false" data-vazio="sim">Sem e-mails</button>
+    </div>
+  </div>
+  <label><input type="checkbox" id="destacar" checked> Contornar o que é novo</label>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mail" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+  <symbol id="mailx" viewBox="0 0 24 24"><path d="M22 13V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h9"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/><path d="m17 17 4 4"/><path d="m21 17-4 4"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></symbol>
+  <symbol id="flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol>
+  <symbol id="text" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h14"/></symbol>
+  <symbol id="rot" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+</svg>
+
+<div class="app">
+  <aside aria-label="Menu">
+    <div class="logo">Cliv<span>Desk</span></div>
+    <a href="#"><svg class="i"><use href="#home"/></svg>Início</a>
+    <div class="menu-rot">Suporte</div>
+    <a href="#"><svg class="i"><use href="#users"/></svg>Clientes</a>
+    <a href="#"><svg class="i"><use href="#msg"/></svg>Contatos</a>
+    <a href="#" id="m-ch" class="on"><svg class="i"><use href="#inbox"/></svg>Chamados</a>
+    <div class="menu-rot">Gestão</div>
+    <a href="#"><svg class="i"><use href="#chart"/></svg>Relatórios</a>
+    <div class="menu-rot">&nbsp;</div>
+    <a href="#" id="m-adm"><svg class="i"><use href="#shield"/></svg>Administração</a>
+  </aside>
+
+  <main>
+    <!-- =============================== 1. LISTA =============================== -->
+    <section class="tela on" id="lista" aria-label="Lista de chamados">
+      <div class="cab"><h1>Chamados</h1></div>
+
+      <div class="abas" role="tablist" aria-label="Responsável">
+        <button type="button" role="tab" aria-selected="false">Comigo <span class="n">4</span></button>
+        <button type="button" role="tab" aria-selected="false">Sem responsável <span class="n">2</span></button>
+        <button type="button" role="tab" aria-selected="true">Todos <span class="n">7</span></button>
+      </div>
+
+      <form class="filtros" onsubmit="return false" aria-label="Filtros">
+        <label class="busca"><svg class="i"><use href="#search"/></svg><input type="search" placeholder="Buscar motivo ou #número" aria-label="Buscar"></label>
+        <select aria-label="Situação"><option>Em aberto</option><option>Todos</option><option>Novo (sem atendente)</option><option>Em atendimento</option><option>Aguardando cliente</option><option>Resolvido</option><option>Fechado</option></select>
+        <select aria-label="Prioridade" id="f-prio" class="novo">
+          <option value="">Prioridade</option><option value="critica">Crítica</option><option value="urgente">Urgente</option><option value="alta">Alta</option><option value="normal">Normal</option><option value="baixa">Baixa</option>
+        </select>
+        <select aria-label="Origem" id="f-orig" class="novo">
+          <option value="">Origem</option><option value="email">E-mail</option><option value="tela">Tela</option><option value="api">API</option><option value="chat">Chat</option>
+        </select>
+        <select aria-label="Fila"><option>Todas as filas</option><option>Atendimento N1</option></select>
+        <select aria-label="Prazo"><option>Prazo</option><option>No prazo</option><option>Perto de vencer</option><option>Vencido</option></select>
+        <button type="button" class="limpar" id="limpar" hidden>Limpar filtros</button>
+      </form>
+
+      <div class="tabela-rolagem">
+        <table>
+          <thead><tr>
+            <th scope="col">Nº</th>
+            <th scope="col" class="novo">Prioridade</th>
+            <th scope="col">Cliente</th>
+            <th scope="col">Motivo do chamado</th>
+            <th scope="col" class="col-msg">Mensagem</th>
+            <th scope="col">Aberto em</th>
+            <th scope="col" class="col-atual">Atualizado</th>
+            <th scope="col">Responsável</th>
+            <th scope="col">Prazo</th>
+            <th scope="col">Situação</th>
+          </tr></thead>
+          <tbody id="linhas">
+            <tr data-p="critica" data-o="email" tabindex="0">
+              <td class="num">#1042</td>
+              <td><span class="chip p-critica"><svg class="i"><use href="#flame"/></svg>Crítica</span></td>
+              <td class="cli"><strong>Fernanda Rocha</strong><span class="linha"><small>Rocha Alimentos</small><span class="chip top novo"><svg class="i"><use href="#star"/></svg>Cliente top</span></span></td>
+              <td><span class="titulo-cel">Cancelamento do contrato</span><span class="meta-cel"><small>Cancelamento</small><span class="chip orig novo"><svg class="i"><use href="#mail"/></svg>E-mail</span></span></td>
+              <td class="col-msg"><span class="trecho">Bom dia. Quero cancelar o contrato a partir de janeiro. A carta assinada vai em anexo.</span></td>
+              <td class="data">20/12/2026, 09:14</td>
+              <td class="data col-atual">há 6 min</td>
+              <td>Paulo Mendes</td>
+              <td><span class="chip sla sla-ok">23h restantes</span></td>
+              <td><span class="chip st st-at">Em atendimento</span></td>
+            </tr>
+            <tr data-p="critica" data-o="email" tabindex="0">
+              <td class="num">#1041</td>
+              <td><span class="chip p-critica"><svg class="i"><use href="#flame"/></svg>Crítica</span></td>
+              <td class="cli"><strong>Bruno Teixeira</strong><span class="linha"><small>Teixeira &amp; Filhos</small><span class="chip top novo"><svg class="i"><use href="#star"/></svg>Cliente top</span></span></td>
+              <td><span class="titulo-cel">Cancelar plano anual</span><span class="meta-cel"><small>Cancelamento</small><span class="chip orig novo"><svg class="i"><use href="#mail"/></svg>E-mail</span></span></td>
+              <td class="col-msg"><span class="trecho">Preciso cancelar o plano anual antes da renovação do dia 5.</span></td>
+              <td class="data">20/12/2026, 08:52</td>
+              <td class="data col-atual">há 1 h</td>
+              <td class="ninguem">Ninguém ainda</td>
+              <td><span class="chip sla sla-ok">22h restantes</span></td>
+              <td><span class="chip st st-novo">Novo</span></td>
+            </tr>
+            <tr data-p="urgente" data-o="email" tabindex="0">
+              <td class="num">#1039</td>
+              <td><span class="chip p-urgente">Urgente</span></td>
+              <td class="cli"><strong>Lúcia Prado</strong><span class="linha"><small>Prado Engenharia</small></span></td>
+              <td><span class="titulo-cel">Cancelamento</span><span class="meta-cel"><small>Cancelamento</small><span class="chip orig novo"><svg class="i"><use href="#mail"/></svg>E-mail</span></span></td>
+              <td class="col-msg"><span class="trecho">Gostaria de saber como fica a multa se eu cancelar agora.</span></td>
+              <td class="data">19/12/2026, 16:30</td>
+              <td class="data col-atual">ontem</td>
+              <td>Paulo Mendes</td>
+              <td><span class="chip sla sla-pausa">Pausado</span></td>
+              <td><span class="chip st st-ag">Aguardando cliente</span></td>
+            </tr>
+            <tr data-p="urgente" data-o="email" tabindex="0">
+              <td class="num">#1038</td>
+              <td><span class="chip p-urgente">Urgente</span></td>
+              <td class="cli"><strong>Marcos Vidal</strong><span class="linha"><small>Vidal Transportes</small></span></td>
+              <td><span class="titulo-cel">Pedido de cancelamento</span><span class="meta-cel"><small>Cancelamento</small><span class="chip orig novo"><svg class="i"><use href="#mail"/></svg>E-mail</span></span></td>
+              <td class="col-msg"><span class="trecho">Encerramos as atividades da filial e não vamos mais usar o serviço.</span></td>
+              <td class="data">18/12/2026, 10:05</td>
+              <td class="data col-atual">há 2 dias</td>
+              <td>Renata Lopes</td>
+              <td><span class="chip sla sla-venc">Venceu há 2 h</span></td>
+              <td><span class="chip st st-at">Em atendimento</span></td>
+            </tr>
+            <tr data-p="alta" data-o="api" tabindex="0">
+              <td class="num">#1036</td>
+              <td><span class="chip p-alta">Alta</span></td>
+              <td class="cli"><strong>Costa Moda</strong></td>
+              <td><span class="titulo-cel">Integração com o ERP parada</span><span class="meta-cel"><small>Integrações</small></span></td>
+              <td class="col-msg"><span class="trecho">Os pedidos não estão chegando no ERP desde as 7h.</span></td>
+              <td class="data">18/12/2026, 07:40</td>
+              <td class="data col-atual">há 2 dias</td>
+              <td>Renata Lopes</td>
+              <td><span class="chip sla sla-ok">30h restantes</span></td>
+              <td><span class="chip st st-at">Em atendimento</span></td>
+            </tr>
+            <tr data-p="normal" data-o="tela" tabindex="0">
+              <td class="num">#1035</td>
+              <td><span class="chip p-normal">Normal</span></td>
+              <td class="cli"><strong>Ana Costa</strong><span class="linha"><small>Costa Moda</small></span></td>
+              <td><span class="titulo-cel">Erro ao gerar boleto</span><span class="meta-cel"><small>Financeiro</small></span></td>
+              <td class="col-msg"><span class="trecho">O boleto de dezembro sai com o valor de novembro.</span></td>
+              <td class="data">17/12/2026, 14:22</td>
+              <td class="data col-atual">há 3 dias</td>
+              <td>Paulo Mendes</td>
+              <td><span class="chip sla sla-ok">41h restantes</span></td>
+              <td><span class="chip st st-at">Em atendimento</span></td>
+            </tr>
+            <tr data-p="baixa" data-o="tela" tabindex="0">
+              <td class="num">#1030</td>
+              <td><span class="chip p-baixa">Baixa</span></td>
+              <td class="cli"><strong>Rafael Nunes</strong><span class="linha"><small>Nunes Contabilidade</small></span></td>
+              <td><span class="titulo-cel">Dúvida sobre o relatório mensal</span><span class="meta-cel"><small>Dúvidas</small></span></td>
+              <td class="col-msg"><span class="trecho">Onde vejo o total de atendimentos do mês passado?</span></td>
+              <td class="data">16/12/2026, 11:08</td>
+              <td class="data col-atual">há 4 dias</td>
+              <td class="ninguem">Ninguém ainda</td>
+              <td><span class="chip sla sla-ok">60h restantes</span></td>
+              <td><span class="chip st st-novo">Novo</span></td>
+            </tr>
+            <tr id="sem-linhas" hidden><td colspan="10" class="vazio"><strong>Nenhum chamado com estes filtros.</strong>Tire um filtro para ver mais chamados.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="rodape-lista"><span id="total">7 chamados</span></div>
+    </section>
+
+    <!-- =============================== 2. DETALHE =============================== -->
+    <section class="tela" id="detalhe" aria-label="Detalhe do chamado"><div class="col">
+      <a class="voltar" href="#" data-ir="lista"><svg class="i"><use href="#left"/></svg>Voltar para a lista</a>
+
+      <div class="topo">
+        <h1><span class="n">#1042</span>Cancelamento do contrato</h1>
+        <div class="acoes">
+          <button class="btn o" type="button">Transferir</button>
+          <button class="btn s" type="button"><svg class="i"><use href="#check"/></svg>Resolver</button>
+        </div>
+      </div>
+      <div class="selos">
+        <span class="chip p-critica novo"><svg class="i"><use href="#flame"/></svg>Crítica</span>
+        <span class="chip top novo"><svg class="i"><use href="#star"/></svg>Cliente top</span>
+        <span class="chip orig novo"><svg class="i"><use href="#mail"/></svg>Aberto por e-mail</span>
+        <span class="chip st st-at">Em atendimento</span>
+      </div>
+
+      <dl class="ficha novo">
+        <div class="motivo"><dt>Motivo</dt><dd>Cancelamento do contrato</dd></div>
+        <div><dt>Empresa</dt><dd>Rocha Alimentos</dd></div>
+        <div><dt>CNPJ</dt><dd>12.345.678/0001-95</dd></div>
+        <div><dt>E-mail de origem</dt><dd>fernanda.rocha@rochaalimentos.com.br<button class="copiar" type="button" aria-label="Copiar e-mail"><svg class="i"><use href="#copy"/></svg></button></dd></div>
+        <div><dt>Solicitante</dt><dd>Fernanda Rocha</dd></div>
+        <div><dt>Responsável</dt><dd>Paulo Mendes</dd></div>
+        <div><dt>Prazo</dt><dd>23h úteis restantes <span class="disc">· Básico</span></dd></div>
+      </dl>
+
+      <div class="escrever" id="caixa">
+        <div class="box">
+          <div class="tipos" role="tablist" aria-label="Tipo de trâmite">
+            <button type="button" role="tab" aria-selected="true" data-tipo="resp">Resposta ao cliente</button>
+            <button type="button" role="tab" aria-selected="false" data-tipo="nota"><svg class="i"><use href="#lock"/></svg>Nota interna</button>
+          </div>
+          <div class="aviso-email novo" role="note"><svg class="i"><use href="#mail"/></svg><span>Esta resposta será enviada por e-mail para <b>fernanda.rocha@rochaalimentos.com.br</b></span></div>
+          <div class="aviso-nota"><svg class="i"><use href="#lock"/></svg>Só a equipe vê esta nota. Ela não vira e-mail.</div>
+          <textarea aria-label="Texto do trâmite" placeholder="Escreva a resposta para Fernanda Rocha"></textarea>
+          <div class="rod">
+            <button class="btn t" type="button"><svg class="i"><use href="#clip"/></svg>Anexar</button>
+            <button class="btn t" type="button"><svg class="i"><use href="#text"/></svg>Resposta padrão</button>
+            <label class="so-resp"><input type="checkbox" checked> Aguardar resposta do cliente</label>
+            <div class="dir"><button class="btn p" type="button"><svg class="i"><use href="#send"/></svg>Enviar</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lista-cab"><h2>Trâmites</h2><span class="qtd">5</span></div>
+
+      <article class="tramite">
+        <div class="av eq">PM</div>
+        <div>
+          <div class="l1"><span class="nome">Paulo Mendes</span><span class="quando">20/12/2026, 10:31</span></div>
+          <div class="dest">Para Fernanda Rocha · Rocha Alimentos</div>
+          <div class="txt"><p>Fernanda, recebi a carta assinada. O cancelamento fica valendo a partir de 01/01/2027 e não há multa, porque o contrato já passou dos 12 meses.</p><p>Você confirma que podemos seguir?</p></div>
+          <div id="envio" class="novo"></div>
+        </div>
+      </article>
+
+      <article class="tramite">
+        <div class="av cli">FR</div>
+        <div>
+          <div class="l1"><span class="nome">Fernanda Rocha</span><span class="via novo"><svg class="i"><use href="#mail"/></svg>via e-mail</span><span class="quando">20/12/2026, 10:12</span></div>
+          <div class="dest">Rocha Alimentos · para Paulo Mendes</div>
+          <div class="txt"><p>Segue a carta de cancelamento assinada pelo sócio.</p></div>
+          <a class="anexo" href="#"><svg class="i"><use href="#clip"/></svg>carta-cancelamento.pdf · 184 KB</a>
+        </div>
+      </article>
+
+      <article class="tramite interna">
+        <div class="av eq">PM</div>
+        <div>
+          <div class="l1"><span class="nome">Paulo Mendes</span><span class="tag-int"><svg class="i"><use href="#lock"/></svg>Nota interna · não vira e-mail</span><span class="quando">20/12/2026, 09:58</span></div>
+          <div class="txt"><p>Contrato de 2024, renovado em março. Sem multa. Confirmar com o financeiro a última fatura.</p></div>
+        </div>
+      </article>
+
+      <article class="tramite">
+        <div class="av eq">PM</div>
+        <div>
+          <div class="l1"><span class="nome">Paulo Mendes</span><span class="quando">20/12/2026, 09:40</span></div>
+          <div class="dest">Para Fernanda Rocha · Rocha Alimentos</div>
+          <div class="txt"><p>Bom dia, Fernanda. Sou o Paulo e vou cuidar do seu pedido. Pode me mandar a carta de cancelamento assinada?</p></div>
+          <span class="envio ok novo"><svg class="i"><use href="#check"/></svg>Enviado por e-mail · entregue</span>
+        </div>
+      </article>
+
+      <article class="tramite abertura">
+        <div class="av cli">FR</div>
+        <div>
+          <div class="l1"><span class="nome">Fernanda Rocha</span><span class="dest">abriu o chamado</span><span class="via novo"><svg class="i"><use href="#mail"/></svg>via e-mail</span><span class="quando">20/12/2026, 09:14</span></div>
+          <dl><dt>Motivo</dt><dd>Cancelamento do contrato</dd></dl>
+          <div class="txt"><p>Bom dia. Quero cancelar o contrato a partir de janeiro. Já conversei com o sócio e a carta assinada vai em seguida.</p></div>
+        </div>
+        <div class="evento novo"><svg class="i"><use href="#up"/></svg><span>Prioridade mudou de <b>Urgente</b> para <b>Crítica</b>: cliente top no Helum. Mudança automática.</span></div>
+        <div class="evento novo"><svg class="i"><use href="#mail"/></svg><span>Criado por e-mail enviado para <b>cancelamento@suporte.exemplo.com.br</b>. A confirmação “[#1042] Cancelamento do contrato” saiu para o cliente.</span></div>
+        <div class="evento"><svg class="i"><use href="#rot"/></svg><span>Distribuído para <b>Paulo Mendes</b>, Encarregado da carteira da Rocha Alimentos.</span></div>
+      </article>
+    </div></section>
+
+    <!-- =============================== 3. E-MAILS RECUSADOS =============================== -->
+    <section class="tela" id="recusados" aria-label="E-mails recusados">
+      <h1>Administração</h1>
+      <div class="admin">
+        <nav aria-label="Seções da administração">
+          <div class="g">Sua empresa</div><a href="#">Conta</a>
+          <div class="g">Atendimento</div><a href="#">Políticas de chamados</a><a href="#">Distribuição</a><a href="#">Categorias</a><a href="#">Prazos (SLA)</a>
+          <div class="g">Canais de comunicação</div><a href="#">E-mail</a><a href="#" class="on novo">E-mails recusados</a>
+          <div class="g">Segurança</div><a href="#">Usuários e acessos</a><a href="#">Lista de bloqueio</a>
+        </nav>
+
+        <div id="painel-rec">
+          <h2>E-mails recusados</h2>
+          <p class="desc">E-mails dos últimos 30 dias que não viraram chamado nem trâmite. Quem escreveu de um endereço não cadastrado recebe um aviso, no máximo um por dia. Robôs e respostas automáticas não recebem nada.</p>
+
+          <div class="tabela-rolagem tem-dados">
+            <table>
+              <thead><tr>
+                <th scope="col">Recebido em</th>
+                <th scope="col">De</th>
+                <th scope="col">Assunto</th>
+                <th scope="col">Situação</th>
+                <th scope="col">Motivo</th>
+                <th scope="col">Chamado</th>
+              </tr></thead>
+              <tbody>
+                <tr>
+                  <td class="data">20/12/2026, 10:44</td>
+                  <td class="de-cel">jorge.almeida<wbr>@gmail.com</td>
+                  <td class="assunto-cel">Cancelamento urgente</td>
+                  <td><span class="chip rec">Recusado</span></td>
+                  <td class="motivo-cel">Quem escreveu não está cadastrado como cliente. A pessoa recebeu um aviso (no máximo um por dia).</td>
+                  <td class="ninguem">—</td>
+                </tr>
+                <tr>
+                  <td class="data">20/12/2026, 10:12</td>
+                  <td class="de-cel">fernanda.rocha<wbr>@rochaalimentos.com.br</td>
+                  <td class="assunto-cel">Re: [#1042] Cancelamento do contrato</td>
+                  <td><span class="chip ign">Ignorado</span></td>
+                  <td class="motivo-cel">É a cópia de um e-mail já tratado.</td>
+                  <td><a class="link-ch" href="#" data-ir="detalhe">#1042<svg class="i"><use href="#arrow"/></svg></a></td>
+                </tr>
+                <tr>
+                  <td class="data">20/12/2026, 08:03</td>
+                  <td class="de-cel">financeiro<wbr>@vidaltransportes.com.br</td>
+                  <td class="assunto-cel">Cancelamento dos dois contratos</td>
+                  <td><span class="chip rec">Recusado</span></td>
+                  <td class="motivo-cel">O mesmo e-mail está cadastrado em mais de uma empresa cliente. Nenhum chamado foi aberto; corrija o cadastro.</td>
+                  <td class="ninguem">—</td>
+                </tr>
+                <tr>
+                  <td class="data">19/12/2026, 18:20</td>
+                  <td class="de-cel">mailer-daemon<wbr>@googlemail.com</td>
+                  <td class="assunto-cel">Delivery Status Notification (Failure)</td>
+                  <td><span class="chip ign">Ignorado</span></td>
+                  <td class="motivo-cel">É uma resposta automática, como um aviso de férias.</td>
+                  <td class="ninguem">—</td>
+                </tr>
+                <tr>
+                  <td class="data">19/12/2026, 15:47</td>
+                  <td class="de-cel">joao.prado<wbr>@pradoengenharia.com.br</td>
+                  <td class="assunto-cel">Re: [#998] Troca de titularidade</td>
+                  <td><span class="chip ign">Ignorado</span></td>
+                  <td class="motivo-cel">O chamado já estava encerrado. A pessoa recebeu o link para abrir outro.</td>
+                  <td><a class="link-ch" href="#">#998<svg class="i"><use href="#arrow"/></svg></a></td>
+                </tr>
+                <tr>
+                  <td class="data">19/12/2026, 11:30</td>
+                  <td class="de-cel">diretoria<wbr>@rochaalimentos.com.br</td>
+                  <td class="assunto-cel">Cancelamento</td>
+                  <td><span class="chip rec">Recusado</span></td>
+                  <td class="motivo-cel">O servidor de e-mail não confirmou que o remetente é verdadeiro.</td>
+                  <td class="ninguem">—</td>
+                </tr>
+                <tr>
+                  <td class="data">18/12/2026, 09:02</td>
+                  <td class="de-cel">ferias<wbr>@nunescontabilidade.com.br</td>
+                  <td class="assunto-cel">Resposta automática: Fora do escritório</td>
+                  <td><span class="chip ign">Ignorado</span></td>
+                  <td class="motivo-cel">É uma resposta automática, como um aviso de férias.</td>
+                  <td class="ninguem">—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="rodape-lista tem-dados">
+            <span>Página 1 de 3 · 47 e-mails</span>
+            <div class="dir"><button class="btn o" type="button" disabled>Anterior</button><button class="btn o" type="button">Próxima</button></div>
+          </div>
+
+          <div class="tabela-rolagem so-vazio">
+            <div class="vazio"><svg class="i"><use href="#mailx"/></svg><strong>Nenhum e-mail recusado nos últimos 30 dias.</strong>Tudo o que chegou virou chamado ou trâmite.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+function irPara(tela) {
+  $$('.tela').forEach((t) => t.classList.toggle('on', t.id === tela));
+  $$('[data-tela]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tela === tela)));
+  $$('.previa .extra').forEach((x) => x.classList.toggle('on', x.dataset.de === tela));
+  $('#m-ch').classList.toggle('on', tela !== 'recusados');
+  $('#m-adm').classList.toggle('on', tela === 'recusados');
+  window.scrollTo({ top: 0 });
+}
+$$('[data-tela]').forEach((b) => b.addEventListener('click', () => irPara(b.dataset.tela)));
+$$('[data-ir]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); irPara(a.dataset.ir); }));
+$$('#linhas tr[data-p]').forEach((tr) => {
+  tr.addEventListener('click', () => irPara('detalhe'));
+  tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') irPara('detalhe'); });
+});
+
+// filtros de prioridade e origem
+function filtrar() {
+  const p = $('#f-prio').value, o = $('#f-orig').value;
+  let n = 0;
+  $$('#linhas tr[data-p]').forEach((tr) => {
+    const ok = (!p || tr.dataset.p === p) && (!o || tr.dataset.o === o);
+    tr.hidden = !ok; if (ok) n++;
+  });
+  $('#sem-linhas').hidden = n > 0;
+  $('#total').textContent = `${n} ${n === 1 ? 'chamado' : 'chamados'}`;
+  $('#f-prio').classList.toggle('ativo', !!p);
+  $('#f-orig').classList.toggle('ativo', !!o);
+  $('#limpar').hidden = !p && !o;
+}
+$('#f-prio').addEventListener('change', filtrar);
+$('#f-orig').addEventListener('change', filtrar);
+$('#limpar').addEventListener('click', () => { $('#f-prio').value = ''; $('#f-orig').value = ''; filtrar(); });
+
+// resposta ao cliente x nota interna
+$$('.tipos button').forEach((b) => b.addEventListener('click', () => {
+  $$('.tipos button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+  const nota = b.dataset.tipo === 'nota';
+  $('#caixa').classList.toggle('nota', nota);
+  $('.so-resp').hidden = nota;
+  $('#caixa textarea').placeholder = nota ? 'Escreva a nota para a equipe' : 'Escreva a resposta para Fernanda Rocha';
+}));
+
+// situação do envio da última resposta
+const ENVIOS = {
+  pend: '<span class="envio pend"><svg class="i"><use href="#clock"/></svg>Enviando por e-mail · pendente</span>',
+  ok: '<span class="envio ok"><svg class="i"><use href="#check"/></svg>Enviado por e-mail · entregue</span>',
+  falha: '<span class="envio falha"><svg class="i"><use href="#alert"/></svg>Enviado por e-mail · falhou</span><p class="envio-ajuda">O e-mail não chegou em fernanda.rocha@rochaalimentos.com.br. A resposta está salva no chamado; confira o endereço com o cliente por outro canal.</p>',
+};
+function envio(s) {
+  $('#envio').innerHTML = ENVIOS[s];
+  $$('[data-envio]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.envio === s)));
+}
+$$('[data-envio]').forEach((b) => b.addEventListener('click', () => envio(b.dataset.envio)));
+envio('ok');
+
+// e-mails recusados: com e sem dados
+$$('[data-vazio]').forEach((b) => b.addEventListener('click', () => {
+  const vazio = b.dataset.vazio === 'sim';
+  document.body.classList.toggle('com-vazio', vazio);
+  document.body.classList.toggle('sem-vazio', !vazio);
+  $$('[data-vazio]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+
+const inicio = location.hash.slice(1);
+if (['detalhe', 'recusados'].includes(inicio)) irPara(inicio);
+
+$('#destacar').addEventListener('change', (e) => document.body.classList.toggle('destacar', e.target.checked));
+</script>
+</body>
+</html>

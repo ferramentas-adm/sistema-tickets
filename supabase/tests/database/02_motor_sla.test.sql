@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = extensions, public;
 
-select plan(23);
+select plan(24);
 
 -- Conta de teste com três calendários:
 --   c1: seg–sex 9h–18h; c2: igual, com feriado em 08/12; c3: 9h–12h e 13h–18h (almoço).
@@ -47,7 +47,7 @@ select is(tickets.calcular_vencimento('2026-12-07 11:00-03', 120, '50000000-0000
 select is(tickets.minutos_uteis_entre('2026-12-07 11:00-03', '2026-12-07 14:00-03', '50000000-0000-4000-8000-0000000000c3'),
           120, 'caso 4: entre 11h e 14h há 120 minutos úteis');
 
--- Estrutura para chamados: filas, políticas 24/48/72 (alerta 80%), categoria, empresa, cliente e gestor.
+-- Estrutura para chamados: filas, políticas 24/48/72 (alerta 80%), categoria, empresa, cliente e Operador.
 insert into tickets.filas (id, conta_id, nome, nivel) values
   ('50000000-0000-4000-8000-0000000000f1', '50000000-0000-4000-8000-000000000000', 'N1', 'N1'),
   ('50000000-0000-4000-8000-0000000000f2', '50000000-0000-4000-8000-000000000000', 'N2', 'N2');
@@ -60,7 +60,10 @@ insert into tickets.empresas_clientes (id, conta_id, id_externo, nome) values
   ('50000000-0000-4000-8000-0000000000e1', '50000000-0000-4000-8000-000000000000', 'emp', 'Empresa');
 insert into tickets.usuarios (id, conta_id, id_externo, empresa_cliente_id, nome, email, perfil) values
   ('50000000-0000-4000-8000-0000000000a1', '50000000-0000-4000-8000-000000000000', 'cli', '50000000-0000-4000-8000-0000000000e1', 'Cliente', 'cliente@exemplo.com', 'cliente'),
-  ('50000000-0000-4000-8000-0000000000a2', '50000000-0000-4000-8000-000000000000', 'ges', null, 'Gestor', 'gestor@exemplo.com', 'gestor');
+  ('50000000-0000-4000-8000-0000000000a2', '50000000-0000-4000-8000-000000000000', 'op', null, 'Operador', 'operador@exemplo.com', 'gestor');
+-- Usuário novo nasce Colaborador; o papel de Operador é dado depois (decisão 0022).
+update tickets.usuarios set papel_id = (select id from tickets.papeis where conta_id = '50000000-0000-4000-8000-000000000000' and nome = 'Dono')
+where id = '50000000-0000-4000-8000-0000000000a2';
 
 -- Chamados de teste (t5 pausa, t6 escalação, t7 reabertura, t8 alerta/vencimento, t15 aguardando, t16 resolvido)
 insert into tickets.tickets (id, conta_id, empresa_cliente_id, aberto_por_id, assunto, descricao, categoria_id, nivel, fila_id)
@@ -118,7 +121,7 @@ select is((select count(*)::int from tickets.ticket_eventos
 select is((select count(*)::int from tickets.notificacoes
            where ticket_id = '50000000-0000-4000-8000-000000000108' and tipo = 'sla_alerta'
              and usuario_id = '50000000-0000-4000-8000-0000000000a2'),
-          1, 'caso 8: gestor recebe uma notificação de alerta');
+          1, 'caso 8: Operador recebe uma notificação de alerta');
 
 -- Caso 9: prazo vencido → alerta e sla_vencido = true
 select tickets.processar_sla('2026-12-09 15:01-03');
@@ -150,6 +153,14 @@ select ok(exists (select 1 from tickets.notificacoes
 -- Caso 16: resolvido sem ação por 7 dias corridos → fecha sozinho
 update tickets.tickets set status = 'resolvido', resolvido_em = '2026-12-01 10:00-03'
 where id = '50000000-0000-4000-8000-000000000116';
+-- "Encerrar chamados parados automaticamente" desligado: o prazo passa e ele continua resolvido.
+insert into tickets.configuracoes_conta (conta_id, politicas)
+select conta_id, '{"inativos.ativo": false}' from tickets.tickets where id = '50000000-0000-4000-8000-000000000116'
+on conflict (conta_id) do update set politicas = excluded.politicas;
+select tickets.processar_sla('2026-12-20 10:00-03');
+select is((select status::text from tickets.tickets where id = '50000000-0000-4000-8000-000000000116'),
+          'resolvido', 'caso 16: com a chave desligada, não fecha sozinho');
+update tickets.configuracoes_conta set politicas = '{}' where conta_id = (select conta_id from tickets.tickets where id = '50000000-0000-4000-8000-000000000116');
 select tickets.processar_sla('2026-12-08 09:59-03');
 select is((select status::text from tickets.tickets where id = '50000000-0000-4000-8000-000000000116'),
           'resolvido', 'caso 16: ainda resolvido antes de 7 dias');

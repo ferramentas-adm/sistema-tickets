@@ -1,10 +1,10 @@
 // Testes de integração da fase 3 do sistema completo: painel, início, relatórios,
 // relatórios personalizados e exportação.
-// Requer o Supabase local com as functions servidas: npm run db:start && npm run functions:serve
+// Requer o servidor Express no ar (npm run dev) ligado a um banco Supabase com o seed.sql aplicado.
 // Rodar: npm run test:api
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
-import { api, aquecer, login, sufixo, TOKEN_CONTA } from "./_comum.mjs";
+import { api, aquecer, login, SEGREDO_SSO, SLUG_CONTA, sufixo, TOKEN_CONTA, TOKEN_OUTRA_CONTA } from "./_comum.mjs";
 
 const s = {};
 
@@ -14,12 +14,12 @@ before(async () => {
   assert.equal(emp.status, 200, JSON.stringify(emp.corpo));
   s.cliente = await login(`f3cli-${sufixo}`, "cliente", `f3emp-${sufixo}`);
   s.atendente = await login(`f3ate-${sufixo}`, "atendente");
-  s.gestor = await login(`f3ges-${sufixo}`, "gestor");
+  s.operador = await login(`f3ope-${sufixo}`, "operador");
   const cats = await api("GET", "/categorias", s.cliente.token_sessao);
   s.categoria = cats.corpo.dados.find((c) => c.nivel_padrao === "N1").id;
 
   // Um chamado resolvido e avaliado, e um com assunto que parece fórmula de planilha.
-  const ges = s.gestor.token_sessao, cli = s.cliente.token_sessao;
+  const ges = s.operador.token_sessao, cli = s.cliente.token_sessao;
   const t = await api("POST", "/tickets", cli, { categoria_id: s.categoria, assunto: "Relatório da fase 3", descricao: "Chamado criado pelo teste da fase 3." });
   assert.equal(t.status, 201, JSON.stringify(t.corpo));
   s.ticket = t.corpo.id;
@@ -51,8 +51,8 @@ test("permissões: painel e relatórios só com relatorios.ver; início para o t
   assert.ok(!("kpis" in cont.corpo));
 });
 
-test("painel do gestor com filtros", async () => {
-  const ges = s.gestor.token_sessao;
+test("painel do Operador com filtros", async () => {
+  const ges = s.operador.token_sessao;
   const p = await api("GET", "/painel?dias=7&fila_id=&atendente_id=", ges);
   assert.equal(p.status, 200, JSON.stringify(p.corpo));
   assert.equal(p.corpo.kpis.length, 16);
@@ -60,9 +60,9 @@ test("painel do gestor com filtros", async () => {
   assert.ok(p.corpo.kpis.find((k) => k.chave === "resolvidos").valor >= 1);
   assert.equal(p.corpo.horario_pico.tipo, "mapa_calor");
   assert.equal(p.corpo.criados_resolvidos.categorias.length, 7);
-  assert.ok(p.corpo.equipe.some((u) => u.id === s.gestor.usuario.id && u.resolvidos >= 1));
+  assert.ok(p.corpo.equipe.some((u) => u.id === s.operador.usuario.id && u.resolvidos >= 1));
 
-  const meu = await api("GET", `/painel?dias=7&atendente_id=${s.gestor.usuario.id}`, ges);
+  const meu = await api("GET", `/painel?dias=7&atendente_id=${s.operador.usuario.id}`, ges);
   assert.ok(meu.corpo.kpis.find((k) => k.chave === "resolvidos").valor >= 1);
   assert.equal((await api("GET", "/painel?dias=0", ges)).status, 400);
   assert.equal((await api("GET", "/painel?dias=91", ges)).status, 400);
@@ -70,10 +70,10 @@ test("painel do gestor com filtros", async () => {
   assert.equal((await api("GET", "/painel?nivel=N9", ges)).status, 400);
 });
 
-test("catálogo: os 30 relatórios respondem", async () => {
-  const ges = s.gestor.token_sessao;
+test("catálogo: os 29 relatórios respondem e o de prioridade não existe mais", async () => {
+  const ges = s.operador.token_sessao;
   const cat = await api("GET", "/relatorios/catalogo", ges);
-  assert.equal(cat.corpo.dados.length, 30);
+  assert.equal(cat.corpo.dados.length, 29);
   for (const item of cat.corpo.dados) {
     const r = await api("GET", `/relatorios/${item.id}?dias=30`, ges);
     assert.equal(r.status, 200, `${item.id}: ${JSON.stringify(r.corpo)}`);
@@ -81,6 +81,7 @@ test("catálogo: os 30 relatórios respondem", async () => {
     assert.ok(Array.isArray(r.corpo.linhas) && Array.isArray(r.corpo.colunas), item.id);
   }
   assert.equal((await api("GET", "/relatorios/nao-existe", ges)).status, 404);
+  assert.equal((await api("GET", "/relatorios/op-prioridade", ges)).status, 404);
   const coment = await api("GET", "/relatorios/sat-comentarios?dias=1", ges);
   assert.ok(coment.corpo.linhas.some((l) => l.comentario === "Excelente (fase 3)"));
   const nps = await api("GET", "/relatorios/sat-nps?dias=1", ges);
@@ -88,7 +89,7 @@ test("catálogo: os 30 relatórios respondem", async () => {
 });
 
 test("relatórios personalizados: prévia, salvar, resultado e apagar", async () => {
-  const ges = s.gestor.token_sessao;
+  const ges = s.operador.token_sessao;
   assert.equal((await api("POST", "/relatorios-personalizados/previa", ges, { fonte: "chats", agrupar_por: "empresa", metrica: "quantidade", periodo_dias: 7 })).status, 400);
   const prev = await api("POST", "/relatorios-personalizados/previa", ges, { fonte: "chamados", agrupar_por: "empresa", metrica: "quantidade", periodo_dias: 7 });
   assert.equal(prev.status, 200, JSON.stringify(prev.corpo));
@@ -107,7 +108,7 @@ test("relatórios personalizados: prévia, salvar, resultado e apagar", async ()
 });
 
 test("exportação: CSV sem fórmulas e cópia de segurança sem segredos", async () => {
-  const ges = s.gestor.token_sessao;
+  const ges = s.operador.token_sessao;
   const ch = await api("GET", "/exportar/chamados", ges);
   assert.equal(ch.status, 200, JSON.stringify(ch.corpo));
   assert.equal(ch.corpo.tipo, "text/csv");
@@ -125,7 +126,8 @@ test("exportação: CSV sem fórmulas e cópia de segurança sem segredos", asyn
   const bk = await api("GET", "/exportar/backup", ges);
   assert.equal(bk.status, 200, JSON.stringify(bk.corpo));
   const dados = JSON.parse(bk.corpo.conteudo);
-  assert.equal(dados.conta.slug, "grupo-silva");
+  assert.equal(dados.conta.slug, SLUG_CONTA);
   assert.ok(dados.chamados.some((t) => t.id === s.ticket));
   assert.ok(!/tk_local_teste|sso_local_teste|token_hash|segredo/i.test(bk.corpo.conteudo), "sem tokens ou segredos");
+  for (const valor of [TOKEN_CONTA, TOKEN_OUTRA_CONTA, SEGREDO_SSO]) assert.ok(!bk.corpo.conteudo.includes(valor), "sem tokens ou segredos da conta");
 });

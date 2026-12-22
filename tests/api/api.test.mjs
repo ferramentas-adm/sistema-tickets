@@ -1,5 +1,6 @@
 // Testes de integração da API (escopo seção 15: casos 10–14, 17 e 18, mais o fluxo completo).
-// Requer o Supabase local com as functions servidas: npm run db:start && npm run functions:serve
+// Requer o servidor Express no ar (npm run dev) ligado a um banco Supabase com o seed.sql aplicado,
+// ou com TESTE_DB_URL apontando para o banco do servidor (contas criadas por _ambiente.mjs).
 // Rodar: npm run test:api
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,10 +20,11 @@ before(async () => {
   s.clienteA = await login(`cliA-${sufixo}`, "cliente", `empA-${sufixo}`);
   s.clienteB = await login(`cliB-${sufixo}`, "cliente", `empB-${sufixo}`);
   s.atendente = await login(`ate-${sufixo}`, "atendente");
-  s.gestor = await login(`ges-${sufixo}`, "gestor");
+  s.operador = await login(`ope-${sufixo}`, "operador");
 
   const filas = await api("GET", "/filas", TOKEN_CONTA);
   s.filaN1 = filas.corpo.dados.find((f) => f.nivel === "N1").id;
+  s.filaN2 = filas.corpo.dados.find((f) => f.nivel === "N2").id;
   const membro = await api("POST", `/filas/${s.filaN1}/membros`, TOKEN_CONTA, { usuario_id: s.atendente.usuario.id });
   assert.equal(membro.status, 201, JSON.stringify(membro.corpo));
 
@@ -97,14 +99,14 @@ test("14: mensagem com chave sk-ant gera aviso e é mascarada", async () => {
 });
 
 test("18: anexo acima do limite (413) e anexo válido com URL assinada", async () => {
-  assert.equal((await api("PUT", "/configuracoes", s.gestor.token_sessao, { tamanho_max_anexo_mb: 1 })).status, 200);
+  assert.equal((await api("PUT", "/configuracoes", s.operador.token_sessao, { tamanho_max_anexo_mb: 1 })).status, 200);
   try {
     const grande = new FormData();
     grande.append("arquivo", new Blob([Buffer.alloc(1.5 * 1024 * 1024)], { type: "image/png" }), "grande.png");
     const r = await api("POST", `/tickets/${s.ticket}/anexos`, s.clienteA.token_sessao, grande);
     assert.equal(r.status, 413, JSON.stringify(r.corpo));
   } finally {
-    await api("PUT", "/configuracoes", s.gestor.token_sessao, { tamanho_max_anexo_mb: 20 });
+    await api("PUT", "/configuracoes", s.operador.token_sessao, { tamanho_max_anexo_mb: 20 });
   }
 
   const exe = new FormData();
@@ -128,8 +130,8 @@ test("18: anexo acima do limite (413) e anexo válido com URL assinada", async (
   assert.equal((await api("GET", `/anexos/${anexoId}`, s.clienteB.token_sessao)).status, 404);
 });
 
-test("fluxo: assumir, aguardar cliente, resposta, escalar, resolver, reabrir e confirmar", async () => {
-  const at = s.atendente.token_sessao, cli = s.clienteA.token_sessao, ges = s.gestor.token_sessao;
+test("fluxo: assumir, aguardar cliente, resposta, escalar, resolver e confirmar (sem reabrir)", async () => {
+  const at = s.atendente.token_sessao, cli = s.clienteA.token_sessao, ges = s.operador.token_sessao;
   const t = (await abrir(cli)).corpo.id;
 
   let r = await api("POST", `/tickets/${t}/assumir`, at);
@@ -150,19 +152,25 @@ test("fluxo: assumir, aguardar cliente, resposta, escalar, resolver, reabrir e c
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
   assert.equal(r.corpo.nivel, "N2");
   assert.equal(r.corpo.responsavel, null);
-  // O atendente N1 não é da fila N2 nem responsável: deixa de ver o chamado.
-  assert.equal((await api("GET", `/tickets/${t}`, at)).status, 404);
+  // Sem ninguém que responda na fila N2, quem tem o cargo continua vendo (senão o chamado ficaria parado).
+  assert.equal((await api("GET", `/tickets/${t}`, at)).status, 200);
+  // Mesmo com outra pessoa na fila N2, todo Encarregado continua vendo (decisão 0021).
+  r = await api("POST", `/filas/${s.filaN2}/membros`, TOKEN_CONTA, { usuario_id: s.operador.usuario.id });
+  assert.equal(r.status, 201, JSON.stringify(r.corpo));
+  assert.equal((await api("GET", `/tickets/${t}`, at)).status, 200);
 
   assert.equal((await api("POST", `/tickets/${t}/assumir`, ges)).status, 200);
   r = await api("POST", `/tickets/${t}/resolver`, ges, { mensagem: "Integração reconectada." });
   assert.equal(r.corpo.status, "resolvido");
 
-  r = await api("POST", `/tickets/${t}/reabrir`, cli, { motivo: "Voltou a desconectar." });
-  assert.equal(r.status, 200, JSON.stringify(r.corpo));
-  assert.equal(r.corpo.status, "em_atendimento");
-  assert.equal(r.corpo.reaberto_qtd, 1);
-
-  await api("POST", `/tickets/${t}/resolver`, ges, { mensagem: "Corrigido em definitivo." });
+  for (const quem of [cli, ges]) {
+    r = await api("POST", `/tickets/${t}/reabrir`, quem, { motivo: "Voltou a desconectar." });
+    assert.equal(r.status, 409, JSON.stringify(r.corpo));
+    assert.equal(r.corpo.erro.codigo, "reabertura_desativada");
+  }
+  assert.equal((await api("PATCH", `/tickets/${t}`, ges, { status: "em_atendimento" })).status, 409);
+  assert.equal((await api("POST", `/tickets/${t}/mensagens`, cli, { corpo: "Voltou." })).corpo.erro.codigo, "reabertura_desativada");
+  assert.equal((await api("GET", `/tickets/${t}`, cli)).corpo.status, "resolvido");
   r = await api("POST", `/tickets/${t}/confirmar`, cli);
   assert.equal(r.corpo.status, "fechado");
   assert.equal(r.corpo.motivo_fechamento, "confirmado_pelo_cliente");
@@ -170,7 +178,7 @@ test("fluxo: assumir, aguardar cliente, resposta, escalar, resolver, reabrir e c
   assert.equal((await api("POST", `/tickets/${t}/mensagens`, cli, { corpo: "oi" })).status, 409);
 
   const eventos = (await api("GET", `/tickets/${t}`, ges)).corpo.eventos.map((e) => e.tipo);
-  for (const tipo of ["criado", "responsavel", "status", "nivel", "sla_recalculado", "reaberto", "mensagem"]) {
+  for (const tipo of ["criado", "responsavel", "status", "nivel", "sla_recalculado", "mensagem"]) {
     assert.ok(eventos.includes(tipo), `evento ${tipo} ausente`);
   }
 
@@ -186,31 +194,45 @@ test("permissões e autenticação", async () => {
   assert.equal((await api("GET", "/tickets", null).then(() => api("GET", "/tickets", "token-invalido"))).status, 401);
   assert.equal((await api("GET", "/configuracoes", s.clienteA.token_sessao)).status, 403);
   assert.equal((await api("POST", "/filas", s.atendente.token_sessao, { nome: "X", nivel: "N1" })).status, 403);
-  assert.equal((await api("POST", "/empresas-clientes", s.gestor.token_sessao, { id_externo: "x", nome: "x" })).status, 403);
+  assert.equal((await api("POST", "/empresas-clientes", s.operador.token_sessao, { id_externo: "x", nome: "x" })).status, 403);
   const sso = await api("POST", "/auth/sso", null, { token: jwtSso({ sub: "x", nome: "x", email: "x@x.com", perfil: "gestor" }).slice(0, -2) + "xx" });
   assert.equal(sso.status, 401);
-  assert.equal((await api("GET", "/tickets/nao-e-uuid", s.gestor.token_sessao)).status, 404);
+  assert.equal((await api("GET", "/tickets/nao-e-uuid", s.operador.token_sessao)).status, 404);
 });
 
-test("e-mails: rota interna exige o segredo e entrega no Mailpit", async () => {
-  const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:44324";
-  const SEGREDO_CRON = "cron_local_teste_0123456789abcdef0123"; // valor de TESTE do seed.sql
+// Segredo do cron: TESTE_CRON_SEGREDO ou o valor de TESTE do seed.sql (o do servidor local, scripts/dev-local.mjs).
+const SEGREDO_CRON = process.env.TESTE_CRON_SEGREDO ?? "cron_local_teste_0123456789abcdef0123";
+const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:44324";
+const enviarFilaEmails = () => fetch(`${BASE}/interno/emails`, { method: "POST", headers: { "X-Tickets-Cron": SEGREDO_CRON } });
 
+test("e-mails: rota interna exige o segredo; link do chamado precisa de {id}", async () => {
   const negado = await fetch(`${BASE}/interno/emails`, { method: "POST", headers: { "X-Tickets-Cron": "errado" } });
   assert.equal(negado.status, 401);
 
-  const semId = await api("PUT", "/configuracoes", s.gestor.token_sessao, { url_chamado_modelo: "https://app.exemplo.com/x" });
+  const semId = await api("PUT", "/configuracoes", s.operador.token_sessao, { url_chamado_modelo: "https://app.exemplo.com/x" });
   assert.equal(semId.status, 400);
-  const link = await api("PUT", "/configuracoes", s.gestor.token_sessao,
+  const link = await api("PUT", "/configuracoes", s.operador.token_sessao,
     { url_chamado_modelo: "http://localhost:3000/suporte/chamados/{id}" });
   assert.equal(link.status, 200, JSON.stringify(link.corpo));
   assert.equal(link.corpo.url_chamado_modelo, "http://localhost:3000/suporte/chamados/{id}");
+});
+
+test("e-mails: o job entrega no Mailpit", async (tt) => {
+  // Precisa do segredo do cron do servidor e do servidor enviando pelo Mailpit (EMAIL_PROVEDOR=mailpit).
+  const teste = await enviarFilaEmails();
+  if (teste.status === 401 && !process.env.TESTE_CRON_SEGREDO) {
+    return tt.skip("o servidor não usa o segredo do cron do seed.sql: defina TESTE_CRON_SEGREDO");
+  }
+  const primeiro = await teste.json();
+  assert.equal(teste.status, 200, JSON.stringify(primeiro));
+  if (primeiro.provedor !== "mailpit") return tt.skip(`o servidor não envia pelo Mailpit (provedor: ${primeiro.provedor})`);
+  assert.equal(primeiro.falhas, 0);
 
   const t = await abrir(s.clienteA.token_sessao, { assunto: `Teste de e-mail ${sufixo}` });
   assert.equal(t.status, 201);
   // O job envia em lotes de 50: no banco local de testes a fila acumula, então esvazia até zerar.
   for (let i = 0; i < 40; i++) {
-    const r = await fetch(`${BASE}/interno/emails`, { method: "POST", headers: { "X-Tickets-Cron": SEGREDO_CRON } });
+    const r = await enviarFilaEmails();
     const resultado = await r.json();
     assert.equal(r.status, 200, JSON.stringify(resultado));
     assert.equal(resultado.falhas, 0);
@@ -221,7 +243,7 @@ test("e-mails: rota interna exige o segredo e entrega no Mailpit", async () => {
   const mensagens = (await busca.json()).messages;
   const doCliente = mensagens.find((m) => m.To.some((x) => x.Address === `clia-${sufixo}@exemplo.com`));
   assert.ok(doCliente, "e-mail de confirmação de abertura não chegou ao cliente");
-  assert.match(doCliente.Subject, new RegExp(`Chamado #${t.corpo.numero} aberto`));
+  assert.match(doCliente.Subject, new RegExp(`Chamado #${t.corpo.numero}: `));
 });
 
 test("LGPD: exportar e anonimizar usuário", async () => {
@@ -230,20 +252,20 @@ test("LGPD: exportar e anonimizar usuário", async () => {
   const id = outro.usuario.id;
 
   assert.equal((await api("GET", `/usuarios/${id}/exportacao`, s.atendente.token_sessao)).status, 403);
-  const exp = await api("GET", `/usuarios/${id}/exportacao`, s.gestor.token_sessao);
+  const exp = await api("GET", `/usuarios/${id}/exportacao`, s.operador.token_sessao);
   assert.equal(exp.status, 200, JSON.stringify(exp.corpo));
   assert.equal(exp.corpo.usuario.email, `lgpd-${sufixo}@exemplo.com`);
   assert.equal(exp.corpo.chamados_abertos.length, 1);
   assert.ok(exp.corpo.emails.length >= 1, "e-mail de abertura deveria constar na exportação");
 
-  const anon = await api("POST", `/usuarios/${id}/anonimizar`, s.gestor.token_sessao);
+  const anon = await api("POST", `/usuarios/${id}/anonimizar`, s.operador.token_sessao);
   assert.equal(anon.status, 200, JSON.stringify(anon.corpo));
   assert.equal(anon.corpo.ativo, false);
-  const depois = await api("GET", `/usuarios/${id}/exportacao`, s.gestor.token_sessao);
+  const depois = await api("GET", `/usuarios/${id}/exportacao`, s.operador.token_sessao);
   assert.doesNotMatch(JSON.stringify(depois.corpo), new RegExp(`lgpd-${sufixo}`));
   // Sessão do usuário anonimizado deixa de valer.
   assert.equal((await api("GET", "/me", outro.token_sessao)).status, 401);
-  assert.equal((await api("POST", `/usuarios/${id}/anonimizar`, s.gestor.token_sessao)).status, 409);
+  assert.equal((await api("POST", `/usuarios/${id}/anonimizar`, s.operador.token_sessao)).status, 409);
 });
 
 test("saúde: banco e job de SLA", async () => {
@@ -261,5 +283,9 @@ test("lista do atendente: só filas dele, ordenada pelo vencimento", async () =>
   assert.ok(r.corpo.dados.every((t) => t.fila.id === s.filaN1 || t.responsavel?.id === s.atendente.usuario.id));
   const datas = r.corpo.dados.map((t) => Date.parse(t.sla.vence_em));
   assert.deepEqual(datas, [...datas].sort((a, b) => a - b));
-  assert.equal((await api("GET", "/tickets?ordenar=assunto;drop", s.gestor.token_sessao)).status, 400);
+  assert.equal((await api("GET", "/tickets?ordenar=assunto;drop", s.operador.token_sessao)).status, 400);
+  for (const campo of ["cliente", "assunto", "responsavel"]) {
+    for (const ordem of [campo, `-${campo}`])
+      assert.equal((await api("GET", `/tickets?ordenar=${ordem}`, s.operador.token_sessao)).status, 200, ordem);
+  }
 });

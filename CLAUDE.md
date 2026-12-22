@@ -1,42 +1,58 @@
-# Sistema de Tickets – Grupo Silva
+# ClivDesk (Sistema de Tickets) – Grupo Silva
 
-Módulo de chamados de suporte. Começa dentro do Silva Connect, mas é construído como produto separado, para ser vendido a outras empresas.
+Sistema de chamados de suporte (help desk) autônomo e multiempresa, da linha GS. O Grupo Silva é a primeira empresa e valida o sistema antes de ele ser vendido.
 
-## Princípios (não quebrar)
+Stack: JavaScript (ESM) e JSX, **sem TypeScript**. Node + Express em `servidor/`, regras puras em `compartilhado/`, React + Vite em `web/`. Banco Supabase, schema `tickets`, com RLS e `conta_id` em tudo.
 
-1. **API primeiro:** as telas do Silva Connect chamam a API de tickets. Nada acessa as tabelas do módulo diretamente.
-2. **Código e banco isolados:** pasta, tabelas (ou schema) e deploy próprios. Sem dependência de tabelas do Silva Connect.
-3. **Multiempresa:** toda tabela tem `conta_id`, e toda consulta é filtrada por ele. O Grupo Silva é a primeira conta.
-4. **Usuários por referência:** guardamos nome, e-mail, perfil e `id_externo`. O login vem da plataforma de origem (SSO via JWT).
-5. **Configuração por conta:** SLA, horário comercial, feriados, categorias, filas e marca.
-6. **Integração por eventos:** a plataforma de origem recebe mudanças por webhooks.
+## Não quebrar
 
-## Regras de negócio principais
-
-- Níveis: N1 (uso), N2 (integração e automação), N3 (engenharia). Nas telas, e-mails e documentação para o usuário, os nomes são **Básico** (N1), **Intermediário** (N2) e **Avançado** (N3); no código, banco e API continuam N1/N2/N3.
-- SLA de resolução: Básico 24h, Intermediário 48h, Avançado 72h, contando só horas do horário comercial e pulando feriados.
-- Em "Aguardando cliente" o relógio do SLA pausa.
-- Status: Novo → Em atendimento ⇄ Aguardando cliente → Resolvido → Fechado. Resolvido pode ser reaberto.
+- **API primeiro:** as telas só falam com a API Express, nunca com o Supabase.
+- **Multiempresa:** toda tabela nova tem `conta_id`, RLS, política `isolamento_conta`, grants mínimos e teste pgTAP.
 - Nota interna nunca aparece para o cliente, nem na tela nem na API.
+- Segredos só em `servidor/.env`, nunca no código nem no Git.
+- Código de erro novo entra na seção 23 de `docs/guia-integracao.html`.
+- Mudou a API? Confira a demonstração (`web/src/demo/`), que repete as regras em memória.
+- Regra marcada **[A DEFINIR]** no escopo vira configuração por conta: não invente.
 
-## Documentação é obrigatória
+## Regras de negócio
 
-- A documentação fica em `/docs` e precisa refletir o código de hoje.
-- **Ao terminar qualquer funcionalidade, endpoint, migration, regra de SLA ou tela, chame o subagente `documentador` antes do commit.**
-- Para documentar manualmente: `/documentar`.
-- No GitHub, o workflow `docs.yml` confere cada pull request e completa a documentação que faltar.
+- **Papéis:** Operador (`Dono` no banco) faz a gestão; Colaborador (`Atendente`) trabalha pelos cargos. Não há outros. Todos entram por convite.
+- **Cargos:** Project Manager, Auditoria, TI e Analista de CRM respondem só contatos; Encarregado, só chamados.
+- **Carteira:** quem atende cada empresa cliente; só o Operador define. Uma PM por empresa. O contato chega na PM do cliente; ela e o Operador respondem e transferem. O chamado novo chega no Encarregado da carteira ou da fila; todo Encarregado vê e age em qualquer chamado da conta.
+- **Cliente vê só os próprios chamados**, não os dos colegas. Chamado que a equipe ou a API abre em nome da empresa aparece para todos os clientes dela.
+- **Quem sai da equipe ou perde o cargo** devolve o que estava aberto para a distribuição (`servidor/redistribuir.js`).
+- **Níveis e SLA** (horas úteis): Básico (N1) 24h, Intermediário (N2) 48h, Avançado (N3) 72h. Nas telas, só os nomes.
+- **Status:** Novo → Em atendimento ⇄ Aguardando cliente (pausa o SLA) → Resolvido → Fechado. Nem chamado nem contato encerrado reabre: abre-se um novo contato. Prioridade do chamado vem da categoria: a padrão, ou a de cliente top quando o Helum diz que o CNPJ é top (Crítica, acima de Urgente). O cliente nunca escolhe (decisão 0028).
 
-## Convenções
+## Como trabalhar
 
-- Idioma dos nomes no código: português (tabelas, campos e variáveis), como no escopo. Textos de interface em português do Brasil.
-- Stack: TypeScript em todo o projeto (banco, API, jobs e telas).
-  - Banco: Supabase (PostgreSQL). Migrations versionadas em `supabase/migrations`.
-  - Multiempresa: `conta_id` em todas as tabelas, com Row Level Security (RLS) ativa em todas elas.
-  - API: Supabase Edge Functions em TypeScript. As telas só falam com a API, nunca direto com as tabelas.
-  - Anexos: Supabase Storage, em bucket privado, com URLs assinadas e expiráveis.
-  - Jobs de SLA (alertas, vencidos, encerramento automático): pg_cron no Supabase, a cada 1 minuto.
-  - Front-end: React + TypeScript (mesmo framework do Silva Connect, confirmado em 30/11/2026), em `web/`, como componente embutível `<SuporteTickets>`.
-  - E-mail transacional: [A DEFINIR, ex.: Resend].
-- Ambientes: projeto Supabase separado para homologação e para produção, independente do projeto do Silva Connect.
-- Fuso padrão: America/Sao_Paulo. Datas gravadas em UTC.
-- Nunca commitar tokens, senhas ou chaves de API (nem o arquivo `.env`). Use variáveis de ambiente.
+- Pedido pequeno ou médio: execute direto. Não abra brainstorm, plano nem revisão automática.
+- Revisão só quando o usuário pedir (`/review`) ou no fim de uma entrega grande, uma vez, antes do commit final. Use só a do gstack.
+- Rode só os testes da parte que mudou; a suíte inteira só antes do commit final.
+- Chame o subagente `documentador` uma vez, antes do commit final de cada entrega, ou quando o usuário pedir `/documentar`.
+- Tela nova ou mudada: mostre em HTML antes de mexer no código.
+- Nada vai para homologação ou produção (nem migration) sem ordem do usuário.
+- Commit só quando o usuário pedir ou ao fechar uma entrega combinada. No fim, um relatório curto.
+- Textos em português do Brasil. Ícones só do `lucide-react`, sem emoji.
+- A máquina tem 8 GB de RAM: um processo pesado por vez. Não edite arquivos com `Set-Content` do PowerShell (corrompe acentos).
+- Mudou stack, comando ou regra? Atualize este arquivo no mesmo trabalho, em uma linha. Detalhe e histórico vão para `docs/contexto-do-projeto.md`.
+
+## Comandos
+
+```bash
+npm run dev            # API em :3000, banco da homologação
+npm run web:dev        # telas em :5173
+npm run test:unit      # sem banco
+npm run test:api       # exige API e banco no ar
+npm run test:db        # pgTAP
+npm run docs:comprimir # documentos do Storage para o banco (-- --simular só conta)
+npm --prefix web run build        # ou build:demo (HTML único), build:lib
+```
+
+## Para detalhes (só leia quando a tarefa precisar)
+
+- `docs/contexto-do-projeto.md`: histórico, arquitetura e migrations aplicadas
+- `docs/designs/clivdesk-design-system.md`: design system
+- `docs/api.md`, `docs/telas.md`, `docs/modelo-de-dados.md`: índices; abra só o arquivo do assunto
+- `docs/deploy.md`: como publicar (Dockerfile ou `npm run build` + `npm start`), variáveis e o que falta
+- `docs/permissoes.md`, `docs/sla.md`, `docs/como-rodar.md`, `docs/decisoes/`

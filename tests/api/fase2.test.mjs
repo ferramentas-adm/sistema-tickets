@@ -1,5 +1,5 @@
 // Testes de integração da fase 2 do sistema completo: chat ao vivo com fila de espera e chatbot.
-// Requer o Supabase local com as functions servidas: npm run db:start && npm run functions:serve
+// Requer o servidor Express no ar (npm run dev) ligado a um banco Supabase com o seed.sql aplicado.
 // Rodar: npm run test:api
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +18,7 @@ before(async () => {
   assert.equal(emp.status, 200, JSON.stringify(emp.corpo));
   s.atendente = await login(`f2ate-${sufixo}`, "atendente");
   s.foraDaFila = await login(`f2ate2-${sufixo}`, "atendente");
-  s.gestor = await login(`f2ges-${sufixo}`, "gestor");
+  s.operador = await login(`f2ope-${sufixo}`, "operador");
   const filas = (await api("GET", "/filas", TOKEN_CONTA)).corpo.dados;
   s.filaN1 = filas.find((f) => f.nivel === "N1").id;
   s.filaN2 = filas.find((f) => f.nivel === "N2").id;
@@ -27,13 +27,13 @@ before(async () => {
     assert.equal(r.status, 201, JSON.stringify(r.corpo));
   }
   // Chat sempre dentro do horário durante o teste (e sem chatbot); restaurado no fim.
-  s.cfgOriginal = (await api("GET", "/admin/chat-config", s.gestor.token_sessao)).corpo;
-  const r = await api("PUT", "/admin/chat-config", s.gestor.token_sessao, { ativo: true, chatbot_id: null, dias: [0, 1, 2, 3, 4, 5, 6], horario_inicio: "00:00", horario_fim: "23:59", limite_chats_por_atendente: 3 });
+  s.cfgOriginal = (await api("GET", "/admin/chat-config", s.operador.token_sessao)).corpo;
+  const r = await api("PUT", "/admin/chat-config", s.operador.token_sessao, { ativo: true, chatbot_id: null, dias: [0, 1, 2, 3, 4, 5, 6], horario_inicio: "00:00", horario_fim: "23:59", limite_chats_por_atendente: 3 });
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
 });
 
 after(async () => {
-  if (s.cfgOriginal) await api("PUT", "/admin/chat-config", s.gestor.token_sessao, s.cfgOriginal);
+  if (s.cfgOriginal) await api("PUT", "/admin/chat-config", s.operador.token_sessao, s.cfgOriginal);
 });
 
 test("cliente entra na fila e só quem pode vê a conversa", async () => {
@@ -83,7 +83,7 @@ test("atender: aceitar, conversar, limite, encerrar e avaliar", async () => {
   assert.equal(ac.status, 200, JSON.stringify(ac.corpo));
   assert.equal(ac.corpo.status, "em_atendimento");
   assert.equal(ac.corpo.atendente_id, s.atendente.usuario.id);
-  assert.equal((await api("POST", `/chats/${id}/aceitar`, s.gestor.token_sessao)).status, 409);
+  assert.equal((await api("POST", `/chats/${id}/aceitar`, s.operador.token_sessao)).status, 409);
   assert.equal((await api("GET", "/me", at)).corpo.status, "online"); // aceitar coloca online
 
   assert.equal((await api("POST", `/chats/${id}/mensagens`, at, { texto: "Olá! Em que posso ajudar?" })).status, 200);
@@ -97,13 +97,13 @@ test("atender: aceitar, conversar, limite, encerrar e avaliar", async () => {
   assert.equal((await api("GET", "/chats", at)).corpo.dados.find((c) => c.id === id).nao_lidas, 0);
 
   // Limite de conversas por atendente.
-  await api("PUT", "/admin/chat-config", s.gestor.token_sessao, { limite_chats_por_atendente: 1 });
+  await api("PUT", "/admin/chat-config", s.operador.token_sessao, { limite_chats_por_atendente: 1 });
   const cli2 = await novoCliente();
   const id2 = (await api("POST", "/chat/iniciar", cli2.token_sessao)).corpo.chat.id;
   const lim = await api("POST", `/chats/${id2}/aceitar`, at);
   assert.equal(lim.status, 409);
   assert.equal(lim.corpo.erro.codigo, "limite_chats");
-  await api("PUT", "/admin/chat-config", s.gestor.token_sessao, { limite_chats_por_atendente: 3 });
+  await api("PUT", "/admin/chat-config", s.operador.token_sessao, { limite_chats_por_atendente: 3 });
   await api("POST", `/chat/${id2}/encerrar`, cli2.token_sessao);
 
   assert.equal((await api("POST", `/chat/${id}/avaliar`, cli.token_sessao, { nota: 5 })).status, 409); // ainda aberto
@@ -116,7 +116,7 @@ test("atender: aceitar, conversar, limite, encerrar e avaliar", async () => {
   assert.equal(av.status, 200, JSON.stringify(av.corpo));
   assert.equal(av.corpo.nota, 5);
   assert.equal((await api("GET", "/chat/ativo", cli.token_sessao)).corpo.chat, null);
-  const lista = await api("GET", "/avaliacoes?origem=chat&dias=1", s.gestor.token_sessao);
+  const lista = await api("GET", "/avaliacoes?origem=chat&dias=1", s.operador.token_sessao);
   assert.ok(lista.corpo.dados.some((x) => x.referencia === id && x.nota === 5 && x.atendente_id === s.atendente.usuario.id));
   const hist = await api("GET", "/chats?situacao=historico", at);
   assert.ok(hist.corpo.dados.some((c) => c.id === id));
@@ -152,7 +152,7 @@ test("transferir para fila e abrir chamado a partir da conversa", async () => {
 });
 
 test("chatbot: validação, simulação e conversa até a fila", async () => {
-  const ges = s.gestor.token_sessao;
+  const ges = s.operador.token_sessao;
   assert.equal((await api("GET", "/chatbots", s.atendente.token_sessao)).status, 403);
   assert.equal((await api("POST", "/chatbots", ges, { nome: "Quebrado", inicio: "x", blocos: [{ id: "a", tipo: "mensagem", texto: "oi", proximo: "nao-existe" }] })).status, 400);
 
@@ -213,7 +213,7 @@ test("chatbot: validação, simulação e conversa até a fila", async () => {
 });
 
 test("configuração do chat: validação", async () => {
-  const ges = s.gestor.token_sessao;
+  const ges = s.operador.token_sessao;
   assert.equal((await api("PUT", "/admin/chat-config", ges, { horario_inicio: "25:00" })).status, 400);
   assert.equal((await api("PUT", "/admin/chat-config", ges, { limite_chats_por_atendente: 0 })).status, 400);
   assert.equal((await api("PUT", "/admin/chat-config", ges, { chatbot_id: "00000000-0000-4000-8000-000000000999" })).status, 400);

@@ -1,68 +1,49 @@
-// Correções do pentest de 09/12/2026: escalada por papéis, perfil vindo do SSO,
-// rotas de gestor pela permissão, anexos perigosos e fuso da conta.
+// Correções do pentest de 09/12/2026: escalada até a gestão, perfil vindo do SSO,
+// anexos perigosos e fuso da conta.
 // Requer o Supabase local com as functions servidas. Rodar: npm run test:api
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
-import { api, aquecer, login, sufixo, TOKEN_CONTA } from "./_comum.mjs";
+import { api, aquecer, jwtSso, login, sufixo, TOKEN_CONTA } from "./_comum.mjs";
 
 const s = {};
-
-/** Cria um usuário da equipe com o papel dado e devolve a sessão dele. */
-async function membro(apelido, papelId, perfilSso = "gestor") {
-  const idExterno = `seg-${apelido}-${sufixo}`;
-  const r = await api("POST", "/admin/equipe", TOKEN_CONTA, { nome: `Seg ${apelido}`, email: `${idExterno}@exemplo.com`, id_externo: idExterno, papel_id: papelId });
-  assert.equal(r.status, 201, JSON.stringify(r.corpo));
-  const sessao = await login(idExterno, perfilSso);
-  return { id: r.corpo.id, token: sessao.token_sessao };
-}
 
 before(async () => {
   await aquecer();
   const papeis = (await api("GET", "/admin/papeis", TOKEN_CONTA)).corpo.dados;
-  s.admin = papeis.find((p) => p.nome === "Administrador").id;
+  s.papelDono = papeis.find((p) => p.nome === "Dono").id;
   s.papelAtendente = papeis.find((p) => p.nome === "Atendente").id;
-  const rh = await api("POST", "/admin/papeis", TOKEN_CONTA, { nome: `RH ${sufixo}`, permissoes: ["admin.equipe"] });
-  assert.equal(rh.status, 201, JSON.stringify(rh.corpo));
-  s.rh = rh.corpo.id;
-  s.usuarioRh = await membro("rh", s.rh);
-  s.outro = await membro("outro", s.papelAtendente, "atendente");
+  s.operador = await login(`seg-ope-${sufixo}`, "operador");
+  s.outro = await login(`seg-outro-${sufixo}`, "atendente");
 });
 
-// ---------------------------------------------------------------- crítico: escalada por admin.equipe
+// ---------------------------------------------------------------- crítico: escalada até a gestão
 
-test("quem só tem admin.equipe não se dá permissões novas editando o próprio papel", async () => {
-  const r = await api("PUT", `/admin/papeis/${s.rh}`, s.usuarioRh.token, { permissoes: ["admin.equipe", "admin.conta"] });
-  assert.equal(r.status, 403, JSON.stringify(r.corpo));
-  assert.equal((await api("GET", "/admin/conta", s.usuarioRh.token)).status, 403);
+test("Colaborador não chega a nenhuma rota de gestão", async () => {
+  const t = s.outro.token_sessao;
+  for (const [metodo, caminho, corpo] of [
+    ["GET", "/admin/equipe"], ["GET", "/admin/papeis"], ["GET", "/admin/conta"], ["GET", "/admin/log-acessos"], ["GET", "/equipe/convites"],
+    ["PUT", `/admin/papeis/${s.papelAtendente}`, { permissoes: ["admin.equipe"] }],
+    ["PATCH", `/admin/equipe/${s.outro.usuario.id}`, { papel_id: s.papelDono }],
+    ["PATCH", `/admin/equipe/${s.operador.usuario.id}`, { ativo: false }],
+    ["POST", "/equipe/transferir-dono", { usuario_id: s.outro.usuario.id }],
+    ["POST", "/filas", { nome: `Fila seg ${sufixo}`, nivel: "N1" }],
+    ["PUT", "/configuracoes", { dias_reabertura: 7 }],
+    ["GET", `/usuarios/${s.operador.usuario.id}/exportacao`],
+  ]) {
+    const r = await api(metodo, caminho, t, corpo);
+    assert.equal(r.status, 403, `${metodo} ${caminho}: ${JSON.stringify(r.corpo)}`);
+  }
 });
 
-test("quem só tem admin.equipe não cria papel com permissões que não tem", async () => {
-  const r = await api("POST", "/admin/papeis", s.usuarioRh.token, { nome: `Atalho ${sufixo}`, permissoes: ["admin.conta"] });
-  assert.equal(r.status, 403, JSON.stringify(r.corpo));
-});
-
-test("ninguém troca o próprio papel", async () => {
-  const r = await api("PATCH", `/admin/equipe/${s.usuarioRh.id}`, s.usuarioRh.token, { papel_id: s.admin });
-  assert.equal(r.status, 403, JSON.stringify(r.corpo));
-});
-
-test("quem só tem admin.equipe não dá a outra pessoa um papel com mais permissões que as dele", async () => {
-  const r = await api("PATCH", `/admin/equipe/${s.outro.id}`, s.usuarioRh.token, { papel_id: s.admin });
-  assert.equal(r.status, 403, JSON.stringify(r.corpo));
-});
-
-test("quem só tem admin.equipe não mexe em quem tem mais permissões (ex.: desativar o Administrador)", async () => {
-  const chefe = await membro("chefe", s.admin);
-  const r = await api("PATCH", `/admin/equipe/${chefe.id}`, s.usuarioRh.token, { ativo: false });
-  assert.equal(r.status, 403, JSON.stringify(r.corpo));
-});
-
-test("dentro do que tem, admin.equipe continua funcionando: cria papel menor e o atribui", async () => {
-  const p = await api("POST", "/admin/papeis", s.usuarioRh.token, { nome: `Leitura ${sufixo}`, permissoes: [] });
-  assert.equal(p.status, 201, JSON.stringify(p.corpo));
-  const novo = await membro("novo", p.corpo.id, "atendente");
-  const r = await api("PATCH", `/admin/equipe/${novo.id}`, s.usuarioRh.token, { papel_id: s.rh });
-  assert.equal(r.status, 200, JSON.stringify(r.corpo));
+test("o papel de Operador só muda por transferência, até para o token da conta", async () => {
+  for (const token of [s.operador.token_sessao, TOKEN_CONTA]) {
+    const r = await api("PATCH", `/admin/equipe/${s.outro.usuario.id}`, token, { papel_id: s.papelDono });
+    assert.equal(r.status, 409, JSON.stringify(r.corpo));
+  }
+  const novo = await api("POST", "/admin/equipe", TOKEN_CONTA, { nome: "Seg Dono", email: `seg-dono-${sufixo}@exemplo.com`, papel_id: s.papelDono });
+  assert.equal(novo.status, 409, JSON.stringify(novo.corpo));
+  const eu = await api("PATCH", `/admin/equipe/${s.operador.usuario.id}`, TOKEN_CONTA, { ativo: false });
+  assert.equal(eu.corpo.erro.codigo, "dono_protegido");
 });
 
 // ---------------------------------------------------------------- alto: perfil vindo do SSO e da sincronização
@@ -96,16 +77,34 @@ test("quem deixa o time e vira cliente sai das filas", async () => {
   assert.ok(!membros.some((m) => (m.usuario_id ?? m.id) === virou.corpo.dados[0].id && m.ativo !== false), "continua na fila");
 });
 
-test("rotas de gestor seguem a permissão do papel, não o perfil", async () => {
-  const p = await api("POST", "/admin/papeis", TOKEN_CONTA, { nome: `Estrutura ${sufixo}`, permissoes: ["admin.estrutura"] });
-  const u = await membro("estr", p.corpo.id); // perfil vira gestor por ter admin.*
-  const fila = { nome: `Fila seg ${sufixo}`, nivel: "N1" };
-  assert.equal((await api("POST", "/filas", u.token, fila)).status, 201);
-  // Tiram a permissão do papel: o perfil continua "gestor", mas a rota precisa negar.
-  await api("PUT", `/admin/papeis/${p.corpo.id}`, TOKEN_CONTA, { permissoes: [] });
-  assert.equal((await api("POST", "/filas", u.token, { ...fila, nome: `Outra ${sufixo}` })).status, 403);
-  assert.equal((await api("PUT", "/configuracoes", u.token, { dias_reabertura: 7 })).status, 403);
-  assert.equal((await api("GET", `/usuarios/${s.outro.id}/exportacao`, u.token)).status, 403);
+test("SSO e sincronização com perfil gestor criam Colaborador, nunca Operador", async () => {
+  const id = `seg-gestor-${sufixo}`;
+  const sessao = await login(id, "gestor");
+  const me = (await api("GET", "/me", sessao.token_sessao)).corpo;
+  assert.deepEqual([me.perfil, me.papel], ["atendente", "Atendente"]);
+  assert.equal((await api("GET", "/admin/conta", sessao.token_sessao)).status, 403);
+  const r = await api("POST", "/usuarios", TOKEN_CONTA, { id_externo: `${id}-2`, nome: "Seg Dois", email: `${id}-2@exemplo.com`, perfil: "gestor" });
+  assert.equal(r.corpo.dados[0].perfil, "atendente");
+});
+
+test("sincronização, SSO e anonimização não tiram o Operador da conta", async () => {
+  const id = `seg-ope-${sufixo}`, empresa = `seg-emp-op-${sufixo}`;
+  await api("POST", "/empresas-clientes", TOKEN_CONTA, { id_externo: empresa, nome: "Empresa do Operador" });
+  const base = { id_externo: id, nome: "Seg Operador", email: `${id}@exemplo.com` };
+  const comoCliente = { perfil: "cliente", empresa_id_externo: empresa };
+  const tentativas = [
+    await api("POST", "/usuarios", TOKEN_CONTA, { ...base, perfil: "gestor", ativo: false }),
+    await api("POST", "/usuarios", TOKEN_CONTA, { ...base, ...comoCliente }),
+    await api("POST", "/auth/sso", null, { token: jwtSso({ sub: id, nome: base.nome, email: base.email, ...comoCliente }) }),
+    await api("POST", `/usuarios/${s.operador.usuario.id}/anonimizar`, s.operador.token_sessao),
+  ];
+  for (const r of tentativas) {
+    assert.equal(r.status, 409, JSON.stringify(r.corpo));
+    assert.equal(r.corpo.erro.codigo, "dono_protegido");
+  }
+  const sync = await api("POST", "/usuarios", TOKEN_CONTA, { ...base, perfil: "atendente" });
+  assert.equal(sync.status, 200, "sincronizar nome e e-mail continua valendo");
+  assert.equal((await api("GET", "/me", s.operador.token_sessao)).corpo.papel, "Dono");
 });
 
 // ---------------------------------------------------------------- alto: anexos

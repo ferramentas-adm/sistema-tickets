@@ -1,0 +1,231 @@
+/* Telas públicas do ClivDesk (landing, entrar, cadastro, convite, código).
+   Design system: docs/designs/clivdesk-design-system.md. Tudo sob .suporte.publico, para não mudar
+   as telas internas (que seguem a cor da marca da conta, em estilos.css).
+   Proporção: 70% claro, 20% preto, 10% verde-limão. Verde-limão NUNCA como texto sobre branco. */
+
+.suporte.publico {
+  /* tokens do ClivDesk */
+  --cd-lime: #D2D93D;
+  --cd-black: #0D0D0D;
+  --cd-surface: #FFFFFF;
+  --cd-surface-alt: #FAFAFA;
+  --cd-ink: #0A1008;
+  --cd-ink-muted: #666960;
+  --cd-ink-on-black: #FAFAFA;
+  --cd-green-deep: #075101;
+  --cd-highlight: #B5C7AC;
+  --cd-olive: #72884B;
+  --cd-neutral: #A1A69F;
+  --cd-border: #E3E6DF;
+  --cd-danger: #B42318;
+  --cd-warning: #B54708;
+  --cd-sombra: 0 1px 2px rgba(10, 16, 8, .06), 0 8px 24px rgba(10, 16, 8, .06);
+  --cd-titulo: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cd-texto: "Open Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* as variáveis comuns (estilos.css) passam a usar os tokens */
+  --cor-marca: var(--cd-green-deep);
+  --cor-texto: var(--cd-ink);
+  --cor-discreto: var(--cd-ink-muted);
+  --cor-borda: var(--cd-border);
+  --cor-fundo: var(--cd-surface);
+  --cor-cartao: var(--cd-surface);
+  --vermelho: var(--cd-danger);
+  --raio: 4px;
+
+  display: flex; flex-direction: column; min-height: 100vh;
+  font-family: var(--cd-texto); font-size: 15px; line-height: 24px;
+  color: var(--cd-ink); background: var(--cd-surface);
+}
+.publico h1, .publico h2, .publico h3 { font-family: var(--cd-titulo); color: var(--cd-ink); }
+.publico .discreto { color: var(--cd-ink-muted); font-size: 13px; line-height: 20px; }
+.publico :focus-visible { outline: 2px solid var(--cd-olive); outline-offset: 2px; }
+.publico ::placeholder { color: var(--cd-neutral); }
+
+/* assinaturas visuais (logo, marca-texto, etiqueta): em ../clivdesk.css */
+
+/* ---------------- botões ---------------- */
+.publico .botao-principal, .publico .botao-secundario { display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 4px; padding: 12px 24px; border: 0; font-family: var(--cd-texto); font-weight: 600; font-size: 15px; line-height: 24px; }
+.publico .botao-principal { background: var(--cd-black); color: var(--cd-lime); }
+.publico .botao-principal:hover:not(:disabled) { background: #262626; }
+.publico .botao-secundario { background: var(--cd-lime); color: var(--cd-ink); }
+.publico .botao-secundario:hover:not(:disabled) { background: #C3CA2E; }
+.publico .botao-principal:disabled, .publico .botao-secundario:disabled { background: var(--cd-border); color: var(--cd-ink-muted); cursor: not-allowed; }
+.publico .botao-link, .publico .botao-terciario { background: none; border: 0; padding: 0; color: var(--cd-green-deep); font-weight: 600; text-decoration: none; }
+.publico .botao-link:hover, .publico .botao-terciario:hover { text-decoration: underline; }
+
+/* ---------------- campos ---------------- */
+.publico .campo > span { font-weight: 600; font-size: 13px; line-height: 20px; color: var(--cd-ink); }
+.publico input:not([type=checkbox]):not([type=file]), .publico select, .publico textarea {
+  background: var(--cd-surface); border: 1px solid var(--cd-border); border-radius: 4px; padding: 10px 12px; font-family: var(--cd-texto); font-size: 15px; line-height: 24px; color: var(--cd-ink); }
+.publico input:not([type=checkbox]):not([type=file]):focus, .publico select:focus, .publico textarea:focus { outline: none; border: 2px solid var(--cd-olive); padding: 9px 11px; }
+.publico .campo input[aria-invalid=true] { border-color: var(--cd-danger); }
+.publico .campo input[readonly] { background: var(--cd-surface-alt); color: var(--cd-ink-muted); }
+.publico input[type=checkbox] { accent-color: var(--cd-green-deep); }
+
+/* avisos: só a cor do estado indica o tipo */
+.publico .aviso { border-radius: 4px; border: 1px solid var(--cd-border); background: var(--cd-surface-alt); color: var(--cd-ink); }
+.publico .aviso-erro { border-color: var(--cd-danger); color: var(--cd-danger); background: #FEF3F2; }
+.publico .aviso-atencao { border-color: var(--cd-warning); color: var(--cd-warning); background: #FFFAEB; }
+.publico .aviso-sucesso { border-color: var(--cd-highlight); color: var(--cd-green-deep); background: #F1F5EE; }
+.publico .aviso-info { color: var(--cd-ink); }
+
+/* ---------------- topo ---------------- */
+.publico-topo { display: flex; align-items: center; gap: 16px; padding: 12px 32px; background: var(--cd-surface); border-bottom: 1px solid var(--cd-border); position: sticky; top: 0; z-index: 10; }
+.publico-marca { display: inline-flex; align-items: center; background: none; border: 0; padding: 0; }
+.publico .espaco { flex: 1; }
+.publico-topo-acoes { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.publico-topo-acoes .botao-principal, .publico-topo-acoes .botao-secundario { padding: 8px 16px; }
+
+/* perfil do cliente logado (canto superior direito) */
+.publico-perfil { position: relative; }
+.publico-perfil-botao { display: inline-flex; align-items: center; gap: 8px; background: var(--cd-surface); border: 1px solid var(--cd-border); border-radius: 999px; padding: 4px 12px 4px 4px; color: var(--cd-ink); font-weight: 600; }
+.publico-perfil-botao:hover { border-color: var(--cd-olive); }
+.publico-perfil-botao svg { color: var(--cd-olive); }
+.publico-avatar { width: 32px; height: 32px; border-radius: 999px; background: var(--cd-black); color: var(--cd-lime); display: inline-grid; place-items: center; font-family: var(--cd-titulo); font-weight: 800; font-size: 13px; }
+.publico-perfil-menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 260px; background: var(--cd-surface); border: 1px solid var(--cd-border); border-radius: 16px; box-shadow: var(--cd-sombra); padding: 8px; z-index: 20; }
+.publico-perfil-quem { display: flex; flex-direction: column; padding: 8px 12px 12px; border-bottom: 1px solid var(--cd-border); margin-bottom: 4px; }
+.publico-perfil-quem small { color: var(--cd-ink-muted); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.publico-perfil-papel { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--cd-ink-muted); font-size: 13px; line-height: 20px; }
+.publico-perfil-papel svg { color: var(--cd-olive); }
+.publico-perfil-item { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; border-radius: 4px; padding: 8px 12px; color: var(--cd-ink); text-align: left; }
+.publico-perfil-item:hover { background: var(--cd-surface-alt); }
+.publico-perfil-item svg { color: var(--cd-olive); }
+
+/* ---------------- landing ---------------- */
+.publico-landing { flex: 1 0 auto; width: 100%; max-width: 1120px; margin: 0 auto; padding: 64px 32px 48px; display: flex; flex-direction: column; gap: 64px; }
+.publico-landing-aviso { margin: -32px 0 0; }
+.publico-hero { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 48px; align-items: center; }
+.publico-hero-texto-col { display: flex; flex-direction: column; gap: 24px; }
+.publico .publico-hero h1 { font-weight: 800; font-size: 56px; line-height: 60px; letter-spacing: -.02em; margin: 0; }
+.publico-hero-texto { font-size: 17px; line-height: 28px; color: var(--cd-ink-muted); margin: 0; max-width: 56ch; }
+.publico-hero-acoes { display: flex; gap: 12px; flex-wrap: wrap; }
+.publico .publico-botao-grande { padding: 14px 28px; font-size: 16px; }
+
+/* card do número-chave: fundo preto, números em verde-limão, sem sombra */
+.cd-card-chave { background: var(--cd-black); color: var(--cd-ink-on-black); border-radius: 16px; padding: 32px; display: flex; flex-direction: column; gap: 16px; }
+.cd-card-chave-rotulo { font-family: var(--cd-titulo); font-weight: 700; font-size: 12px; line-height: 16px; text-transform: uppercase; letter-spacing: .08em; color: var(--cd-lime); }
+.cd-card-chave ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.cd-card-chave li { display: flex; align-items: baseline; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid #2A2A2A; }
+.cd-card-chave li:last-child { border-bottom: 0; padding-bottom: 0; }
+.cd-card-chave-numero { font-family: var(--cd-titulo); font-weight: 800; font-size: 40px; line-height: 44px; color: var(--cd-lime); min-width: 3ch; }
+.cd-card-chave li span:not(.cd-card-chave-numero) { display: flex; flex-direction: column; font-size: 13px; line-height: 20px; color: var(--cd-ink-on-black); }
+.cd-card-chave li b { font-family: var(--cd-titulo); font-weight: 700; font-size: 15px; line-height: 24px; }
+.cd-card-chave p { margin: 0; font-size: 13px; line-height: 20px; color: var(--cd-ink-on-black); }
+
+.publico-recursos-bloco { display: flex; flex-direction: column; gap: 24px; }
+.publico-recursos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.publico-recurso { background: var(--cd-surface); border: 1px solid var(--cd-border); border-radius: 16px; padding: 24px; box-shadow: var(--cd-sombra); display: flex; flex-direction: column; gap: 8px; }
+.publico-recurso-icone { color: var(--cd-olive); margin-bottom: 8px; }
+.publico .publico-recurso h2 { font-weight: 700; font-size: 18px; line-height: 24px; margin: 0; }
+.publico-recurso p { margin: 0; color: var(--cd-ink-muted); }
+
+.publico-passos { display: flex; flex-direction: column; gap: 24px; background: var(--cd-surface-alt); border-radius: 28px; padding: 48px; }
+.publico-passos ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; }
+.publico-passos li { display: flex; gap: 16px; align-items: flex-start; }
+.publico-passo-numero { flex: none; width: 40px; height: 40px; border-radius: 999px; background: var(--cd-black); color: var(--cd-lime); display: grid; place-items: center; font-family: var(--cd-titulo); font-weight: 800; font-size: 17px; }
+
+/* ---------------- cartões de entrada (a única tela com forma orgânica) ---------------- */
+.publico-centro { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 48px 16px; gap: 16px; position: relative; overflow: hidden; }
+.publico-centro::before, .publico-centro::after { content: ""; position: absolute; z-index: 0; pointer-events: none; }
+.publico-centro::before { width: 420px; height: 380px; right: -140px; top: -120px; background: var(--cd-lime); border-radius: 62% 38% 46% 54% / 55% 42% 58% 45%; opacity: .55; }
+.publico-centro::after { width: 360px; height: 320px; left: -150px; bottom: -140px; background: var(--cd-highlight); border-radius: 41% 59% 63% 37% / 48% 61% 39% 52%; opacity: .6; }
+.publico-centro > * { position: relative; z-index: 1; }
+.publico-cartao { width: 100%; max-width: 440px; background: var(--cd-surface); border: 1px solid var(--cd-border); border-radius: 16px; padding: 32px; box-shadow: var(--cd-sombra); }
+.publico .publico-cartao h1 { font-weight: 800; font-size: 32px; line-height: 40px; margin: 0 0 4px; }
+.publico-subtitulo { margin: 0 0 24px; }
+.publico-rodape-cartao { color: var(--cd-ink-muted); font-size: 13px; line-height: 20px; }
+.publico-linha-acoes { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.publico-botao-largo { width: 100%; margin-top: 8px; }
+.publico-nota { margin: 16px 0 0; }
+.publico-erro-campo { color: var(--cd-danger); font-size: 13px; line-height: 20px; }
+.publico-senha { position: relative; }
+.publico-ver-senha { position: absolute; right: 0; top: 0; font-size: 13px; }
+.publico-aceite { margin: 4px 0 16px; }
+.publico-aceite .campo-check { align-items: flex-start; }
+.publico-aceite .campo-check input { margin-top: 5px; }
+.publico-aceite .campo-check { gap: 10px; }
+.publico-aceite .botao-link { display: inline; padding: 0; font-size: inherit; line-height: inherit; text-align: left; }
+
+/* ---------------- tela dividida: painel preto da marca + formulário (13/12/2026) ----------------
+   O painel reaproveita o card-chave (números em verde-limão no preto). Os formatos orgânicos saem
+   do fundo branco e ficam só dentro do painel, para o formulário respirar. */
+.publico-dividido { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: stretch; padding: 24px; gap: 24px; }
+.publico-dividido::before, .publico-dividido::after { content: none; }
+.publico-painel { position: relative; overflow: hidden; isolation: isolate; background: var(--cd-black); color: var(--cd-ink-on-black); border-radius: 28px; padding: 56px 48px; display: flex; flex-direction: column; justify-content: space-between; gap: 48px; }
+.publico-painel::before { content: ""; position: absolute; z-index: -1; width: 240px; height: 220px; right: -100px; top: -110px; background: var(--cd-lime); border-radius: 62% 38% 46% 54% / 55% 42% 58% 45%; }
+.publico .publico-painel-frase { font-family: var(--cd-titulo); font-weight: 800; font-size: 48px; line-height: 54px; letter-spacing: -.03em; margin: 0; max-width: 11ch; color: var(--cd-ink-on-black); text-wrap: balance; }
+.publico-painel-frase .cd-marca-texto { color: var(--cd-ink); }
+.publico-painel-prazos { padding: 0; background: none; }
+.publico-painel-prazos li { border-bottom-color: #2A2A2A; }
+.publico-painel-prazos li span:not(.cd-card-chave-numero) { color: var(--cd-neutral); }
+.publico-painel-prazos li b { color: var(--cd-ink-on-black); }
+.publico-painel-prazos p { color: var(--cd-neutral); }
+.publico-coluna-form { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 32px 16px; }
+.publico-dividido .publico-cartao { border: 0; box-shadow: none; padding: 0; max-width: 420px; background: none; }
+.publico-dividido .publico-cartao h1 { font-size: 40px; line-height: 46px; letter-spacing: -.02em; margin-bottom: 8px; }
+.publico-dividido .publico-subtitulo { font-size: 15px; line-height: 24px; margin-bottom: 32px; }
+.publico-dividido .publico-rodape-cartao { width: 100%; max-width: 420px; padding-top: 24px; border-top: 1px solid var(--cd-border); }
+
+@media (max-width: 960px) {
+  .publico-dividido { grid-template-columns: minmax(0, 1fr); padding: 16px; gap: 8px; }
+  .publico-painel { min-height: 0; padding: 32px 24px; gap: 0; border-radius: 16px; }
+  .publico-painel::before { width: 200px; height: 180px; right: -90px; top: -90px; }
+  .publico .publico-painel-frase { font-size: 28px; line-height: 34px; max-width: 16ch; }
+  .publico-painel-prazos { display: none; }
+  .publico-dividido .publico-cartao h1 { font-size: 30px; line-height: 36px; }
+}
+.publico .publico-codigo { font-family: var(--cd-titulo); font-weight: 700; font-size: 22px; letter-spacing: .12em; text-transform: uppercase; text-align: center; }
+.publico-carregando { display: flex; align-items: center; gap: 12px; color: var(--cd-ink-muted); }
+.publico-spinner { width: 20px; height: 20px; border-radius: 999px; border: 2px solid var(--cd-border); border-top-color: var(--cd-green-deep); animation: cd-girar .8s linear infinite; }
+@keyframes cd-girar { to { transform: rotate(360deg); } }
+
+/* ---------------- escolha de empresa ---------------- */
+.publico-lista-empresas { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.publico-empresa { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--cd-surface); border: 1px solid var(--cd-border); border-radius: 4px; padding: 12px 16px; color: inherit; }
+.publico-empresa:hover:not(:disabled) { border-color: var(--cd-olive); box-shadow: 0 0 0 1px var(--cd-olive); }
+.publico-empresa small { display: block; }
+.publico-empresa-simbolo { width: 36px; height: 36px; flex: none; border-radius: 999px; background: var(--cd-black); color: var(--cd-lime); display: grid; place-items: center; font-family: var(--cd-titulo); font-weight: 800; }
+
+/* ---------------- rodapé ---------------- */
+.publico-rodape { display: flex; gap: 24px; justify-content: center; align-items: center; flex-wrap: wrap; padding: 24px; color: var(--cd-ink-muted); font-size: 13px; line-height: 20px; border-top: 1px solid var(--cd-border); background: var(--cd-surface-alt); }
+.publico-rodape strong { color: var(--cd-ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .publico-spinner { animation-duration: 2.4s; }
+}
+
+@media (max-width: 860px) {
+  .publico-hero { grid-template-columns: 1fr; gap: 32px; }
+  .publico .publico-hero h1 { font-size: 40px; line-height: 44px; }
+}
+
+@media (max-width: 640px) {
+  .publico-topo { flex-wrap: wrap; padding: 12px 16px; gap: 12px; }
+  .publico-topo-acoes { width: 100%; }
+  .publico-topo-acoes > .botao-principal, .publico-topo-acoes > .botao-secundario { flex: 1; padding: 8px 12px; font-size: 14px; }
+  .publico-landing { padding: 32px 16px; gap: 48px; }
+  .publico-landing-aviso { margin-top: -16px; }
+  .publico .publico-hero h1 { font-size: 32px; line-height: 40px; }
+  .publico-passos { padding: 32px 24px; border-radius: 16px; }
+  .publico-cartao { padding: 24px 20px; }
+  .publico .publico-cartao h1 { font-size: 26px; line-height: 32px; }
+  .publico-centro::before { width: 260px; height: 240px; right: -120px; top: -100px; }
+  .publico-centro::after { width: 220px; height: 200px; left: -110px; bottom: -100px; }
+}
+
+/* ---------------- cadastro com CNPJ, em dois passos (docs/designs/cadastro-cnpj.md) ----------------
+   O resumo da Receita, as etiquetas de situação e o aviso amarelo ficam em ../clivdesk.css (servem às telas internas também). */
+.publico-passo { margin: -16px 0 24px; font-size: 13px; line-height: 20px; color: var(--cd-ink-muted); }
+.publico-passo-num { display: inline-block; margin-right: 8px; padding: 2px 10px; border-radius: 999px; background: var(--cd-black); color: var(--cd-lime);
+  font-family: var(--cd-titulo); font-weight: 700; font-size: 12px; line-height: 16px; text-transform: uppercase; letter-spacing: .08em; }
+.publico .publico-cnpj { font-family: var(--cd-titulo); font-weight: 700; font-size: 18px; letter-spacing: .04em; text-transform: uppercase; }
+.publico-consulta-cnpj { margin: 0 0 16px; }
+.publico-carregando.publico-consulta-cnpj { padding: 4px 0; }
+.publico-cnpj-escolhido { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 24px; padding: 12px 16px;
+  background: var(--cd-surface-alt); border: 1px solid var(--cd-border); border-radius: 4px; font-size: 13px; line-height: 20px; color: var(--cd-ink-muted); }
+.publico-cnpj-escolhido strong { color: var(--cd-ink); overflow-wrap: anywhere; }
+.publico-grupo { border: 1px solid var(--cd-border); border-radius: 16px; padding: 16px 20px 8px; margin: 8px 0 16px; }
+.publico .publico-grupo legend { padding: 0 8px; margin-left: -8px; font-family: var(--cd-titulo); font-weight: 700; font-size: 12px; line-height: 16px; text-transform: uppercase; letter-spacing: .08em; color: var(--cd-ink-muted); }
+.publico-grupo > p { margin: 0 0 12px; }

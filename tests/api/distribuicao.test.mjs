@@ -145,12 +145,12 @@ test("painel mostra, por fila, quem pode receber e quem é o próximo", async ()
   assert.ok(f.sem_responsavel >= 1);
 });
 
-test("atendente vê os dele e os sem responsável das filas dele, não os de outro atendente", async () => {
+test("Encarregado vê também os chamados de outro Encarregado (decisão 0021)", async () => {
   const lista = await api("GET", `/tickets?fila_id=${s.fila}&por_pagina=100`, s.a.token_sessao);
   assert.equal(lista.status, 200);
   assert.ok(lista.corpo.dados.length > 0);
-  for (const t of lista.corpo.dados) assert.ok(t.responsavel === null || t.responsavel.id === s.a.usuario.id, `#${t.numero} é de outra pessoa`);
-  assert.equal((await api("GET", `/tickets/${s.doB}`, s.a.token_sessao)).status, 404);
+  assert.ok(lista.corpo.dados.some((t) => t.responsavel && t.responsavel.id !== s.a.usuario.id));
+  assert.equal((await api("GET", `/tickets/${s.doB}`, s.a.token_sessao)).status, 200);
 });
 
 test("filtro atribuicao: sem_responsavel e com_responsavel", async () => {

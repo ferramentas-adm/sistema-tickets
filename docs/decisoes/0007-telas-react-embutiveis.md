@@ -16,6 +16,7 @@ As etapas 6 e 7 do plano (seção 16 do escopo) criam as telas de cliente, atend
 - **JWT SSO gerado no servidor da plataforma**, nunca no navegador. O componente recebe o JWT por `obterTokenSso`, troca por uma sessão (`POST /auth/sso`) e renova sozinho.
 - **Só a API.** Todo dado vem de `api/cliente.ts`. Nada acessa tabelas.
 - **Estilo próprio**, com a cor da marca da conta (`contas.marca_cor`).
+  > Divergência do planejado: desde 13/12/2026 as telas internas usam o visual do ClivDesk (decisão 0016). A cor da conta vale só no `<MenuSuporte>` e no widget de chat.
 - **Pequenos ajustes de API** para as telas: `aberto_por`, filtros `categoria_id` e `situacao` em `GET /tickets` e `GET /empresas-clientes`.
 
 ## Consequências

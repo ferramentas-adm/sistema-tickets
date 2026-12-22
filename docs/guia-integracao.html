@@ -66,7 +66,7 @@
   <dl>
     <dt>Produto</dt><dd>Sistema de Tickets · Grupo Silva</dd>
     <dt>API</dt><dd>REST + JSON, versão <code>v1</code> (79 rotas)</dd>
-    <dt>Situação</dt><dd>Ambiente de testes. Homologação e produção ainda não publicadas: os endereços deste guia usam <code>&lt;projeto&gt;</code> no lugar do endereço real.</dd>
+    <dt>Situação</dt><dd>Ambiente de testes. Homologação e produção ainda não publicadas: os endereços deste guia usam <code>&lt;seu-servidor&gt;</code> no lugar do endereço real (local: <code>http://127.0.0.1:3000/api/v1</code>). Desde 12/12/2026 a API é um servidor Node + Express; a antiga URL <code>…/functions/v1/api/v1</code> (Edge Function) não existe mais.</dd>
     <dt>Referência completa</dt><dd><code>docs/api.md</code> no repositório (este guia é o resumo para integração)</dd>
   </dl>
 </section>
@@ -92,7 +92,7 @@
     <li>Equipe, status e pausas</li>
     <li>Avaliações</li>
     <li>Configuração da conta</li>
-    <li>Administração (papéis, políticas e logs)</li>
+    <li>Administração (permissões dos papéis, políticas e logs)</li>
     <li>Indicadores, relatórios e exportação</li>
     <li>Base de conhecimento (FAQ) por produto</li>
     <li>LGPD</li>
@@ -105,7 +105,7 @@
 
 <!-- ============================================================ 1 -->
 <h2>1. Visão geral e formas de integrar</h2>
-<p>O Sistema de Tickets é um módulo de atendimento separado da sua plataforma. Ele tem banco, API e telas próprios, é multiempresa (cada cliente do produto é uma <b>conta</b>) e não guarda senhas: o login vem da sua plataforma por <b>SSO</b>.</p>
+<p>O Sistema de Tickets é um módulo de atendimento separado da sua plataforma. Ele tem banco, API e telas próprios, é multiempresa (cada cliente do produto é uma <b>conta</b>) e não guarda senhas: o login vem da sua plataforma por <b>SSO</b> ou, desde 12/12/2026, do <b>login próprio</b> do sistema (e-mail e senha, com landing page). Não há cadastro público: o gestor do produto cadastra cada empresa assinante, e a equipe e os clientes entram por <b>convite por e-mail</b> (desde 13/12/2026; não existe mais código de cliente). Este guia trata do SSO e do token da conta; o login próprio e o painel da plataforma estão em <code>docs/api.md</code> (seções "Login autônomo e equipe" e "Painel da plataforma").</p>
 
 <table>
   <tr><th style="width:26%">Forma</th><th>Quando usar</th><th style="width:28%">O que você precisa fazer</th></tr>
@@ -130,8 +130,8 @@ Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de s
   <tr><th style="width:24%">Termo</th><th>Significado</th></tr>
   <tr><td>Conta</td><td>Cada empresa que usa o produto (ex.: Grupo Silva). Todo dado pertence a uma conta e nunca aparece em outra.</td></tr>
   <tr><td>Empresa cliente</td><td>Empresa atendida pela conta. Os clientes finais pertencem a uma empresa cliente.</td></tr>
-  <tr><td>Perfil</td><td><code>cliente</code>, <code>atendente</code> ou <code>gestor</code>. O token da conta age como <code>sistema</code>.</td></tr>
-  <tr><td>Papel e permissões</td><td>O time tem um papel (Administrador, Gestor, Supervisor, Atendente ou próprio) com até 16 permissões (seção 22).</td></tr>
+  <tr><td>Perfil</td><td><code>cliente</code>, <code>atendente</code> ou <code>gestor</code>. Desde 18/12/2026, <code>atendente</code> é o Colaborador e <code>gestor</code> é o Operador. O token da conta age como <code>sistema</code>.</td></tr>
+  <tr><td>Papel e permissões</td><td>A equipe tem só dois papéis (desde 18/12/2026): Dono ("Operador" nas telas), com as 18 permissões, e Atendente ("Colaborador"), com as permissões que o Operador liga para todos os colaboradores (seção 22).</td></tr>
   <tr><td>Nível</td><td>N1, N2 e N3 na API. Na tela: <b>Básico</b>, <b>Intermediário</b> e <b>Avançado</b>. SLA padrão de 24, 48 e 72 horas úteis.</td></tr>
   <tr><td>Fila</td><td>Grupo de atendentes de um nível. O chamado entra na fila da categoria.</td></tr>
   <tr><td>Status do chamado</td><td><code>novo</code> → <code>em_atendimento</code> ⇄ <code>aguardando_cliente</code> → <code>resolvido</code> → <code>fechado</code>. Resolvido pode ser reaberto. Em "aguardando cliente" o prazo pausa.</td></tr>
@@ -144,7 +144,7 @@ Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de s
 <p>A equipe do Sistema de Tickets cria a sua conta e entrega, por canal seguro:</p>
 <table>
   <tr><th style="width:28%">Item</th><th>Uso</th><th style="width:30%">Onde guardar</th></tr>
-  <tr><td>URL base da API</td><td><code>https://&lt;projeto&gt;.supabase.co/functions/v1/api/v1</code></td><td>Configuração da sua aplicação</td></tr>
+  <tr><td>URL base da API</td><td><code>https://&lt;seu-servidor&gt;/api/v1</code></td><td>Configuração da sua aplicação</td></tr>
   <tr><td>Slug da conta</td><td>Identifica a conta no SSO (claim <code>iss</code>). Ex.: <code>grupo-silva</code></td><td>Configuração</td></tr>
   <tr><td>Token da conta</td><td>Chamadas servidor a servidor (32+ caracteres)</td><td><b>Só no servidor</b>, em variável de ambiente ou cofre</td></tr>
   <tr><td>Segredo SSO</td><td>Assinar o JWT SSO dos usuários (HS256, 32+ caracteres)</td><td><b>Só no servidor</b>, em variável de ambiente ou cofre</td></tr>
@@ -153,7 +153,7 @@ Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de s
 
 <!-- ============================================================ 3 -->
 <h2>3. Autenticação</h2>
-<p>Toda rota exige <code>Authorization: Bearer &lt;token&gt;</code>, menos <code>GET /saude</code> e <code>POST /auth/sso</code>. Há dois tipos de token. A API reconhece pelo formato: três partes separadas por ponto é sessão de usuário; qualquer outro valor é token da conta.</p>
+<p>Toda rota exige <code>Authorization: Bearer &lt;token&gt;</code>, menos <code>GET /saude</code>, <code>POST /auth/sso</code> e as rotas públicas do login próprio (<code>login</code>, <code>escolher</code>, <code>esqueci-senha</code>, <code>redefinir-senha</code> e <code>convite/*</code>), além das rotas do painel da plataforma (<code>/plataforma/*</code>) e <code>POST /cnpj/consultar</code>, que conferem a própria sessão dentro da rota. Há três tipos de token: token da conta, sessão de usuário e sessão da plataforma (só do gestor do produto, sem conta). A API reconhece pelo formato: três partes separadas por ponto é sessão; qualquer outro valor é token da conta.</p>
 
 <h3>3.1 Token da conta (servidor a servidor)</h3>
 <ul>
@@ -161,7 +161,7 @@ Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de s
   <li>Chamado aberto com ele fica com origem <code>api</code> e sem autor.</li>
   <li>O sistema guarda só o hash do token. Se perder, peça um novo.</li>
 </ul>
-<pre><code>curl https://&lt;projeto&gt;.supabase.co/functions/v1/api/v1/me \
+<pre><code>curl https://&lt;seu-servidor&gt;/api/v1/me \
   -H "Authorization: Bearer $TOKEN_CONTA"</code></pre>
 
 <h3>3.2 SSO dos usuários (JWT)</h3>
@@ -172,11 +172,11 @@ Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de s
   <tr><td><code>sub</code></td><td>Sim</td><td><code>id_externo</code> do usuário na sua plataforma</td></tr>
   <tr><td><code>nome</code></td><td>Sim</td><td>Nome do usuário</td></tr>
   <tr><td><code>email</code></td><td>Sim</td><td>E-mail do usuário</td></tr>
-  <tr><td><code>perfil</code></td><td>Sim</td><td><code>cliente</code>, <code>atendente</code> ou <code>gestor</code></td></tr>
+  <tr><td><code>perfil</code></td><td>Sim</td><td><code>cliente</code>, <code>atendente</code> ou <code>gestor</code>. O <code>gestor</code> continua aceito, mas cria um Colaborador (perfil <code>atendente</code>): o Operador nunca nasce pelo SSO, só por convite do painel da plataforma ou por transferência.</td></tr>
   <tr><td><code>empresa_id_externo</code></td><td>Só cliente</td><td><code>id_externo</code> da empresa do cliente (já sincronizada, seção 9)</td></tr>
   <tr><td><code>exp</code></td><td>Sim</td><td>Expiração em segundos Unix. Use prazo curto (ex.: 5 minutos): o JWT SSO só serve para a troca.</td></tr>
 </table>
-<p>Algoritmo: <b>HS256</b>. No primeiro login o usuário é criado; nos seguintes, nome, e-mail, perfil e empresa são atualizados pelo <code>sub</code>.</p>
+<p>Algoritmo: <b>HS256</b>. No primeiro login o usuário é criado; nos seguintes, nome, e-mail, perfil e empresa são atualizados pelo <code>sub</code>. Token com <code>perfil: "cliente"</code> para quem é o Operador ativo da conta responde <code>409 dono_protegido</code>: transfira o papel de Operador antes.</p>
 
 <h4>Exemplo: gerar o JWT SSO no servidor (Node.js com a biblioteca <code>jose</code>)</h4>
 <pre><code>import { SignJWT } from "jose";
@@ -187,7 +187,7 @@ export async function tokenSsoDoUsuario(usuario) {
   return await new SignJWT({
     nome: usuario.nome,
     email: usuario.email,
-    perfil: usuario.ehCliente ? "cliente" : "atendente",   // ou "gestor"
+    perfil: usuario.ehCliente ? "cliente" : "atendente",
     ...(usuario.ehCliente ? { empresa_id_externo: usuario.empresaId } : {}),
   })
     .setProtectedHeader({ alg: "HS256" })
@@ -264,7 +264,7 @@ const sessao = await r.json();   // { token_sessao, expira_em, usuario }
 export function PaginaSuporte() {
   return (
     &lt;SuporteTickets
-      apiUrl="https://&lt;projeto&gt;.supabase.co/functions/v1/api/v1"
+      apiUrl="https://&lt;seu-servidor&gt;/api/v1"
       obterTokenSso={async () =&gt; (await fetch("/suporte/token-sso").then(r =&gt; r.json())).token}
       chamadoInicial={idDoChamadoNaUrl}          // opcional
       aoMudarTela={(tela) =&gt; sincronizarUrl(tela)} // opcional
@@ -295,7 +295,7 @@ export function Layout({ children }) {
     &lt;&gt;
       {children}
       &lt;MenuSuporte
-        apiUrl="https://&lt;projeto&gt;.supabase.co/functions/v1/api/v1"
+        apiUrl="https://&lt;seu-servidor&gt;/api/v1"
         obterTokenSso={async () =&gt; (await fetch("/suporte/token-sso").then(r =&gt; r.json())).token}
         posicao="direita"
         aoCriarChamado={(chamado) =&gt; {
@@ -356,6 +356,7 @@ export function Layout({ children }) {
 <pre><code>200 { "conta": { "id", "nome", "slug", "marca_logo_url", "marca_cor", "fuso_padrao": "America/Sao_Paulo" },
       "perfil": "atendente", "papel": "Atendente",
       "permissoes_sistema": ["chamados.atender", "chat.atender", "clientes.ver"],
+      "cargos": ["Encarregado"], "responde": { "contatos": false, "chamados": true },
       "status": "offline",
       "modulos": ["chamados", "chat", "chatbots", "inicio", "relatorios", "…"],
       "usuario": { "id", "nome", "email", "empresa_cliente_id": null },
@@ -376,7 +377,7 @@ export function Layout({ children }) {
 <p class="q"><b>Quem:</b> cliente, atendente, gestor (não o token da conta). <b>Parâmetros:</b> <code>lida</code> (<code>true</code>/<code>false</code>), <code>pagina</code>, <code>por_pagina</code>.</p>
 <pre><code>200 { "dados": [{ "id", "tipo": "mensagem_publica", "lida": false, "ticket_id", "ticket_numero": 12,
                   "ticket_assunto": "Não consigo ver o relatório", "criado_em" }], "pagina": 1, "por_pagina": 25, "total": 1 }</code></pre>
-<p><b>Tipos:</b> <code>chamado_aberto</code>, <code>mensagem_cliente</code>, <code>mensagem_publica</code>, <code>aguardando_cliente</code>, <code>atribuido</code>, <code>escalado</code>, <code>resolvido</code>, <code>confirmado</code>, <code>reaberto</code>, <code>fechado</code>, <code>sla_alerta</code>, <code>sla_vencido</code>, <code>lembrete_resposta</code>, <code>fechado_automaticamente</code>. Quem fez a ação não é notificado. Parte delas também vai por e-mail.</p></div>
+<p><b>Tipos:</b> <code>chamado_aberto</code>, <code>mensagem_cliente</code>, <code>mensagem_publica</code>, <code>aguardando_cliente</code>, <code>atribuido</code>, <code>escalado</code>, <code>resolvido</code>, <code>confirmado</code>, <code>reaberto</code>, <code>fechado</code>, <code>prazo_prorrogado</code>, <code>email_recusado</code>, <code>sla_alerta</code>, <code>sla_vencido</code>, <code>lembrete_resposta</code>, <code>fechado_automaticamente</code>. Desde 18/12/2026, <code>boas_vindas_pm</code> (para o cliente, quando a empresa tem PM pela primeira vez): vem sem chamado e o campo <code>texto</code> traz a frase pronta. Quem fez a ação não é notificado. Parte delas também vai por e-mail.</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/notificacoes/{id}/lida</h4>
 <p class="q"><b>Quem:</b> dono da notificação. <b>Resposta:</b> <code>200 { "id", "lida": true }</code>.</p></div>
@@ -396,10 +397,10 @@ export function Layout({ children }) {
 <p class="q"><b>Quem:</b> atendente, gestor, token da conta. Lista todas as empresas da conta, por nome. Cada empresa traz <code>produtos</code> (códigos dos produtos).</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/usuarios</h4>
-<p class="q"><b>Quem:</b> token da conta. <b>Corpo por item:</b> <code>id_externo</code>*, <code>nome</code>*, <code>email</code>*, <code>perfil</code>* (<code>cliente</code>, <code>atendente</code>, <code>gestor</code>), <code>empresa_id_externo</code> (obrigatório para cliente), <code>ativo</code> (padrão <code>true</code>).</p>
+<p class="q"><b>Quem:</b> token da conta. <b>Corpo por item:</b> <code>id_externo</code>*, <code>nome</code>*, <code>email</code>*, <code>perfil</code>* (<code>cliente</code>, <code>atendente</code>, <code>gestor</code>; o <code>gestor</code> cria Colaborador), <code>empresa_id_externo</code> (obrigatório para cliente), <code>ativo</code> (padrão <code>true</code>).</p>
 <pre><code>200 { "dados": [{ "id", "id_externo": "u-100", "nome": "Maria Cliente", "email": "maria@exemplo.com",
                   "perfil": "cliente", "empresa_cliente_id": "…", "ativo": true }] }</code></pre>
-<p><b>Erros:</b> <code>400 empresa_nao_sincronizada</code> (envie a empresa antes). Para desligar alguém, envie <code>"ativo": false</code>: a pessoa perde o acesso na próxima chamada.</p></div>
+<p><b>Erros:</b> <code>400 empresa_nao_sincronizada</code> (envie a empresa antes), <code>409 dono_protegido</code> (o item desativaria ou viraria cliente o Operador ativo; na sincronização em lote, o lote inteiro é recusado; sincronizar nome e e-mail dele continua valendo; transfira o papel de Operador antes). Para desligar alguém, envie <code>"ativo": false</code>: a pessoa perde o acesso na próxima chamada.</p></div>
 
 <div class="rota"><h4><span class="m GET">GET</span>/usuarios</h4>
 <p class="q"><b>Quem:</b> atendente, gestor, token da conta. <b>Parâmetros:</b> <code>perfil</code>, <code>pagina</code>, <code>por_pagina</code>.</p>
@@ -411,14 +412,17 @@ export function Layout({ children }) {
 <h3>Objeto chamado</h3>
 <pre><code>{ "id": "…", "numero": 12, "assunto": "Não consigo ver o relatório", "descricao": "…",
   "status": "em_atendimento", "prioridade": "normal", "nivel": "N1",
-  "fila": { "id", "nome": "Básico" }, "categoria": { "id", "nome": "Relatórios" },
+  "fila": { "id", "nome": "Básico" }, "categoria": { "id", "nome": "Relatórios" },   // null se foi aberto sem categoria
   "empresa_cliente": { "id", "nome": "Empresa Exemplo", "id_externo": "emp-100" },
   "aberto_por_id": "…", "aberto_por": { "id", "nome": "Maria Cliente", "id_externo": "u-100" },   // id_externo: código na sua plataforma
   "responsavel": { "id", "nome": "Ana Atendente" },        // null sem responsável
   "campos_extras": {}, "origem": "tela",                    // tela | api | chat
-  "sla": { "vence_em": "2026-12-05T16:00:00Z", "pausado": false, "alerta": false, "vencido": false },
+  "sla": { "vence_em": "2026-12-05T16:00:00Z", "pausado": false, "alerta": false, "vencido": false,
+           "vence_original_em": null, "prorrogacoes": 0 },     // os dois últimos só para o time
+  "expectativa_cliente_em": "2026-12-10",                        // data que o cliente espera (AAAA-MM-DD) ou null; não muda o prazo
   "primeira_resposta_em": null, "resolvido_em": null, "fechado_em": null,
   "motivo_fechamento": null, "reaberto_qtd": 0, "criado_em": "…", "atualizado_em": "…" }</code></pre>
+<p><code>expectativa_cliente_em</code> é só informação (desde 17/12/2026): quem abre o chamado a informa, de hoje até 1 ano, e ninguém a edita depois. Para o time, <code>sla.vence_original_em</code> é o prazo do nível antes da primeira prorrogação (<code>null</code> se nunca foi prorrogado) e <code>sla.prorrogacoes</code> conta as prorrogações. O cliente vê só <code>sla.vence_em</code>.</p>
 
 <h3>Quem faz o quê no ciclo de vida</h3>
 <table>
@@ -428,75 +432,113 @@ export function Layout({ children }) {
   <tr><td>Responder / nota interna</td><td>Só pública</td><td>Sim</td><td><code>POST /tickets/{id}/mensagens</code></td></tr>
   <tr><td>Pedir retorno do cliente (pausa o prazo)</td><td>—</td><td>Sim</td><td>mensagem com <code>aguardar_cliente</code> ou <code>PATCH</code></td></tr>
   <tr><td>Escalar de nível</td><td>—</td><td>Sim</td><td><code>POST /tickets/{id}/escalar</code></td></tr>
+  <tr><td>Prorrogar o prazo (com justificativa)</td><td>—</td><td>Só o responsável pelo chamado ou o Operador</td><td><code>POST /tickets/{id}/prorrogar</code></td></tr>
   <tr><td>Resolver</td><td>—</td><td>Sim</td><td><code>POST /tickets/{id}/resolver</code></td></tr>
   <tr><td>Confirmar solução (fecha)</td><td>Sim</td><td>—</td><td><code>POST /tickets/{id}/confirmar</code></td></tr>
-  <tr><td>Reabrir</td><td>Sim</td><td>—</td><td><code>POST /tickets/{id}/reabrir</code></td></tr>
+  <tr><td>Encerrar o próprio chamado aberto (só com a política <code>cliente.pode_encerrar</code>)</td><td>Sim</td><td>—</td><td><code>POST /tickets/{id}/encerrar</code></td></tr>
+  <tr><td>Reabrir</td><td colspan="2">Ninguém. Nada reabre desde 18/12/2026</td><td><code>POST /tickets/{id}/reabrir</code> responde sempre <code>409 reabertura_desativada</code></td></tr>
   <tr><td>Encerrar manualmente</td><td>—</td><td>Com <code>chamados.encerrar</code></td><td><code>PATCH</code> com <code>status: fechado</code></td></tr>
 </table>
-<p>Chamados resolvidos e sem resposta do cliente fecham sozinhos depois de <code>dias_encerramento_auto</code>; a reabertura vale até <code>dias_reabertura</code> (seção 17).</p>
+<p>Chamados resolvidos e sem resposta do cliente fecham sozinhos depois de <code>dias_encerramento_auto</code>; o chamado Resolvido sem confirmação fecha sozinho depois de <code>dias_reabertura</code> dias (seção 17). Nada reabre: se o problema continua, o cliente abre um novo contato.</p>
 
 <div class="rota"><h4><span class="m POST">POST</span>/tickets</h4>
 <p class="q"><b>Quem:</b> cliente, atendente, gestor, token da conta.</p>
 <table>
   <tr><th style="width:26%">Campo</th><th style="width:14%">Obrigatório</th><th>Regra</th></tr>
-  <tr><td><code>categoria_id</code></td><td>Sim</td><td>Categoria ativa. Define nível, fila e prazo</td></tr>
+  <tr><td><code>categoria_id</code></td><td>Não</td><td>Categoria ativa. Se vier, define nível, fila e prazo. Sem ela, o chamado nasce no nível Básico e quem cuida do cliente faz a triagem (opcional desde 17/12/2026)</td></tr>
   <tr><td><code>assunto</code></td><td>Sim</td><td>5 a 150 caracteres</td></tr>
   <tr><td><code>descricao</code></td><td>Sim</td><td>10 a 20.000 caracteres</td></tr>
-  <tr><td><code>prioridade</code></td><td>Não</td><td><code>baixa</code>, <code>normal</code> (padrão), <code>alta</code>, <code>urgente</code>. Do cliente, só vale se a política permitir</td></tr>
+  <tr><td><code>prioridade</code></td><td>Não</td><td><code>baixa</code>, <code>normal</code>, <code>alta</code>, <code>urgente</code>, <code>critica</code>. Sem ela, vale a prioridade da categoria (a de cliente top, quando o Helum diz que o CNPJ é top, ou a padrão; sem nenhuma, <code>normal</code>). Para o cliente é ignorada. As telas do produto não escolhem prioridade</td></tr>
   <tr><td><code>campos_extras</code></td><td>Não</td><td>Objeto com as chaves de <code>campos_extras_schema</code> da categoria</td></tr>
   <tr><td><code>empresa_cliente_id</code></td><td>Só time</td><td>O cliente usa a própria empresa</td></tr>
+  <tr><td><code>expectativa_cliente_em</code></td><td>Não</td><td>Data <code>AAAA-MM-DD</code> para a qual o cliente precisa da entrega: de hoje até 1 ano, no fuso da conta. Não muda o prazo. Fora disso, <code>400 validacao</code> no campo <code>expectativa_cliente_em</code> (desde 17/12/2026)</td></tr>
 </table>
 <pre><code>201 { "id": "…", "numero": 12, "status": "novo", "nivel": "N1", "prioridade": "normal",
       "fila": { "id", "nome": "Básico" }, "sla_vence_em": "2026-12-05T16:00:00Z", "criado_em": "…" }</code></pre>
-<p><b>Efeitos:</b> inicia o prazo e notifica a fila e o cliente. <b>Erros:</b> <code>400 validacao</code>, <code>409 configuracao_incompleta</code> (nível sem política de SLA).</p>
+<p><b>Efeitos:</b> inicia o prazo e entrega o chamado: a quem tem cargo de chamados (Encarregado) na carteira da empresa (regra <code>carteira</code>, mesmo com a distribuição desligada); sem ninguém lá, a quem a distribuição da fila escolher, só entre quem tem o cargo (regra <code>fila</code>). Se ninguém recebe, notifica os membros da fila que respondem chamados, ou todos com cargo de chamados se nenhum membro responde. Notifica também o cliente. <b>Erros:</b> <code>400 validacao</code>, <code>409 configuracao_incompleta</code> (nível sem política de SLA).</p>
 <div class="aviso">As telas do produto exigem <b>no mínimo 200 caracteres</b> na descrição e, para o cliente, <b>pelo menos uma foto ou vídeo</b>. A API ainda aceita a partir de 10 caracteres e sem anexo. Se você fizer telas próprias, aplique as mesmas regras.</div></div>
 
 <div class="rota"><h4><span class="m GET">GET</span>/tickets</h4>
-<p class="q"><b>Quem:</b> cliente (só os da própria empresa), atendente (das suas filas e os atribuídos a ele), gestor e token da conta (todos).</p>
-<p><b>Filtros (opcionais):</b> <code>status</code>, <code>nivel</code>, <code>prioridade</code>, <code>sla</code> (<code>no_prazo</code>, <code>alerta</code>, <code>vencido</code>), <code>fila_id</code>, <code>responsavel_id</code>, <code>empresa_cliente_id</code>, <code>numero</code> (número exato; aceita <code>123</code> ou <code>#123</code>; inválido dá <code>400</code> no campo <code>numero</code>), <code>cliente_id_externo</code> (código, na sua plataforma, de quem abriu), <code>empresa_id_externo</code> (código da empresa na sua plataforma), <code>categoria_id</code>, <code>situacao</code> (<code>abertos</code> ou <code>fechados</code>), <code>criado_de</code>, <code>criado_ate</code>, <code>busca</code> (assunto ou número, com ou sem <code>#</code>), <code>ordenar</code> (<code>sla_vence_em</code> padrão, <code>criado_em</code>, <code>atualizado_em</code>, <code>numero</code>, <code>prioridade</code>; <code>-</code> inverte), <code>pagina</code>, <code>por_pagina</code>.</p>
+<p class="q"><b>Quem:</b> cliente (só os que ele abriu e os que o time ou a API abriram em nome da empresa dele; o chamado de um colega não aparece), atendente com cargo de chamados (Encarregado: todos os da conta, sem depender de carteira ou fila, desde 18/12/2026), atendente sem o cargo (os atribuídos a ele e os sem responsável das suas filas e das empresas da sua carteira), gestor e token da conta (todos).</p>
+<p><b>Filtros (opcionais):</b> <code>status</code>, <code>nivel</code>, <code>prioridade</code> (inclui <code>critica</code>), <code>origem</code> (<code>tela</code>, <code>api</code>, <code>email</code>, <code>chat</code>), <code>sla</code> (<code>no_prazo</code>, <code>alerta</code>, <code>vencido</code>), <code>fila_id</code>, <code>responsavel_id</code>, <code>empresa_cliente_id</code>, <code>numero</code> (número exato; aceita <code>123</code> ou <code>#123</code>; inválido dá <code>400</code> no campo <code>numero</code>), <code>cliente_id_externo</code> (código, na sua plataforma, de quem abriu), <code>empresa_id_externo</code> (código da empresa na sua plataforma), <code>categoria_id</code>, <code>situacao</code> (<code>abertos</code> ou <code>fechados</code>), <code>criado_de</code>, <code>criado_ate</code>, <code>expectativa_de</code> e <code>expectativa_ate</code> (datas <code>AAAA-MM-DD</code>, sobre <code>expectativa_cliente_em</code>), <code>busca</code> (assunto ou número, com ou sem <code>#</code>), <code>ordenar</code> (<code>sla_vence_em</code> padrão, <code>criado_em</code>, <code>atualizado_em</code>, <code>numero</code>, <code>prioridade</code>, <code>cliente</code> (nome de quem abriu), <code>assunto</code>, <code>responsavel</code>, <code>expectativa_cliente_em</code>; <code>-</code> inverte), <code>pagina</code>, <code>por_pagina</code>.</p>
 <pre><code>curl "$BASE/tickets?situacao=abertos&sla=alerta&ordenar=-criado_em" -H "Authorization: Bearer $TOKEN"
 200 { "dados": [ &lt;objeto chamado&gt; ], "pagina": 1, "por_pagina": 25, "total": 1 }
 
 # achar um chamado pelo número ou pelos códigos da sua plataforma (do servidor, com o token da conta)
 curl "$BASE/tickets?numero=123" -H "Authorization: Bearer $TOKEN_DA_CONTA"
 curl "$BASE/tickets?cliente_id_externo=u-100&amp;situacao=abertos" -H "Authorization: Bearer $TOKEN_DA_CONTA"</code></pre>
-<p>Os filtros respeitam a visibilidade: um cliente só acha os chamados da própria empresa.</p></div>
+<p>Os filtros respeitam a visibilidade: um cliente só acha os chamados que ele abriu e os que o time ou a API abriram em nome da empresa dele.</p></div>
 
 <div class="rota"><h4><span class="m GET">GET</span>/tickets/{id}</h4>
-<p class="q"><b>Quem:</b> quem vê o chamado (senão <code>404</code>).</p>
-<p>Objeto chamado mais <code>mensagens</code> (<code>id</code>, <code>tipo</code> <code>publica</code>/<code>nota_interna</code>, <code>corpo</code>, <code>autor_nome</code>, <code>autor_perfil</code>, <code>criado_em</code>), <code>anexos</code> e, só para o time, <code>eventos</code> (histórico). O cliente nunca recebe notas internas nem os anexos delas.</p></div>
+<p class="q"><b>Quem:</b> quem vê o chamado (senão <code>404</code>; o cliente não vê o chamado de um colega).</p>
+<p>Só para o cliente (desde 18/12/2026): <code>avaliacao</code> (<code>{ pode, nps }</code>: se a tela deve oferecer a nota e a pergunta de 0 a 10), <code>pode_encerrar</code> e, com a política ligada, <code>historico_status</code> (de, para e quando; sem autor nem motivo). Com <code>cliente.ver_prazo</code> desligada, <code>sla.vence_em</code> vem <code>null</code>.</p>
+<p>Objeto chamado mais <code>mensagens</code> (<code>id</code>, <code>tipo</code> <code>publica</code>/<code>nota_interna</code>, <code>corpo</code>, <code>autor_nome</code>, <code>autor_perfil</code>, <code>origem</code> (<code>tela</code>, <code>api</code> ou <code>email</code>), <code>criado_em</code>; o time recebe também <code>autor_cargos</code>), <code>anexos</code>, <code>prorrogacoes</code> (<code>vence_antes_em</code>, <code>vence_depois_em</code>, <code>justificativa</code>, <code>autor_nome</code>, <code>criado_em</code>; o cliente só as recebe se a conta deixar, em <code>prorrogacao_visivel_cliente</code>) e, só para o time, <code>eventos</code> (histórico), <code>responsavel.cargos</code>, <code>pode_responder</code> (quem consulta tem cargo de chamados), <code>pode_designar</code> (quem consulta pode escolher o responsável: gestor, token da conta ou atendente com cargo de chamados) e <code>designaveis</code> (as pessoas com cargo de chamados, as da carteira da empresa primeiro; substitui o antigo <code>carteira</code>). O cliente nunca recebe notas internas, nem os anexos delas, nem esses campos.</p></div>
 
 <div class="rota"><h4><span class="m PATCH">PATCH</span>/tickets/{id}</h4>
 <p class="q"><b>Quem:</b> atendente, gestor, token da conta. <b>Corpo</b> (opcional, combinável):</p>
 <ul>
   <li><code>status</code>: <code>em_atendimento</code> (de Novo), <code>aguardando_cliente</code> (de Em atendimento; pausa o prazo) ou <code>fechado</code> (exige <code>motivo</code> e a permissão <code>chamados.encerrar</code>).</li>
-  <li><code>nivel</code>: escala (exige <code>motivo</code>). <code>prioridade</code>: só ordena a fila, não muda o prazo.</li>
-  <li><code>responsavel_id</code>: atendente ou gestor ativo, ou <code>null</code>. O atendente só atribui a si ou a membro da fila.</li>
+  <li><code>nivel</code>: escala (exige <code>motivo</code>). <code>prioridade</code>: só para integrações (as telas não usam), não muda o prazo.</li>
+  <li><code>responsavel_id</code>: alguém ativo da equipe com cargo de chamados (Encarregado), ou <code>null</code>; quem não tem o cargo recebe <code>400</code>. O atendente com o cargo atribui em qualquer chamado aberto que vê (desde 18/12/2026, a fila e a carteira não limitam). O Operador (perfil <code>gestor</code>) e o token da conta atribuem a qualquer pessoa com o cargo. O atendente sem cargo de chamados recebe <code>403</code> em qualquer <code>PATCH</code>, e mudar o status para Em atendimento ou Aguardando cliente exige o cargo de qualquer perfil (exceto o token da conta).</li>
 </ul>
 <p><b>Resposta:</b> objeto chamado. <b>Erros:</b> <code>400</code>, <code>403</code>, <code>409 transicao_invalida</code>.</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/assumir</h4>
-<p class="q"><b>Quem:</b> atendente da fila ou gestor (não o token da conta). Vira responsável; se Novo, passa a Em atendimento.</p></div>
+<p class="q"><b>Quem:</b> atendente ou gestor com cargo de chamados (Encarregado; sem ele, <code>403</code>), não o token da conta. Quem tem o cargo assume qualquer chamado aberto que vê, mesmo com outro responsável (desde 18/12/2026). Vira responsável; se Novo, passa a Em atendimento.</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/escalar</h4>
-<p class="q"><b>Quem:</b> time. <b>Corpo:</b> <code>nivel</code>* (<code>N1</code>, <code>N2</code>, <code>N3</code>), <code>motivo</code>* (até 2.000).</p>
+<p class="q"><b>Quem:</b> time (o atendente precisa de cargo de chamados). <b>Corpo:</b> <code>nivel</code>* (<code>N1</code>, <code>N2</code>, <code>N3</code>), <code>motivo</code>* (até 2.000).</p>
 <p>Só em Novo ou Em atendimento. Vai para a fila do novo nível, sem responsável, o prazo recomeça e o motivo vira nota interna.</p></div>
 
+<div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/prorrogar</h4>
+<p class="q"><b>Quem:</b> o responsável pelo chamado, o Operador (papel Dono) e o token da conta. Outro colaborador recebe <code>403</code>; o cliente também. <b>Corpo:</b> <code>vence_em</code>* (data e hora ISO 8601, depois do prazo atual e de agora, no máximo daqui a 1 ano), <code>justificativa</code>* (15 a 1.000 caracteres; senhas e chaves são mascaradas).</p>
+<pre><code>curl -X POST $BASE/tickets/{id}/prorrogar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "vence_em": "2026-12-22T21:00:00Z", "justificativa": "O fornecedor pediu mais dois dias para liberar o acesso." }'
+200 &lt;objeto chamado, com sla.vence_em novo, sla.vence_original_em e sla.prorrogacoes&gt;</code></pre>
+<p>Só em chamado aberto (Novo, Em atendimento ou Aguardando cliente). Guarda o prazo original na primeira vez, refaz o alerta e registra cada mudança. Prorrogar depois do vencimento <b>não</b> apaga o atraso: <code>sla.vencido</code> continua verdadeiro. Se a conta deixa (<code>prorrogacao_visivel_cliente</code>, padrão ligado), o cliente é notificado e recebe e-mail com o motivo. Escalar ou reabrir depois começa um prazo novo. <b>Erros:</b> <code>400 validacao</code> (<code>vence_em</code> ou <code>justificativa</code>), <code>403 sem_permissao</code>, <code>404</code>, <code>409 transicao_invalida</code> (Resolvido ou Fechado).</p></div>
+
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/mensagens</h4>
-<p class="q"><b>Quem:</b> cliente (só pública) e time. <b>Corpo:</b> <code>corpo</code>* (1 a 20.000), <code>tipo</code> (<code>publica</code> padrão ou <code>nota_interna</code>), <code>aguardar_cliente</code> (booleano, resposta pública do time), <code>anexo_ids</code> (até 10).</p>
-<pre><code>201 { "mensagem": { "id", "tipo", "corpo", "corpo_mascarado", "autor_id", "criado_em" },
+<p class="q"><b>Quem:</b> cliente (só pública) e time (resposta pública só com cargo de chamados; nota interna qualquer pessoa do time). <b>Corpo:</b> <code>corpo</code>* (1 a 20.000), <code>tipo</code> (<code>publica</code> padrão ou <code>nota_interna</code>), <code>aguardar_cliente</code> (booleano, resposta pública do time), <code>anexo_ids</code> (até 10).</p>
+<pre><code>201 { "mensagem": { "id", "tipo", "corpo", "corpo_mascarado", "autor_id", "origem", "criado_em" },
       "status_ticket": "aguardando_cliente" }</code></pre>
 <p>Resposta do cliente em "aguardando cliente" volta o chamado para Em atendimento e retoma o prazo.</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/resolver</h4>
-<p class="q"><b>Quem:</b> time. <b>Corpo:</b> <code>mensagem</code>* (a solução, vai ao cliente). Só de Em atendimento.</p></div>
+<p class="q"><b>Quem:</b> time com cargo de chamados. <b>Corpo:</b> <code>mensagem</code>* (a solução, vai ao cliente) e <code>justificativa</code> (até 1.000; só a equipe vê). Só de Em atendimento.</p>
+<p>Com o prazo vencido e a política <code>atendente.justificar_prazo_vencido</code> ligada (padrão), a pessoa da equipe precisa mandar <code>justificativa</code>: <code>400 validacao</code> no campo <code>justificativa</code> sem ela. O texto vira uma nota interna. O token da conta não precisa.</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/confirmar</h4>
 <p class="q"><b>Quem:</b> cliente. Só de Resolvido. Fecha com <code>motivo_fechamento: "confirmado_pelo_cliente"</code>.</p></div>
 
+<div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/encerrar</h4>
+<p class="q"><b>Quem:</b> cliente. Sem corpo. Só de chamado aberto (Novo, Em atendimento ou Aguardando cliente). Fecha com <code>motivo_fechamento: "encerrado_pelo_cliente"</code> e avisa o responsável (ou a fila).</p>
+<p>Política <code>cliente.pode_encerrar</code> (padrão desligada). <b>Erros:</b> <code>403</code> (não é cliente), <code>404</code>, <code>409 desativado</code>, <code>409 transicao_invalida</code>.</p></div>
+
 <div class="rota"><h4><span class="m POST">POST</span>/tickets/{id}/reabrir</h4>
-<p class="q"><b>Quem:</b> cliente. <b>Corpo:</b> <code>motivo</code>* (1 a 5.000). Só de Resolvido, dentro do prazo de reabertura.</p>
-<p><b>Erros:</b> <code>409 reabertura_desativada</code>, <code>409 prazo_reabertura_expirado</code>.</p></div>
+<p class="q"><b>Quem:</b> mantida só para quem já integrou. Sem corpo. Desde 18/12/2026 nada reabre: responde sempre <code>409 reabertura_desativada</code> ("Um atendimento encerrado não reabre. Abra um novo contato."). O mesmo vale para <code>POST /contatos/{id}/reabrir</code>.</p></div>
+
+<h3>Resposta do cliente por e-mail</h3>
+<p>Desde 17/12/2026, o cliente pode responder o e-mail de aviso do chamado e a resposta vira uma mensagem pública (<code>origem: "email"</code>). Vem <b>desligada</b>: o administrador do sistema liga com um domínio de entrada e um provedor de e-mail (Resend). Desligada, os e-mails saem sem endereço de resposta.</p>
+<ul>
+  <li><b>Assunto dos e-mails:</b> todo e-mail do chamado tem o assunto <code>Chamado #&lt;número&gt;: &lt;assunto do chamado&gt;</code>. Antes, o assunto trazia o tipo do aviso (por exemplo "aberto"); esse título agora é a primeira linha do corpo. Quem filtra e-mails do sistema pelo assunto precisa ajustar a regra.</li>
+  <li><b>Quem pode responder:</b> um cliente ativo que tem acesso ao chamado: quem o abriu ou, se o time ou a API abriu em nome da empresa, qualquer cliente ativo dela. Outros remetentes são recusados.</li>
+  <li><b>O que acontece:</b> só o texto novo vira mensagem (sem a conversa citada e sem a assinatura), com senhas e chaves mascaradas. Em "Aguardando cliente", o chamado volta a Em atendimento e o prazo retoma. <b>Chamado Resolvido ou Fechado não reabre</b> (desde 18/12/2026): nada é gravado e a pessoa recebe um e-mail com o link para abrir um novo contato. Os anexos seguem as regras e os limites dos anexos da tela.</li>
+</ul>
+
+<div class="rota"><h4><span class="m POST">POST</span>/webhooks/email</h4>
+<p class="q"><b>Quem:</b> só o provedor de e-mail (rota pública, sem token). A assinatura do aviso (<code>svix-id</code>, <code>svix-timestamp</code>, <code>svix-signature</code>) é a prova. Você não chama esta rota.</p>
+<pre><code>200 { "status": "processado" }
+200 { "status": "ignorado", "motivo": "resposta_automatica" }
+200 { "status": "recusado", "motivo": "remetente_desconhecido" }</code></pre>
+<p><b>Erros:</b> <code>401 nao_autenticado</code> (assinatura inválida), <code>404</code> (entrada de e-mail desligada), <code>500 erro_interno</code> (falha ao processar: o provedor tenta de novo). Um token de endereço que não confere responde <code>recusado</code> com <code>token_invalido</code> e vai só para o log do servidor.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/emails-recebidos</h4>
+<p class="q"><b>Quem:</b> o Operador (papel Dono) e o token da conta. <b>Parâmetros:</b> <code>pagina</code>, <code>por_pagina</code>.</p>
+<pre><code>200 { "dados": [{ "id", "de": "estranho@exemplo.com", "assunto", "status": "recusado",
+                  "motivo": "remetente_desconhecido", "motivo_texto": "Quem escreveu não é cliente ativo da empresa deste chamado.",
+                  "recebido_em", "ticket": { "id", "numero": 12, "assunto" } }],
+      "pagina": 1, "por_pagina": 25, "total": 1 }</code></pre>
+<p>Os e-mails recusados ou ignorados dos últimos 30 dias, com o motivo. Os registros saem do banco em 90 dias. Um e-mail recusado por remetente desconhecido ou não confirmado também notifica o responsável (ou a fila) com <code>email_recusado</code>.</p></div>
 
 <!-- ============================================================ 11 -->
 <h2>11. Anexos</h2>
@@ -517,6 +559,56 @@ curl -X POST $BASE/tickets/&lt;id&gt;/mensagens -H "Authorization: Bearer $TOKEN
 <p class="q"><b>Quem:</b> quem vê o chamado (o cliente não acessa anexos de nota interna).</p>
 <pre><code>200 { "url": "https://&lt;projeto&gt;…/storage/v1/object/sign/…", "expira_em": "…", "nome_arquivo": "captura.png" }</code></pre>
 <p>Link assinado, válido por <b>5 minutos</b>. Peça um novo a cada abertura; não guarde a URL.</p></div>
+
+<h3>Documentos das empresas clientes (Meus documentos)</h3>
+<p>Cada empresa cliente tem pastas e documentos próprios, em um bucket privado separado dos anexos de chamado. O Operador (papel Dono) monta um <b>modelo de pastas</b> que vale para todas as empresas clientes. A pasta que vem do modelo não se renomeia, não se move e não vai para a lixeira dentro da empresa. A pasta criada só para uma empresa é a "pasta extra". Nada é apagado de verdade pelo uso normal: vai para a lixeira, e só o Operador apaga de vez. O <b>token da conta é recusado</b> (<code>403</code>) em todas estas rotas. A pessoa da empresa cliente só alcança a própria empresa (outra empresa responde <code>404</code>). O arquivo sobe e desce como no anexo de chamado: mesmo limite por arquivo da conta, mesmos tipos aceitos e link assinado de 5 minutos. O contrato completo está em <code>docs/api.md</code> (seção "Meus documentos").</p>
+
+<div class="rota"><h4><span class="m GET">GET</span>/meus-documentos</h4>
+<p class="q"><b>Quem:</b> a pessoa da empresa cliente (a empresa vem da sessão). A equipe usa a rota abaixo.</p>
+<pre><code>200 { "empresa": { "id": "…", "nome": "Padaria Exemplo" },
+      "pastas": [{ "id": "…", "pai_id": null, "nome": "Contratos", "do_modelo": true, "arquivos": 3, "ultimo_envio_em": "…",
+                   "documentos": [{ "id": "…", "pasta_id": "…", "nome": "contrato.pdf", "tamanho_bytes": 20480, "tipo_mime": "application/pdf", "origem": "sistema", "criado_em": "…", "enviado_por": { "id": "…", "nome": "Maria Cliente" } }],
+                   "subpastas": [] }],
+      "permissoes": { "enviar": true, "organizar": true, "criar_pasta": false, "ver_lixeira": false, "restaurar": false, "apagar_de_vez": false, "responsavel": false } }</code></pre>
+<p><code>arquivos</code> e <code>ultimo_envio_em</code> contam a pasta e as subpastas. Use <code>permissoes</code> para mostrar ou esconder as ações.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/empresas-clientes/{id}/documentos e /empresas-clientes/{id}/documentos/lixeira</h4>
+<p class="q"><b>Quem:</b> equipe com <code>documentos.ver</code> ou <code>documentos.gerenciar</code>, o Dono ou o colaborador responsável da empresa. A primeira rota também serve à pessoa da própria empresa; a lixeira fica só com a equipe.</p>
+<p>A árvore tem o mesmo formato de <code>GET /meus-documentos</code>. A lixeira devolve <code>pastas</code>, <code>documentos</code> (com <code>lixeira_em</code>, <code>lixeira_lote</code> e <code>lixeira_por</code>) e <code>permissoes</code>. <b>Erros:</b> <code>403 sem_permissao</code>, <code>404</code>.</p></div>
+
+<div class="rota"><h4><span class="m POST">POST</span>/pastas-documentos/{id}/arquivos</h4>
+<p class="q"><b>Quem:</b> a pessoa da empresa cliente (própria empresa), equipe com <code>documentos.gerenciar</code>, o Dono ou o colaborador responsável. <b>Corpo:</b> <code>multipart/form-data</code>, campo <code>arquivo</code> (1 a 10).</p>
+<pre><code>curl -X POST $BASE/pastas-documentos/&lt;id&gt;/arquivos -H "Authorization: Bearer $TOKEN" -F "arquivo=@contrato.pdf"
+201 { "dados": [{ "id": "…", "pasta_id": "…", "nome": "contrato.pdf", "tamanho_bytes": 20480, "tipo_mime": "application/pdf", "origem": "sistema", "criado_em": "…", "enviado_por": { "id": "…", "nome": "Maria Cliente" } }] }</code></pre>
+<p><b>Erros:</b> <code>400 validacao</code>, <code>403</code>, <code>404</code> (pasta na lixeira ou de outra empresa), <code>413 anexo_grande_demais</code>, <code>502 erro_storage</code>.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/documentos/{id}/link</h4>
+<p class="q"><b>Quem:</b> quem vê a empresa do documento.</p>
+<pre><code>200 { "url": "https://&lt;projeto&gt;…/storage/v1/object/sign/documentos-clientes/…", "expira_em": "…", "nome": "contrato.pdf" }</code></pre>
+<p>Link assinado, válido por <b>5 minutos</b>, que força o download. Peça um novo a cada abertura.</p></div>
+
+<div class="rota"><h4>Organizar documentos e pastas</h4>
+<p class="q"><b>Quem:</b> documentos: a pessoa da empresa cliente (própria empresa), equipe com <code>documentos.gerenciar</code>, o Dono ou o colaborador responsável. Pastas: só equipe (e só pasta extra).</p>
+<pre><code>PATCH  /documentos/{id}                 { "nome"?, "pasta_id"? }   renomear ou mover (para pasta da mesma empresa)
+POST   /documentos/{id}/lixeira                                    manda para a lixeira
+POST   /documentos/{id}/restaurar                                  só equipe; restaura o documento e a cadeia de pastas
+POST   /empresas-clientes/{id}/pastas   { "nome", "pai_id"? }      cria pasta extra
+PATCH  /pastas-documentos/{id}          { "nome"?, "pai_id"? }     renomear ou mover pasta extra
+POST   /pastas-documentos/{id}/lixeira                             pasta, subpastas e documentos vão juntos (mesmo lote)
+POST   /pastas-documentos/{id}/restaurar                           restaura o lote e as pastas acima
+DELETE /documentos/{id}  e  DELETE /pastas-documentos/{id}         apagar de vez: só o Operador, só o que está na lixeira</code></pre>
+<p><b>Erros:</b> <code>400 validacao</code>, <code>403 sem_permissao</code>, <code>404</code>, <code>409 nome_em_uso</code>, <code>409 pasta_do_modelo</code>, <code>409 movimento_invalido</code>, <code>409 fora_da_lixeira</code>, <code>502 erro_storage</code>.</p></div>
+
+<div class="rota"><h4>Modelo de pastas (só o Operador)</h4>
+<pre><code>GET    /documentos/modelo                                        árvore do modelo e quantas empresas clientes ele alcança
+POST   /documentos/modelo/pastas       { "nome", "pai_id"?, "ordem"? }   cria no modelo e em todas as empresas clientes
+PATCH  /documentos/modelo/pastas/{id}  { "nome"?, "pai_id"?, "ordem"? }  vale para todas as empresas
+POST   /documentos/modelo/pastas/{id}/arquivar                   tira a pasta (e as subpastas) do modelo; não apaga documentos</code></pre>
+<p>Renomear ou mover no modelo é recusado com <code>409 nome_em_uso</code> (a mensagem lista as empresas) se colidir com uma pasta extra. Mover para dentro dela mesma: <code>409 movimento_invalido</code>. Empresa cliente nova recebe a árvore inteira do modelo ao ser cadastrada.</p></div>
+
+<div class="rota"><h4><span class="m PATCH">PATCH</span>/empresas-clientes/{id}</h4>
+<p class="q"><b>Quem:</b> <code>clientes.editar</code>; para <code>colaborador_responsavel_id</code>, também <code>documentos.gerenciar</code> ou o Dono.</p>
+<p>O <b>colaborador responsável</b> é uma pessoa ativa da equipe (<code>"colaborador_responsavel_id": "&lt;id do usuário&gt;"</code>; <code>null</code> tira). Ele sobe e organiza os documentos daquela empresa mesmo sem a permissão de gerenciar. Detalhes e os demais campos em <code>docs/api.md</code>.</p></div>
 
 <!-- ============================================================ 12 -->
 <h2>12. Chat ao vivo · lado do cliente</h2>
@@ -658,6 +750,49 @@ curl -X POST $BASE/tickets/&lt;id&gt;/mensagens -H "Authorization: Bearer $TOKEN
 <div class="rota"><h4><span class="m GET">GET</span>/pausas</h4>
 <p class="q"><b>Quem:</b> <code>chat.supervisionar</code>. Últimas 200 pausas (<code>fim</code> nulo = em andamento).</p></div>
 
+<div class="rota"><h4><span class="m GET">GET</span>/cargos</h4>
+<p class="q"><b>Quem:</b> todo o time (o cliente recebe <code>403</code>).</p>
+<pre><code>200 { "dados": [{ "id", "nome": "Project Manager", "descricao": null, "ordem": 1, "atende_contatos": true, "atende_chamados": false }, … ] }</code></pre>
+<p>Cinco cargos fixos por conta: Project Manager, Auditoria, TI, Analista de CRM e Encarregado. Não há rota para criar, renomear ou apagar cargo. O cargo diz o que a pessoa atende e em qual canal responde ao cliente: Project Manager, Auditoria, TI e Analista de CRM respondem contatos; Encarregado responde chamados. Só quem tem cargo de chamados responde chamados, seja qual for o papel. O papel diz o que a pessoa pode fazer. Contatos (a conversa do dia a dia com o cliente) existem no servidor desde 18/12/2026: veja a seção Contatos de <code>docs/api.md</code>.</p></div>
+
+<div class="rota"><h4><span class="m PUT">PUT</span>/equipe/{id}/cargos</h4>
+<p class="q"><b>Quem:</b> só o Operador (papel Dono) e o token da conta. <b>Corpo:</b> <code>cargo_ids</code>* (a lista inteira, de 1 a 100 ids).</p>
+<pre><code>200 { "id", "cargos": [{ "id", "nome": "Project Manager" }] }</code></pre>
+<p><b>Erros:</b> <code>400 validacao</code> (lista vazia ou cargo inexistente), <code>403</code>, <code>404</code> (pessoa que não é da equipe ativa), <code>409 pm_unica</code> (a pessoa ganharia o cargo Project Manager e está na carteira de uma empresa que já tem PM). O convite de equipe (<code>POST /equipe/convites</code>) também exige <code>cargo_ids</code>.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/empresas-clientes/{id}/atendentes · <span class="m PUT">PUT</span>/empresas-clientes/{id}/atendentes</h4>
+<p class="q"><b>Quem:</b> <code>GET</code>: <code>clientes.ver</code>. <code>PUT</code>: só o Operador e o token da conta. <b>Corpo do <code>PUT</code>:</b> <code>usuario_ids</code>* (a carteira inteira, de 0 a 100 ids; lista vazia limpa).</p>
+<pre><code>200 { "dados": [{ "id", "nome": "Ana Atendente", "email", "cargos": [{ "id", "nome" }] }] }</code></pre>
+<p><b>Erros:</b> <code>400 validacao</code> (só pessoas ativas da equipe), <code>403</code>, <code>404</code> (empresa), <code>409 pm_unica</code> (a lista deixaria a empresa com duas PMs, com uma delas nova na carteira). Cada empresa cliente tem no máximo uma PM (a pessoa da carteira com o cargo Project Manager).</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/empresas-clientes/painel</h4>
+<p class="q"><b>Quem:</b> o time com <code>clientes.ver</code> (o cliente recebe <code>403</code>). <b>Parâmetros:</b> <code>aba</code> (<code>todos</code>, <code>carteira</code>, <code>novos</code>, <code>sem_pm</code>, <code>convite_pendente</code>), <code>indicador</code>, <code>busca</code>, <code>pm_id</code> (id ou <code>sem</code>), <code>produto</code>, <code>situacao</code>, <code>ordenar</code>, <code>pagina</code>, <code>por_pagina</code>.</p>
+<pre><code>200 { "dados": [{ "id", "tipo": "empresa", "nome", "cnpj", "pm": { "id", "nome" } | null, "encarregados": [], "produto", "cadastro_pct": 43,
+                  "chamados_abertos": 2, "contatos_abertos": 0, "ultimo_contato_em", "situacao": "atencao", "motivos": ["Sem PM"] }],
+      "total": 1, "pagina": 1, "por_pagina": 25, "indicadores": { "aceitaram", "sem_pm", "atencao", "convite_pendente", "ativos" },
+      "pms": [{ "id", "nome" }], "pode_definir_pm": true }</code></pre>
+<p>Para o Operador, a lista traz também os convites de cliente que ainda não viraram empresa (<code>tipo: "convite"</code>). <code>situacao</code> é <code>em_dia</code>, <code>atencao</code>, <code>em_risco</code>, <code>inativa</code> ou <code>convite</code>, sempre com <code>motivos</code> em texto. <b>Erros:</b> <code>400 validacao</code> (filtro fora da lista), <code>403</code>.</p></div>
+
+<div class="rota"><h4><span class="m GET">GET</span>/empresas-clientes/{id}/ficha</h4>
+<p class="q"><b>Quem:</b> o time com <code>clientes.ver</code>.</p>
+<pre><code>200 { "cliente": { …linha do painel… }, "cadastro": { "pct", "faltam": [] }, "empresa": { …dados da Receita… }, "informacoes": { "produto", "funcao_contratada", "contrato_inicio_em",
+      "contrato_renovacao_em", "whatsapp_comercial", "link_grupo_projeto", "canal_preferido", "horario_preferido", "cadencia_contato_dias", "proxima_reuniao_em", "anotacoes_internas" },
+      "checklist": [{ "item", "rotulo", "automatico", "feito", "feito_por", "feito_em" }], "linha_do_tempo": [{ "tipo", "em", "texto", "chamado_id", "contato_id" }],
+      "pessoas": [], "convites": [], "pode_editar": true, "pode_definir_pm": true, "pms": [] }</code></pre>
+<p>As informações do time e as anotações internas nunca vão para o cliente. Os chamados da linha do tempo seguem a visibilidade de quem pede. <b>Erros:</b> <code>403</code>, <code>404</code>.</p></div>
+
+<div class="rota"><h4><span class="m PATCH">PATCH</span>/empresas-clientes/{id}/informacoes</h4>
+<p class="q"><b>Quem:</b> o Operador, o token da conta e a PM da empresa. <b>Corpo:</b> só os campos que mudam (<code>null</code> apaga): <code>produto</code>, <code>funcao_contratada</code>, <code>contrato_inicio_em</code>, <code>contrato_renovacao_em</code> (<code>AAAA-MM-DD</code>), <code>whatsapp_comercial</code>, <code>link_grupo_projeto</code>, <code>canal_preferido</code>, <code>horario_preferido</code>, <code>cadencia_contato_dias</code> (1 a 90), <code>proxima_reuniao_em</code>, <code>anotacoes_internas</code>.</p>
+<p>Devolve a ficha inteira. <b>Erros:</b> <code>400 validacao</code> (campo inválido; nada para alterar), <code>403</code>, <code>404</code>.</p></div>
+
+<div class="rota"><h4><span class="m PUT">PUT</span>/empresas-clientes/{id}/checklist</h4>
+<p class="q"><b>Quem:</b> o Operador, o token da conta e a PM da empresa. <b>Corpo:</b> <code>item</code>* (<code>reuniao_boas_vindas</code>, <code>whatsapp_conectado</code> ou <code>primeiro_relatorio</code>) e <code>feito</code>* (booleano). Devolve a ficha inteira. <b>Erros:</b> <code>400 validacao</code>, <code>403</code>, <code>404</code>.</p></div>
+
+<div class="rota"><h4><span class="m PUT">PUT</span>/empresas-clientes/{id}/pm</h4>
+<p class="q"><b>Quem:</b> só o Operador e o token da conta. <b>Corpo:</b> <code>usuario_id</code>* (a nova PM, ativa e com o cargo Project Manager, ou <code>null</code> para tirar). Troca só a PM; o resto da carteira continua.</p>
+<pre><code>200 { …linha do painel, com "pm": { "id", "nome" } }</code></pre>
+<p>Na primeira vez que a empresa tem PM e alguém do cliente com acesso, o cliente recebe "Sua PM é ..." no sino e por e-mail. Os contatos abertos da PM anterior passam para a PM nova. <b>Erros:</b> <code>400 validacao</code> (<code>usuario_id</code>), <code>403</code>, <code>404</code>.</p></div>
+
 <!-- ============================================================ 16 -->
 <h2>16. Avaliações</h2>
 
@@ -694,24 +829,25 @@ curl -X POST $BASE/tickets/&lt;id&gt;/mensagens -H "Authorization: Bearer $TOKEN
 <div class="rota"><h4><span class="m GET">GET</span> <span class="m PUT">PUT</span>/configuracoes</h4>
 <pre><code>{ "dias_encerramento_auto": 5, "dias_reabertura": 7, "tamanho_max_anexo_mb": 20,
   "limite_requisicoes_min": 600, "mensagem_deflexao": null,
-  "url_chamado_modelo": "https://app.suaempresa.com/suporte/chamados/{id}" }</code></pre>
-<p><code>url_chamado_modelo</code>: link do chamado nos e-mails, com <code>{id}</code> no lugar do id.</p></div>
+  "url_chamado_modelo": "https://app.suaempresa.com/suporte/chamados/{id}",
+  "prorrogacao_visivel_cliente": true }</code></pre>
+<p><code>url_chamado_modelo</code>: link do chamado nos e-mails, com <code>{id}</code> no lugar do id. <code>prorrogacao_visivel_cliente</code> (booleano, padrão <code>true</code>): ligado, o cliente vê as prorrogações do prazo com o motivo e recebe e-mail; desligado, vê só a previsão nova.</p></div>
 
 <!-- ============================================================ 18 -->
-<h2>18. Administração (papéis, políticas e logs)</h2>
+<h2>18. Administração (permissões dos papéis, políticas e logs)</h2>
 
-<div class="rota"><h4><span class="m GET">GET</span> <span class="m POST">POST</span>/admin/papeis · <span class="m PUT">PUT</span> <span class="m DELETE">DELETE</span>/admin/papeis/{id}</h4>
-<p class="q"><b>Quem:</b> <code>admin.equipe</code>. <b>Corpo:</b> <code>nome</code>*, <code>descricao</code>, <code>permissoes</code> (chaves da seção 21).</p>
-<p>Papéis padrão não podem ser apagados; papel com usuários também não (<code>409 conflito</code>).</p></div>
+<div class="rota"><h4><span class="m GET">GET</span>/admin/papeis · <span class="m PUT">PUT</span>/admin/papeis/{id}</h4>
+<p class="q"><b>Quem:</b> <code>admin.equipe</code> (na prática, o Operador e o token da conta). <b>Corpo do PUT:</b> <code>descricao</code> e <code>permissoes</code> (chaves da seção 22), os dois opcionais.</p>
+<p>Desde 18/12/2026 a conta tem só dois papéis, Dono (Operador) e Atendente (Colaborador). <code>POST /admin/papeis</code> e <code>DELETE /admin/papeis/{id}</code> não existem mais (<code>404</code>). O PUT muda só as permissões do Colaborador, e elas valem para todos os colaboradores. <b>Erros:</b> <code>400 validacao</code> no campo <code>permissoes</code> (chave inexistente, ou chave <code>admin.*</code> para o Colaborador), <code>409 conflito</code> (tirar permissão do Dono).</p></div>
 
 <div class="rota"><h4><span class="m GET">GET</span> <span class="m POST">POST</span>/admin/equipe · <span class="m PATCH">PATCH</span>/admin/equipe/{id}</h4>
-<p class="q"><b>Quem:</b> <code>admin.equipe</code>. <b>POST:</b> <code>nome</code>*, <code>email</code>*, <code>papel_id</code>, <code>filas</code>, <code>id_externo</code> (o <code>sub</code> do SSO). <b>PATCH:</b> <code>ativo</code>, <code>papel_id</code>, <code>filas</code>.</p>
+<p class="q"><b>Quem:</b> <code>admin.equipe</code>. <b>POST:</b> <code>nome</code>*, <code>email</code>*, <code>papel_id</code> (opcional; sem ele, Colaborador), <code>filas</code>, <code>id_externo</code> (o <code>sub</code> do SSO). <b>PATCH:</b> <code>ativo</code>, <code>papel_id</code>, <code>filas</code>.</p>
 <p>Use o mesmo <code>id_externo</code> que vai no <code>sub</code> do SSO, para não duplicar o usuário.</p></div>
 
 <div class="rota"><h4><span class="m GET">GET</span> <span class="m PUT">PUT</span>/admin/politicas · /admin/conta · /admin/chat-config · /admin/seguranca · /admin/inativos</h4>
 <p class="q"><b>Quem:</b> <code>admin.conta</code> (políticas, conta, segurança) ou <code>admin.estrutura</code> (chat-config, inativos). O PUT mescla só as chaves enviadas.</p>
 <ul>
-  <li><b>politicas:</b> ex.: <code>cliente.pode_definir_prioridade</code>, <code>reabertura.permitida</code>, <code>geral.remover_avaliacao_ao_reabrir</code>, <code>avaliacao.chamado_ao_finalizar</code>, <code>atendente.pode_transferir_chat</code>.</li>
+  <li><b>politicas:</b> ex.: <code>cliente.ver_prazo</code>, <code>cliente.ver_historico_status</code>, <code>cliente.pode_encerrar</code>, <code>avaliacao.chamado_ao_finalizar</code>, <code>avaliacao.nps</code>, <code>avaliacao.dias_para_responder</code>, <code>atendente.justificar_prazo_vencido</code>, <code>email.notificar_resposta</code>. Todas têm efeito desde 18/12/2026 (lista em <code>POLITICAS_PADRAO</code>). As opções de reabertura, prioridade do cliente e chamados por e-mail foram retiradas. A tela envia só as chaves que mudou.</li>
   <li><b>conta:</b> <code>nome</code>, <code>fuso</code>, <code>marca_cor</code> (<code>#RRGGBB</code>), <code>marca_logo_url</code> e dados de contato.</li>
   <li><b>chat-config:</b> <code>ativo</code>, aparência, <code>horario_inicio</code>/<code>horario_fim</code>, <code>dias</code>, <code>limite_chats_por_atendente</code> (1 a 20), <code>chatbot_id</code>, <code>avaliacao_ao_final</code>.</li>
   <li><b>inativos:</b> <code>aguardando_cliente_dias</code> e <code>resolvido_dias</code>.</li>
@@ -737,7 +873,7 @@ curl -X POST $BASE/tickets/&lt;id&gt;/mensagens -H "Authorization: Bearer $TOKEN
 
 <div class="rota"><h4><span class="m GET">GET</span>/relatorios/catalogo · /relatorios/{chave}</h4>
 <p class="q"><b>Quem:</b> <code>relatorios.ver</code> (os de acesso pedem também <code>admin.logs</code>).</p>
-<p>30 relatórios prontos. Resposta: <code>{ id, titulo, descricao, colunas, linhas, grafico?, totais? }</code>.</p></div>
+<p>29 relatórios prontos (o "Por prioridade" saiu em 18/12/2026). Resposta: <code>{ id, titulo, descricao, colunas, linhas, grafico?, totais? }</code>.</p></div>
 
 <div class="rota"><h4>Relatórios personalizados</h4>
 <p><span class="m GET">GET</span><code>/relatorios-personalizados</code> · <span class="m POST">POST</span><code>/relatorios-personalizados</code> · <span class="m POST">POST</span><code>/relatorios-personalizados/previa</code> · <span class="m GET">GET</span><code>/relatorios-personalizados/{id}/resultado</code> · <span class="m DELETE">DELETE</span><code>/relatorios-personalizados/{id}</code></p>
@@ -823,12 +959,12 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
 <h2>21. LGPD</h2>
 
 <div class="rota"><h4><span class="m GET">GET</span>/usuarios/{id}/exportacao</h4>
-<p class="q"><b>Quem:</b> gestor e token da conta.</p>
-<p>Dados do usuário: cadastro, chamados abertos, mensagens escritas, anexos enviados, notificações e e-mails.</p></div>
+<p class="q"><b>Quem:</b> Operador (perfil <code>gestor</code>) e token da conta.</p>
+<p>Dados do usuário: cadastro, chamados abertos, mensagens escritas, anexos enviados, documentos enviados em Meus documentos (só os dados do arquivo), notificações, e-mails enviados e e-mails recebidos (remetente, assunto, situação e data).</p></div>
 
 <div class="rota"><h4><span class="m POST">POST</span>/usuarios/{id}/anonimizar</h4>
-<p class="q"><b>Quem:</b> gestor e token da conta.</p>
-<p>Troca nome, e-mail e <code>id_externo</code> e desativa o usuário. O histórico dos chamados é mantido. <b>Erro:</b> <code>409 transicao_invalida</code> (já anonimizado).</p></div>
+<p class="q"><b>Quem:</b> Operador (perfil <code>gestor</code>) e token da conta.</p>
+<p>Troca nome, e-mail e <code>id_externo</code> e desativa o usuário. O histórico dos chamados é mantido. <b>Erros:</b> <code>409 transicao_invalida</code> (já anonimizado) e <code>409 dono_protegido</code> (o usuário é o Operador ativo: transfira o papel antes).</p></div>
 <div class="aviso">Hoje a exportação não inclui conversas de chat, avaliações e log de acessos, e a anonimização não altera o texto de mensagens nem o nome gravado nas mensagens de chat. Correção prevista.</div>
 
 <!-- ============================================================ 22 -->
@@ -844,14 +980,16 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td><code>chatbot.editar</code></td><td>Criar e editar chatbots</td></tr>
   <tr><td><code>clientes.ver</code> / <code>clientes.editar</code></td><td>Ver e editar clientes e empresas</td></tr>
   <tr><td><code>artigos.editar</code></td><td>Criar, editar, apagar e importar artigos do FAQ</td></tr>
+  <tr><td><code>documentos.ver</code></td><td>Ver os documentos de todas as empresas clientes, inclusive a lixeira</td></tr>
+  <tr><td><code>documentos.gerenciar</code></td><td>Subir, renomear, mover, mandar para a lixeira, restaurar e criar pastas extras (implica ver). Não apaga de vez</td></tr>
   <tr><td><code>satisfacao.ver</code></td><td>Avaliações e NPS</td></tr>
   <tr><td><code>relatorios.ver</code> / <code>relatorios.exportar</code></td><td>Painel, relatórios e exportação</td></tr>
   <tr><td><code>admin.estrutura</code></td><td>Filas, categorias, SLA, chat, inativos e produtos</td></tr>
-  <tr><td><code>admin.equipe</code></td><td>Usuários e papéis</td></tr>
+  <tr><td><code>admin.equipe</code></td><td>Usuários e permissões dos papéis</td></tr>
   <tr><td><code>admin.conta</code></td><td>Dados da conta, políticas, segurança e backup</td></tr>
   <tr><td><code>admin.logs</code></td><td>Log de acessos e auditoria</td></tr>
 </table>
-<p>Papéis padrão: <b>Administrador</b> (todas), <b>Gestor</b>, <b>Supervisor</b> e <b>Atendente</b>. Na sua tela, mostre ou esconda ações conforme <code>permissoes_sistema</code> de <code>GET /me</code>; a API recusa com <code>403</code> o que não for permitido.</p>
+<p>Só existem dois papéis: <b>Dono</b> (as 18, sempre; "Operador" nas telas; só ele convida, desvincula e gere os acessos de clientes) e <b>Atendente</b> ("Colaborador" nas telas; padrão <code>chamados.atender</code>, <code>chat.atender</code> e <code>clientes.ver</code>; o Operador liga ou desliga as outras para todos os colaboradores, menos as quatro <code>admin.*</code>, que são só dele). Os papéis Administrador (13/12/2026), Gestor, Supervisor e os criados pela conta (18/12/2026) deixaram de existir. Na sua tela, mostre ou esconda ações conforme <code>permissoes_sistema</code> de <code>GET /me</code>; a API recusa com <code>403</code> o que não for permitido.</p>
 
 <!-- ============================================================ 23 -->
 <h2>23. Tabela de erros</h2>
@@ -862,25 +1000,45 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td>400</td><td><code>referencia_invalida</code></td><td>Aponta para registro que não existe</td><td>Conferir o id</td></tr>
   <tr><td>400</td><td><code>empresa_nao_sincronizada</code></td><td>Empresa do usuário ainda não enviada</td><td>Enviar em <code>POST /empresas-clientes</code></td></tr>
   <tr><td>400</td><td><code>produto_nao_encontrado</code></td><td>Código ou id de produto não cadastrado</td><td>Cadastrar em <code>POST /produtos</code></td></tr>
+  <tr><td>400</td><td><code>cnpj_invalido</code></td><td>CNPJ com formato ou dígitos verificadores errados, ou que não existe na Receita. Na sincronização em lote, o campo traz o índice do item (<code>dados[3].cnpj</code>)</td><td>Conferir os números do CNPJ</td></tr>
+  <tr><td>409</td><td><code>cnpj_ja_cadastrado</code></td><td>Já existe outra empresa cliente com este CNPJ na conta (rotas autenticadas, sincronização em lote e aceite de convite de cliente sem empresa)</td><td>Usar a empresa cliente que já tem o CNPJ. No aceite de convite, pedir a quem convidou um convite pela empresa</td></tr>
+  <tr><td>409</td><td><code>cnpj_irregular</code></td><td>Com o bloqueio de CNPJ irregular ligado (<code>bloquear_cnpj_irregular</code>): criar ou editar empresa cliente, convidar cliente de uma empresa cliente ou aceitar convite de cliente sem empresa, para CNPJ baixado, inapto, suspenso ou nulo na Receita</td><td>Desligar o bloqueio ou regularizar o CNPJ</td></tr>
+  <tr><td>502</td><td><code>servico_cnpj</code></td><td>A consulta à Receita (BrasilAPI) falhou ou passou de 3 segundos. No aceite de convite de cliente sem empresa, vem com <code>campo: "empresa_nome"</code></td><td>Preencher à mão ou tentar de novo em alguns minutos</td></tr>
+  <tr><td>400</td><td><code>convite_invalido</code></td><td>Login autônomo: link de convite inválido, já usado ou revogado</td><td>Pedir um novo convite</td></tr>
   <tr><td>401</td><td><code>nao_autenticado</code></td><td>Token ausente, inválido ou expirado</td><td>Refazer o SSO e repetir</td></tr>
+  <tr><td>401</td><td><code>credenciais_invalidas</code></td><td>Login autônomo: e-mail ou senha incorretos</td><td>Mostrar a mensagem; oferecer "Esqueci a senha"</td></tr>
   <tr><td>403</td><td><code>sem_permissao</code></td><td>Perfil ou papel sem permissão</td><td>Esconder a ação</td></tr>
   <tr><td>403</td><td><code>usuario_inativo</code></td><td>Usuário desativado</td><td>Avisar o usuário</td></tr>
+  <tr><td>403</td><td><code>email_nao_confirmado</code></td><td>Login autônomo: o e-mail da identidade ainda não está confirmado (a identidade nasce confirmada no aceite do convite, então é um caso raro)</td><td>Pedir um convite novo ou falar com quem administra o sistema</td></tr>
+  <tr><td>403</td><td><code>sem_vinculo</code></td><td>"Entrar como empresa" de quem não é equipe de nenhuma empresa</td><td>Pedir um convite à empresa</td></tr>
+  <tr><td>403</td><td><code>email_diferente</code></td><td>Convite aceito com login de outro e-mail</td><td>Entrar com o e-mail que recebeu o convite</td></tr>
   <tr><td>404</td><td><code>nao_encontrado</code></td><td>Não existe, é de outra conta ou o perfil não vê</td><td>Tratar como inexistente</td></tr>
   <tr><td>409</td><td><code>transicao_invalida</code></td><td>Status não permite a ação</td><td>Recarregar o chamado ou a conversa</td></tr>
   <tr><td>409</td><td><code>codigo_em_uso</code></td><td>Já existe artigo com esse código</td><td>Usar outro código ou alterar o artigo existente</td></tr>
   <tr><td>409</td><td><code>conflito</code></td><td>Registro duplicado</td><td>Mostrar a mensagem</td></tr>
-  <tr><td>409</td><td><code>prazo_reabertura_expirado</code></td><td>Passou o prazo de reabertura</td><td>Sugerir novo chamado</td></tr>
-  <tr><td>409</td><td><code>reabertura_desativada</code></td><td>Reabertura desligada na conta</td><td>Sugerir novo chamado</td></tr>
-  <tr><td>409</td><td><code>configuracao_incompleta</code></td><td>Falta política de SLA ou fila do nível</td><td>Avisar o administrador</td></tr>
+  <tr><td>409</td><td><code>pm_unica</code></td><td>A carteira ou o cargo deixaria a empresa cliente com duas pessoas Project Manager</td><td>Trocar a PM em <code>PUT /empresas-clientes/:id/pm</code>, que tira a anterior</td></tr>
+  <tr><td>409</td><td><code>equipe_em_outra_empresa</code></td><td>A pessoa já é equipe ativa de outra empresa (um vínculo de equipe por vez)</td><td>Pedir que a outra empresa a desvincule primeiro</td></tr>
+  <tr><td>409</td><td><code>dono_protegido</code></td><td>Tentou desativar, desvincular, anonimizar ou trocar o papel do Dono (Operador), ou, por <code>POST /usuarios</code> ou SSO, desativá-lo ou torná-lo cliente</td><td>Transferir o papel de Dono antes (<code>POST /equipe/transferir-dono</code>)</td></tr>
+  <tr><td>409</td><td><code>identidade_existente</code></td><td>Aceite de convite com "criar senha" para um e-mail que já tem login</td><td>Entrar com a senha que a pessoa já tem</td></tr>
+  <tr><td>409</td><td><code>prazo_reabertura_expirado</code></td><td>Não é mais devolvido pela API (desde 18/12/2026); fica só como motivo de fechamento</td><td>Sugerir novo contato</td></tr>
+  <tr><td>409</td><td><code>reabertura_desativada</code></td><td>Nada reabre: reabrir chamado ou contato, ou o cliente escrever em chamado Resolvido</td><td>Sugerir novo contato</td></tr>
+  <tr><td>409</td><td><code>configuracao_incompleta</code></td><td>Falta política de SLA ou fila do nível</td><td>Avisar quem administra a conta</td></tr>
   <tr><td>409</td><td><code>desativado</code></td><td>Recurso desligado por política</td><td>Esconder a ação</td></tr>
   <tr><td>409</td><td><code>chat_desativado</code> / <code>sem_fila</code></td><td>Chat desligado ou sem fila ativa</td><td>Esconder o botão do chat</td></tr>
   <tr><td>409</td><td><code>limite_chats</code></td><td>Atendente no limite de conversas</td><td>Encerrar uma conversa antes</td></tr>
-  <tr><td>409</td><td><code>distribuicao_desativada</code></td><td>Pediu "Distribuir agora" com a distribuição automática desligada</td><td>Ligar a distribuição em Administração › Distribuição</td></tr>
+  <tr><td>409</td><td><code>nome_em_uso</code></td><td>Meus documentos: já existe pasta com esse nome no mesmo lugar (criar, renomear, mover ou restaurar). No modelo de pastas, a mensagem lista as empresas clientes onde o nome colide</td><td>Escolher outro nome ou renomear a pasta que ocupa o nome</td></tr>
+  <tr><td>409</td><td><code>pasta_do_modelo</code></td><td>Meus documentos: tentou renomear, mover ou mandar para a lixeira, dentro da empresa cliente, uma pasta que vem do modelo de pastas</td><td>Alterar no modelo de pastas (só o Operador)</td></tr>
+  <tr><td>409</td><td><code>movimento_invalido</code></td><td>Meus documentos: mover uma pasta (do modelo ou extra) para dentro dela mesma ou de uma subpasta dela</td><td>Escolher outro destino</td></tr>
+  <tr><td>409</td><td><code>fora_da_lixeira</code></td><td>Meus documentos: restaurar ou apagar de vez um item que não está na lixeira</td><td>Mandar para a lixeira antes de apagar de vez; recarregar a lista</td></tr>
+  <tr><td>409</td><td><code>distribuicao_desativada</code></td><td>Pediu "Distribuir agora" com a distribuição automática desligada e sem ninguém com cargo de chamados (Encarregado) em nenhuma carteira de clientes</td><td>Ligar a distribuição em Administração › Distribuição ou pôr alguém com cargo de chamados na carteira dos clientes</td></tr>
+  <tr><td>410</td><td><code>convite_expirado</code></td><td>Link de convite com mais de 7 dias</td><td>Pedir um novo convite</td></tr>
   <tr><td>413</td><td><code>anexo_grande_demais</code> / <code>muito_grande</code></td><td>Arquivo ou exportação acima do limite</td><td>Reduzir o tamanho</td></tr>
   <tr><td>429</td><td><code>limite_requisicoes</code></td><td>Passou o limite por minuto</td><td>Esperar <code>Retry-After</code></td></tr>
+  <tr><td>429</td><td><code>limite_tentativas</code></td><td>Login autônomo: muitas tentativas de login, convite ou senha vindas do mesmo IP, ou muitas consultas de CNPJ</td><td>Esperar <code>Retry-After</code></td></tr>
   <tr><td>500</td><td><code>configuracao_ausente</code></td><td>Falta uma configuração do servidor (segredo de sessão ou armazenamento)</td><td>Avisar o suporte; não adianta repetir</td></tr>
   <tr><td>500</td><td><code>erro_interno</code></td><td>Erro não tratado</td><td>Repetir depois; avisar o suporte</td></tr>
   <tr><td>502</td><td><code>erro_storage</code></td><td>Falha no armazenamento de anexos</td><td>Repetir o envio</td></tr>
+  <tr><td>502</td><td><code>servico_autenticacao</code></td><td>Login autônomo: o Supabase Auth não respondeu ou recusou o pedido</td><td>Repetir depois; avisar o suporte</td></tr>
 </table>
 
 <!-- ============================================================ 24 -->
@@ -889,11 +1047,12 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><th style="width:32%">Item</th><th>Hoje</th><th style="width:24%">Previsto</th></tr>
   <tr><td>Webhooks (avisar a sua plataforma quando algo muda)</td><td>Não existem. Consulte a API (ex.: <code>GET /tickets?ordenar=-atualizado_em</code>).</td><td>Fase 5</td></tr>
   <tr><td>Tokens de API com escopos</td><td>Um único token por conta, com acesso total.</td><td>Fase 5</td></tr>
-  <tr><td>Receber chamados por e-mail</td><td>O sistema só envia e-mails.</td><td>Fase 5</td></tr>
+  <tr><td>Receber chamados por e-mail</td><td>Abrir chamado por e-mail não existe. Responder um chamado existente por e-mail já funciona (desde 17/12/2026, opcional e desligado por padrão; veja a seção 10).</td><td>Fase 5 (abrir chamado)</td></tr>
   <tr><td>Tempo real</td><td>Consulta periódica (chat a cada 2 s).</td><td>Avaliar Supabase Realtime</td></tr>
   <tr><td>Widget de chat para qualquer site (script)</td><td>O chat flutuante vem dentro do componente React, ou é feito pela API.</td><td>Em avaliação</td></tr>
   <tr><td>WhatsApp</td><td>Não há integração.</td><td>Em avaliação</td></tr>
   <tr><td>Regra de abertura (200 caracteres + foto/vídeo)</td><td>Só nas telas; a API aceita 10 caracteres sem anexo.</td><td>Correção prevista</td></tr>
+  <tr><td>Login próprio (landing page, painel da plataforma, convites de equipe e de cliente, papel Dono)</td><td>Escrito e disponível na API. Testado contra banco real em 13/12/2026 (homologação na nuvem e Supabase local): login, convites e painel da plataforma passaram na integração contra o Supabase local (a migration do cadastro interno foi aplicada na homologação em 13/12/2026). Ainda não há produção: valide na homologação antes de depender dele.</td><td>Validar na homologação</td></tr>
   <tr><td>Perfil no SSO</td><td>Cada login atualiza o perfil enviado no JWT. Envie sempre o perfil correto da pessoa.</td><td>Em definição</td></tr>
   <tr><td>Clientes e empresas pela tela</td><td>Só na demonstração; a sincronização pela API já funciona.</td><td>Fase 4</td></tr>
   <tr><td>Perguntas do FAQ "a validar"</td><td>Entram como rascunho e o cliente não as vê, até a validação interna.</td><td>Validação do time</td></tr>
@@ -909,7 +1068,7 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td>☐</td><td><code>GET /saude</code> responde <code>ok</code> e <code>GET /me</code> responde com o token da conta</td></tr>
   <tr><td>☐</td><td>Empresas clientes sincronizadas (e rotina para manter atualizadas)</td></tr>
   <tr><td>☐</td><td>Rota de SSO no servidor gerando o JWT com <code>iss</code>, <code>sub</code>, <code>nome</code>, <code>email</code>, <code>perfil</code>, <code>empresa_id_externo</code> e <code>exp</code> curto</td></tr>
-  <tr><td>☐</td><td>Login testado com um cliente, um atendente e um gestor</td></tr>
+  <tr><td>☐</td><td>Login testado com um cliente, um colaborador e um Operador</td></tr>
   <tr><td>☐</td><td>Cliente não vê chamados de outra empresa nem notas internas</td></tr>
   <tr><td>☐</td><td>Sessão expirada (60 min) renovada sem o usuário perceber</td></tr>
   <tr><td>☐</td><td>Categorias, filas, membros, SLA, horário e feriados configurados</td></tr>

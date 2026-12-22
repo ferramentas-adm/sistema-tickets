@@ -134,8 +134,6 @@ legend { font-weight: 600; padding: 0 .3rem; }
 
 /* Detalhe */
 .resumo-chamado { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; }
-.cabecalho-chamado { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .8rem; }
-.cabecalho-chamado > div { display: flex; flex-direction: column; gap: .2rem; }
 .duas-colunas { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1rem; align-items: start; }
 .painel-acao { border-color: var(--cor-marca); }
 .conversa { display: flex; flex-direction: column; gap: .6rem; margin-bottom: 1rem; }
@@ -189,3 +187,6 @@ legend { font-weight: 600; padding: 0 .3rem; }
 .voto-faq { display: flex; gap: .6rem; align-items: center; font-size: .9rem; }
 .secao-faq { margin: .35rem 0; }
 .secao-faq > summary { cursor: pointer; font-weight: 700; padding: .4rem 0; }
+
+/* Troca de empresa (login autônomo, componentes/trocaEmpresa.jsx) */
+.suporte .troca-empresa select { max-width: 260px; font-size: .88rem; }

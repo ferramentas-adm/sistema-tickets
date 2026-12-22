@@ -1,7 +1,7 @@
 # 0011 – Permissões do papel nas rotas de gestão
 
 - Data: 2026-12-09
-- Status: Aceita
+- Status: Aceita **Em 18/12/2026, a decisão 0022 a substitui onde ela fala em Gestor, Supervisor ou papéis criados pela conta:** a equipe tem só Operador (Dono) e Colaborador (Atendente). O texto abaixo fica como foi escrito.
 
 ## Contexto
 
