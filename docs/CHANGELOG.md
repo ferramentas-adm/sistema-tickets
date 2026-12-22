@@ -2,6 +2,11 @@
 
 ## [Não publicado]
 
+- Volta direto ao login (22/12/2026, a pedido do usuário). Só tela; API e banco iguais.
+  - Quem já entrou no navegador cai na tela de login usada por último (ao abrir o site sem sessão, ao sair e quando a sessão vence), não na landing. O logo ainda leva à landing.
+  - E-mail e senha ficam só com o navegador, que os preenche. O sistema guarda apenas o nome da tela. A sessão continua na aba.
+  - "Entrar" com campo vazio agora mostra o que falta, em vez de ficar desabilitado.
+
 - Usuários e acessos mais claro (22/12/2026, a pedido do usuário). Só tela; API e banco iguais.
   - O bloco "Convites" virou o cartão "Novo usuário", com as opções Colaborador e Encarregado dos chamados. O SSO virou um link no mesmo cartão.
   - Pendentes em "Convites aguardando resposta", com "Cancelar convite" (antes "Revogar").

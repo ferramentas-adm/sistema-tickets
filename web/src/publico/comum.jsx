@@ -1,7 +1,7 @@
 // Peças comuns das telas públicas do login autônomo (landing, entrar, convite, senha).
 // Não há cadastro público (decisão 0018): a empresa e o cliente entram por convite.
 // Estas telas só falam com a nossa API (chamarApi), nunca com o Supabase.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { chamarApi } from "../api/cliente";
 
 /**
@@ -103,27 +103,63 @@ export function useEnvio() {
     return { enviando, erro, erros, setErros, setErro, enviar };
 }
 
-/** Formulário de login com e-mail e senha ("empresa" ou "cliente"). */
-export function FormLogin({ apiUrl, tipo, aoResultado, ir }) {
-    const [email, setEmail] = useState("");
-    const [senha, setSenha] = useState("");
-    const { enviando, erro, erros, enviar } = useEnvio();
+const CHAVE_TELA = "clivdesk-tela-entrada";
+const TELAS_ENTRADA = ["entrar-cliente", "entrar-colaborador", "entrar-empresa"];
+
+/**
+ * A tela de entrada usada por último neste navegador, para quem volta cair direto no login. Só o nome da tela fica
+ * guardado: e-mail e senha nunca. Quem os guarda (se a pessoa aceitar) e preenche é o próprio navegador.
+ */
+export function telaDeEntradaLembrada() {
+    try {
+        const nome = localStorage.getItem(CHAVE_TELA);
+        return TELAS_ENTRADA.includes(nome) ? { nome } : null;
+    }
+    catch {
+        return null;
+    }
+}
+
+/** Login deu certo: lembra a tela e pede ao navegador para guardar o acesso (é ele quem pergunta à pessoa). */
+function lembrarEntrada(tela, email, senha) {
+    try {
+        localStorage.setItem(CHAVE_TELA, tela);
+    }
+    catch { /* sem storage: volta pela landing */ }
+    // Chrome e Edge. Os outros navegadores perguntam sozinhos ao enviar o formulário.
+    if (window.PasswordCredential)
+        navigator.credentials.store(new window.PasswordCredential({ id: email, password: senha })).catch(() => { });
+}
+
+/** Formulário de login com e-mail e senha ("empresa" ou "cliente"). `tela` é a tela de entrada em que ele está. */
+export function FormLogin({ apiUrl, tipo, tela, aoResultado, ir }) {
+    const form = useRef(null);
+    const { enviando, erro, erros, setErros, enviar } = useEnvio();
+    // Campos sem estado do React: o que o navegador preenche sozinho nem sempre avisa a tela, e seria apagado ou ignorado.
+    const valor = (nome) => form.current.elements[nome].value;
     async function entrar(e) {
         e.preventDefault();
+        const email = valor("email").trim(), senha = valor("senha");
+        if (!email || !senha) {
+            setErros({ ...(!email && { email: "Informe o e-mail." }), ...(!senha && { senha: "Informe a senha." }) });
+            return;
+        }
         const r = await enviar(() => chamarApi(apiUrl, "POST", "/auth/login", { tipo, email, senha }));
-        if (r)
-            aoResultado(r);
+        if (!r)
+            return;
+        lembrarEntrada(tela, email, senha);
+        aoResultado(r);
     }
-    return (<form onSubmit={entrar} noValidate>
+    return (<form ref={form} onSubmit={entrar} noValidate>
       {/* 403 sem_vinculo: a senha confere, mas o e-mail ainda não tem acesso. A mensagem da API diz a quem pedir o convite. */}
       {erro?.codigo === "sem_vinculo"
           ? <div className="aviso aviso-atencao" role="alert">{erro.message}</div>
           : <ErroGeral erro={erro}/>}
-      <Campo rotulo="E-mail" nome="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} erro={erros.email}/>
-      <CampoSenha autoComplete="current-password" required value={senha} onChange={(e) => setSenha(e.target.value)} erro={erros.senha}/>
+      <Campo rotulo="E-mail" nome="email" type="email" autoComplete="username" required erro={erros.email}/>
+      <CampoSenha autoComplete="current-password" required erro={erros.senha}/>
       <div className="publico-linha-acoes">
-        <button type="button" className="botao-link" onClick={() => ir({ nome: "esqueci", email })}>Esqueci a senha</button>
-        <button type="submit" className="botao-principal" disabled={enviando || !email || !senha}>{enviando ? "Entrando…" : "Entrar"}</button>
+        <button type="button" className="botao-link" onClick={() => ir({ nome: "esqueci", email: valor("email") })}>Esqueci a senha</button>
+        <button type="submit" className="botao-principal" disabled={enviando}>{enviando ? "Entrando…" : "Entrar"}</button>
       </div>
     </form>);
 }

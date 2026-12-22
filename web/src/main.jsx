@@ -11,6 +11,7 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { API } from "./api/endereco";
 import { PainelPlataforma } from "./painel/PainelPlataforma";
+import { telaDeEntradaLembrada } from "./publico/comum";
 import { Publico, telaDaUrl } from "./publico/Publico";
 import { SuporteTickets } from "./SuporteTickets";
 
@@ -86,7 +87,11 @@ function App() {
     // Remonta <SuporteTickets> (ou o painel) ao entrar ou trocar de empresa (renovar a sessão não remonta).
     const [chave, setChave] = useState(0);
     // Tela pública pedida pela URL (?convite=, nova senha, /entrar, /entrar/colaborador, /entrar/empresa, /termos).
-    const [publico, setPublico] = useState(TELA_DA_URL ? { inicial: TELA_DA_URL } : null);
+    // Sem isso e sem sessão, quem já entrou neste navegador cai na tela de login que usou por último, não na landing.
+    const [publico, setPublico] = useState(() => {
+        const tela = TELA_DA_URL ?? (sessao ? null : telaDeEntradaLembrada());
+        return tela ? { inicial: tela } : null;
+    });
 
     if (sso) {
         return (<>
@@ -109,8 +114,9 @@ function App() {
     function sair(motivo) {
         guardar(CHAVE_SESSAO, null);
         setSessao(null);
-        // o aviso vai para a landing (linha de aviso acima do título do hero)
-        setPublico(motivo === "expirou" ? { inicial: { nome: "landing", aviso: "Sua sessão terminou. Entre de novo." } } : null);
+        // volta para o login usado por último (o navegador preenche o que guardou); sem ele, para a landing
+        const tela = telaDeEntradaLembrada() ?? { nome: "landing" };
+        setPublico({ inicial: motivo === "expirou" ? { ...tela, aviso: "Sua sessão terminou. Entre de novo.", avisoTipo: "info" } : tela });
     }
 
     if (!sessao || publico) {
