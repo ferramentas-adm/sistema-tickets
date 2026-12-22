@@ -36,7 +36,7 @@
 .cd-landing .cd-logo { font-family: var(--font-display); font-weight: 800; font-size: 22px; line-height: 28px; color: var(--ink); letter-spacing: -.01em; white-space: nowrap; }
 .cd-landing .cd-logo-desk { background: var(--cd-lime); color: var(--cd-ink); border-radius: 4px; padding: 0 3px; }
 /* marca-texto: a assinatura do cliente, uma vez, no h1 */
-.cd-landing .cd-marca-texto { background: var(--cd-highlight); color: inherit; border-radius: 4px; padding: 0 .12em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.cd-landing .cd-marca-texto { background: linear-gradient(var(--cd-highlight), var(--cd-highlight)) center / 100% 66% no-repeat; color: inherit; border-radius: 4px; padding: 0 .12em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 
 /* ---------------- hero (collage) ---------------- */
 .hero__proof { font-size: var(--t-small); color: var(--muted); }
@@ -52,12 +52,17 @@
 .hero__art .ui-win__side { display: none; }
 @media (max-width: 1023px) { .hero__art > .ly-piece--note { left: var(--s-4); bottom: var(--s-4); width: 270px; } }
 
+/* celular: o hero com os três botões cabe na primeira tela */
+@media (max-width: 639px) { .cd-landing .hero--collage .hero__art { height: 160px; min-height: 0; } }
+
 /* o resumo do chamado (o cartão pequeno do hero) */
 .cd-resumo { display: grid; gap: 2px; padding: 14px 16px 10px; }
 .cd-resumo__topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 6px; font-size: 13px; }
 .cd-resumo__topo b { font-weight: 500; color: var(--u-ink); }
 .cd-resumo__linha { display: flex; align-items: center; gap: 10px; margin: 0; padding: 7px 0; font-size: 13px; line-height: 18px; color: var(--u-text-2, var(--u-ink)); border-top: 1px solid var(--u-line); }
 .cd-resumo__linha svg { flex: none; color: var(--u-muted); }
+.cd-resumo--solto { max-width: 400px; margin-top: var(--s-6); }
+.cd-resumo--solto .ui-btn { margin-left: auto; }
 .cd-resumo__linha b { font-weight: 500; color: var(--u-ink); }
 
 /* status do chamado dentro das janelas: "em dia" no verde-sálvia do cliente */
@@ -106,7 +111,7 @@
 /* ---------------- recursos (features-2x2) ---------------- */
 #recursos .panel { --p-h: 336px; }
 @media (min-width: 1024px) and (max-width: 1279px) { #recursos .panel { --p-h: 312px; } }
-@media (max-width: 639px) { #recursos .panel { --p-h: 168px; } }
+@media (max-width: 639px) { #recursos .panel { --p-h: 152px; } }
 
 /* ---------------- menu do perfil (cliente logado sem empresa) ---------------- */
 .cd-landing .publico-perfil { position: relative; }
@@ -151,3 +156,21 @@
 .cd-codigo__link { display: flex; align-items: center; gap: 8px; margin: 0; font: 400 13px/1.4 var(--font-mono, ui-monospace, monospace); color: var(--u-muted); overflow-wrap: anywhere; }
 .cd-codigo__nota { margin: 0; padding-top: var(--s-3); border-top: 1px solid var(--u-line); font-size: 13px; line-height: 1.5; color: var(--u-muted); }
 @media (max-width: 639px) { #perguntas { --hm: 2; } }
+
+/* ---------------- contato x chamado (comparison-table) ---------------- */
+.cd-tabela { margin-top: var(--s-7); border-top: 1px solid var(--cd-border); }
+.cd-tabela__linha { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 4fr) minmax(0, 5fr); column-gap: 24px; border-bottom: 1px solid var(--cd-border); }
+.cd-tabela__linha > span { padding: 20px 0; font-size: var(--t-body); line-height: 1.5; }
+.cd-tabela__linha > [role="rowheader"] { font-weight: 600; }
+/* a coluna do ClivDesk é uma faixa só, de cima a baixo */
+.cd-tabela__linha > :nth-child(3) { padding-inline: 24px; background: #eef2ea; }
+.cd-tabela__topo > span { font-family: var(--font-display); font-weight: 600; }
+.cd-tabela__topo > :nth-child(3) { background: var(--cd-black); color: var(--cd-lime); }
+@media (max-width: 767px) {
+  .cd-tabela { margin-top: var(--s-6); }
+  .cd-tabela__topo { display: none; }
+  .cd-tabela__linha { grid-template-columns: minmax(0, 1fr); padding: 16px 0; }
+  .cd-tabela__linha > span { padding: 4px 0; }
+  .cd-tabela__linha > :nth-child(3) { padding: 4px 0; background: none; }
+  .cd-tabela__linha > [data-coluna]::before { content: attr(data-coluna) ": "; font-weight: 600; }
+}
