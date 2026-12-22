@@ -4,6 +4,8 @@ Um servidor só atende tudo: a API em `/api/v1` e as telas no restante. O banco,
 
 Nada vai para homologação ou produção sem ordem do dono do produto.
 
+> Atenção: a produção está no ar em `https://clivdesk.silvaconnect.com`, e cada envio para a `main` publica nesse endereço.
+
 ## O que falta (22/12/2026)
 
 Risque o item quando ele for resolvido.
@@ -12,7 +14,7 @@ Risque o item quando ele for resolvido.
 
 - [x] Hospedagem do servidor: Cloudflare Containers (22/12/2026). Veja "Publicar no Cloudflare".
 - [x] Plano do Cloudflare com Containers: o contêiner subiu em 22/12/2026.
-- [x] Domínio público da homologação: `https://clivdesk.silvaconnect.com`. O da produção ainda será definido.
+- [x] Domínio público: `https://clivdesk.silvaconnect.com`. Começou na homologação e, desde 22/12/2026, usa o banco de produção.
 - [ ] Texto dos termos de uso e da política de privacidade. A tela `/termos` ainda diz "em aprovação".
 - [ ] Plano do Supabase de produção e frequência do backup do banco.
 
@@ -30,10 +32,10 @@ Risque o item quando ele for resolvido.
 
 ### Produção
 
-- [ ] Criar o projeto Supabase de produção em São Paulo e aplicar todas as migrations.
-- [ ] Gerar segredos novos. Nenhum segredo da homologação é reaproveitado.
+- [x] Criar o projeto Supabase de produção em São Paulo e aplicar todas as migrations: `clivdesk-producao`, com 31 migrations (22/12/2026).
+- [ ] Gerar segredos novos. Nenhum segredo da homologação é reaproveitado. Ainda falta: Resend e Helum são compartilhados com a homologação.
 - [ ] Repetir os itens da homologação acima no projeto novo.
-- [ ] Criar o gestor do produto (`scripts/criar-gestor.mjs`) e, por ele, a empresa Grupo Silva.
+- [x] Criar o gestor do produto (`scripts/criar-gestor.mjs`) e, por ele, a empresa Grupo Silva (22/12/2026).
 - [ ] Cadastrar o endereço de abertura por e-mail e ligar o Helum na conta (`scripts/configurar-abertura-email.mjs`).
 - [ ] Ligar um monitor externo em `/api/v1/saude`.
 
@@ -80,7 +82,7 @@ npx wrangler deploy --secrets-file <arquivo com os segredos, fora do Git>
 - As variáveis a preencher estão em `cloudflare/.env.example`, repetidas no `.env.example` da raiz, que o painel do Cloudflare lê. `TICKETS_URL_TELAS` é o endereço público, não o `localhost` de `servidor/.env`.
 - As rotinas rodam pelo servidor (`vars` do `wrangler.jsonc`): não crie os segredos no Vault.
 - > Atenção: o wrangler avisa que a política de agendamento `default` está em descontinuação. Ela foi mantida porque a nova não deixa escolher a região.
-- **Publicação automática.** O Worker `cliv-desk` está ligado a `ferramentas-adm/sistema-tickets`: cada envio para a `main` publica. No painel, em Settings › Builds: Root directory `cloudflare`, Build command vazio, Deploy command `npx wrangler deploy`.
+- **Publicação automática.** O Worker `cliv-desk` está ligado a `ferramentas-adm/sistema-tickets`: cada envio para a `main` publica em produção. No painel, em Settings › Builds: Root directory `cloudflare`, Build command vazio, Deploy command `npx wrangler deploy`.
 - As variáveis ficam em **Runtime variables and secrets**, não nas de build. Quando uma muda, o `worker.js` reinicia o contêiner sozinho.
 - Conferido no ar em 22/12/2026: `/api/v1/saude` com `status: ok`, telas, `401` do webhook sem assinatura e a fila de e-mails andando.
 

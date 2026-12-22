@@ -1261,3 +1261,23 @@
 /* Papéis e permissões: as do Operador são fixas. */
 .grade-papeis fieldset:disabled { opacity: .6; }
 .grade-papeis fieldset:disabled * { cursor: default; }
+
+/* Usuários e acessos: as duas opções de novo usuário (22/12/2026). */
+.suporte .tipos-usuario { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 960px; }
+.suporte .tipo-usuario { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid #C6CCBF; border-radius: 8px; background: var(--cd-surface); color: var(--cd-ink); font: inherit; text-align: left; cursor: pointer; }
+.suporte .tipo-usuario > svg { flex: none; margin-top: 2px; color: var(--cd-green-deep); }
+.suporte .tipo-usuario strong, .suporte .tipo-usuario small { display: block; }
+.suporte .tipo-usuario strong { font-family: var(--cd-titulo); font-size: 16px; line-height: 24px; }
+.suporte .tipo-usuario small { margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--cd-ink-muted); }
+.suporte .tipo-usuario:hover:not(:disabled) { border-color: var(--cd-green-deep); background: var(--cd-surface-alt); }
+.suporte .tipo-usuario[aria-pressed=true] { border-color: var(--cd-green-deep); background: var(--cd-green-claro); box-shadow: inset 0 0 0 1px var(--cd-green-deep); }
+.suporte .tipo-usuario:disabled { opacity: .6; cursor: not-allowed; }
+.suporte .form-novo-usuario { max-width: 960px; margin-top: 20px; }
+.suporte .form-novo-usuario fieldset .linha-campos { gap: 8px 24px; margin: 0; }
+.suporte .form-novo-usuario .campo-check { min-height: 32px; }
+.suporte .tipo-usuario-sso { margin: 16px 0 0; }
+.suporte .convite-criado { flex-wrap: wrap; }
+.suporte .convite-criado input { flex: 1 1 240px; min-width: 0; }
+.suporte .convite-criado button, .suporte .menu-popover-ancora > button { white-space: nowrap; }
+.suporte .menu-popover button.perigo { color: var(--cd-danger); }
+@media (max-width: 640px) { .suporte .tipos-usuario { grid-template-columns: minmax(0, 1fr); gap: 12px; } }

@@ -2,6 +2,12 @@
 
 ## [Não publicado]
 
+- Usuários e acessos mais claro (22/12/2026, a pedido do usuário). Só tela; API e banco iguais.
+  - O bloco "Convites" virou o cartão "Novo usuário", com as opções Colaborador e Encarregado dos chamados. O SSO virou um link no mesmo cartão.
+  - Pendentes em "Convites aguardando resposta", com "Cancelar convite" (antes "Revogar").
+  - A tabela "Quem já tem acesso" junta papel e cargos, esconde "Chats" sem o módulo, e o menu "Mais" não é mais cortado.
+  - A demonstração e quem entra só por SSO seguem com o formulário de antes.
+
 - Landing page com texto novo (22/12/2026, a pedido do usuário). Sem mudança na API nem no banco. Prévia em `docs/designs/previas/landing-nova.html`.
   - O texto fala com o cliente do Grupo Silva: um lugar só para as demandas, contato para dúvida e chamado para problema, com prazo.
   - O botão principal passou a ser "Entrar como cliente". As três entradas continuam.

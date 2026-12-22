@@ -3,7 +3,7 @@
 ## Requisitos
 
 - Node.js LTS (inclui o npm), versão 20.12 ou mais nova. O servidor usa `process.loadEnvFile` e o `--watch`.
-- Um projeto Supabase (banco, login, anexos e jobs). O de homologação existe desde 13/12/2026; o de produção ainda não. Sem um projeto na nuvem ou o Supabase local, só rodam os testes unitários e a demonstração (veja "O que roda sem Supabase").
+- Um projeto Supabase (banco, login, anexos e jobs). O de homologação existe desde 13/12/2026; o de produção, desde 22/12/2026. Sem um projeto na nuvem ou o Supabase local, só rodam os testes unitários e a demonstração (veja "O que roda sem Supabase").
 - Docker Desktop, só se for usar o Supabase local (`supabase start`). No Windows, o Docker precisa do WSL2 (`wsl --install`, como administrador, e reiniciar o computador).
 - Git.
 
@@ -533,4 +533,4 @@ Desde 20/12/2026 (decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-h
 
 ## Deploy em produção
 
-Veja [deploy.md](deploy.md): requisitos da hospedagem, publicação (Docker ou Node), variáveis, rotinas automáticas, migrations e conferências. A produção ainda não existe, e a hospedagem segue [A DEFINIR].
+Veja [deploy.md](deploy.md): requisitos da hospedagem, publicação (Docker ou Node), variáveis, rotinas automáticas, migrations e conferências. A produção está no ar no Cloudflare desde 22/12/2026.

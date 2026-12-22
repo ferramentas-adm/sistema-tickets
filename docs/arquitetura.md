@@ -51,7 +51,7 @@ Decisão registrada em `docs/decisoes/0002-stack-supabase.md`.
 - Jobs agendados (SLA, alertas): `pg_cron`. Veja "Jobs agendados" abaixo.
 - Ferramenta de linha de comando: Supabase CLI 3.4.0, instalada como dependência do projeto (`devDependencies`) e chamada com `npx supabase`.
 - Front-end: React 19 e Vite, em JavaScript (`.jsx`, sem `tsconfig`), na pasta `web/` (decisão em `docs/decisoes/0007-telas-react-embutiveis.md`).
-- Onde cada peça roda: o servidor Node roda em hospedagem própria (**ainda não definida**). Banco, login, anexos e jobs ficam no projeto Supabase da nuvem. O de homologação existe desde 13/12/2026 (`tacijmnykceoseapwojb`, São Paulo); o de produção ainda não existe. Também há o ambiente local do Supabase (Docker).
+- Onde cada peça roda: o servidor Node roda no Cloudflare Containers (veja [deploy.md](deploy.md)). Banco, login, anexos e jobs ficam no projeto Supabase da nuvem. O de homologação existe desde 13/12/2026 (`tacijmnykceoseapwojb`, São Paulo); o de produção (`clivdesk-producao`, São Paulo), desde 22/12/2026. Também há o ambiente local do Supabase (Docker).
 
 ## Estrutura do projeto
 
@@ -543,8 +543,8 @@ cliente responde ─► provedor (Resend, MX do domínio) ─► POST /api/v1/we
 ## Ambientes
 
 - Local: servidor Node na máquina (`npm run dev`) e, se quiser banco local, Supabase em Docker (`npm run db:start`). Veja `docs/como-rodar.md`.
-- Homologação: projeto Supabase de homologação (banco, login, anexos e jobs), criado em 13/12/2026 (`tacijmnykceoseapwojb`, São Paulo), com todas as migrations aplicadas, inclusive a do CNPJ. O servidor Node de homologação (hospedagem própria) ainda não existe: a API roda na máquina e aponta para esse projeto.
-- Produção: ainda não existe. Hospedagem [A DEFINIR]; o passo a passo está em [deploy.md](deploy.md).
+- Homologação: projeto Supabase de homologação (banco, login, anexos e jobs), criado em 13/12/2026 (`tacijmnykceoseapwojb`, São Paulo), com todas as migrations aplicadas, inclusive a do CNPJ. O endereço público passou para a produção. Para testar na homologação, a API roda na máquina e aponta para esse projeto.
+- Produção: no ar desde 22/12/2026 em `https://clivdesk.silvaconnect.com` (Cloudflare Containers e projeto Supabase `clivdesk-producao`). Cada envio para a `main` publica. Pendências em [deploy.md](deploy.md).
 
 ## Base de conhecimento (FAQ) por produto
 
