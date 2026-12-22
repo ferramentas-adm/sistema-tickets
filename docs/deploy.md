@@ -10,7 +10,8 @@ Risque o item quando ele for resolvido.
 
 ### Decisões
 
-- [ ] Hospedagem do servidor (veja "Requisitos da hospedagem").
+- [x] Hospedagem do servidor: Cloudflare Containers (22/12/2026). Veja "Publicar no Cloudflare".
+- [ ] Assinar o plano Workers Paid na conta do Cloudflare. O plano grátis não tem Containers.
 - [ ] Domínio público, por exemplo `clivdesk.<domínio da empresa>`.
 - [ ] Texto dos termos de uso e da política de privacidade. A tela `/termos` ainda diz "em aprovação".
 - [ ] Plano do Supabase de produção e frequência do backup do banco.
@@ -21,9 +22,10 @@ Risque o item quando ele for resolvido.
 - [ ] Incluir o endereço público em Authentication › URL Configuration (Site URL e Redirect URLs).
 - [ ] Configurar o SMTP do Supabase Auth, usado só pelo e-mail de nova senha.
 - [ ] Criar `tickets_api_url` e `tickets_cron_segredo` no Vault (veja "Rotinas automáticas"). Em 22/12/2026 não existiam.
-- [ ] Conferir os 9 e-mails parados na fila antes de ligar o servidor com o Resend: eles podem sair assim que a fila rodar.
+- [x] E-mails parados na fila conferidos em 22/12/2026: 15, todos para endereço de teste (`exemplo.com`, `clivdesk.example`), que o Resend não recebe.
 - [ ] Preencher as variáveis na hospedagem (veja "Variáveis").
-- [ ] Apontar o webhook `email.received` do Resend para `https://<endereço>/api/v1/webhooks/email`.
+- [x] Webhook `email.received` cadastrado no Resend (informado pelo usuário em 22/12/2026).
+- [ ] Conferir se a URL do webhook é a do servidor publicado (`https://<endereço>/api/v1/webhooks/email`). Endereço `trycloudflare.com` é do túnel de teste e muda a cada vez.
 - [ ] Testar de ponta a ponta com e-mail real: convite, abertura por e-mail, resposta por e-mail, nova senha e cliente top do Helum.
 
 ### Produção
@@ -62,6 +64,23 @@ Sem Docker (Render, Railway ou VPS com Node):
 O build das telas usa `/api/v1` no mesmo endereço (`web/src/api/endereco.js`). `VITE_API_URL` só é necessária se a API ficar em outro domínio; nesse caso, acrescente o domínio em `connect-src`, em `servidor/cabecalhos.js`.
 
 Se a hospedagem pedir um caminho de verificação para reiniciar o servidor, use `/`. Não use `/api/v1/saude`: ela responde `503` quando o job de SLA do banco para, e reiniciar o servidor não resolve isso. Deixe essa rota para o monitor externo.
+
+## Publicar no Cloudflare
+
+A pasta `cloudflare/` tem a configuração (`wrangler.jsonc`) e a porta de entrada (`worker.js`), que repassa tudo para o contêiner feito com o `Dockerfile` da raiz. Uma instância `basic` (1 GB), na América do Sul. Um cron de 5 em 5 minutos evita que o servidor durma.
+
+```bash
+npm --prefix cloudflare ci
+cd cloudflare
+npx wrangler login
+npx wrangler deploy --secrets-file <arquivo com os segredos, fora do Git>
+```
+
+- O Docker precisa estar ligado. Em máquina com pouca memória, pare o Supabase local e construa por etapas antes: `docker build --target telas .` e depois `docker build .`.
+- As variáveis a preencher estão em `cloudflare/.env.example`, repetidas no `.env.example` da raiz, que o painel do Cloudflare lê. `TICKETS_URL_TELAS` é o endereço público, não o `localhost` de `servidor/.env`.
+- As rotinas rodam pelo servidor (`vars` do `wrangler.jsonc`): não crie os segredos no Vault.
+- > Atenção: o wrangler avisa que a política de agendamento `default` está em descontinuação. Ela foi mantida porque a nova não deixa escolher a região.
+- > A confirmar: o caminho Worker → contêiner só foi validado com `--dry-run`. A imagem foi testada no Docker local em 22/12/2026, com o banco da homologação.
 
 ## Variáveis
 

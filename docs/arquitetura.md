@@ -167,7 +167,7 @@ tests/
   unit/                   Testes unitários (npm run test:unit; 92 testes em .js)
   api/                    Testes de integração da API (npm run test:api)
 .vscode/launch.json       Depuração no VS Code: "servidor" e "testes unitários"
-.env.example              Modelo das variáveis do CLI (homologação)
+.env.example              Modelo das variáveis da hospedagem; no fim, comentadas, as do CLI (homologação)
 ```
 
 `supabase/config.jsonc` é a configuração padrão do `supabase init`. O bloco `functions.api` foi removido: a API não é mais uma Edge Function.

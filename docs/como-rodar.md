@@ -34,7 +34,7 @@ Para atualizar as skills: `npx skills update -p`.
 
 Há dois modelos. Copie cada um e preencha. Os arquivos `.env` nunca vão para o Git (o `.gitignore` ignora `.env` e `.env.*`, menos `.env.example`).
 
-1. `.env.example` para `.env` na raiz. Lido pelo CLI e por `scripts/homolog.mjs`:
+1. `.env` na raiz, com as três últimas linhas de `.env.example`, sem o `#` (o resto do modelo é da hospedagem). Lido pelo CLI e por `scripts/homolog.mjs`:
    - `SUPABASE_PROJECT_REF_HOMOLOG`: Reference ID do projeto de homologação.
    - `SUPABASE_ACCESS_TOKEN`: token pessoal de acesso. Opcional, se você rodar `npx supabase login`.
    - `SUPABASE_DB_PASSWORD`: senha do banco de homologação, usada pelo `link`.

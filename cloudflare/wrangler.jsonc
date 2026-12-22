@@ -1,0 +1,40 @@
+// ClivDesk no Cloudflare Containers: roda o Dockerfile da raiz. Passo a passo em docs/deploy.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "clivdesk",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  // Não apaga no deploy as variáveis criadas pelo painel.
+  "keep_vars": true,
+  "observability": { "enabled": true },
+
+  "containers": [
+    {
+      "class_name": "ClivDesk",
+      "image": "../Dockerfile",
+      "image_build_context": "..",
+      "instance_type": "basic",
+      // Uma instância só: o limite de tentativas de login fica na memória do servidor.
+      "max_instances": 1,
+      // América do Sul, perto do banco (São Paulo).
+      "constraints": { "regions": ["SAM"] }
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "CLIVDESK", "class_name": "ClivDesk" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ClivDesk"] }],
+
+  // Mantém o servidor acordado (veja scheduled em worker.js).
+  "triggers": { "crons": ["*/5 * * * *"] },
+
+  // Só o que não é segredo. Os segredos entram com "wrangler secret" (lista em worker.js).
+  "vars": {
+    "TICKETS_PROXY_CONFIAVEL": "1",
+    // Rotinas pelo servidor, sem os segredos no Vault. 0 desliga.
+    "EMAIL_ENVIO_NODE_SEGUNDOS": "60",
+    "HELUM_SINCRONIZAR_NODE_MINUTOS": "15",
+    "CNPJ_REVALIDAR_NODE_HORAS": "24"
+  }
+}
