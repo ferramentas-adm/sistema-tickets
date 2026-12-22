@@ -1,7 +1,8 @@
 // ClivDesk no Cloudflare Containers: roda o Dockerfile da raiz. Passo a passo em docs/deploy.md.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "clivdesk",
+  // Igual ao nome do Worker no painel.
+  "name": "cliv-desk",
   "main": "worker.js",
   "compatibility_date": "2026-12-17",
   "compatibility_flags": ["nodejs_compat"],
