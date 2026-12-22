@@ -15,6 +15,24 @@ export class ClivDesk extends Container {
   sleepAfter = "30m"; // o cron de 5 em 5 minutos renova este prazo
   enableInternet = true; // banco, Resend, Helum e Receita
   envVars = Object.fromEntries(VARIAVEIS.filter((v) => this.env[v]).map((v) => [v, String(this.env[v])]));
+
+  constructor(ctx, env) {
+    super(ctx, env);
+    // O contêiner só lê as variáveis ao iniciar. Mudou alguma no painel: desliga, e o próximo pedido liga com as novas.
+    ctx.blockConcurrencyWhile(async () => {
+      try {
+        const texto = new TextEncoder().encode(JSON.stringify(this.envVars));
+        const resumo = new Uint8Array(await crypto.subtle.digest("SHA-256", texto));
+        const marca = Array.from(resumo, (b) => b.toString(16).padStart(2, "0")).join("");
+        if (await ctx.storage.get("marca_variaveis") === marca) return;
+        if (ctx.container?.running) await this.destroy();
+        await ctx.storage.put("marca_variaveis", marca);
+        console.log("variaveis_recebidas", Object.keys(this.envVars).length, "de", VARIAVEIS.length);
+      } catch (e) {
+        console.error("erro_marca_variaveis", e instanceof Error ? e.message : String(e));
+      }
+    });
+  }
 }
 
 export default {
