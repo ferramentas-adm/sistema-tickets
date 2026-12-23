@@ -526,7 +526,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&amp;situacao=abertos" -H "Authoriza
 </ul>
 
 <div class="rota"><h4><span class="m POST">POST</span>/webhooks/email</h4>
-<p class="q"><b>Quem:</b> só o provedor de e-mail (rota pública, sem token). A assinatura do aviso (<code>svix-id</code>, <code>svix-timestamp</code>, <code>svix-signature</code>) é a prova. Você não chama esta rota.</p>
+<p class="q"><b>Quem:</b> só o provedor de e-mail (rota pública, sem token). Recebe <code>email.received</code>, <code>email.bounced</code> e <code>email.suppressed</code> (os dois últimos marcam o convite que não chegou). A assinatura do aviso (<code>svix-id</code>, <code>svix-timestamp</code>, <code>svix-signature</code>) é a prova. Você não chama esta rota.</p>
 <pre><code>200 { "status": "processado" }
 200 { "status": "ignorado", "motivo": "resposta_automatica" }
 200 { "status": "recusado", "motivo": "remetente_desconhecido" }</code></pre>
@@ -771,7 +771,7 @@ POST   /documentos/modelo/pastas/{id}/arquivar                   tira a pasta (e
                   "chamados_abertos": 2, "contatos_abertos": 0, "ultimo_contato_em", "situacao": "atencao", "motivos": ["Sem PM"] }],
       "total": 1, "pagina": 1, "por_pagina": 25, "indicadores": { "aceitaram", "sem_pm", "atencao", "convite_pendente", "ativos" },
       "pms": [{ "id", "nome" }], "pode_definir_pm": true }</code></pre>
-<p>Para o Operador, a lista traz também os convites de cliente que ainda não viraram empresa (<code>tipo: "convite"</code>). <code>situacao</code> é <code>em_dia</code>, <code>atencao</code>, <code>em_risco</code>, <code>inativa</code> ou <code>convite</code>, sempre com <code>motivos</code> em texto. <b>Erros:</b> <code>400 validacao</code> (filtro fora da lista), <code>403</code>.</p></div>
+<p>Para o Operador, a lista traz também os convites de cliente que ainda não viraram empresa (<code>tipo: "convite"</code>). <code>situacao</code> é <code>em_dia</code>, <code>atencao</code>, <code>em_risco</code>, <code>inativa</code> ou <code>convite</code>, sempre com <code>motivos</code> em texto. A linha de convite traz <code>email_devolvido_motivo</code> (<code>recusado</code>, <code>caixa_cheia</code>, <code>bloqueado</code> ou <code>null</code>). <b>Erros:</b> <code>400 validacao</code> (filtro fora da lista), <code>403</code>.</p></div>
 
 <div class="rota"><h4><span class="m GET">GET</span>/empresas-clientes/{id}/ficha</h4>
 <p class="q"><b>Quem:</b> o time com <code>clientes.ver</code>.</p>
@@ -779,7 +779,7 @@ POST   /documentos/modelo/pastas/{id}/arquivar                   tira a pasta (e
       "contrato_renovacao_em", "whatsapp_comercial", "link_grupo_projeto", "canal_preferido", "horario_preferido", "cadencia_contato_dias", "proxima_reuniao_em", "anotacoes_internas" },
       "checklist": [{ "item", "rotulo", "automatico", "feito", "feito_por", "feito_em" }], "linha_do_tempo": [{ "tipo", "em", "texto", "chamado_id", "contato_id" }],
       "pessoas": [], "convites": [], "pode_editar": true, "pode_definir_pm": true, "pms": [] }</code></pre>
-<p>As informações do time e as anotações internas nunca vão para o cliente. Os chamados da linha do tempo seguem a visibilidade de quem pede. <b>Erros:</b> <code>403</code>, <code>404</code>.</p></div>
+<p>As informações do time e as anotações internas nunca vão para o cliente. Os chamados da linha do tempo seguem a visibilidade de quem pede. Cada item de <code>convites</code> traz <code>email_devolvido_motivo</code>. <b>Erros:</b> <code>403</code>, <code>404</code>.</p></div>
 
 <div class="rota"><h4><span class="m PATCH">PATCH</span>/empresas-clientes/{id}/informacoes</h4>
 <p class="q"><b>Quem:</b> o Operador, o token da conta e a PM da empresa. <b>Corpo:</b> só os campos que mudam (<code>null</code> apaga): <code>produto</code>, <code>funcao_contratada</code>, <code>contrato_inicio_em</code>, <code>contrato_renovacao_em</code> (<code>AAAA-MM-DD</code>), <code>whatsapp_comercial</code>, <code>link_grupo_projeto</code>, <code>canal_preferido</code>, <code>horario_preferido</code>, <code>cadencia_contato_dias</code> (1 a 90), <code>proxima_reuniao_em</code>, <code>anotacoes_internas</code>.</p>

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prévia: convite que voltou</title>
+<style>
+body { margin: 0; padding: 32px 16px; font: 15px/24px "Open Sans", system-ui, sans-serif; color: #0A1008; } main { max-width: 900px; margin: auto; }
+h2 { font-size: 18px; margin: 28px 0 8px; } .cartao { border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #E3E6DF; vertical-align: top; } th, small { color: #666960; font-size: 13px; }
+input { font: inherit; padding: 8px 12px; border: 1px solid #B42318; border-radius: 4px; width: min(320px, 100%); box-sizing: border-box; } .erro { display: block; color: #B42318; font-size: 13px; }
+.voltou { display: inline-block; background: #FEF3F2; color: #B42318; border-radius: 999px; padding: 0 10px; font-size: 13px; font-weight: 600; }
+</style></head><body><main>
+<h2>1. Antes de enviar: domínio errado</h2>
+<div class="cartao"><label>E-mail<br><input value="maria@gmial.com"></label><span class="erro">Confira o e-mail: você quis dizer maria@gmail.com?</span><br>
+<label>E-mail<br><input value="maria@empresa.con"></label><span class="erro">O domínio empresa.con não existe. Confira o e-mail.</span></div>
+<h2>2. Depois de enviar: o e-mail voltou</h2>
+<div class="cartao"><table><tr><th>Pessoa</th><th>Cargo</th><th>Vale até</th><th></th></tr>
+<tr><td><strong>Maria</strong><br><small>maria.errado@gmail.com</small><br><span class="voltou">E-mail voltou</span><br><small>O endereço não existe ou recusou a mensagem. Confira e convide de novo.</small></td><td>Encarregado</td><td>30/12/2026 10:00</td><td>Cancelar convite</td></tr></table></div>
+</main></body></html>

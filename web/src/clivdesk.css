@@ -1290,5 +1290,8 @@
 .suporte .convite-criado input { flex: 1 1 240px; min-width: 0; }
 .suporte .convite-criado button, .suporte .menu-popover-ancora > button { white-space: nowrap; }
 .suporte .menu-popover button.perigo { color: var(--cd-danger); }
+/* Convite que o provedor não conseguiu entregar. */
+.suporte .email-voltou { display: block; margin-top: 6px; max-width: 44ch; }
+.suporte .email-voltou small { display: block; margin-top: 2px; color: var(--cd-danger); font-size: 13px; line-height: 20px; }
 .suporte .equipe-acoes { display: flex; align-items: center; justify-content: flex-end; gap: 12px; white-space: nowrap; }
 @media (max-width: 640px) { .suporte .tipos-usuario { grid-template-columns: minmax(0, 1fr); gap: 12px; } }

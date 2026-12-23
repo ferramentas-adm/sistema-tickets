@@ -13,7 +13,7 @@ import { Aviso, Cabecalho, MensagemErro } from "../componentes/comuns";
 import { Paginas } from "../componentes/Paginas";
 import { useCarregar, useSuporte } from "../contexto";
 import { relativo } from "../util/formato";
-import { ConviteCriado, FormConvite } from "./AcessosClientes";
+import { ConviteCriado, FormConvite, useConferirEnvio } from "./AcessosClientes";
 import { BarraCadastro, ClienteFicha, SelecaoPm, SituacaoCliente } from "./ClienteFicha";
 
 const POR_PAGINA = 50;
@@ -65,6 +65,7 @@ export function Clientes() {
     const recorte = rapido === "todos" ? {} : rapido === "carteira" ? { aba: rapido } : { indicador: rapido };
     const qs = new URLSearchParams(Object.entries({ ...campos, ...recorte, ordenar, pagina, por_pagina: POR_PAGINA }).filter(([, v]) => v !== "")).toString();
     const lista = useCarregar(() => clientesApi.painel(api, qs), [api, qs]);
+    useConferirEnvio(convite, lista.recarregar);
     const d = lista.dados;
     const pms = d?.pms ?? [];
     const muda = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -183,7 +184,7 @@ function Seletor({ rotulo, todas, valor, aoMudar, opcoes, className = "" }) {
 /** Convite só com o e-mail: vira empresa quando a pessoa aceitar e informar o CNPJ. Não abre ficha. */
 function LinhaConvite({ l }) {
     return (<tr className="cli-linha-convite">
-      <td className="col-cliente"><strong>Convite enviado</strong><small>Informa o CNPJ no aceite</small></td>
+      <td className="col-cliente"><strong>{l.email_devolvido_motivo ? "Convite voltou" : "Convite enviado"}</strong><small>Informa o CNPJ no aceite</small></td>
       <td className="col-cliente"><span className="cli-linha">{l.contato.nome ?? "—"}</span><small>{l.contato.email}</small></td>
       <td className="discreto">—</td><td className="col-larga discreto">—</td><td className="col-larga discreto">—</td>
       <td><small className="cli-linha">Enviado em {dataCurta(l.convite_enviado_em)}<br/>Vence em {dataCurta(l.convite_expira_em)}</small></td>

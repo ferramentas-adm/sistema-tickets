@@ -4,6 +4,7 @@
 // do cliente, mascaramento de senhas/chaves e notificações. Os dados ficam no navegador (localStorage).
 // Não substitui os testes da API real: serve para navegar e entender as telas.
 import { regraDaAvaliacao } from "../../../compartilhado/avaliacao.js";
+import { mensagemDaSugestao, sugestaoDeEmail } from "../../../compartilhado/emailDevolvido.js";
 import { AVISO_SEGREDO, mascararSegredos } from "../../../compartilhado/mascarar.js";
 import { DISTRIBUICAO_PADRAO, elegiveis, escolherResponsavel, validarDistribuicao } from "../../../compartilhado/distribuicao.js";
 import {
@@ -970,6 +971,9 @@ function rotearCnpj(u, metodo, partes, c) {
             const email = String(c.email ?? "").trim().toLowerCase();
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
                 throw invalido("email", "E-mail inválido.");
+            const certo = sugestaoDeEmail(email);
+            if (certo)
+                throw invalido("email", mensagemDaSugestao(certo));
             const nome = typeof c.nome === "string" && c.nome.trim() ? c.nome.trim().slice(0, 200) : null;
             // Sem empresa, o link pede o CNPJ e a empresa nasce no aceite (decisão 0025).
             const emp = c.empresa_cliente_id ? estado.empresas.find((x) => x.id === c.empresa_cliente_id) : null;

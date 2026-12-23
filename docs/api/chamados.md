@@ -321,7 +321,9 @@ Desde 20/12/2026 (decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-h
 
 - Perfis: nenhum. Rota pública, chamada só pelo provedor de e-mail. Não usa token: a assinatura do aviso é a prova.
 - Cabeçalhos: `svix-id`, `svix-timestamp` (segundos; tolerância de 5 minutos) e `svix-signature` (`v1,<base64>`), no padrão Svix. A assinatura é o HMAC-SHA256 de `<svix-id>.<svix-timestamp>.<corpo>` com `EMAIL_WEBHOOK_SEGREDO`.
-- Corpo: o aviso `email.received` do provedor. Só estes campos importam: `data.email_id` (id do e-mail no provedor), `data.message_id`, `data.from`, `data.to`, `data.cc`, `data.received_for` (o endereço de recebimento do provedor, quando o e-mail chega encaminhado), `data.subject` e `data.attachments`. O texto, os cabeçalhos e os anexos são lidos depois, pela API do provedor.
+- Corpo: o aviso do provedor, de tipo `email.received`, `email.bounced` ou `email.suppressed` (os dois últimos desde 23/12/2026). No `email.received`, só estes campos importam: `data.email_id` (id do e-mail no provedor), `data.message_id`, `data.from`, `data.to`, `data.cc`, `data.received_for` (o endereço de recebimento do provedor, quando o e-mail chega encaminhado), `data.subject` e `data.attachments`. O texto, os cabeçalhos e os anexos são lidos depois, pela API do provedor.
+- Devolução de convite: valem `type`, `data.tags.convite_id` (tag que o envio põe nos convites de equipe e de cliente), `data.to` e, no `email.bounced`, `data.bounce.type` e `data.bounce.subType`. `email.suppressed` grava `bloqueado`; `email.bounced` grava `recusado`; devolução `Transient` só conta com `subType` `MailboxFull` (`caixa_cheia`). Só o primeiro aviso de um convite pendente vale. Exemplo: `{ "type": "email.bounced", "data": { "to": ["maria@exemplo.com"], "tags": { "convite_id": "5c2d0000-0000-4000-8000-000000000009" }, "bounce": { "type": "Permanent", "subType": "General" } } }`.
+- A rota responde `404` com a entrada de e-mail desligada, então a devolução também depende de `EMAIL_ENTRADA_PROVEDOR`, `EMAIL_ENTRADA_DOMINIO` e `EMAIL_WEBHOOK_SEGREDO`.
 - Requisição (fictícia):
   ```
   curl -X POST $BASE/webhooks/email -H "Content-Type: application/json" \
@@ -358,7 +360,8 @@ Ordem das conferências (a primeira que falhar decide):
 | `ignorado` | `sem_texto` | Só havia conversa anterior ou assinatura |
 | `ignorado` | `limite_remetente` | Mais de 20 e-mails da mesma pessoa em 10 minutos |
 | `ignorado` | `chamado_fechado` | Chamado Resolvido ou Fechado (nada reabre). Nada é gravado no chamado e a pessoa recebe um e-mail automático com o link das telas para abrir outro, no máximo um a cada 24 horas por chamado. Vale também para quem só manda anexo |
-| `ignorado` | `outro_aviso` | O aviso não é `email.received` |
+| `processado` | | Também: `email.bounced` ou `email.suppressed` que marcou um convite pendente (`data.tags.convite_id` e `data.to` precisam ser os do convite) |
+| `ignorado` | `outro_aviso` | Aviso de outro tipo, ou devolução que não é de um convite pendente |
 
 O que vira trâmite:
 

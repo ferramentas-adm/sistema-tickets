@@ -13,11 +13,13 @@ Parte de `docs/api.md` (índice e convenções gerais).
   {
     "dados": [{ "id": "…", "email": "joao@exemplo.com", "nome": "João Colaborador", "papel": "Atendente", "papel_rotulo": "Colaborador",
                 "cargos": [{ "id": "…", "nome": "Project Manager" }],
-                "expira_em": "…", "aceito_em": null, "revogado_em": null, "criado_em": "…", "convidado_por": "Ana Operadora", "situacao": "pendente" }],
+                "expira_em": "…", "aceito_em": null, "revogado_em": null, "criado_em": "…", "convidado_por": "Ana Operadora", "situacao": "pendente",
+                "email_devolvido_em": null, "email_devolvido_motivo": null }],
     "papeis_convidaveis": [{ "id": "…", "nome": "Atendente", "rotulo": "Colaborador" }]
   }
   ```
   `situacao`: `pendente`, `aceito`, `revogado` ou `vencido`. Só convites de **equipe** (os de cliente estão em `GET /convites-clientes`), até 200, do mais novo para o mais antigo. `papeis_convidaveis` são os papéis que **quem pede** pode convidar: para o Operador e o token da conta, só o Colaborador (`Atendente`); para o Colaborador, a lista vem vazia (veja `docs/permissoes.md`).
+  `email_devolvido_em` e `email_devolvido_motivo` (desde 23/12/2026) dizem quando e por que o e-mail do convite voltou: `recusado`, `caixa_cheia` ou `bloqueado`. `null` nos dois quando não houve aviso (veja `POST /webhooks/email` em `docs/api/chamados.md`).
 - Erros: `403 sem_permissao`.
 
 ### POST /equipe/convites
@@ -37,6 +39,7 @@ Parte de `docs/api.md` (índice e convenções gerais).
     "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true }
   ```
 - Efeito: o link vale 7 dias e o token é guardado só como hash. **O link aparece só nesta resposta** (guarde-o só se for mandar por outro canal). O e-mail sai na hora pelo provedor do sistema (`EMAIL_PROVEDOR`), em HTML com a versão em texto puro (`compartilhado/emailConvite.js`); com o provedor desligado, `email_enviado` é `false` e quem convidou copia o link. Convites pendentes anteriores para o mesmo e-mail são revogados.
+- Domínio: o domínio do e-mail é conferido antes (desde 23/12/2026): erro de digitação conhecido (`gmial.com`, `hotmial.com`...), domínio que não existe ou que não recebe e-mail dão `400 validacao` no campo `email`. A consulta só roda com `EMAIL_PROVEDOR=resend` (o erro de digitação é recusado sempre) e, fora do ar, não impede o convite.
 - Erros: `400 validacao` (`email`, `papel_id` com id que não existe; `cargo_ids` ausente, que não é lista de ids, vazio ("Escolha pelo menos um cargo.") ou com cargo que não existe, está inativo ou é de outra conta ("Cargo não encontrado.")), `403 sem_permissao` (quem chama não é o Operador, papel Dono, ou mandou o `papel_id` do Operador: "O papel de Operador não é convidado: ele muda só por transferência."), `409 conflito` (a pessoa já é equipe ativa desta empresa), `409 equipe_em_outra_empresa` (já é equipe ativa de outra empresa).
 
 > Quebra de compatibilidade (17/12/2026): `cargo_ids` passou a ser obrigatório. A tela de Convites (Acessos › Equipe, `Admin.jsx`) já envia `cargo_ids`: o cartão "Novo usuário" mostra as caixas de cargos quando há mais de um na opção escolhida (com um só, ele já vai marcado) e só habilita "Enviar convite" com pelo menos um cargo. O convite do próprio Operador (painel da plataforma) não tem cargo. Decisão: `docs/decisoes/0019-cargos-carteira-e-pm.md`.
@@ -79,10 +82,11 @@ Parte de `docs/api.md` (índice e convenções gerais).
   {
     "empresas": [{ "id": "…", "nome": "Padaria Exemplo", "ativa": true, "cnpj": "11222333000181", "situacao_cadastral": "ATIVA", "situacao": "regular", "clientes": 3 }],
     "convites": [{ "id": "…", "email": "maria@exemplo.com", "nome": "Maria Cliente", "empresa_cliente_id": "…", "empresa": "Padaria Exemplo",
-                   "expira_em": "…", "aceito_em": null, "revogado_em": null, "criado_em": "…", "convidado_por": "Ana Operadora", "situacao": "pendente" }]
+                   "expira_em": "…", "aceito_em": null, "revogado_em": null, "criado_em": "…", "convidado_por": "Ana Operadora", "situacao": "pendente",
+                   "email_devolvido_em": "2026-12-23T12:00:05.000Z", "email_devolvido_motivo": "recusado" }]
   }
   ```
-  `clientes` conta os clientes ativos da empresa. `situacao` da empresa é `regular`, `irregular` ou `null`; `situacao` do convite é `pendente`, `aceito`, `revogado` ou `vencido`. Até 300 convites, do mais novo para o mais antigo. Só convites de cliente (sem papel). Convite sem empresa e ainda pendente vem com `empresa_cliente_id` e `empresa` nulos; depois do aceite, aponta para a empresa criada. Alimenta a tela Clientes › Acessos de clientes.
+  `clientes` conta os clientes ativos da empresa. `situacao` da empresa é `regular`, `irregular` ou `null`; `situacao` do convite é `pendente`, `aceito`, `revogado` ou `vencido`. Até 300 convites, do mais novo para o mais antigo. Só convites de cliente (sem papel). Convite sem empresa e ainda pendente vem com `empresa_cliente_id` e `empresa` nulos; depois do aceite, aponta para a empresa criada. Alimenta a tela Clientes › Acessos de clientes. `email_devolvido_em` e `email_devolvido_motivo` (`recusado`, `caixa_cheia` ou `bloqueado`; desde 23/12/2026) marcam o convite cujo e-mail voltou.
 - Erros: `403 sem_permissao`.
 
 ### POST /convites-clientes
@@ -99,6 +103,7 @@ Parte de `docs/api.md` (índice e convenções gerais).
   Requisição sem empresa: `-d '{ "email": "maria@exemplo.com", "nome": "Maria Cliente" }'`. A resposta traz `"empresa_cliente_id": null` e `"empresa": null`.
 - Efeito: o link vale 7 dias e o token é guardado só como hash; o link aparece só nesta resposta. O e-mail sai na hora, em HTML e texto puro (`email_enviado`). Um convite pendente anterior do mesmo e-mail para o mesmo destino (a mesma empresa cliente, ou "sem empresa") é revogado. Quem aceita vira cliente **da empresa cliente do convite**, ou da que nasce no aceite, e vê só os chamados que ele abre (mais os que o time abre em nome da empresa). No convite sem empresa, o e-mail avisa para ter o CNPJ da empresa em mãos.
 - Bloqueio: com `bloquear_cnpj_irregular` ligado, não convida para empresa cliente com CNPJ irregular na Receita. No convite sem empresa, a conferência é no aceite.
+- Domínio: o domínio do e-mail é conferido antes (desde 23/12/2026): erro de digitação conhecido (`gmial.com`, `hotmial.com`...), domínio que não existe ou que não recebe e-mail dão `400 validacao` no campo `email`. A consulta só roda com `EMAIL_PROVEDOR=resend` (o erro de digitação é recusado sempre) e, fora do ar, não impede o convite.
 - Erros: `400 validacao` (`email`, ou `empresa_cliente_id` de empresa que não existe nesta conta), `403 sem_permissao`, `409 conflito` (a pessoa já tem acesso por essa empresa), `409 desativado` (empresa cliente inativa), `409 cnpj_irregular`.
 
 ### DELETE /convites-clientes/{id}

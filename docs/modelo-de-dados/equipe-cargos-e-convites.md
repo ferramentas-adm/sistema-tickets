@@ -121,6 +121,8 @@ Convites por e-mail, de dois tipos: **equipe** (`papel_id` preenchido; inclusive
 | expira_em | timestamptz | Criação mais 7 dias |
 | aceito_em, aceito_por_id | timestamptz, uuid | Preenchidos quando alguém aceita. `aceito_por_id` é FK composta para `usuarios` |
 | revogado_em | timestamptz | Preenchido ao revogar (ou ao convidar de novo o mesmo e-mail) |
+| email_devolvido_em | timestamptz | Quando o provedor avisou que o e-mail do convite não foi entregue (migration `20261228000100_convite_devolvido.sql`) |
+| email_devolvido_motivo | text | `recusado`, `caixa_cheia` ou `bloqueado`. O check `convites_equipe_devolvido` exige os dois campos juntos ou os dois nulos |
 | criado_em, atualizado_em | timestamptz | |
 
 Check `convites_equipe_tipo` (refeito em 18/12/2026): `tipo = 'equipe'` exige `papel_id` e proíbe `empresa_cliente_id`; `tipo = 'cliente'` proíbe `papel_id` (a empresa é opcional). Um convite de equipe sem papel continua recusado (`23514`). Índices: `unique (conta_id, id)`, `convites_equipe_conta_idx (conta_id, criado_em desc)` e o único parcial `convites_equipe_um_pendente (conta_id, email, empresa_cliente_id)` com `nulls not distinct`, onde `aceito_em` e `revogado_em` são nulos: um convite pendente por e-mail e destino em cada conta (a API revoga o anterior ao convidar de novo). Como o índice trata nulo como igual, só pode haver um convite pendente por e-mail **sem empresa**, seja de equipe ou de cliente.
@@ -149,7 +151,7 @@ Código que ligava um cliente a **uma** empresa cliente.
 
 > Atenção: `convites_equipe.token_hash` (e `codigos_clientes.codigo_hash`, da tabela histórica) são únicos **sem** `conta_id`. É de propósito: a busca acontece antes de a conta ser conhecida (`convite_por_hash`). O token do convite tem 256 bits.
 
-Permissões: `tickets_api` tem `select, insert, update` em `convites_equipe`, sem `delete`. Em `codigos_clientes` não tem nenhum. Em `gestores_produto` também não tem nenhum.
+Permissões: `tickets_api` tem `select, insert, update` em `convites_equipe`, sem `delete`. Em `codigos_clientes` não tem nenhum. Em `gestores_produto` também não tem nenhum. O webhook, sem conta na sessão, marca a devolução por `tickets.registrar_convite_devolvido` (veja `docs/modelo-de-dados/funcoes-e-storage.md`).
 
 ## Cargos e carteira de clientes
 

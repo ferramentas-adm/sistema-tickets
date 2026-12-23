@@ -1,8 +1,9 @@
 // Acessos de clientes (aba Acessos) e o convite do cliente, usado também na aba Clientes e na ficha dela.
 import { Check, Copy, Send } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { podeGerirClientes } from "../../../compartilhado/acesso.js";
 import { classificarSituacao } from "../../../compartilhado/cnpj.js";
+import { MOTIVOS_DEVOLUCAO } from "../../../compartilhado/emailDevolvido.js";
 import { acessosClientesApi } from "../api/cliente";
 import { EtiquetaIrregular, formatarCnpj, NomeEmpresa } from "../componentes/cnpj";
 import { Aviso, Carregando, MensagemErro } from "../componentes/comuns";
@@ -71,6 +72,23 @@ export function FormConvite({ empresas = [], empresaInicial = "", empresaFixa, t
     </form>);
 }
 
+/** "E-mail voltou", com o motivo, no convite que o provedor não conseguiu entregar. */
+export function EmailVoltou({ motivo }) {
+    if (!motivo)
+        return null;
+    return <span className="email-voltou"><span className="etiqueta sla-vencido">E-mail voltou</span><small>{MOTIVOS_DEVOLUCAO[motivo]}</small></span>;
+}
+
+/** O aviso de que o e-mail voltou chega segundos depois do envio: recarrega a lista uma vez para ele aparecer. */
+export function useConferirEnvio(convite, recarregar) {
+    useEffect(() => {
+        if (!convite?.email_enviado)
+            return;
+        const t = setTimeout(recarregar, 20_000);
+        return () => clearTimeout(t);
+    }, [convite]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 /** Depois do convite: diz se o e-mail saiu e deixa copiar o link. */
 export function ConviteCriado({ convite }) {
     const [copiado, setCopiado] = useState(null);
@@ -104,6 +122,7 @@ export function AcessosClientes() {
     const [criado, setCriado] = useState(null);
     const [ok, setOk] = useState(null);
     const [erro, setErro] = useState(null);
+    useConferirEnvio(criado, lista.recarregar);
     const empresas = lista.dados?.empresas ?? [];
     const ativas = empresas.filter((x) => x.ativa);
     const convites = lista.dados?.convites ?? [];
@@ -169,7 +188,7 @@ export function AcessosClientes() {
             <thead><tr><th>E-mail</th><th>Empresa cliente</th><th>Convidado por</th><th>Enviado</th><th>Vence</th><th>Situação</th><th /></tr></thead>
             <tbody>
               {convites.map((c) => (<tr key={c.id}>
-                  <td>{c.nome ? <><strong>{c.nome}</strong><br /></> : null}<small className="discreto">{c.email}</small></td>
+                  <td>{c.nome ? <><strong>{c.nome}</strong><br /></> : null}<small className="discreto">{c.email}</small>{c.situacao === "pendente" && <EmailVoltou motivo={c.email_devolvido_motivo}/>}</td>
                   <td>{c.empresa ?? <span className="discreto">Informa o CNPJ no aceite</span>}</td>
                   <td className="discreto">{c.convidado_por ?? "—"}</td>
                   <td className="discreto">{c.criado_em ? relativo(c.criado_em) : "—"}</td>

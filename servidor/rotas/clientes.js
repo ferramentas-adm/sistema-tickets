@@ -96,7 +96,7 @@ export async function painelClientes(c, url) {
         const agora = Date.now();
         // Convite é assunto só do Operador: para o Colaborador, o cliente aparece quando aceita.
         const convites = !ehOperador(c) ? [] : await tx `
-      select id, nome, email, criado_em, expira_em from tickets.convites_equipe
+      select id, nome, email, criado_em, expira_em, email_devolvido_motivo from tickets.convites_equipe
       where tipo = 'cliente' and empresa_cliente_id is null and aceito_em is null and revogado_em is null and expira_em > now()`;
         const linhas = [...(await carregarEmpresas(tx, c)).map((e) => ({ ...linhaDoCliente(e, agora), ve_documentos: acessoDocumentos(c, e).ver })), ...convites.map(linhaDoConvite)];
         const filtradas = ordenarClientes(filtrarClientes(linhas, filtros, agora), ordem);
@@ -157,7 +157,7 @@ async function montarFicha(tx, c, e) {
     where empresa_cliente_id = ${e.id} and perfil = 'cliente' order by ativo desc, criado_em, nome`;
     // Convite é assunto só do Operador, como na tabela da aba.
     const convites = ehOperador(c) ? await tx `
-    select id, nome, email, criado_em, expira_em from tickets.convites_equipe
+    select id, nome, email, criado_em, expira_em, email_devolvido_motivo from tickets.convites_equipe
     where empresa_cliente_id = ${e.id} and tipo = 'cliente' and aceito_em is null and revogado_em is null and expira_em > now() order by criado_em desc` : [];
     return {
         cliente: linhaDoCliente(e), cadastro: cadastroDe(e),

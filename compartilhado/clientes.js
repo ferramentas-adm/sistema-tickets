@@ -1,6 +1,7 @@
 // Aba Clientes: opções dos campos, percentual do cadastro, linhas da tabela, filtros, ordem, checklist de entrada e
 // textos. Usado pela API (servidor/rotas/clientes.js), pelas telas e pela demonstração. Sem banco e sem rede.
 import { classificarSituacao } from "./cnpj.js";
+import { MOTIVOS_DEVOLUCAO } from "./emailDevolvido.js";
 import { saudeDoCliente } from "./saudeCliente.js";
 
 export const PRODUTOS_CLIENTE = { terceirizacao_comercial: "Terceirização Comercial", terceirizacao_marketing: "Terceirização + Marketing" };
@@ -51,7 +52,7 @@ export function linhaDoConvite(v) {
         id: `convite:${v.id}`, tipo: "convite", convite_id: v.id, nome: null, razao_social: null, cnpj: null, ativa: true, novo: false,
         contato: { nome: v.nome ?? null, email: v.email }, pm: null, encarregados: [], na_minha_carteira: false, produto: null,
         cadastro_pct: null, convite_aceito_em: null, pessoas_com_acesso: 0, convite_pendente: true, convite_enviado_em: v.criado_em, convite_expira_em: v.expira_em,
-        chamados_abertos: null, contatos_abertos: null, ultimo_contato_em: null, situacao: "convite", motivos: ["Aguardando o aceite do convite"],
+        chamados_abertos: null, contatos_abertos: null, ultimo_contato_em: null, situacao: "convite", email_devolvido_motivo: v.email_devolvido_motivo ?? null, motivos: [MOTIVOS_DEVOLUCAO[v.email_devolvido_motivo] ?? "Aguardando o aceite do convite"],
     };
 }
 

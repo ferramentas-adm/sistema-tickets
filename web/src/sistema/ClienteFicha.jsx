@@ -10,7 +10,7 @@ import { DadosReceita, dataCurta, formatarCnpj } from "../componentes/cnpj";
 import { Aviso, Carregando, MensagemErro } from "../componentes/comuns";
 import { useCarregar, useSuporte } from "../contexto";
 import { dataHora, relativo } from "../util/formato";
-import { ConviteCriado, FormConvite } from "./AcessosClientes";
+import { ConviteCriado, EmailVoltou, FormConvite } from "./AcessosClientes";
 import { Gaveta } from "./ContatoConversa";
 import { CampoFicha } from "./FichaEmpresa";
 import { Icone } from "./icones";
@@ -24,7 +24,8 @@ const ROTULO_SITUACAO = { ...ROTULO_SAUDE, inativa: "Inativa", convite: "Convite
 
 export function SituacaoCliente({ linha, todos = false }) {
     return (<>
-      <span className={`etiqueta ${CLASSE_SITUACAO[linha.situacao]}`}>{ROTULO_SITUACAO[linha.situacao]}</span>
+      {linha.email_devolvido_motivo ? <span className="etiqueta sla-vencido">E-mail voltou</span>
+        : <span className={`etiqueta ${CLASSE_SITUACAO[linha.situacao]}`}>{ROTULO_SITUACAO[linha.situacao]}</span>}
       {linha.motivos.length > 0 && <small className="cli-motivo" title={linha.motivos.join(" · ")}>{todos ? linha.motivos.join(" · ") : linha.motivos[0]}{!todos && linha.motivos.length > 1 && ` +${linha.motivos.length - 1}`}</small>}
     </>);
 }
@@ -285,7 +286,7 @@ function AbaPessoas({ ficha: { cliente, pessoas, convites }, fuso, convida, aoCo
           <h2>Convites pendentes</h2>
           <ul className="cli-pessoas">
             {convites.map((v) => (<li key={v.id}>
-                <span><strong>{v.nome ?? v.email}</strong><small>{v.email}</small></span>
+                <span><strong>{v.nome ?? v.email}</strong><small>{v.email}</small><EmailVoltou motivo={v.email_devolvido_motivo}/></span>
                 <small className="cli-pessoa-acesso"><Send size={12} strokeWidth={1.5} aria-hidden="true"/> Vence em {dataHora(v.expira_em, fuso)}</small>
               </li>))}
           </ul>

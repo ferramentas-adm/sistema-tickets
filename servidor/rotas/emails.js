@@ -51,7 +51,9 @@ async function enviar(provedor, e) {
         resp = await fetch("https://api.resend.com/emails", {
             method: "POST",
             headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ from: `${e.remetente_nome} <${remetente}>`, to: [e.para], subject: e.assunto, text: corpo, html, headers, ...(responderPara ? { reply_to: responderPara } : {}) }),
+            body: JSON.stringify({ from: `${e.remetente_nome} <${remetente}>`, to: [e.para], subject: e.assunto, text: corpo, html, headers, ...(responderPara ? { reply_to: responderPara } : {}),
+                // Volta no aviso de devolução: é por ela que o webhook acha o convite.
+                ...(e.convite_id ? { tags: [{ name: "convite_id", value: e.convite_id }] } : {}) }),
         });
     }
     else if (provedor === "mailpit") {

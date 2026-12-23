@@ -1,5 +1,6 @@
 // E-mail recebido: resposta do cliente (decisão 0020) e abertura de chamado (decisão 0028).
 // POST /webhooks/email     aviso do provedor (email.received): vira trâmite do chamado ou chamado novo.
+//                          email.bounced e email.suppressed: marcam o convite que não chegou.
 // GET  /emails-recebidos   recusados e ignorados dos últimos 30 dias (só o Operador).
 //
 // Destino, depois da assinatura: 1) token do endereço de resposta (chamado+<token>@...); 2) sem token, resposta a um
@@ -10,6 +11,7 @@
 // meio, a resposta é erro, o provedor manda de novo e o processamento recomeça da linha "recebido".
 import { enderecoDe, idsDosNossosEmails, messageIdSeguro, motivoAutomatico, motivoDoEmail, MOTIVOS_EMAIL, numeroNoAssunto, remetenteAutomatico, textoDaResposta,
     textoInteiro, tokenDosEnderecos } from "../../compartilhado/emailEntrada.js";
+import { motivoDaDevolucao } from "../../compartilhado/emailDevolvido.js";
 import { ErroApi, naoEncontrado } from "../../compartilhado/http.js";
 import { mascararSegredos } from "../../compartilhado/mascarar.js";
 import { comConta, semConta } from "../db.js";
@@ -18,7 +20,7 @@ import { notificarResponsavelOuFila } from "../eventos.js";
 import { helumAntesDeAbrir } from "../helum.js";
 import { carregarTicket } from "../permissoes.js";
 import { urlTelas } from "../supabaseAuth.js";
-import { paginacao } from "../util.js";
+import { paginacao, UUID } from "../util.js";
 import { apagarObjetos, BUCKET, limiteDaConta, MAX_POR_ENVIO, subirObjeto, validarArquivos } from "./anexos.js";
 import { exigirOperador } from "./cargos.js";
 import { processarFilaEmails } from "./emails.js";
@@ -337,6 +339,16 @@ async function citadoServe(alvo, abertura, de) {
     });
 }
 
+/** Convite que não chegou. O aviso de outro e-mail, ou de um convite de outro ambiente (o Resend é o mesmo), não muda nada. */
+async function registrarDevolucao(motivo, dados) {
+    const convite = dados?.tags?.convite_id;
+    const emails = [dados?.to].flat().map(enderecoDe).filter(Boolean);
+    if (!UUID.test(convite ?? "") || !emails.length)
+        return ignorado("outro_aviso");
+    const [r] = await semConta((tx) => tx `select tickets.registrar_convite_devolvido(${convite}, ${emails}::text[], ${motivo}) as marcado`);
+    return r.marcado ? { status: "processado" } : ignorado("outro_aviso");
+}
+
 /** POST /webhooks/email — responde 200 quando o e-mail teve um destino e erro quando vale tentar de novo. */
 export async function receberEmail(req) {
     const entrada = entradaDeEmail();
@@ -351,6 +363,9 @@ export async function receberEmail(req) {
         throw new ErroApi(401, "nao_autenticado", "Assinatura do webhook inválida.");
     const aviso = JSON.parse(bruto);
     const dados = aviso.data;
+    const devolucao = motivoDaDevolucao(aviso);
+    if (devolucao)
+        return registrarDevolucao(devolucao, dados);
     if (aviso.type !== "email.received" || typeof dados?.email_id !== "string")
         return ignorado("outro_aviso");
 

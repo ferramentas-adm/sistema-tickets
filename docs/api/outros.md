@@ -112,6 +112,7 @@ O painel é do **gestor do produto** (hoje, o Grupo Silva). Ele cadastra as empr
 - A Receita: consulta o CNPJ (com cache) e grava os dados da lista fixa. Receita fora do ar, ou CNPJ que ela ainda não conhece (empresa recém-aberta), não impede o cadastro **se o `nome` vier no corpo**: a empresa nasce só com o CNPJ e o nome, `dados_receita` é `false` e a rotina de preenchimento completa depois. Sem `nome` e sem dados da Receita, a resposta é `502 servico_cnpj`.
 - CNPJ irregular só gera `aviso` ("A Receita mostra o CNPJ como baixada."), nunca bloqueia o cadastro da empresa assinante.
 - O slug da empresa vem do nome mais um sufixo aleatório. Duas empresas assinantes não repetem o CNPJ (`409 cnpj_ja_cadastrado`); duas criações ao mesmo tempo com o mesmo CNPJ não passam as duas.
+- Domínio do `dono_email`: o domínio do e-mail é conferido antes (desde 23/12/2026): erro de digitação conhecido (`gmial.com`, `hotmial.com`...), domínio que não existe ou que não recebe e-mail dão `400 validacao` com `campo: "dono_email"`. A consulta só roda com `EMAIL_PROVEDOR=resend` (o erro de digitação é recusado sempre) e, fora do ar, não impede o convite. A devolução posterior do e-mail do Operador não é marcada no convite.
 - Erros: `400 validacao` (primeiro campo inválido, com `campo`: `cnpj`, `nome`, `dono_nome`, `dono_email` ou `responsavel_*`), `401 nao_autenticado`, `409 cnpj_ja_cadastrado`, `409 equipe_em_outra_empresa` (`campo: "dono_email"`: o e-mail já é equipe ativa de outra empresa), `502 servico_cnpj` (campo `nome`).
 
 ### POST /plataforma/contas/{id}/convite-dono
@@ -121,6 +122,7 @@ O painel é do **gestor do produto** (hoje, o Grupo Silva). Ele cadastra as empr
 - Requisição: `curl -X POST $BASE/plataforma/contas/<id>/convite-dono -H "Authorization: Bearer $TOKEN_PLATAFORMA" -H "Content-Type: application/json" -d '{ "email": "ana@exemplo.com" }'`
 - Resposta `201`: `{ "convite": { "email": "ana@exemplo.com", "nome": "Ana Operadora", "expira_em": "…" }, "link": "https://<seu-servidor-de-telas>/?convite=<token>", "email_enviado": true }`
 - Efeito: o convite anterior do Operador deixa de valer (o link antigo responde `convite_invalido`) e sai um novo, de 7 dias. Serve para convite vencido, e-mail errado ou e-mail perdido.
+- Domínio: quando o corpo traz `email`, o domínio do e-mail é conferido antes (desde 23/12/2026): erro de digitação conhecido (`gmial.com`, `hotmial.com`...), domínio que não existe ou que não recebe e-mail dão `400 validacao` no campo `email`. A consulta só roda com `EMAIL_PROVEDOR=resend` (o erro de digitação é recusado sempre) e, fora do ar, não impede o convite.
 - Erros: `400 validacao` (`email` inválido, ou sem e-mail e sem convite anterior), `401 nao_autenticado`, `404 nao_encontrado` (a empresa não existe), `409 conflito` (a empresa já tem Operador ativo: ele entra pelo login normal), `409 equipe_em_outra_empresa` (`campo: "email"`).
 
 ## Contatos

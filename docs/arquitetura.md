@@ -91,7 +91,8 @@ servidor/                 API: servidor Node + Express (JavaScript, ESM)
   rotas/lgpd.js           Exportar e anonimizar usuário
   rotas/saude.js          GET /saude
   rotas/emails.js         Rota interna e fila de envio de e-mails (chamada pelo pg_cron ou pelo agendador do Node). Monta os cabeçalhos da conversa (`cabecalhosDoEmail`: Message-ID, In-Reply-To, References, Auto-Submitted) e o `Reply-To` com o token do chamado
-  rotas/email-entrada.js  E-mail recebido: resposta do cliente e abertura de chamado (decisão 0028): `POST /webhooks/email` (webhook do provedor, conferido pela assinatura) e `GET /emails-recebidos` (só o Operador)
+  dominioEmail.js         Antes de mandar um convite, confere pelo DNS se o domínio existe e recebe e-mail (`exigirDominioDeEmail`); falha aberta
+  rotas/email-entrada.js  E-mail recebido: resposta do cliente e abertura de chamado (decisão 0028): `POST /webhooks/email` (webhook do provedor, conferido pela assinatura) e `GET /emails-recebidos` (só o Operador) O mesmo webhook marca o convite devolvido (`email.bounced` e `email.suppressed`)
   helum.js                Cliente top no Helum (decisão 0028): consulta por CNPJ, só leitura, limite de 3 segundos, grava só o sim ou não; `helumAntesDeAbrir` (chamado), `sincronizarHelum` (rotina) e `POST /interno/helum/sincronizar`
   cron.js                 Conferência do segredo `X-Tickets-Cron` das rotas internas chamadas pelo pg_cron (`segredoDoCronConfere`)
   emailEntrada.js         Entrada de e-mail: configuração (`entradaDeEmail`), token do chamado (HMAC), assinatura Svix do webhook e leitura do e-mail e dos anexos no provedor (resend ou falso)
@@ -104,6 +105,7 @@ compartilhado/            Funções puras, usadas pela API, pelas telas e pela d
   saudeCliente.js         Situação do cliente (Em dia, Atenção ou Em risco) com o motivo escrito, pela cadência de contato, prazo vencido, PM e cadastro
   chatbot.js              Motor do chatbot
   metricas.js             KPIs, gráficos, 29 relatórios, personalizados e CSV
+  emailDevolvido.js       Erros de digitação de domínio (`sugestaoDeEmail`), motivos de devolução em palavras e a leitura do aviso do provedor (`motivoDaDevolucao`); usado pela API, pelas telas e pela demonstração
   email.js                Validação e normalização de e-mail
   emailEntrada.js         Resposta por e-mail: texto novo sem a citação e a assinatura (`textoDaResposta`), resposta automática (`motivoAutomatico`), endereço, token no destinatário e os motivos de recusa em palavras. Abertura por e-mail: `textoInteiro`, `remetenteAutomatico` (robô, devolução e lista), `numeroNoAssunto` (`[#N]`), `idsDosNossosEmails`, `messageIdSeguro` e `motivoDoEmail` (assunto sem `Re:`/`Fwd:`)
   avaliacao.js            Regra da nota do chamado (`regraDaAvaliacao`: dias para responder, pesquisa ligada, NPS); a mesma na API e na demonstração
@@ -537,6 +539,8 @@ cliente responde ─► provedor (Resend, MX do domínio) ─► POST /api/v1/we
 
 - Envio de e-mail das notificações: provedor [A DEFINIR] (código pronto para `resend`; `mailpit` no ambiente local).
 - Recebimento de respostas por e-mail (opcional, desligado por padrão): Resend (webhook `email.received` e API de e-mail recebido), com um domínio de entrada de MX apontado para ele. Chamado só pelo servidor.
+- Domínio do e-mail do convite: DNS sobre HTTPS do Cloudflare (`https://cloudflare-dns.com/dns-query`), chamado só pelo servidor, só com `EMAIL_PROVEDOR=resend`, com limite de 3 segundos. Só o domínio é enviado. Sem resposta, o convite segue (decisão 0030).
+- Devolução de convite: o mesmo webhook do Resend, eventos `email.bounced` e `email.suppressed`.
 - Cliente top: API de clientes do Helum (função `api-v1`, só leitura, por CNPJ), chamada só pelo servidor, com limite de 3 segundos e só para a conta com `helum_ativo` (decisão 0028). Nenhuma tabela do Helum foi criada ou alterada.
 - Armazenamento de anexos: Supabase Storage (bucket `ticket-anexos`).
 - Dados do CNPJ: BrasilAPI (`https://brasilapi.com.br/api/cnpj/v1`), chamada só pelo servidor, com limite de 3 segundos. Serviço público e gratuito, sem contrato. A BrasilAPI responde `429` ao `User-Agent` padrão do Node, por isso o servidor manda `user-agent: ClivDesk/1.0`. Testado em 13/12/2026: `POST /cnpj/consultar` com `00000000000191`, pela API ligada à homologação na nuvem, devolveu BANCO DO BRASIL SA, ATIVA. Provedor de reserva: não há (etapa 2).

@@ -488,7 +488,7 @@ Desde 17/12/2026 (decisão `docs/decisoes/0020-tramites-prazos-e-resposta-por-em
 
 1. **Escolha um domínio só para receber respostas** (por exemplo `entrada.<seu-domínio>`, não o domínio do e-mail das pessoas) e acrescente-o no painel do Resend, na parte de e-mail recebido (receiving).
 2. **Aponte o MX** desse domínio para o endereço que o Resend mostrar. O painel mostra o valor exato e a prioridade: copie de lá. Sem o MX, nenhum e-mail chega ao Resend.
-3. **Cadastre o webhook** no Resend, para o evento `email.received`, com a URL `https://<seu-servidor>/api/v1/webhooks/email`. O servidor precisa estar acessível pela internet: no computador local, a URL pública precisa de um túnel, e o `pg_cron` não participa. Para testar, com a API no ar, rode `node scripts/tunel-email.mjs` (usa o `cloudflared`): ele mostra o endereço do webhook e só publica essa rota. O endereço muda a cada vez que o túnel abre; atualize-o no Resend.
+3. **Cadastre o webhook** no Resend, para os eventos `email.received`, `email.bounced` e `email.suppressed` (os dois últimos marcam o convite que não chegou; pedem a migration `20261228000100_convite_devolvido.sql`), com a URL `https://<seu-servidor>/api/v1/webhooks/email`. O servidor precisa estar acessível pela internet: no computador local, a URL pública precisa de um túnel, e o `pg_cron` não participa. Para testar, com a API no ar, rode `node scripts/tunel-email.mjs` (usa o `cloudflared`): ele mostra o endereço do webhook e só publica essa rota. O endereço muda a cada vez que o túnel abre; atualize-o no Resend.
 4. **Copie o segredo de assinatura** do webhook (começa com `whsec_`) que o Resend mostra.
 5. **Preencha o `servidor/.env`** (nada disto vai para o Git):
    ```

@@ -9,6 +9,7 @@ import { conviteCliente, conviteColaborador } from "../../compartilhado/emailCon
 import { ErroApi, invalido, naoEncontrado, semPermissao } from "../../compartilhado/http.js";
 import { sha256Hex } from "../auth.js";
 import { comConta } from "../db.js";
+import { exigirDominioDeEmail } from "../dominioEmail.js";
 import { exigirPerm } from "../permissoes.js";
 import { mandarBoasVindas } from "../pmDaEmpresa.js";
 import { devolverContatos, tirarDaEquipe } from "../redistribuir.js";
@@ -34,7 +35,7 @@ export async function listarConvites(c) {
     exigirPerm(c, "admin.equipe");
     return await comConta(c.contaId, async (tx) => {
         const dados = await tx `
-      select v.id, v.email, v.nome, p.nome as papel, v.expira_em, v.aceito_em, v.revogado_em, v.criado_em, u.nome as convidado_por,
+      select v.id, v.email, v.nome, p.nome as papel, v.expira_em, v.aceito_em, v.revogado_em, v.criado_em, v.email_devolvido_em, v.email_devolvido_motivo, u.nome as convidado_por,
              coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'nome', g.nome) order by g.ordem)
                from tickets.convite_cargos cv join tickets.cargos g on g.id = cv.cargo_id where cv.convite_id = v.id), '[]'::jsonb) as cargos,
              case when v.aceito_em is not null then 'aceito' when v.revogado_em is not null then 'revogado'
@@ -58,6 +59,7 @@ export async function listarConvites(c) {
 export async function criarConvite(c, corpo) {
     exigirPerm(c, "admin.equipe");
     const email = emailValido(corpo.email);
+    await exigirDominioDeEmail(email);
     const nome = texto(corpo, "nome", { max: 200 }) ?? null;
     const papelId = uuid(corpo, "papel_id");
     const token = gerarTokenConvite(crypto.getRandomValues(new Uint8Array(32)));
@@ -102,6 +104,7 @@ export async function criarConvite(c, corpo) {
     const link = linkConvite(urlTelas(), token);
     const emailEnviado = await enviarAgora({
         para: email,
+        convite_id: r.convite.id,
         remetente_nome: r.conta,
         ...conviteColaborador({
             nome, empresa: r.conta, cargos: r.convite.cargos.map((x) => x.nome), quem: c.usuario?.nome ?? r.conta,
@@ -248,7 +251,7 @@ export async function listarAcessosClientes(c) {
       from tickets.empresas_clientes e order by e.ativa desc, e.nome`;
         const convites = await tx.unsafe(`
       select v.id, v.email, v.nome, v.empresa_cliente_id, e.nome as empresa, v.expira_em, v.aceito_em, v.revogado_em,
-             v.criado_em, u.nome as convidado_por, ${SITUACAO_CONVITE} as situacao
+             v.criado_em, v.email_devolvido_em, v.email_devolvido_motivo, u.nome as convidado_por, ${SITUACAO_CONVITE} as situacao
       from tickets.convites_equipe v
       left join tickets.empresas_clientes e on e.id = v.empresa_cliente_id
       left join tickets.usuarios u on u.id = v.convidado_por_id
@@ -285,6 +288,7 @@ async function empresaParaConvite(tx, empresaId, email) {
 export async function convidarCliente(c, corpo) {
     exigirGestaoDeClientes(c);
     const email = emailValido(corpo.email);
+    await exigirDominioDeEmail(email);
     const nome = texto(corpo, "nome", { max: 200 }) ?? null;
     const empresaId = uuid(corpo, "empresa_cliente_id") ?? null;
     const token = gerarTokenConvite(crypto.getRandomValues(new Uint8Array(32)));
@@ -315,6 +319,7 @@ export async function convidarCliente(c, corpo) {
     const link = linkConvite(urlTelas(), token);
     const emailEnviado = await enviarAgora({
         para: email,
+        convite_id: r.convite.id,
         remetente_nome: r.conta,
         ...conviteCliente({
             nome, empresa: r.conta, empresaCliente: r.convite.empresa, quem: c.usuario?.nome ?? r.conta,

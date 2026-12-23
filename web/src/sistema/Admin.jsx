@@ -10,6 +10,7 @@ import { MenuPopover } from "../componentes/MenuPopover";
 import { useCarregar, useSuporte } from "../contexto";
 import { Configuracoes } from "../telas/operador/Configuracoes";
 import { dataHora, relativo } from "../util/formato";
+import { EmailVoltou, useConferirEnvio } from "./AcessosClientes";
 import { AssuntosContato } from "./AssuntosContato";
 import { EquipeChat } from "./Chat";
 import { Distribuicao } from "./Distribuicao";
@@ -86,6 +87,7 @@ function NovoUsuario({ cargos, aoMudar, aoCriarSso }) {
     const [copiado, setCopiado] = useState(false);
     const [enviando, setEnviando] = useState(false);
     const { rodar, feedback } = useAcao(() => { lista.recarregar(); aoMudar?.(); });
+    useConferirEnvio(criado, lista.recarregar);
     const podeConvidar = !!lista.dados?.papeis_convidaveis.length;
     const pendentes = (lista.dados?.dados ?? []).filter((c) => c.situacao === "pendente");
     const cargosDo = (tipo) => cargos.filter((g) => g[tipo.atende]);
@@ -147,7 +149,7 @@ function NovoUsuario({ cargos, aoMudar, aoCriarSso }) {
           <header className="cartao-topo"><div><h2>Convites aguardando resposta</h2><p className="discreto">Estas pessoas ainda não aceitaram. O link vale por 7 dias.</p></div></header>
           <div className="tabela-rolagem"><table className="tabela">
             <thead><tr><th>Pessoa</th><th>Cargo</th><th>Convidado por</th><th>Vale até</th><th /></tr></thead>
-            <tbody>{pendentes.map((c) => (<tr key={c.id}><td>{c.nome ? <><strong>{c.nome}</strong><br /></> : null}<small className="discreto">{c.email}</small></td><td>{c.cargos?.map((g) => g.nome).join(", ") || rotuloPapel(c.papel)}</td>
+            <tbody>{pendentes.map((c) => (<tr key={c.id}><td>{c.nome ? <><strong>{c.nome}</strong><br /></> : null}<small className="discreto">{c.email}</small><EmailVoltou motivo={c.email_devolvido_motivo}/></td><td>{c.cargos?.map((g) => g.nome).join(", ") || rotuloPapel(c.papel)}</td>
                 <td className="discreto">{c.convidado_por ?? "—"}</td><td className="discreto">{dataHora(c.expira_em, FUSO)}</td>
                 <td><button type="button" className="botao-link perigo" onClick={() => { setCriado(null); rodar(() => api.apagar(`/equipe/convites/${c.id}`), "Convite cancelado. O link deixou de funcionar."); }}>Cancelar convite</button></td></tr>))}</tbody>
           </table></div>

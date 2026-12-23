@@ -12,6 +12,7 @@ import { ErroApi, invalido, naoEncontrado } from "../../compartilhado/http.js";
 import { autenticarPlataforma, emitirSessaoPlataforma, sha256Hex } from "../auth.js";
 import { consultar } from "../cnpj.js";
 import { semConta } from "../db.js";
+import { exigirDominioDeEmail } from "../dominioEmail.js";
 import { urlTelas } from "../supabaseAuth.js";
 import { email as emailValido, texto } from "../util.js";
 import { enviarAgora } from "./emails.js";
@@ -128,6 +129,7 @@ export async function criarConta(req, corpo) {
     if (outra?.sim)
         throw new ErroApi(409, "equipe_em_outra_empresa", MSG_EQUIPE_EM_OUTRA_EMPRESA, "dono_email");
 
+    await exigirDominioDeEmail(d.dono_email, "dono_email");
     const receita = await receitaOuNula(d.cnpj);
     const nome = d.nome ?? receita?.dados.razao_social ?? receita?.dados.nome_fantasia;
     if (!nome)
@@ -177,6 +179,8 @@ export async function reenviarConviteDono(req, contaId, corpo) {
     await autenticarPlataforma(req);
     const emailNovo = corpo?.email ? emailValido(corpo.email) : null;
     const nomeNovo = texto(corpo ?? {}, "nome", { max: 200 }) ?? null;
+    if (emailNovo)
+        await exigirDominioDeEmail(emailNovo);
     const r = await semConta(async (tx) => {
         await tx `select set_config('app.conta_id', ${contaId}, true)`;
         const [conta] = await tx `select id, nome from tickets.contas where id = ${contaId}`;
