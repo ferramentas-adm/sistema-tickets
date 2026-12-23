@@ -2,6 +2,15 @@
 
 ## [Não publicado]
 
+- Aba Acessos e Configurações na barra de cima (23/12/2026, a pedido do usuário). Só tela; API e banco iguais. Prévia em `docs/designs/previas/menu-acessos.html`.
+  - Menu: Acessos entra abaixo de Clientes, só para o Operador, com as abas Equipe, Acessos de clientes e Papéis e permissões (`web/src/sistema/Acessos.jsx`). Elas saíram da Administração.
+  - A Administração passou a se chamar Configurações e virou o botão de engrenagem ao lado do sino. No pé do menu fica só o FAQ.
+  - A busca do topo também acha essas telas por outras palavras, como "encarregados", "administração" e "base de conhecimento".
+
+- Remover da equipe à vista (23/12/2026, a pedido do usuário). Só tela; API e banco iguais. Prévia em `docs/designs/previas/remover-da-equipe.html`.
+  - Usuários e acessos: cada colaborador ganhou o botão "Remover da equipe" na linha, só para o Operador. Antes era "Desvincular da empresa", dentro do menu "Mais". A rota continua `POST /equipe/{id}/desvincular`.
+  - A confirmação avisa que a pessoa perde o acesso, os cargos e a carteira, e que o que estava aberto volta para a distribuição.
+
 - Login com endereço próprio (23/12/2026, a pedido do usuário). Só tela; API e banco iguais. Prévia em `docs/designs/previas/telas-login.html`.
   - Cada tela pública tem o próprio endereço, que fica na barra: `/entrar`, `/entrar/colaborador`, `/entrar/empresa`, `/esqueci-senha`, `/nova-senha`, `/convite` e `/termos` (`web/src/publico/caminhos.js`). Voltar, Avançar e recarregar funcionam. Os tokens continuam fora do endereço.
   - Um painel por público (`paineis.jsx`): chamado de exemplo para o cliente, prazos para o colaborador, administração para a empresa. No celular fica só o formulário.

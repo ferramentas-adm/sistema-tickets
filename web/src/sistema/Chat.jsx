@@ -222,7 +222,7 @@ export function HistoricoChat() {
 
 // ---------------------------------------------------------------- equipe e pausas
 
-/** Equipe e pausas: status de cada atendente agora e pausas recentes. Fica em Administração › Atendimento online. */
+/** Equipe e pausas: status de cada atendente agora e pausas recentes. Fica em Configurações › Atendimento online. */
 export function EquipeChat() {
     const { api, ir, fuso, temModulo } = useSuporte();
     const comChat = temModulo("chat");

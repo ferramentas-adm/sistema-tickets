@@ -1,4 +1,4 @@
-// Administração: usuários e acessos, papéis e permissões, estrutura dos chamados, atendimento online
+// Configurações: estrutura dos chamados, atendimento online
 // (chat, chatbots, equipe e pausas), canais, integrações e auditoria (submenu).
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -16,7 +16,6 @@ import { Distribuicao } from "./Distribuicao";
 import { EmailsRecusados } from "./EmailsRecusados";
 import { Icone } from "./icones";
 import { Chatbots } from "./Satisfacao";
-import { AcessosClientes } from "./AcessosClientes";
 import { FichaConta } from "./FichaEmpresa";
 import { ModeloPastas } from "./ModeloPastas";
 
@@ -164,11 +163,12 @@ export function Equipe() {
     const souDono = me.papel === "Dono";
     const convida = acesso && souDono;
     const comChat = temModulo("chat");
-    async function desvincular(u) {
-        if (!window.confirm(`Desvincular ${u.nome} da empresa? A pessoa perde o acesso e fica livre para entrar na equipe de outra empresa.`))
+    const podeRemover = (u) => acesso && souDono && u.ativo && u.id !== me.usuario?.id && u.papel_nome !== "Dono";
+    async function remover(u) {
+        if (!window.confirm(`Remover ${u.nome} da equipe?\n\nA pessoa perde o acesso agora, junto com os cargos e a carteira de clientes. O que estava aberto com ela volta para a distribuição.`))
             return;
         await rodar(() => api.post(`/equipe/${u.id}/desvincular`, {}), ({ chamados_devolvidos: n, empresas_sem_pm: semPm }) => [
-            "Pessoa desvinculada.", n > 0 && `${n === 1 ? "1 chamado aberto voltou" : `${n} chamados abertos voltaram`} para a distribuição.`,
+            "Pessoa removida da equipe.", n > 0 && `${n === 1 ? "1 chamado aberto voltou" : `${n} chamados abertos voltaram`} para a distribuição.`,
             semPm.length > 0 && `Sem PM agora: ${semPm.map((e) => e.nome).join(", ")}. Defina a nova PM na aba Clientes.`,
         ].filter(Boolean).join(" "));
     }
@@ -195,7 +195,7 @@ export function Equipe() {
     const ST = { online: "Online", pausa: "Em pausa", offline: "Offline" };
     return (<div>
       <div className="secao-topo">
-        <div><h2>Usuários e acessos</h2><p className="discreto">{acesso
+        <div><h2>Equipe</h2><p className="discreto">{acesso
             ? "Quem trabalha no atendimento. O Operador faz a gestão; cada pessoa entra com o próprio e-mail e responde conforme o cargo."
             : "O Operador faz a gestão; os colaboradores respondem conforme o cargo. O login vem do Silva Connect (SSO); aqui você controla o acesso."}</p></div>
         {!convida && <button type="button" className={acesso ? "botao-secundario" : "botao-principal"} onClick={abrirSso}><Icone nome="mais"/> {acesso ? "Novo usuário (SSO)" : "Novo usuário"}</button>}
@@ -219,7 +219,7 @@ export function Equipe() {
         </form>)}
       {lista.carregando && !lista.dados && <Carregando />}
       <section className="cartao">
-        <header className="cartao-topo"><div><h2>Quem já tem acesso</h2><p className="discreto">Clique no nome para ver os chamados e os tempos da pessoa. Em Mais, mude os cargos ou tire o acesso.</p></div></header>
+        <header className="cartao-topo"><div><h2>Quem já tem acesso</h2><p className="discreto">Clique no nome para ver os chamados e os tempos da pessoa. Em Mais, mude os cargos.{convida && " Para tirar alguém, use Remover da equipe."}</p></div></header>
         <div className="tabela-rolagem"><table className="tabela">
           <thead><tr><th>Nome</th><th>Papel e cargos</th><th>Filas</th><th>Status</th><th className="num">Chamados</th>{comChat && <th className="num">Chats</th>}<th>Último acesso</th><th /></tr></thead>
           <tbody>{lista.dados?.dados.map((u) => (<tr key={u.id} className={u.ativo ? "" : "inativo"}>
@@ -229,7 +229,8 @@ export function Equipe() {
               <td><span className={`ponto-status st-${u.status}`}/> {ST[u.status]}</td>
               <td className="num">{u.chamados_abertos}</td>{comChat && <td className="num">{u.chats_ativos}/{u.limite_chats}</td>}
               <td className="discreto">{u.ultimo_acesso_em ? relativo(u.ultimo_acesso_em) : "—"}</td>
-              <td className="celula-menu">
+              <td className="celula-menu"><div className="equipe-acoes">
+                {podeRemover(u) && <button type="button" className="botao-link perigo" aria-label={`Remover ${u.nome} da equipe`} onClick={() => remover(u)}>Remover da equipe</button>}
                 <MenuPopover rotulo={`Ações de ${u.nome}`} className="botao-secundario pequeno" gatilho={<>Mais <ChevronDown size={14} strokeWidth={1.5} aria-hidden="true"/></>}>{(fechar) => (<>
                     <button type="button" role="menuitem" onClick={() => { fechar(); setLog({ id: u.id, nome: u.nome }); }}>Log de acessos</button>
                     {souDono && u.ativo && cargos.length > 0 && <button type="button" role="menuitem" onClick={() => { fechar(); setEditando({ id: u.id, nome: u.nome, cargo_ids: (u.cargos ?? []).map((g) => g.id) }); }}>Mudar cargos</button>}
@@ -237,10 +238,9 @@ export function Equipe() {
                         {u.filas.includes(f.id) ? "Tirar da fila" : "Colocar na fila"} {f.nome}
                       </button>))}
                     {acesso && souDono && u.ativo && u.papel_nome !== "Dono" && <button type="button" role="menuitem" onClick={() => { fechar(); transferirDono(u); }}>Transferir papel de Operador</button>}
-                    {acesso && souDono && u.ativo && u.id !== me.usuario?.id && u.papel_nome !== "Dono" && <button type="button" role="menuitem" className="perigo" onClick={() => { fechar(); desvincular(u); }}>Desvincular da empresa</button>}
                     {u.id !== me.usuario?.id && u.papel_nome !== "Dono" && !(acesso && u.ativo) && <button type="button" role="menuitem" className="perigo" onClick={() => { fechar(); rodar(() => api.patch(`/admin/equipe/${u.id}`, { ativo: !u.ativo }), u.ativo ? "Acesso desativado." : "Acesso reativado."); }}>{u.ativo ? "Desativar acesso" : "Reativar acesso"}</button>}
                   </>)}</MenuPopover>
-              </td>
+              </div></td>
             </tr>))}</tbody>
         </table></div>
       </section>
@@ -289,8 +289,8 @@ export function Papeis() {
         {editando && (<section className="cartao">
             <h2>{rotuloPapel(editando.nome)}</h2>
             {fixo
-              ? <p className="discreto">O Operador tem todas as permissões, inclusive a administração. Elas não mudam.</p>
-              : <p className="discreto">Vale para todos os colaboradores. Responder contatos e chamados depende do cargo, em Usuários e acessos.</p>}
+              ? <p className="discreto">O Operador tem todas as permissões, inclusive as de gestão. Elas não mudam.</p>
+              : <p className="discreto">Vale para todos os colaboradores. Responder contatos e chamados depende do cargo, na aba Equipe.</p>}
             {grupos.map((g) => (<fieldset key={g} disabled={fixo}><legend>{g}</legend>
                 {permissoes.filter((p) => p.grupo === g).map((p) => (<Chave key={p.chave} rotulo={p.rotulo} valor={editando.permissoes.includes(p.chave)} onChange={(v) => setEditando({ ...editando, permissoes: v ? [...editando.permissoes, p.chave] : editando.permissoes.filter((x) => x !== p.chave) })}/>))}
               </fieldset>))}
@@ -596,7 +596,7 @@ export function Administracao({ secao }) {
     const MODULO_DA_SECAO = {
         conta: "conta", inativos: "conta", politicas: "politicas", distribuicao: "distribuicao",
         chat: "chat", chatbots: "chatbots", email: "email", api: "api", webhooks: "webhooks",
-        blacklist: "seguranca_avancada", ips: "seguranca_avancada", equipe: "equipe", papeis: "papeis", auditoria: "auditoria", "acessos-clientes": "acesso",
+        blacklist: "seguranca_avancada", ips: "seguranca_avancada", auditoria: "auditoria",
     };
     const [busca, setBusca] = useState("");
     const grupos = [
@@ -619,7 +619,7 @@ export function Administracao({ secao }) {
                 { id: "chat", rotulo: "Personalizar chat", perm: "admin.estrutura", render: () => <ConfigChatTela /> },
                 { id: "chatbots", rotulo: "Chatbots", perm: "chatbot.editar", render: () => <Chatbots /> },
             ] },
-        // Sem permissão própria: vale para quem já acessa a Administração.
+        // Sem permissão própria: vale para quem já acessa as Configurações.
         { titulo: "Contatos", secoes: [{ id: "assuntos-contato", rotulo: "Assuntos de contato", render: () => <AssuntosContato /> }] },
         { titulo: "Canais de comunicação", secoes: [
                 { id: "email", rotulo: "E-mail", perm: "admin.conta", render: () => <EmailTela /> },
@@ -629,10 +629,8 @@ export function Administracao({ secao }) {
                 { id: "api", rotulo: "API e tokens", perm: "admin.conta", render: () => <ApiTela /> },
                 { id: "webhooks", rotulo: "Webhooks", perm: "admin.conta", render: () => <WebhooksTela /> },
             ] },
-        { titulo: "Segurança e acessos", secoes: [
-                { id: "equipe", rotulo: "Usuários e acessos", perm: "admin.equipe", render: () => <Equipe /> },
-                { id: "papeis", rotulo: "Papéis e permissões", perm: "admin.equipe", render: () => <Papeis /> },
-                { id: "acessos-clientes", rotulo: "Acessos de clientes", perm: "clientes.editar", render: () => <AcessosClientes /> },
+        // Equipe, papéis e acessos de clientes ficam na aba Acessos do menu (Acessos.jsx).
+        { titulo: "Segurança", secoes: [
                 { id: "blacklist", rotulo: "Lista de bloqueio", perm: "admin.conta", render: () => <ListaSimples titulo="Lista de bloqueio" descricao="E-mails e domínios que não podem abrir chamados por e-mail." rota="/admin/blacklist" campo="valor" placeholder="email@dominio.com ou dominio.com"/> },
                 { id: "ips", rotulo: "IPs de acesso", perm: "admin.conta", render: () => <ListaSimples titulo="IPs de acesso do time" descricao="Se a lista tiver itens, o time só acessa a partir dessas faixas." rota="/admin/ips" campo="faixa" placeholder="177.10.0.0/16"/> },
             ] },

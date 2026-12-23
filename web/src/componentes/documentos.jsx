@@ -371,7 +371,7 @@ export function NavegadorDocumentos({ carregar, chave, cliente = false }) {
             <Icone nome={pasta ? "pastaAberta" : "documentos"} tamanho={28}/>
             <p>{pasta
                 ? (perm.enviar ? "Esta pasta está vazia. Arraste arquivos para cá ou use Enviar arquivos." : "Esta pasta está vazia.")
-                : (cliente ? "Ainda não há pastas para a sua empresa." : "Esta empresa ainda não tem pastas. O Operador monta o modelo de pastas em Administração › Documentos › Modelo de pastas.")}</p>
+                : (cliente ? "Ainda não há pastas para a sua empresa." : "Esta empresa ainda não tem pastas. O Operador monta o modelo de pastas em Configurações › Documentos › Modelo de pastas.")}</p>
           </div>) : (<div className="docs-tabela-rolagem">
             <table className="tabela docs-tabela">
               <thead><tr>

@@ -2,7 +2,7 @@
 // A cor vem do texto em volta (currentColor); o CSS define olive, green-deep ou verde-limão conforme o lugar.
 import {
     Archive, ArrowLeft, Bell, BookOpen, Bot, BriefcaseBusiness, ChartColumn, ChevronDown, ChevronRight, CircleHelp, Columns3, Download, FileText,
-    Folder, FolderInput, FolderOpen, FolderPlus, House, LogOut, Menu, MessageCircle, MessagesSquare, Pencil, Plus, RotateCcw, Search, Send, Settings, Star,
+    Folder, FolderInput, FolderOpen, FolderPlus, House, KeyRound, LogOut, Menu, MessageCircle, MessagesSquare, Pencil, Plus, RotateCcw, Search, Send, Settings, Star,
     Ticket, Trash2, Upload, User, Users, X,
 } from "lucide-react";
 
@@ -13,6 +13,7 @@ const ICONES = {
     kanban: Columns3,
     chat: MessagesSquare,
     clientes: Users,
+    acessos: KeyRound,
     contatos: MessageCircle,
     satisfacao: Star,
     relatorios: ChartColumn,

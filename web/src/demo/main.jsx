@@ -79,13 +79,13 @@ function Demo() {
           <p><strong>Dados fictícios.</strong> Nada é enviado para lugar nenhum; o que você fizer fica salvo só neste navegador.</p>
           <ol>
             <li><strong>Chamados:</strong> como Carla, abra um chamado (escreva "senha: 123" para ver o mascaramento). Como André, assuma, grave nota interna e responda pedindo retorno.</li>
-            <li><strong>Contatos:</strong> como Carla, Contatos › Novo contato: escolha um assunto (alguns pedem briefing) e veja a espera. Como Patrícia, abra o contato em Todos: a resposta está bloqueada. Como Gabriela, abra o mesmo contato, anexe um arquivo e use Transferir para a Patrícia: a resposta dela é liberada. Ainda como Gabriela, em Administração › Assuntos de contato, mude a ordem e o "Pede briefing".</li>
+            <li><strong>Contatos:</strong> como Carla, Contatos › Novo contato: escolha um assunto (alguns pedem briefing) e veja a espera. Como Patrícia, abra o contato em Todos: a resposta está bloqueada. Como Gabriela, abra o mesmo contato, anexe um arquivo e use Transferir para a Patrícia: a resposta dela é liberada. Ainda como Gabriela, em Configurações › Assuntos de contato, mude a ordem e o "Pede briefing".</li>
             <li><strong>Quadro:</strong> em Chamados, troque a visualização para Quadro (no alto da tela) e arraste cartões entre as colunas. Os filtros ficam na própria tela.</li>
             <li><strong>Indicadores e relatórios:</strong> como <strong>Gabriela</strong>, abra Relatórios, clique num indicador para abrir o relatório dele, alterne Gráfico ⇄ Tabela e use Exportar dados para escolher as colunas.</li>
             <li><strong>Satisfação:</strong> Relatórios › Satisfação (indicadores e avaliações).</li>
-            <li><strong>Administração:</strong> como Gabriela, Administração › Configurações da conta: políticas, e-mail (simule um e-mail chegando), API e tokens, webhooks, papéis e permissões.</li>
+            <li><strong>Configurações:</strong> como Gabriela, clique na engrenagem do topo: políticas, e-mail (simule um e-mail chegando), API e tokens e webhooks. A equipe e os papéis ficam em Acessos, no menu.</li>
             <li><strong>Clientes:</strong> como Gabriela, abra Clientes: defina a PM da Clínica Vida Plena na própria linha e clique no nome para ver a ficha (cadastro, informações do time, contato e pessoas). Entrando como um cliente, a PM nova aparece no sino dele. Como André, a tabela abre só para leitura.</li>
-            <li><strong>CNPJ:</strong> como Gabriela, Administração › Acessos de clientes › "Nova empresa cliente": digite um CNPJ válido para ver os dados da Receita. CNPJ começando com 99 aparece como baixado; com 97, a Receita fica "fora do ar". Clique no nome da empresa para ver a ficha e "Atualizar da Receita". A ficha da sua empresa fica em Administração › Conta, e o bloqueio de CNPJ irregular em Configurações gerais.</li>
+            <li><strong>CNPJ:</strong> como Gabriela, em Acessos › Acessos de clientes, clique no nome da empresa para ver a ficha e "Atualizar da Receita". A ficha da sua empresa fica em Configurações › Conta, e o bloqueio de CNPJ irregular em Configurações gerais.</li>
           </ol>
           <p className="discreto">{DICA[usuario]}</p>
         </div>)}

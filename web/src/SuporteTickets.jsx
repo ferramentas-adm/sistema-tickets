@@ -26,6 +26,7 @@ import { SolicitarServico } from "./telas/cliente/TelasGenericas";
 import { Configuracoes } from "./telas/operador/Configuracoes";
 import { DetalheTime } from "./telas/time/DetalheTime";
 import { Fila } from "./telas/time/Fila";
+import { Acessos } from "./sistema/Acessos";
 import { Administracao } from "./sistema/Admin";
 import { AtividadeAtendente } from "./sistema/Atendente";
 import { ConsoleChat, HistoricoChat, WidgetChat } from "./sistema/Chat";
@@ -116,11 +117,12 @@ function TelasTime() {
         case "contatos": return <Contatos />;
         case "kanban": return <Fila key="quadro" visao="quadro"/>;
         case "configuracoes": return me.perfil === "gestor" ? <div className="pagina"><Configuracoes /></div> : <Fila />;
+        case "acessos": return so("admin.equipe", <Acessos aba={tela.aba}/>);
         case "admin": return <Administracao secao={tela.secao ?? ""}/>;
-        // Ficha da empresa cliente (Clientes › ficha completa e Administração › Acessos de clientes): dados da Receita e edição.
+        // Ficha da empresa cliente (Clientes › ficha completa e Acessos › Acessos de clientes): dados da Receita e edição.
         case "empresa-cliente": return so("clientes.ver", <FichaEmpresaCliente key={tela.id} id={tela.id}/>);
         case "pastas-clientes": return so("clientes.ver", <PastasClientes key={tela.id} inicial={{ id: tela.id, nome: tela.empresa }}/>);
-        // Telas antigas que viraram seção da Administração.
+        // Telas antigas que viraram seção de Configurações.
         case "chatbots": return <Administracao secao="chatbots"/>;
         case "chat-equipe": return <Administracao secao="chat-equipe"/>;
         // Acompanhamento do atendente: supervisão vê qualquer um; o atendente vê só o próprio.

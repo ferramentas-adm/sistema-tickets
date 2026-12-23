@@ -215,7 +215,7 @@ Desde 18/12/2026 (decisão 0022) a conta tem só dois papéis: Dono (Operador) e
 > | `atendente.email_ao_ser_atribuido` (ligada) | Desligada, quem recebe um chamado não ganha e-mail (o aviso no sino continua). Aplicada no banco (`enfileirar_email`) |
 > | `email.notificar_criacao`, `email.notificar_resposta`, `email.notificar_status`, `email.notificar_resolvido` (ligadas) | Desligada, o cliente não recebe o e-mail daquele tipo (o aviso no sino continua). `notificar_criacao` vale só para o chamado que o time abriu: a confirmação de quem abriu sai sempre. `notificar_status` cobre aguardando resposta, lembrete, prazo alterado e encerrado. Aplicadas no banco |
 > | `geral.mensagem_finalizacao` | O texto que já vem escrito na caixa de solução (`mensagem_ao_resolver` em `GET /me`) |
-> | `geral.atribuicao_automatica` e `distribuicao.*` | Distribuição automática, editada em Administração › Distribuição |
+> | `geral.atribuicao_automatica` e `distribuicao.*` | Distribuição automática, editada em Configurações › Distribuição |
 >
 > Chave nova que a conta nunca salvou vale como o padrão da tabela. `seguranca` e `chat-config` continuam sendo só salvos (por exemplo, `sessao_minutos` não muda a duração da sessão, que continua 60 minutos). `seguranca` também é só salva (por exemplo, `sessao_minutos` não muda a duração da sessão, que continua 60 minutos).
 

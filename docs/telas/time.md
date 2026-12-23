@@ -21,7 +21,7 @@ SLA na lista de chamados: a cor vem com ícone e texto (no prazo, perto de vence
 
 Desde 17/12/2026 a API tem cargos, carteira de clientes e a regra de quem responde chamados (decisões `docs/decisoes/0019-cargos-carteira-e-pm.md` e `docs/decisoes/0021-quem-responde-contatos-e-chamados.md`). O que existe nas telas:
 
-- **Equipe e convites com cargos** (`Admin.jsx`): veja "Equipe" na Administração, abaixo. A tela de Convites já envia `cargo_ids`, então convidar equipe pela tela deixou de devolver `400`.
+- **Equipe e convites com cargos** (`Admin.jsx`): veja "Equipe", em Acessos, em `docs/telas/sistema-completo.md`. A tela de Convites já envia `cargo_ids`, então convidar equipe pela tela deixou de devolver `400`.
 - **Contatos**: veja "Contatos" abaixo (tem back-end desde 18/12/2026).
 
 O que **ainda não** existe:
@@ -47,7 +47,7 @@ Decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-helum.md`; telas fe
 - **Detalhe do chamado** (`DetalheTime.jsx`): faixa de selos no topo (prioridade, "Cliente top", "Aberto por e-mail" e situação) e, na coluna ao lado, **CNPJ** (`empresa_cliente.cnpj`) e **E-mail de origem** (`email_origem`, com link para escrever). O motivo do chamado é o assunto do e-mail.
 - **Trâmites** (`conversa.jsx`): a mensagem que chegou por e-mail traz "via e-mail". A resposta da equipe que saiu por e-mail mostra a situação do envio (`email_status`): pendente, entregue ou falhou; quando falha, a tela diz o endereço e pede para conferir com o cliente. Resposta que não foi por e-mail não mostra nada. A mudança automática de prioridade ("cliente top no Helum") aparece na linha do tempo da equipe.
 - **Caixa de escrever:** em "Resposta ao cliente", o aviso fixo "Esta resposta será enviada por e-mail para {e-mail}" (`emails_da_resposta`; vazio = sem aviso). Em "Nota interna" o aviso não aparece, porque a nota nunca vira e-mail.
-- **Administração › E-mails recusados** (`web/src/sistema/EmailsRecusados.jsx`, grupo Canais de comunicação, só o Operador): lista de `GET /emails-recebidos`, 25 por página, com data, remetente, assunto, situação (Recusado ou Ignorado), motivo em palavras e o link para o chamado, quando há um.
+- **Configurações › E-mails recusados** (`web/src/sistema/EmailsRecusados.jsx`, grupo Canais de comunicação, só o Operador): lista de `GET /emails-recebidos`, 25 por página, com data, remetente, assunto, situação (Recusado ou Ignorado), motivo em palavras e o link para o chamado, quando há um.
 - **Sino** (`notificacoes.jsx`): avisos `email_recusado`, `email_remetente_ambiguo` e `prioridade_cliente_top`.
 
 > Atenção: "entregue" quer dizer que o provedor de e-mail aceitou a mensagem (`email_status: "enviado"`). O sistema não recebe do provedor a confirmação de entrega nem a devolução.

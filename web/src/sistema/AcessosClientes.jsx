@@ -1,4 +1,4 @@
-// Acessos de clientes (Administração) e o convite do cliente, usado também na aba Clientes e na ficha dela.
+// Acessos de clientes (aba Acessos) e o convite do cliente, usado também na aba Clientes e na ficha dela.
 import { Check, Copy, Send } from "lucide-react";
 import { useState } from "react";
 import { podeGerirClientes } from "../../../compartilhado/acesso.js";

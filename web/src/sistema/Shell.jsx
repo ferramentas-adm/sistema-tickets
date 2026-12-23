@@ -12,8 +12,9 @@ import { ChatsFlutuantes } from "./ChatsFlutuantes";
 
 // Menu enxuto: Chamados é uma tela só (abas Sem responsável e Com responsável), com filtros e
 // visualização (Lista ou Quadro) dentro dela. Indicadores, relatórios, avaliações e exportação ficam juntos em Relatórios.
-// Chatbots e Equipe e pausas ficam em Administração (não são para o operador).
-// Administração aparece para quem tem ao menos uma das permissões de gestão.
+// Chatbots e Equipe e pausas ficam em Configurações (não são para o operador).
+// Configurações (engrenagem no topo) aparece para quem tem ao menos uma das permissões de gestão.
+// `termos`: outras palavras que a busca do topo encontra.
 export const MENU = [
     { id: "inicio", rotulo: "Início", icone: "inicio", tela: { nome: "inicio" }, modulo: "inicio" },
     { id: "chamados", rotulo: "Chamados", icone: "chamados", tela: { nome: "chamados" } },
@@ -24,21 +25,24 @@ export const MENU = [
                     { rotulo: "Histórico", tela: { nome: "chat-historico" } },
                 ] }] },
     { id: "clientes", rotulo: "Clientes", icone: "clientes", tela: { nome: "clientes" }, modulo: "clientes", perm: "clientes.ver" },
+    // Quem entra no sistema: equipe, acessos de clientes e papéis (Acessos.jsx). Só o Operador.
+    { id: "acessos", rotulo: "Acessos", icone: "acessos", tela: { nome: "acessos" }, modulo: "equipe", perm: "admin.equipe",
+        termos: "equipe usuários colaboradores encarregados convites cargos papéis permissões" },
     { id: "relatorios", rotulo: "Relatórios", icone: "relatorios", tela: { nome: "relatorios" }, modulo: "relatorios", perm: "relatorios.ver" },
-    { id: "artigos", rotulo: "Base de conhecimento", icone: "artigos", tela: { nome: "artigos" }, modulo: "artigos" },
-    // Administração é um item só: as seções ficam no menu interno da própria tela.
-    { id: "admin", rotulo: "Administração", icone: "admin", tela: { nome: "admin" },
+    { id: "artigos", rotulo: "FAQ", icone: "artigos", tela: { nome: "artigos" }, modulo: "artigos", termos: "base de conhecimento artigos perguntas ajuda" },
+    // Configurações é um item só, na barra do topo: as seções ficam no menu interno da própria tela.
+    { id: "admin", rotulo: "Configurações", icone: "admin", tela: { nome: "admin" }, termos: "administração",
         algumaPerm: PERMS_ADMINISTRACAO },
 ];
 
 // Distribuição do menu (mesmo desenho do menu do cliente): Início sozinho, o dia a dia do suporte, a gestão e,
-// no pé, o que se abre de vez em quando. "Novo chamado" não fica aqui: é só do cliente, na tela Meus chamados.
+// no pé, só o FAQ. "Novo chamado" não fica aqui: é só do cliente, na tela Meus chamados.
 const GRUPOS_MENU = [
     { id: "inicio", itens: ["inicio"] },
-    { id: "suporte", rotulo: "Suporte", itens: ["clientes", "contatos", "chamados", "chat"] },
+    { id: "suporte", rotulo: "Suporte", itens: ["clientes", "acessos", "contatos", "chamados", "chat"] },
     { id: "gestao", rotulo: "Gestão", itens: ["relatorios"] },
 ];
-const ITENS_PE = ["artigos", "admin"];
+const ITENS_PE = ["artigos"];
 
 /** Tela corresponde ao item? (mesmo nome e mesmo preset/seção). */
 // As pastas dos clientes abrem por dentro da aba Clientes: o menu continua marcando ela.
@@ -74,8 +78,8 @@ export function Shell({ children }) {
         const t = busca.trim().toLowerCase();
         if (t.length < 2)
             return [];
-        return menu.flatMap((g) => (g.tela ? [{ rotulo: g.rotulo, tela: g.tela, grupo: "" }] : g.secoes.flatMap((s) => s.itens.map((i) => ({ rotulo: i.rotulo, tela: i.tela, grupo: g.rotulo })))))
-            .filter((x) => `${x.grupo} ${x.rotulo}`.toLowerCase().includes(t)).slice(0, 8);
+        return menu.flatMap((g) => (g.tela ? [{ rotulo: g.rotulo, tela: g.tela, grupo: "", termos: g.termos }] : g.secoes.flatMap((s) => s.itens.map((i) => ({ rotulo: i.rotulo, tela: i.tela, grupo: g.rotulo })))))
+            .filter((x) => `${x.grupo} ${x.rotulo} ${x.termos ?? ""}`.toLowerCase().includes(t)).slice(0, 8);
     }, [busca, menu]);
 
     async function buscarChamado(e) {
@@ -143,6 +147,7 @@ export function Shell({ children }) {
     };
     const itensDe = (ids) => ids.map((id) => menu.find((g) => g.id === id)).filter(Boolean);
     const pe = itensDe(ITENS_PE);
+    const [config] = itensDe(["admin"]);
     const STATUS_TEXTO = { online: "Online", pausa: "Em pausa", offline: "Offline" };
     const nomeConta = me.conta.nome.replace(" (demonstração)", "");
 
@@ -183,6 +188,9 @@ export function Shell({ children }) {
           <TrocaEmpresa />
           {temModulo("chat") && pode("chat.atender") && (<button type="button" className="botao-icone" aria-label={`Chat ao vivo: ${contadores.chats_espera} na fila`} title="Chat ao vivo" onClick={() => navegar({ nome: "chat" })}>
               <Icone nome="chat"/>{contadores.chats_espera > 0 && <span className="contador">{contadores.chats_espera}</span>}
+            </button>)}
+          {config && (<button type="button" className="botao-config" aria-label={config.rotulo} title={config.rotulo} aria-current={igual(tela, config.tela) ? "page" : undefined} onClick={() => abrir(config.tela)}>
+              <Icone nome={config.icone}/> <span>{config.rotulo}</span>
             </button>)}
           <Sino />
           <div className="status-usuario">

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prévia: Remover da equipe</title>
+<style>
+body { margin: 0; padding: 32px 16px; background: #F6F7F4; color: #1B1F1A; font: 14px/20px system-ui, sans-serif; }
+main { max-width: 960px; margin: auto; } h1 { font-size: 22px; line-height: 28px; } h2 { font-size: 16px; margin: 0 0 4px; }
+.cartao { background: #fff; border: 1px solid #DDE0D8; border-radius: 8px; padding: 16px; margin-top: 16px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin-top: 12px; } th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #DDE0D8; }
+th, small, p { color: #5C6359; } .acoes { display: flex; gap: 12px; justify-content: flex-end; align-items: center; white-space: nowrap; }
+button { font: inherit; font-weight: 600; cursor: pointer; border: 0; border-radius: 6px; padding: 4px 10px; background: #D9E021; } .remover { background: none; color: #B3261E; padding: 4px 0; }
+</style>
+</head>
+<body><main>
+<h1>Usuários e acessos</h1>
+<section class="cartao">
+<h2>Quem já tem acesso</h2>
+<p>Clique no nome para ver os chamados e os tempos da pessoa. Em Mais, mude os cargos. Para tirar alguém, use Remover da equipe.</p>
+<table>
+<tr><th>Nome</th><th>Papel e cargos</th><th>Status</th><th></th></tr>
+<tr><td><strong>Ana (você)</strong></td><td>Operador</td><td>Online</td><td><div class="acoes"><button>Mais</button></div></td></tr>
+<tr><td><strong>Bruno</strong><br><small>bruno@exemplo.com</small></td><td>Colaborador<br><small>Encarregado</small></td><td>Offline</td><td><div class="acoes"><button class="remover" onclick="confirm('Remover Bruno da equipe?\n\nA pessoa perde o acesso agora, junto com os cargos e a carteira de clientes. O que estava aberto com ela volta para a distribuição.')">Remover da equipe</button><button>Mais</button></div></td></tr>
+</table>
+</section>
+</main></body></html>

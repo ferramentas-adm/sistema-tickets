@@ -40,7 +40,7 @@ export function Avaliacoes({ embutido = false, dias: diasFora, atendente: atende
               <ul className="lista-check">
                 <li>Ao <strong>resolver um chamado</strong>, o cliente recebe o pedido de nota (1 a 5) e, se ligado, a pergunta de NPS (0 a 10).</li>
                 {temModulo("chat") && <li>Ao <strong>encerrar um chat</strong>, o widget mostra as estrelas e o campo de comentário.</li>}
-                <li>Configure em Administração › Políticas de chamados › Avaliação.</li>
+                <li>Configure em Configurações › Políticas de chamados › Avaliação.</li>
               </ul>
             </Cartao>
           </div>}
@@ -78,7 +78,7 @@ const novoBloco = (tipo, id) => {
     }
 };
 
-/** Construtor de chatbot. Fica em Administração › Atendimento online › Chatbots. */
+/** Construtor de chatbot. Fica em Configurações › Atendimento online › Chatbots. */
 export function Chatbots() {
     const { api } = useSuporte();
     const lista = useCarregar(() => api.get("/chatbots"), []);

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prévia: menu com Acessos e Configurações em cima</title>
+<style>
+* { box-sizing: border-box; } body { margin: 0; font: 15px/24px "Open Sans", system-ui, sans-serif; color: #0A1008; background: #fff; }
+.sistema { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh; }
+aside { background: #0D0D0D; color: #FAFAFA; padding: 22px 12px 12px; display: flex; flex-direction: column; gap: 24px; }
+aside b { font-size: 20px; padding: 0 14px; } aside small { display: block; padding: 0 14px 6px; color: #A1A69F; font-weight: 600; }
+.item { display: block; padding: 10px 14px; border-radius: 8px; } .item.ativo { background: #D2D93D; color: #0A1008; font-weight: 600; }
+.pe { margin-top: auto; border-top: 1px solid #2a2a2a; padding-top: 12px; }
+header { display: flex; align-items: center; gap: 12px; padding: 10px 24px; border-bottom: 1px solid #E3E6DF; flex-wrap: wrap; }
+.busca { flex: 1; max-width: 420px; border: 1px solid #E3E6DF; background: #FAFAFA; padding: 6px 12px; border-radius: 4px; color: #666960; } .fim { margin-left: auto; }
+.pilula { border: 1px solid #E3E6DF; border-radius: 999px; padding: 6px 14px; font-weight: 600; }
+main { padding: 24px; } h1 { font-size: 32px; line-height: 40px; margin: 0 0 12px; } h2 { font-size: 18px; margin: 20px 0 4px; } p { margin: 0; color: #666960; }
+.abas { display: flex; gap: 4px; border-bottom: 1px solid #E3E6DF; flex-wrap: wrap; } .abas span { padding: 10px 14px; font-weight: 600; color: #666960; border-bottom: 3px solid transparent; } .abas .on { color: #0A1008; border-color: #0D0D0D; }
+@media (max-width: 760px) { .sistema { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body><div class="sistema">
+<aside><b>ClivDesk</b>
+<div><span class="item">Início</span></div>
+<div><small>Suporte</small><span class="item">Clientes</span><span class="item ativo">Acessos</span><span class="item">Contatos</span><span class="item">Chamados</span></div>
+<div><small>Gestão</small><span class="item">Relatórios</span></div>
+<div class="pe"><span class="item">FAQ</span></div></aside>
+<div>
+<header><span class="busca">Buscar menus ou #número do chamado…</span><span class="pilula fim">Configurações (engrenagem)</span><span class="pilula">Sino</span><span class="pilula">Ana, Operador</span></header>
+<main><h1>Acessos</h1>
+<div class="abas"><span class="on">Equipe</span><span>Acessos de clientes</span><span>Papéis e permissões</span></div>
+<h2>Equipe</h2><p>Convidar colaborador ou encarregado, mudar cargos e remover da equipe.</p></main>
+</div></div></body></html>

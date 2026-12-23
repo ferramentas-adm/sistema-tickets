@@ -216,7 +216,7 @@ function Caixa({ texto, setTexto, arquivos, aoAnexar, aoTirar, recusa, prazo, cl
 function RespostaBloqueada({ c, me }) {
     const pms = c.pms?.map((p) => p.nome).join(" ou ");
     return (<p className="contato-so-leitura"><Lock size={16} strokeWidth={1.5} aria-hidden="true"/> <span>{!me.responde?.contatos
-        ? "Seu cargo não responde contatos. O Operador define os cargos em Administração, Usuários e acessos."
+        ? "Seu cargo não responde contatos. O Operador define os cargos em Acessos, Equipe."
         : c.sem_pm ? "Este cliente ainda não tem PM. O Operador responde ou põe uma na carteira dele."
             : <><strong>Resposta bloqueada.</strong> {pms ? `${pms} (PM) ou o Operador` : "O Operador"} libera ao transferir este atendimento para você.</>}</span></p>);
 }

@@ -139,15 +139,16 @@ web/                      Telas (React, JavaScript): componente embutível Supor
   src/componentes/cnpj.jsx   CNPJ nas telas: máscara, consulta do resumo, etiqueta de situação e dados da Receita
   src/componentes/MenuPopover.jsx  Menu suspenso na camada do topo do navegador (atributo `popover`): Transferir e "Mais opções de envio" do atendimento de contato
   src/componentes/conversa.jsx  Trâmites do chamado (`Tramites`, lista em estilo troca de e-mails) e a caixa `EscreverTramite`, usados no detalhe do time e do cliente; `itensDoChamado` dá a contagem da aba. Substituiu `Conversa` e `CaixaResposta` em 17/12/2026
-  src/sistema/Contatos.jsx, ContatoConversa.jsx, ContatoFicha.jsx, ContatoAnexos.jsx e AssuntosContato.jsx  Aba Contatos do time, atendimento em tela cheia com conversa em balões (também usado pelo cliente), ficha ao lado, anexos e Administração › Contatos › Assuntos de contato. Falam com a API real (veja `docs/telas.md`); a lista atualiza a cada 20 s e a conversa a cada 5 s
+  src/sistema/Contatos.jsx, ContatoConversa.jsx, ContatoFicha.jsx, ContatoAnexos.jsx e AssuntosContato.jsx  Aba Contatos do time, atendimento em tela cheia com conversa em balões (também usado pelo cliente), ficha ao lado, anexos e Configurações › Contatos › Assuntos de contato. Falam com a API real (veja `docs/telas.md`); a lista atualiza a cada 20 s e a conversa a cada 5 s
   src/componentes/Paginas.jsx  Botões Anterior e Próxima de uma lista em páginas (Contatos usa 50 por página)
   src/demo/rotasContatos.js  Regras de Contatos na demonstração (em memória). É a segunda implementação das rotas de `servidor/rotas/contatos.js`: ao mudar uma, confira a outra (`tests/unit/contatos.test.js` testa esta)
-  src/sistema/Clientes.jsx, ClienteFicha.jsx e AcessosClientes.jsx  Aba Clientes (tabela e ficha em gaveta) e o convite de cliente, que também é usado em Administração › Acessos de clientes. Falam com a API real
+  src/sistema/Acessos.jsx  Aba Acessos do time (só o Operador): Equipe, Acessos de clientes e Papéis e permissões
+  src/sistema/Clientes.jsx, ClienteFicha.jsx e AcessosClientes.jsx  Aba Clientes (tabela e ficha em gaveta) e o convite de cliente, que também é usado em Acessos › Acessos de clientes. Falam com a API real
   src/demo/rotasClientes.js  Regras da aba Clientes e de uma PM por empresa na demonstração (em memória). É a segunda implementação de `servidor/rotas/clientes.js` e `servidor/pmDaEmpresa.js`: ao mudar uma, confira a outra
   src/componentes/documentos.jsx  NavegadorDocumentos (explorador em tabela: pastas e arquivos da pasta aberta, caminho clicável, envio com arrastar e soltar, lixeira) e documentosApi, usados pelo cliente e pela equipe
   src/telas/cliente/      Área do cliente final: ShellCliente.jsx (menu lateral), InicioCliente, TelasGenericas (Solicitar serviço), MeusDocumentos, ContatosCliente (módulo `contatos`), chamados e Central de ajuda
-  src/sistema/ModeloPastas.jsx  Administração › Documentos › Modelo de pastas (só o Operador)
-  src/sistema/FichaEmpresa.jsx  Ficha da empresa cliente, "Nova empresa cliente" e ficha da conta (Administração › Conta)
+  src/sistema/ModeloPastas.jsx  Configurações › Documentos › Modelo de pastas (só o Operador)
+  src/sistema/FichaEmpresa.jsx  Ficha da empresa cliente, "Nova empresa cliente" e ficha da conta (Configurações › Conta)
   plataforma.html         Só ambiente local: página de exemplo da plataforma com o MenuSuporte
   src/plataforma.jsx      Só ambiente local: código da página de exemplo (lista o que chega em aoCriarChamado)
   src/contexto.jsx        API, usuário logado e navegação por estado

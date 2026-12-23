@@ -40,12 +40,12 @@ Fase 1 (desenho: `docs/designs/meus-documentos.md`). A tela usa o componente `Na
 
 | Tela | Arquivo | O que mostra |
 | --- | --- | --- |
-| Administração › Documentos › Modelo de pastas | `web/src/sistema/ModeloPastas.jsx` (`Administracao`, em `Admin.jsx`, grupo "Documentos") | Só o Operador (papel Dono; a seção pede `admin.conta` e tem a marca `soDono`). Os outros leem "Só o Operador da conta cuida do modelo de pastas." Árvore editável: nova subpasta, renomear, mover e arquivar. Mostra o alcance ("Vale para todas as N empresas clientes e para as que forem cadastradas depois") e confirma o arquivamento. Chama `GET /documentos/modelo` e as rotas `/documentos/modelo/pastas*` |
+| Configurações › Documentos › Modelo de pastas | `web/src/sistema/ModeloPastas.jsx` (`Administracao`, em `Admin.jsx`, grupo "Documentos") | Só o Operador (papel Dono; a seção pede `admin.conta` e tem a marca `soDono`). Os outros leem "Só o Operador da conta cuida do modelo de pastas." Árvore editável: nova subpasta, renomear, mover e arquivar. Mostra o alcance ("Vale para todas as N empresas clientes e para as que forem cadastradas depois") e confirma o arquivamento. Chama `GET /documentos/modelo` e as rotas `/documentos/modelo/pastas*` |
 | Clientes › botão "Ver pastas" (18/12/2026) | `web/src/sistema/PastasClientes.jsx` (tela `pastas-clientes`) com `NavegadorDocumentos` | Aparece em cada cliente cujas pastas a pessoa abre (`ve_documentos` em `GET /empresas-clientes/painel`). É a mesma tela de Meus documentos, para o cliente escolhido, com seletor para trocar de cliente. Detalhes em `docs/telas/sistema-completo.md` (Clientes) |
 | Clientes › ficha › Ficha completa e documentos › aba Documentos (antes "Clientes › empresa") | `FichaEmpresa.jsx` (`FichaEmpresaCliente`) com `NavegadorDocumentos` | Aparece para quem tem `documentos.ver`, `documentos.gerenciar`, para o Operador ou para o colaborador responsável da empresa. Mesma tela de pastas do cliente, com as ações que a API permitir (`permissoes`) e a aba **Lixeira** |
 | Clientes › ficha › Ficha completa e documentos › Colaborador responsável (antes "Clientes › empresa") | `FichaEmpresa.jsx` | Lista da equipe ativa (`GET /usuarios?por_pagina=100`) e "Salvar" (`PATCH /empresas-clientes/{id}` com `colaborador_responsavel_id`). Só troca quem tem `clientes.editar` e (`documentos.gerenciar` ou é o Operador); os outros só leem o nome. O texto explica que ele envia e organiza os documentos mesmo sem a permissão de gerenciar |
 
-> Atenção: a tela de Modelo de pastas diz "Configurações › Modelo de pastas" no estado vazio da empresa; no menu, a seção está em Administração › Documentos.
+No estado vazio da empresa, a tela aponta o caminho "Configurações › Documentos › Modelo de pastas".
 
 > Atenção: a lista do Colaborador responsável usa `GET /usuarios?por_pagina=100`. Não escala para mais de 100 usuários (a mesma pendência de responsáveis e membros de fila).
 
