@@ -7,7 +7,7 @@ export function EntrarEmpresa({ apiUrl, ir, aoResultado, aviso, avisoTipo = "suc
         Sua empresa ainda não usa o ClivDesk? O acesso é por convite: fale com o Grupo Silva.
       </>}>
       {aviso && <div className={`aviso aviso-${avisoTipo}`} role="status">{aviso}</div>}
-      <FormLogin apiUrl={apiUrl} tipo="empresa" aoResultado={aoResultado} ir={ir}/>
+      <FormLogin apiUrl={apiUrl} tipo="empresa" tela="entrar-empresa" aoResultado={aoResultado} ir={ir}/>
       <p className="discreto publico-nota">Recebeu um convite? Abra o link do e-mail para criar a sua senha e entrar.</p>
     </CartaoEntrada>);
 }

@@ -86,7 +86,7 @@ As pastas reais de cada empresa cliente: as que vêm do modelo (`modelo_id` pree
 | conta_id, empresa_cliente_id | uuid | FK composta para `empresas_clientes` |
 | pasta_id | uuid | FK composta `(conta_id, empresa_cliente_id, pasta_id)` para `pastas_documentos`: o documento só fica numa pasta da própria empresa |
 | nome | text | De 1 a 255 caracteres. Pode repetir na mesma pasta |
-| chave_storage | text | Caminho no bucket `documentos-clientes`: `<conta_id>/<empresa_cliente_id>/<documento_id>` |
+| chave_storage | text | Opcional desde 22/12/2026. Caminho no bucket `documentos-clientes` (documentos antigos). Nulo = o arquivo está só em `documentos_arquivos` |
 | tamanho_bytes | bigint | 0 ou mais |
 | tipo_mime | text | |
 | enviado_por_id | uuid | FK composta para `usuarios`. Opcional |
@@ -96,6 +96,23 @@ As pastas reais de cada empresa cliente: as que vêm do modelo (`modelo_id` pree
 | drive_id | text | Reservado, sempre nulo. Índice único parcial `documentos_drive_unico (conta_id, drive_id)` |
 
 Único: `(conta_id, id)`. Índices: pasta, empresa, `enviado_por_id` e lote. Permissões de `tickets_api`: `select`, `insert`, `update` e `delete`. Esta tabela não tem `atualizado_em`.
+
+### documentos_arquivos
+
+Conteúdo do arquivo, à parte para a listagem não ler os bytes. Uma linha por documento. Migration `20261226000100_documentos_no_banco.sql` (na homologação; conferido em 22/12/2026). Teste pgTAP: `16_documentos_no_banco.test.sql` (13 verificações).
+
+| Coluna | Tipo | Observação |
+| --- | --- | --- |
+| conta_id | uuid | FK para `contas`. Parte da PK |
+| documento_id | uuid | Parte da PK. FK composta `(conta_id, documento_id)` para `documentos`, com `on delete cascade` |
+| conteudo | bytea | Comprimido ou como veio. `storage external` (o Postgres não comprime de novo) |
+| compressao | text | `brotli` ou `nenhuma` |
+| tamanho_original | bigint | 0 ou mais. Com `nenhuma`, igual ao tamanho do conteúdo |
+| tamanho_guardado | bigint | Gerada: `octet_length(conteudo)` |
+| sha256 | bytea | 32 bytes, do arquivo original |
+| criado_em | timestamptz | |
+
+RLS com `isolamento_conta`. `tickets_api` só tem `select` e `insert`: o arquivo não muda e sai junto com o documento. Sem `id` próprio e sem `atualizado_em`.
 
 ### documentos_eventos
 

@@ -356,6 +356,7 @@ export function criarApp() {
     app.use((req, res, next) => {
         for (const [k, v] of Object.entries(cabecalhosCors))
             res.setHeader(k, v);
+        res.setHeader("X-Content-Type-Options", "nosniff");
         if (req.method === "OPTIONS")
             return res.status(204).end();
         next();

@@ -2,6 +2,44 @@
 
 ## [Não publicado]
 
+- Convite de cliente em um botão só (23/12/2026, a pedido do usuário).
+  - Acessos de clientes: saiu "Nova empresa cliente", que cadastrava a empresa sem enviar convite. Fica só "Convidar cliente", que envia o e-mail.
+  - `POST /empresas-clientes/nova`: `responsavel_email` passou a ser obrigatório (`400 validacao`). A demonstração segue a mesma regra.
+  - QA dos envios (Resend real): convites de cliente, colaborador e Operador, boas-vindas da PM e avisos de contato e de chamado entregues.
+
+- Volta direto ao login (22/12/2026, a pedido do usuário). Só tela; API e banco iguais.
+  - Quem já entrou no navegador cai na tela de login usada por último (ao abrir o site sem sessão, ao sair e quando a sessão vence), não na landing. O logo ainda leva à landing.
+  - E-mail e senha ficam só com o navegador, que os preenche. O sistema guarda apenas o nome da tela. A sessão continua na aba.
+  - "Entrar" com campo vazio agora mostra o que falta, em vez de ficar desabilitado.
+
+- Usuários e acessos mais claro (22/12/2026, a pedido do usuário). Só tela; API e banco iguais.
+  - O bloco "Convites" virou o cartão "Novo usuário", com as opções Colaborador e Encarregado dos chamados. O SSO virou um link no mesmo cartão.
+  - Pendentes em "Convites aguardando resposta", com "Cancelar convite" (antes "Revogar").
+  - A tabela "Quem já tem acesso" junta papel e cargos, esconde "Chats" sem o módulo, e o menu "Mais" não é mais cortado.
+  - A demonstração e quem entra só por SSO seguem com o formulário de antes.
+
+- Landing page com texto novo (22/12/2026, a pedido do usuário). Sem mudança na API nem no banco. Prévia em `docs/designs/previas/landing-nova.html`.
+  - O texto fala com o cliente do Grupo Silva: um lugar só para as demandas, contato para dúvida e chamado para problema, com prazo.
+  - O botão principal passou a ser "Entrar como cliente". As três entradas continuam.
+  - O acesso é apresentado como criado depois da assinatura do contrato. Saíram a pergunta de preço, o chat, o chatbot e o rodízio.
+  - Imagem de compartilhamento (`web/public/landing/share.jpg`), título e descrição da página atualizados.
+
+- Documentos no banco (22/12/2026). Decisão `docs/decisoes/0029-documentos-no-banco.md`. Sem código de erro novo.
+  - O arquivo novo de Meus documentos fica em `tickets.documentos_arquivos`, comprimido sem perda (brotli, `servidor/compactar.js`), na mesma transação do documento. Não vai mais para o Storage.
+  - Migration `20261226000100_documentos_no_banco.sql`: tabela nova e `documentos.chave_storage` opcional. **Já aplicada na homologação** (conferido em 22/12/2026 por leitura de `schema_migrations`).
+  - Rota nova, sem sessão: `GET /documentos/{id}/arquivo?token=` (token de 5 minutos). `GET /documentos/{id}/link` devolve essa URL; para arquivo ainda só no Storage, devolve a URL assinada de antes.
+  - `scripts/comprimir-documentos.mjs` (`npm run docs:comprimir`) traz os antigos para o banco. `--simular` só conta. `--apagar-originais` apaga do Storage de forma permanente.
+  - > Atenção: o link vale por 5 minutos para quem tiver a URL, mesmo que o documento vá para a lixeira nesse intervalo. A rota pública não passa pelo limite de requisições por usuário.
+
+- Preparação do deploy (22/12/2026). Passo a passo e pendências em [deploy.md](deploy.md). Nada foi publicado.
+  - `Dockerfile`, `.dockerignore` e script `npm run build`.
+  - `servidor/cabecalhos.js`: CSP, `X-Frame-Options`, `Referrer-Policy` e `Permissions-Policy` nas telas; HSTS só em HTTPS; `X-Content-Type-Options: nosniff` em tudo.
+  - `servidor/main.js` trata `SIGTERM`: termina os pedidos em andamento, fecha o banco e sai (no máximo 10 segundos).
+  - `web/src/api/endereco.js`: no build publicado as telas chamam `/api/v1` no mesmo endereço; em desenvolvimento, `http://127.0.0.1:3000/api/v1`.
+  - `scripts/homolog.mjs` usa `db push --remote` (o CLI 3.4 não lista mais `--linked`).
+
+- Testes das duas entregas acima (22/12/2026, Supabase local): unitários 204/204; pgTAP 17 arquivos e 329 verificações; API 182/182, sem pulados; imagem Docker construída e servindo as telas.
+
 - Correção (21/12/2026): em "Criar uma senha nova", digitar a senha que já era a atual mostrava "Senha fraca". Agora diz "Esta já é a sua senha atual. Entre com ela ou escolha outra." (`motivoErroAuth` em `compartilhado/acesso.js`). A regra de senha não mudou, e não há código de erro novo.
 
 - E-mails no layout do ClivDesk e envio pelo Resend (21/12/2026, a pedido do usuário). Sem mudança na API nem no banco.

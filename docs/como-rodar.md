@@ -3,7 +3,7 @@
 ## Requisitos
 
 - Node.js LTS (inclui o npm), versão 20.12 ou mais nova. O servidor usa `process.loadEnvFile` e o `--watch`.
-- Um projeto Supabase (banco, login, anexos e jobs). **Ainda não existe nenhum.** Sem ele, só rodam os testes unitários e a demonstração (veja "O que roda sem Supabase").
+- Um projeto Supabase (banco, login, anexos e jobs). O de homologação existe desde 13/12/2026; o de produção, desde 22/12/2026. Sem um projeto na nuvem ou o Supabase local, só rodam os testes unitários e a demonstração (veja "O que roda sem Supabase").
 - Docker Desktop, só se for usar o Supabase local (`supabase start`). No Windows, o Docker precisa do WSL2 (`wsl --install`, como administrador, e reiniciar o computador).
 - Git.
 
@@ -34,7 +34,7 @@ Para atualizar as skills: `npx skills update -p`.
 
 Há dois modelos. Copie cada um e preencha. Os arquivos `.env` nunca vão para o Git (o `.gitignore` ignora `.env` e `.env.*`, menos `.env.example`).
 
-1. `.env.example` para `.env` na raiz. Lido pelo CLI e por `scripts/homolog.mjs`:
+1. `.env` na raiz, com as três últimas linhas de `.env.example`, sem o `#` (o resto do modelo é da hospedagem). Lido pelo CLI e por `scripts/homolog.mjs`:
    - `SUPABASE_PROJECT_REF_HOMOLOG`: Reference ID do projeto de homologação.
    - `SUPABASE_ACCESS_TOKEN`: token pessoal de acesso. Opcional, se você rodar `npx supabase login`.
    - `SUPABASE_DB_PASSWORD`: senha do banco de homologação, usada pelo `link`.
@@ -73,7 +73,7 @@ Tudo o mais (`npm run dev` com as rotas de verdade, `npm run test:api` e `npm ru
 ## Rodando localmente
 
 1. Tenha um banco com as migrations aplicadas e o `servidor/.env` preenchido. Duas opções:
-   - **Projeto Supabase na nuvem** (previsto, mas ainda não criado). Aplique as migrations com `npm run homolog:link` e `npm run homolog:migrations` (seção "Deploy em homologação").
+   - **Projeto Supabase na nuvem** (homologação). Aplique as migrations com `npm run homolog:link` e `npm run homolog:migrations` (seção "Deploy em homologação").
    - **Supabase local em Docker.** Abra o Docker Desktop e rode `npm run db:start` (na primeira vez baixa as imagens e demora alguns minutos). Ele aplica as migrations. Para recriar do zero, `npm run db:reset`. Os valores de `SUPABASE_DB_URL`, `SUPABASE_URL` e das chaves aparecem em `npm run db:status`. O `db:start` sobe só os serviços que o sistema usa (sem realtime, imgproxy, edge-runtime, logflare, vector e supavisor) e aplica as migrations e o `supabase/seed.sql`. Studio em http://127.0.0.1:44323 e Mailpit em http://127.0.0.1:44324.
 2. Suba a API:
    ```
@@ -172,8 +172,10 @@ Scripts disponíveis:
 | `npm run web:build` | Gera o build das telas em `web/dist/`. O servidor Express entrega essa pasta se ela existir. Leva junto `web/public/` (kit da landing, `landing.css`, `share.jpg` e `favicon.svg`, cerca de 920 KB). Não confere tipos (não há TypeScript) |
 | `npm run web:sso -- <perfil>` | Imprime o link de acesso local pelo SSO (`cliente` ou `atendente`) |
 | `npm run local:connect` | Simulador local do Silva Connect em http://localhost:5180: cria empresas e pessoas, entra como cada uma, abre a página de exemplo com o `<MenuSuporte>` (Plataforma) e localiza chamados (Localizar chamado) |
+| `npm run build` | Instala as dependências das telas e gera `web/dist/` (usado na publicação) |
+| `npm run docs:comprimir` | Traz os documentos do Storage para o banco, comprimidos. `-- --simular` só conta; `-- --apagar-originais` apaga do Storage de forma permanente. Usa o `servidor/.env` |
 | `npm run homolog:link` | Liga o repositório ao projeto de homologação |
-| `npm run homolog:migrations` | Envia as migrations pendentes ao projeto de homologação (`supabase db push --linked`) |
+| `npm run homolog:migrations` | Envia as migrations pendentes ao projeto de homologação (`supabase db push --remote`) |
 
 Saíram em 12/12/2026: `npm run functions:serve` (a API não é mais Edge Function) e `npm run homolog:deploy`.
 
@@ -400,7 +402,7 @@ O script mostra, no fim, quantos artigos e produtos foram importados e quantos e
 
 ## Deploy em homologação
 
-O projeto de homologação no Supabase ainda não foi ligado a este repositório. A ligação é feita por quem for publicar, com as próprias credenciais:
+O projeto de homologação no Supabase existe desde 13/12/2026 e já recebe migrations. O servidor Node de homologação ainda não está publicado. Quem publica usa as próprias credenciais:
 
 1. No painel do Supabase, abra o projeto de homologação. Copie o Reference ID (Project Settings > General).
 2. Crie um token pessoal (Account > Access Tokens), ou rode `npx supabase login`.
@@ -413,13 +415,13 @@ O projeto de homologação no Supabase ainda não foi ligado a este repositório
    ```
    npm run homolog:migrations
    ```
-   O script roda `supabase db push --linked` no projeto ligado, usando a senha de `SUPABASE_DB_PASSWORD`. Rode antes de criar a conta e de publicar a API.
+   O script roda `supabase db push --remote` no projeto ligado, usando a senha de `SUPABASE_DB_PASSWORD`. Rode antes de criar a conta e de publicar a API.
 6. Suba o servidor Node onde ele vai rodar (o `homolog:deploy` foi removido). Preencha o `servidor/.env` com os dados do projeto (`SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) e rode `npm start`. > A confirmar: a hospedagem do servidor ainda não foi definida.
 7. Teste: `https://<seu-servidor>/api/v1/saude`. Responde `200` com `"status": "ok"` quando o banco e o job de SLA estão bem. Ligue um monitor externo (UptimeRobot ou parecido) nessa URL: ela responde `503` se o job de SLA parar.
 
 Nunca coloque token, senha ou Reference ID real em documentos ou no Git.
 
-> A confirmar: a ação `homolog:migrations` ainda não foi executada. Ela é para homologação, com as credenciais de quem publica. Não há cadastro público: as empresas assinantes são criadas pelo gestor do produto, no painel da plataforma. A conta inicial com token e SSO (como a do Grupo Silva) é criada com `tickets.criar_conta` (seção abaixo).
+> A confirmar: o script `homolog:migrations` com `--remote` sem endereço, como está em `scripts/homolog.mjs`, não foi conferido nesta documentação. Em [deploy.md](deploy.md), o comando passa o endereço do banco (`--remote="<SUPABASE_DB_URL>"`). Não há cadastro público: as empresas assinantes são criadas pelo gestor do produto, no painel da plataforma. A conta inicial com token e SSO (como a do Grupo Silva) é criada com `tickets.criar_conta` (seção abaixo).
 
 > Atenção: o `scripts/homolog.mjs` ainda aceita o argumento `deploy` (`supabase functions deploy api`), que não tem mais função para publicar. O script `homolog:deploy` já saiu do `package.json`.
 
@@ -531,4 +533,4 @@ Desde 20/12/2026 (decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-h
 
 ## Deploy em produção
 
-[A DEFINIR]
+Veja [deploy.md](deploy.md): requisitos da hospedagem, publicação (Docker ou Node), variáveis, rotinas automáticas, migrations e conferências. A produção está no ar no Cloudflare desde 22/12/2026.

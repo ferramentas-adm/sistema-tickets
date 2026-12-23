@@ -28,6 +28,8 @@ Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migratio
 
 > A migration `20261215000100_documentos.sql` (Meus documentos, fase 1; desenho em `docs/designs/meus-documentos.md`) cria `pastas_modelo`, `pastas_documentos`, `documentos` e `documentos_eventos`, a coluna `empresas_clientes.colaborador_responsavel_id`, o bucket `documentos-clientes` e as chaves `documentos.ver` e `documentos.gerenciar`. Foi aplicada na homologação em 14/12/2026, por ordem do usuário. O teste pgTAP `09_documentos.test.sql` (27 testes) passou na homologação (138/138 no total). Ainda não foi rodada no Supabase local (Docker).
 
+> A migration `20261226000100_documentos_no_banco.sql` cria `documentos_arquivos` (conteúdo dos documentos, comprimido; só `criado_em`, chave `(conta_id, documento_id)`) e torna `documentos.chave_storage` opcional. Aplicada na homologação (conferido em 22/12/2026).
+
 ## Onde está cada assunto
 
 | Arquivo | Seções |

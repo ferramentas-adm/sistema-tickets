@@ -156,7 +156,7 @@ Regras que valem para todas as rotas desta seção:
 - **Mover** só aceita destino da mesma empresa e fora da lixeira; senão `404`.
 - **Nomes.** Pasta: de 1 a 120 caracteres. Documento: de 1 a 255. Espaços das pontas saem e espaços repetidos viram um. Não aceita `.` nem `..`, barras (`/` e `\`) nem caracteres de controle (`400 validacao`, com o `campo`). O nome da pasta é único entre as pastas irmãs fora da lixeira, sem diferenciar maiúsculas (`409 nome_em_uso`). Documentos da mesma pasta podem ter o mesmo nome.
 - **Toda escrita grava um evento** em `tickets.documentos_eventos`, na mesma transação (fila de saída da fase 2; hoje ninguém a consome).
-- **Armazenamento.** Bucket privado `documentos-clientes`, caminho `<conta_id>/<empresa_cliente_id>/<documento_id>`. Download por link assinado de 5 minutos.
+- **Armazenamento.** No banco, comprimido sem perda (`tickets.documentos_arquivos`, desde 22/12/2026). Os antigos podem estar só no bucket `documentos-clientes`, até rodar `scripts/comprimir-documentos.mjs`. Download por link de 5 minutos.
 
 Objetos devolvidos:
 
@@ -261,9 +261,9 @@ Objetos devolvidos:
 - Requisição: `curl -X POST $BASE/pastas-documentos/<id>/arquivos -H "Authorization: Bearer $TOKEN" -F "arquivo=@contrato.pdf"`
 - Resposta `201`: `{ "dados": [ <objeto documento> ] }`.
 - Efeito: o nome do arquivo vira o nome do documento (se tiver barras ou caracteres de controle, a API troca por `_`). Pasta na lixeira: `404`.
-- Erros: `400 validacao` (sem arquivo, mais de 10, tipo não aceito, conteúdo que não confere), `403 sem_permissao`, `404 nao_encontrado`, `413 anexo_grande_demais`, `502 erro_storage`.
+- Erros: `400 validacao` (sem arquivo, mais de 10, tipo não aceito, conteúdo que não confere), `403 sem_permissao`, `404 nao_encontrado`, `413 anexo_grande_demais`.
 
-> Atenção: o arquivo é gravado no Storage antes de a transação do banco terminar. Se o banco falhar depois do envio, o objeto fica órfão no bucket. Não há limpeza de órfãos (pendência de engenharia).
+O arquivo e a linha do documento entram na mesma transação: se falhar, nada fica gravado.
 
 ### PATCH /pastas-documentos/{id}
 
@@ -296,15 +296,26 @@ Objetos devolvidos:
 - Perfis: só o Operador (papel `Dono`). Só pasta que está na lixeira.
 - Requisição: `curl -X DELETE $BASE/pastas-documentos/<id> -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "id": "…", "pastas": 2, "documentos": 5 }`.
-- Efeito: apaga de vez, em cascata: a pasta, as subpastas, os documentos (linhas e objetos do Storage) e grava um evento por item. A remoção no Storage roda dentro da transação: se falhar, nada é apagado do banco e dá para tentar de novo. Só vale se **toda** a subárvore já está na lixeira.
+- Efeito: apaga de vez, em cascata: a pasta, as subpastas, os documentos (linhas, arquivos no banco e, nos antigos, objetos do Storage) e grava um evento por item. A remoção no Storage roda dentro da transação: se falhar, nada é apagado do banco e dá para tentar de novo. Só vale se **toda** a subárvore já está na lixeira.
 - Erros: `403 sem_permissao`, `404 nao_encontrado`, `409 fora_da_lixeira` (a pasta, ou alguma subpasta, não está na lixeira), `502 erro_storage`.
 
 ### GET /documentos/{id}/link
 
 - Perfis: quem vê a empresa do documento (pessoa da empresa cliente, equipe com `documentos.ver`/`gerenciar`, o Dono ou o colaborador responsável).
 - Requisição: `curl $BASE/documentos/<id>/link -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: `{ "url": "<TICKETS_URL_PUBLICA>/storage/v1/object/sign/documentos-clientes/…?token=<assinatura>&download=contrato.pdf", "expira_em": "2026-12-14T12:05:00.000Z", "nome": "contrato.pdf" }`. A URL vale 5 minutos e força o download.
-- Erros: `403 sem_permissao`, `404 nao_encontrado` (inclui documento na lixeira, para a pessoa da empresa cliente), `502 erro_storage`.
+- Resposta `200`: `{ "url": "https://<seu-servidor>/api/v1/documentos/<id>/arquivo?token=<token>", "expira_em": "2026-12-14T12:05:00.000Z", "nome": "contrato.pdf" }`. A URL vale 5 minutos e força o download.
+- Documento ainda só no Storage: a `url` é a assinada do Supabase (`…/storage/v1/object/sign/documentos-clientes/…`), também de 5 minutos.
+- Erros: `403 sem_permissao`, `404 nao_encontrado` (inclui documento na lixeira, para a pessoa da empresa cliente), `502 erro_storage` (só arquivo no Storage).
+
+### GET /documentos/{id}/arquivo
+
+- Perfis: rota pública, sem `Authorization`. Quem tem a URL de `GET /documentos/{id}/link` baixa.
+- Parâmetro: `token`* (assinado, 5 minutos, só daquele documento e daquela conta). Não serve como sessão, e a sessão não serve como token.
+- Requisição: `curl -OJ "$BASE/documentos/<id>/arquivo?token=<token>"`
+- Resposta `200`: os bytes originais, com `Content-Type` do documento, `Content-Disposition: attachment; filename*=UTF-8''contrato.pdf`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, `Cache-Control: private, no-store` e `Referrer-Policy: no-referrer`.
+- Erros: `401` (sem token, vencido, de outro documento ou de outro tipo), `404 nao_encontrado` (apagado de vez ou sem arquivo no banco), `500 erro_interno` (conteúdo não confere com o SHA-256).
+
+> Atenção: a rota não confere a lixeira de novo. Um link já emitido vale até vencer.
 
 ### PATCH /documentos/{id}
 
@@ -336,7 +347,7 @@ Objetos devolvidos:
 - Perfis: só o Operador (papel `Dono`). Só documento que está na lixeira.
 - Requisição: `curl -X DELETE $BASE/documentos/<id> -H "Authorization: Bearer $TOKEN"`
 - Resposta `200`: `{ "id": "…", "apagado": true }`.
-- Efeito: apaga a linha, o objeto do Storage e grava o evento `documento_apagado`. É o jeito de atender um pedido de exclusão (LGPD).
+- Efeito: apaga a linha, o arquivo (no banco e, nos antigos, no Storage) e grava o evento `documento_apagado`. É o jeito de atender um pedido de exclusão (LGPD).
 - Erros: `403 sem_permissao`, `404 nao_encontrado`, `409 fora_da_lixeira`, `502 erro_storage`.
 
 > Atenção: `documentos_eventos` não tem prazo de retenção. Cresce sem limpeza e, na fase 1, ninguém lê a fila (pendência de engenharia).

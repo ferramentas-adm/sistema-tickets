@@ -7,6 +7,6 @@ export function EntrarCliente({ apiUrl, ir, aoResultado, aviso, avisoTipo = "suc
         Primeira vez aqui? O acesso é por convite: abra o link que a empresa que atende você mandou por e-mail.
       </>}>
       {aviso && <div className={`aviso aviso-${avisoTipo}`} role="status">{aviso}</div>}
-      <FormLogin apiUrl={apiUrl} tipo="cliente" aoResultado={aoResultado} ir={ir}/>
+      <FormLogin apiUrl={apiUrl} tipo="cliente" tela="entrar-cliente" aoResultado={aoResultado} ir={ir}/>
     </CartaoEntrada>);
 }
