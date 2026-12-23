@@ -7,7 +7,7 @@
 //
 // SSO (segundo caminho, ambiente local): `npm run web:sso -- cliente` (ou atendente) imprime
 // um link com ?sso=<jwt>; o simulador do Silva Connect (`npm run local:connect`) também abre por aqui.
-import { StrictMode, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { API } from "./api/endereco";
 import { PainelPlataforma } from "./painel/PainelPlataforma";
@@ -19,7 +19,7 @@ const CHAVE_SSO = "suporte-dev-sso";
 const CHAVE_SESSAO = "suporte-sessao";
 // Link direto para um chamado: http://localhost:5173/?chamado=<id>
 const CHAMADO = new URLSearchParams(location.search).get("chamado");
-// Lida uma vez ao carregar (telaDaUrl limpa a barra de endereço; o StrictMode chama inicializadores duas vezes).
+// Lida uma vez ao carregar (telaDaUrl tira os tokens da barra de endereço; o StrictMode chama inicializadores duas vezes).
 const TELA_DA_URL = telaDaUrl();
 
 function guardar(chave, valor) {
@@ -92,6 +92,19 @@ function App() {
         const tela = TELA_DA_URL ?? (sessao ? null : telaDeEntradaLembrada());
         return tela ? { inicial: tela } : null;
     });
+    // Dentro do sistema o endereço é "/": o caminho do login não fica na barra, nem ao usar o Voltar do navegador.
+    const noSistema = !!sso || (!!sessao && !publico);
+    useEffect(() => {
+        if (!noSistema)
+            return undefined;
+        const limpar = () => {
+            if (location.pathname !== "/")
+                history.replaceState(null, "", `/${location.search}`);
+        };
+        limpar();
+        window.addEventListener("popstate", limpar);
+        return () => window.removeEventListener("popstate", limpar);
+    }, [noSistema]);
 
     if (sso) {
         return (<>

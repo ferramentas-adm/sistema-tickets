@@ -22,6 +22,7 @@
 import { memo, useEffect, useState } from "react";
 import { CheckCircle2, Clock, FileText, Lock, Mail, MailCheck, MessageCircle, PauseCircle, Star } from "lucide-react";
 import { Logo } from "../componentes/marca";
+import { LinkTela } from "./comum";
 
 export { Logo };
 
@@ -164,16 +165,6 @@ function useKitTaste() {
 }
 
 const Seta = () => (<svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path className="m-arrow__stem" d="M1 6h8"/><path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg>);
-
-/** Link para uma tela pública: a URL existe (telaDaUrl lê o caminho), mas o clique troca a tela sem recarregar. */
-function LinkTela({ ir, tela, href, className, children }) {
-    return (<a className={className} href={href} onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)
-                return;
-            e.preventDefault();
-            ir(tela);
-        }}>{children}</a>);
-}
 
 const PALETA_SAGE = JSON.stringify({ bg: "#cdd6c6", surface: "#dce3d6", ink: "#262d24", accent: "#6c8e63" });
 
@@ -602,9 +593,9 @@ export function Landing({ ir, aviso, aoVoltar, rodape }) {
               </div>
             </div>
             {/* As três entradas ficam à vista no meio da barra (pedido do usuário); no celular, na folha do menu. */}
-            <div className="nav__item"><LinkTela ir={ir} tela={{ nome: "entrar-cliente" }} href="/entrar" className="nav__link">Entrar como cliente</LinkTela></div>
-            <div className="nav__item"><LinkTela ir={ir} tela={{ nome: "entrar-colaborador" }} href="/entrar/colaborador" className="nav__link">Entrar como colaborador</LinkTela></div>
-            <div className="nav__item"><LinkTela ir={ir} tela={{ nome: "entrar-empresa" }} href="/entrar/empresa" className="nav__link">Entrar como empresa</LinkTela></div>
+            <div className="nav__item"><LinkTela ir={ir} tela={{ nome: "entrar-cliente" }} className="nav__link">Entrar como cliente</LinkTela></div>
+            <div className="nav__item"><LinkTela ir={ir} tela={{ nome: "entrar-colaborador" }} className="nav__link">Entrar como colaborador</LinkTela></div>
+            <div className="nav__item"><LinkTela ir={ir} tela={{ nome: "entrar-empresa" }} className="nav__link">Entrar como empresa</LinkTela></div>
           </nav>
           {/* Sem cadastro público (decisão 0018): a área de ações fica vazia; as entradas estão no meio da barra. */}
           <div className="nav__actions"/>
@@ -623,9 +614,9 @@ export function Landing({ ir, aviso, aoVoltar, rodape }) {
                 <h1 id="hero-h">Central de <mark className="cd-marca-texto">chamados</mark> e contatos num lugar só</h1>
                 <p className="hero__lead">Dúvida, pedido ou problema: você escreve aqui e a pessoa certa recebe. Cada chamado tem prazo de 24 a 72 horas úteis, e você acompanha até o fim.</p>
                 <div className="btn-row">
-                  <LinkTela ir={ir} tela={{ nome: "entrar-cliente" }} href="/entrar" className="btn btn--primary">Entrar como cliente<Seta/></LinkTela>
-                  <LinkTela ir={ir} tela={{ nome: "entrar-colaborador" }} href="/entrar/colaborador" className="btn btn--secondary">Entrar como colaborador</LinkTela>
-                  <LinkTela ir={ir} tela={{ nome: "entrar-empresa" }} href="/entrar/empresa" className="btn btn--secondary">Entrar como empresa</LinkTela>
+                  <LinkTela ir={ir} tela={{ nome: "entrar-cliente" }} className="btn btn--primary">Entrar como cliente<Seta/></LinkTela>
+                  <LinkTela ir={ir} tela={{ nome: "entrar-colaborador" }} className="btn btn--secondary">Entrar como colaborador</LinkTela>
+                  <LinkTela ir={ir} tela={{ nome: "entrar-empresa" }} className="btn btn--secondary">Entrar como empresa</LinkTela>
                 </div>
                 <p className="hero__proof">O acesso é criado depois da assinatura do contrato.</p>
               </div>
@@ -651,7 +642,7 @@ export function Landing({ ir, aviso, aoVoltar, rodape }) {
           <div className="closing__cta close--word">
             <div className="section-head--split">
               <div><h2 id="close-h">Todas as demandas num lugar só</h2><p className="t-lead">O acesso é criado depois da assinatura do contrato. Se o seu convite já chegou, é só entrar.</p></div>
-              <LinkTela ir={ir} tela={{ nome: "entrar-cliente" }} href="/entrar" className="btn btn--primary">Entrar como cliente<Seta/></LinkTela>
+              <LinkTela ir={ir} tela={{ nome: "entrar-cliente" }} className="btn btn--primary">Entrar como cliente<Seta/></LinkTela>
             </div>
             <p className="close__word" aria-hidden="true">ClivDesk</p>
           </div>
@@ -668,13 +659,13 @@ export function Landing({ ir, aviso, aoVoltar, rodape }) {
                 <li><a href="#perguntas">Perguntas</a></li>
               </ul></div>
               <div className="span-2 start-11 footer__col"><h3>Acesso</h3><ul>
-                <li><LinkTela ir={ir} tela={{ nome: "entrar-cliente" }} href="/entrar">Entrar como cliente</LinkTela></li>
-                <li><LinkTela ir={ir} tela={{ nome: "entrar-colaborador" }} href="/entrar/colaborador">Entrar como colaborador</LinkTela></li>
-                <li><LinkTela ir={ir} tela={{ nome: "entrar-empresa" }} href="/entrar/empresa">Entrar como empresa</LinkTela></li>
+                <li><LinkTela ir={ir} tela={{ nome: "entrar-cliente" }}>Entrar como cliente</LinkTela></li>
+                <li><LinkTela ir={ir} tela={{ nome: "entrar-colaborador" }}>Entrar como colaborador</LinkTela></li>
+                <li><LinkTela ir={ir} tela={{ nome: "entrar-empresa" }}>Entrar como empresa</LinkTela></li>
               </ul></div>
             </div>
             <div className="footer__legal">
-              <span>© 2026 Grupo Silva &nbsp; <LinkTela ir={ir} tela={{ nome: "termos" }} href="/termos">Termos de uso e privacidade</LinkTela></span>
+              <span>© 2026 Grupo Silva &nbsp; <LinkTela ir={ir} tela={{ nome: "termos" }}>Termos de uso e privacidade</LinkTela></span>
               {rodape}
             </div>
           </div>

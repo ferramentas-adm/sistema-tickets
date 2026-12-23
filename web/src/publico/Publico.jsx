@@ -1,10 +1,12 @@
 // Parte pública do sistema (login autônomo): landing, entrar como cliente, colaborador ou empresa, escolha de
 // empresa, convite e senha. Não há cadastro público nem código de acesso (decisão 0018): a empresa
 // é cadastrada no painel da plataforma e cada pessoa entra pelo convite que recebe por e-mail.
-// Navegação por estado, como o resto das telas; da URL só são lidos ?convite= e o link de nova
-// senha (telaDaUrl), além dos caminhos /entrar, /entrar/colaborador, /entrar/empresa e /termos.
-import { useState } from "react";
+// Cada tela tem o próprio endereço (caminhos.js) e entra no histórico: os botões Voltar e Avançar do navegador
+// funcionam. O conteúdo da tela (token do convite, e-mail digitado) fica só na memória, nunca no endereço.
+import { useEffect, useRef, useState } from "react";
 import { AceitarConvite } from "./AceitarConvite";
+import { caminhoDaTela, telaDoCaminho, tituloDaTela } from "./caminhos";
+import { LinkTela } from "./comum";
 import { EntrarCliente } from "./EntrarCliente";
 import { EntrarColaborador } from "./EntrarColaborador";
 import { EntrarEmpresa } from "./EntrarEmpresa";
@@ -16,8 +18,8 @@ import "../clivdesk.css";
 import "./publico.css";
 
 /**
- * Tela inicial a partir da URL de abertura. Limpa a barra de endereço (o token de recuperação
- * vem no fragmento "#access_token=…&type=recovery" do link do Supabase Auth).
+ * Tela inicial a partir da URL de abertura. Tira os tokens da barra de endereço (o de recuperação
+ * vem no fragmento "#access_token=…&type=recovery" do link do Supabase Auth). O caminho fica.
  */
 export function telaDaUrl(loc = window.location) {
     const q = new URLSearchParams(loc.search);
@@ -27,24 +29,19 @@ export function telaDaUrl(loc = window.location) {
         tela = { nome: "convite", token: q.get("convite") };
     else if (h.get("type") === "recovery" || q.get("redefinir"))
         tela = { nome: "redefinir", token: h.get("access_token") };
-    // caminhos dos links da landing (o clique troca a tela sem recarregar; o caminho vale para abrir em outra aba)
-    else if (/^\/entrar\/?$/.test(loc.pathname))
-        tela = { nome: "entrar-cliente" };
-    else if (/^\/entrar\/colaborador\/?$/.test(loc.pathname))
-        tela = { nome: "entrar-colaborador" };
-    else if (/^\/entrar\/empresa\/?$/.test(loc.pathname))
-        tela = { nome: "entrar-empresa" };
-    else if (/^\/termos\/?$/.test(loc.pathname))
-        tela = { nome: "termos" };
-    if (tela || loc.hash) {
+    else
+        tela = telaDoCaminho(loc.pathname);
+    if (q.get("convite") || q.get("redefinir") || loc.hash) {
         const resto = new URLSearchParams(loc.search);
         for (const k of ["convite", "redefinir"])
             resto.delete(k);
         const s = resto.toString();
-        history.replaceState(null, "", `/${s ? `?${s}` : ""}`);
+        history.replaceState(null, "", `${tela ? caminhoDaTela(tela.nome) : "/"}${s ? `?${s}` : ""}`);
     }
     return tela;
 }
+
+const novaChave = () => Math.random().toString(36).slice(2);
 
 /**
  * @param apiUrl     URL da API (…/api/v1)
@@ -55,12 +52,44 @@ export function telaDaUrl(loc = window.location) {
  * @param rodape     conteúdo extra no rodapé (ex.: atalho do SSO no ambiente local)
  */
 export function Publico({ apiUrl, inicial, aoEntrar, aoVoltar, rodape }) {
-    const [pilha, setPilha] = useState(() => [inicial ?? { nome: "landing" }]);
+    const [tela, setTela] = useState(() => inicial ?? { nome: "landing" });
     const [aviso, setAviso] = useState(null);
-    const tela = pilha[pilha.length - 1];
-    const ir = (t) => { setAviso(null); setPilha((p) => [...p, t]); window.scrollTo?.({ top: 0 }); };
-    const voltar = () => setPilha((p) => (p.length > 1 ? p.slice(0, -1) : [{ nome: "landing" }]));
-    const inicio = () => { setAviso(null); setPilha([{ nome: "landing" }]); window.scrollTo?.({ top: 0 }); };
+    // As telas visitadas, pela chave guardada em history.state.
+    const telas = useRef(new Map());
+
+    function registrar(t, metodo, anterior) {
+        const chave = novaChave();
+        telas.current.set(chave, t);
+        history[metodo]({ publico: chave, anterior }, "", `${caminhoDaTela(t.nome)}${location.search}`);
+    }
+    function ir(t) {
+        setAviso(null);
+        registrar(t, "pushState", true);
+        setTela(t);
+        window.scrollTo?.({ top: 0 });
+    }
+    const voltar = () => (history.state?.anterior ? history.back() : ir({ nome: "landing" }));
+
+    useEffect(() => {
+        registrar(tela, "replaceState", !!history.state?.anterior);
+        function aoNavegar(e) {
+            const guardada = telas.current.get(e.state?.publico);
+            const nova = guardada ?? telaDoCaminho(location.pathname) ?? { nome: "landing" };
+            setAviso(null);
+            // As âncoras da landing (#prazos) também passam por aqui: a tela continua a mesma.
+            setTela((atual) => (!guardada && atual.nome === nova.nome ? atual : nova));
+        }
+        window.addEventListener("popstate", aoNavegar);
+        return () => {
+            window.removeEventListener("popstate", aoNavegar);
+            document.title = tituloDaTela(null);
+        };
+    }, []);
+    // A landing cuida do próprio título.
+    useEffect(() => {
+        if (tela.nome !== "landing")
+            document.title = tituloDaTela(tela.nome);
+    }, [tela.nome]);
 
     /** Resultado do login, da escolha da empresa ou do convite. */
     function aoResultado(r) {
@@ -91,7 +120,7 @@ export function Publico({ apiUrl, inicial, aoEntrar, aoVoltar, rodape }) {
             case "entrar-cliente": conteudo = <EntrarCliente {...props} aviso={tela.aviso} avisoTipo={tela.avisoTipo}/>; break;
             case "escolher": conteudo = <EscolherEmpresa {...props} token={tela.token} vinculos={tela.vinculos} aviso={tela.aviso}/>; break;
             case "convite": conteudo = <AceitarConvite {...props} token={tela.token}/>; break;
-            case "esqueci": conteudo = <EsqueciSenha {...props} email={tela.email}/>; break;
+            case "esqueci": conteudo = <EsqueciSenha {...props} email={tela.email} de={tela.de}/>; break;
             case "redefinir": conteudo = <RedefinirSenha {...props} token={tela.token}/>; break;
             case "termos": conteudo = <Termos voltar={voltar}/>; break;
             default:
@@ -102,21 +131,16 @@ export function Publico({ apiUrl, inicial, aoEntrar, aoVoltar, rodape }) {
 
     return (<div className="suporte publico">
       <header className="publico-topo">
-        <button type="button" className="publico-marca" onClick={inicio} aria-label="ClivDesk, página inicial">
-          <Logo/>
-        </button>
+        <LinkTela ir={ir} tela={{ nome: "landing" }} className="publico-marca"><Logo/><span className="rotulo-oculto">, página inicial</span></LinkTela>
         <span className="espaco"/>
-        {aoVoltar && <button type="button" className="botao-terciario" onClick={aoVoltar}>Voltar ao sistema</button>}
-        <nav className="publico-topo-acoes" aria-label="Entrar">
-          <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-cliente" })}>Entrar como cliente</button>
-          <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-colaborador" })}>Entrar como colaborador</button>
-          <button type="button" className="botao-principal" onClick={() => ir({ nome: "entrar-empresa" })}>Entrar como empresa</button>
-        </nav>
+        {aoVoltar
+            ? <button type="button" className="botao-terciario publico-topo-link" onClick={aoVoltar}>Voltar ao sistema</button>
+            : <LinkTela ir={ir} tela={{ nome: "landing" }} className="publico-topo-link">Voltar ao site</LinkTela>}
       </header>
       {conteudo}
       <footer className="publico-rodape">
         <span>ClivDesk · um produto <strong>GS</strong> Grupo Silva</span>
-        <button type="button" className="botao-terciario" onClick={() => ir({ nome: "termos" })}>Termos de uso e privacidade</button>
+        <LinkTela ir={ir} tela={{ nome: "termos" }}>Termos de uso e privacidade</LinkTela>
         {rodape}
       </footer>
     </div>);

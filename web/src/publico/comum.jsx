@@ -1,31 +1,26 @@
 // Peças comuns das telas públicas do login autônomo (landing, entrar, convite, senha).
 // Não há cadastro público (decisão 0018): a empresa e o cliente entram por convite.
 // Estas telas só falam com a nossa API (chamarApi), nunca com o Supabase.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Building2, ChevronRight, Eye, EyeOff, Headphones, UserRound } from "lucide-react";
 import { chamarApi } from "../api/cliente";
+import { caminhoDaTela } from "./caminhos";
+import { PainelMarca } from "./paineis";
 
-/**
- * Painel preto da marca ao lado do formulário (telas de entrada, 13/12/2026): a frase do produto
- * e os três prazos, com o mesmo bloco de números do card-chave do ClivDesk.
- */
-export function PainelMarca() {
-    return (<aside className="publico-painel" aria-label="Sobre o ClivDesk">
-      <p className="publico-painel-frase">Cada chamado com dono, <mark className="cd-marca-texto">prazo</mark> e histórico.</p>
-      <div className="cd-card-chave publico-painel-prazos">
-        <ul>
-          <li><span className="cd-card-chave-numero">24h</span><span><b>Básico</b>Dúvida de uso</span></li>
-          <li><span className="cd-card-chave-numero">48h</span><span><b>Intermediário</b>Integração e automação</span></li>
-          <li><span className="cd-card-chave-numero">72h</span><span><b>Avançado</b>Erro de sistema</span></li>
-        </ul>
-        <p>Horas úteis: o prazo pausa em Aguardando cliente e pula os feriados.</p>
-      </div>
-    </aside>);
+/** Link para uma tela pública: tem endereço de verdade (abre em outra aba), mas o clique troca a tela sem recarregar. */
+export function LinkTela({ ir, tela, className, children }) {
+    return (<a className={className} href={caminhoDaTela(tela.nome)} onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)
+                return;
+            e.preventDefault();
+            ir(tela);
+        }}>{children}</a>);
 }
 
-/** Tela de entrada: o painel da marca à esquerda e o formulário à direita (empilha no celular). */
-export function CartaoEntrada({ titulo, subtitulo, children, rodape }) {
+/** Tela de entrada: o painel à esquerda (um por público) e o formulário à direita. No celular, só o formulário. */
+export function CartaoEntrada({ titulo, subtitulo, painel = <PainelMarca/>, children, rodape }) {
     return (<main className="publico-centro publico-dividido">
-      <PainelMarca/>
+      {painel}
       <div className="publico-coluna-form">
         <section className="publico-cartao" aria-labelledby="publico-titulo">
           <h1 id="publico-titulo">{titulo}</h1>
@@ -37,15 +32,38 @@ export function CartaoEntrada({ titulo, subtitulo, children, rodape }) {
     </main>);
 }
 
-/** Campo de formulário com mensagem de erro ligada ao campo. */
-export function Campo({ rotulo, nome, erro, dica, ...props }) {
+/** As três entradas, para quem ainda não disse qual é a sua (convite vencido, senha trocada). */
+export function EscolhaEntrada({ ir }) {
+    const entradas = [
+        ["entrar-cliente", UserRound, "Cliente", "Abre e acompanha chamados"],
+        ["entrar-colaborador", Headphones, "Colaborador", "Atende os clientes da empresa"],
+        ["entrar-empresa", Building2, "Empresa", "Administra a conta"],
+    ];
+    return (<nav aria-label="Entrar como"><ul className="publico-lista-empresas">
+        {entradas.map(([nome, Icone, rotulo, texto]) => (<li key={nome}>
+            <LinkTela ir={ir} tela={{ nome }} className="publico-empresa publico-entrada">
+              <Icone size={24} strokeWidth={1.5} aria-hidden="true"/>
+              <span><strong>{rotulo}</strong><small className="discreto">{texto}</small></span>
+              <ChevronRight size={20} strokeWidth={1.5} aria-hidden="true"/>
+            </LinkTela>
+          </li>))}
+      </ul></nav>);
+}
+
+/** Campo de formulário com mensagem de erro ligada ao campo. `dentro`: botão dentro da caixa; `acao`: link na linha do rótulo. */
+export function Campo({ rotulo, nome, erro, dica, dentro, acao, ...props }) {
     const id = `campo-${nome}`;
-    return (<label className="campo" htmlFor={id}>
-      <span>{rotulo}</span>
-      <input id={id} name={nome} aria-invalid={erro ? true : undefined} aria-describedby={erro ? `${id}-erro` : dica ? `${id}-dica` : undefined} {...props}/>
+    // O link vem depois da caixa no HTML: Tab vai do e-mail direto para a senha.
+    return (<div className="campo publico-campo">
+      <label htmlFor={id}>{rotulo}</label>
+      <div className="publico-caixa">
+        <input id={id} name={nome} aria-invalid={erro ? true : undefined} aria-describedby={erro ? `${id}-erro` : dica ? `${id}-dica` : undefined} {...props}/>
+        {dentro}
+      </div>
       {dica && !erro && <small id={`${id}-dica`} className="discreto">{dica}</small>}
       {erro && <small id={`${id}-erro`} className="publico-erro-campo">{erro}</small>}
-    </label>);
+      {acao && <div className="publico-campo-acao">{acao}</div>}
+    </div>);
 }
 
 /** Dica das telas que criam senha (regra em compartilhado/acesso.js › validarSenha). */
@@ -55,9 +73,14 @@ export const MSG_SENHAS_DIFERENTES = "As senhas não conferem.";
 
 export function CampoSenha({ rotulo = "Senha", nome = "senha", ...props }) {
     const [ver, setVer] = useState(false);
+    const [caps, setCaps] = useState(false);
+    const conferirCaps = (e) => setCaps(!!e.getModifierState?.("CapsLock"));
+    const Icone = ver ? EyeOff : Eye;
     return (<div className="publico-senha">
-      <Campo rotulo={rotulo} nome={nome} type={ver ? "text" : "password"} {...props}/>
-      <button type="button" className="botao-link publico-ver-senha" onClick={() => setVer(!ver)} aria-pressed={ver}>{ver ? "Ocultar" : "Mostrar"}</button>
+      <Campo rotulo={rotulo} nome={nome} type={ver ? "text" : "password"} onKeyDown={conferirCaps} onKeyUp={conferirCaps} {...props}
+        dentro={<button type="button" className="publico-ver-senha" onClick={() => setVer(!ver)} aria-pressed={ver} aria-label="Mostrar senha" title={ver ? "Ocultar senha" : "Mostrar senha"}>
+          <Icone size={20} strokeWidth={1.5} aria-hidden="true"/></button>}/>
+      <small className="discreto publico-caps" role="status">{caps ? "Caps Lock está ligado." : ""}</small>
     </div>);
 }
 
@@ -135,6 +158,17 @@ function lembrarEntrada(tela, email, senha) {
 export function FormLogin({ apiUrl, tipo, tela, aoResultado, ir }) {
     const form = useRef(null);
     const { enviando, erro, erros, setErros, enviar } = useEnvio();
+    // Só com mouse: no celular, o teclado abriria por cima da tela.
+    useEffect(() => {
+        if (window.matchMedia?.("(pointer: fine)").matches)
+            form.current.elements.email.focus({ preventScroll: true });
+    }, []);
+    // Deu erro: o foco vai para o campo a corrigir. O e-mail continua preenchido.
+    useEffect(() => {
+        const campo = erros.email ? "email" : erros.senha || erro ? "senha" : null;
+        if (campo)
+            form.current.elements[campo].select();
+    }, [erro, erros]);
     // Campos sem estado do React: o que o navegador preenche sozinho nem sempre avisa a tela, e seria apagado ou ignorado.
     const valor = (nome) => form.current.elements[nome].value;
     async function entrar(e) {
@@ -155,11 +189,9 @@ export function FormLogin({ apiUrl, tipo, tela, aoResultado, ir }) {
       {erro?.codigo === "sem_vinculo"
           ? <div className="aviso aviso-atencao" role="alert">{erro.message}</div>
           : <ErroGeral erro={erro}/>}
-      <Campo rotulo="E-mail" nome="email" type="email" autoComplete="username" required erro={erros.email}/>
-      <CampoSenha autoComplete="current-password" required erro={erros.senha}/>
-      <div className="publico-linha-acoes">
-        <button type="button" className="botao-link" onClick={() => ir({ nome: "esqueci", email: valor("email") })}>Esqueci a senha</button>
-        <button type="submit" className="botao-principal" disabled={enviando}>{enviando ? "Entrando…" : "Entrar"}</button>
-      </div>
+      <Campo rotulo="E-mail" nome="email" type="email" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="username" required erro={erros.email}/>
+      <CampoSenha autoComplete="current-password" required erro={erros.senha}
+        acao={<LinkTela ir={(t) => ir({ ...t, email: valor("email"), de: tela })} tela={{ nome: "esqueci" }}>Esqueci a senha</LinkTela>}/>
+      <button type="submit" className="botao-principal publico-botao-largo" disabled={enviando}>{enviando ? "Entrando…" : "Entrar"}</button>
     </form>);
 }

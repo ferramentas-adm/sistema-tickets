@@ -2,6 +2,12 @@
 
 ## [Não publicado]
 
+- Login com endereço próprio (23/12/2026, a pedido do usuário). Só tela; API e banco iguais. Prévia em `docs/designs/previas/telas-login.html`.
+  - Cada tela pública tem o próprio endereço, que fica na barra: `/entrar`, `/entrar/colaborador`, `/entrar/empresa`, `/esqueci-senha`, `/nova-senha`, `/convite` e `/termos` (`web/src/publico/caminhos.js`). Voltar, Avançar e recarregar funcionam. Os tokens continuam fora do endereço.
+  - Um painel por público (`paineis.jsx`): chamado de exemplo para o cliente, prazos para o colaborador, administração para a empresa. No celular fica só o formulário.
+  - Os três botões "Entrar como" saíram do topo; quem abriu a tela errada usa o link abaixo do formulário.
+  - Senha com botão de mostrar dentro do campo e aviso de Caps Lock. No erro, o e-mail fica e o foco vai para o campo a corrigir.
+
 - Convite de cliente em um botão só (23/12/2026, a pedido do usuário).
   - Acessos de clientes: saiu "Nova empresa cliente", que cadastrava a empresa sem enviar convite. Fica só "Convidar cliente", que envia o e-mail.
   - `POST /empresas-clientes/nova`: `responsavel_email` passou a ser obrigatório (`400 validacao`). A demonstração segue a mesma regra.

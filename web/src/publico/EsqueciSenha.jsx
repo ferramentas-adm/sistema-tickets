@@ -2,23 +2,23 @@
 import { useState } from "react";
 import { validarSenha } from "../../../compartilhado/acesso.js";
 import { chamarApi } from "../api/cliente";
-import { Campo, CampoSenha, CartaoEntrada, DICA_SENHA, ErroGeral, MSG_SENHAS_DIFERENTES, useEnvio } from "./comum";
+import { Campo, CampoSenha, CartaoEntrada, DICA_SENHA, ErroGeral, EscolhaEntrada, LinkTela, MSG_SENHAS_DIFERENTES, telaDeEntradaLembrada, useEnvio } from "./comum";
 
-export function EsqueciSenha({ apiUrl, ir, email: emailInicial }) {
+export function EsqueciSenha({ apiUrl, ir, email: emailInicial, de }) {
     const [email, setEmail] = useState(emailInicial ?? "");
     const [feito, setFeito] = useState(null);
     const { enviando, erro, erros, enviar } = useEnvio();
+    // Volta para o login de onde a pessoa veio.
+    const login = de ? { nome: de } : telaDeEntradaLembrada() ?? { nome: "entrar-cliente" };
     async function pedir(e) {
         e.preventDefault();
         const r = await enviar(() => chamarApi(apiUrl, "POST", "/auth/esqueci-senha", { email }));
         if (r)
             setFeito(r.mensagem);
     }
-    return (<CartaoEntrada titulo="Esqueci a senha" subtitulo="Mandamos um link para você criar uma senha nova.">
-      {feito ? (<>
-          <div className="aviso aviso-sucesso" role="status">{feito}</div>
-          <button type="button" className="botao-secundario" onClick={() => ir({ nome: "landing" })}>Voltar ao início</button>
-        </>) : (<form onSubmit={pedir} noValidate>
+    return (<CartaoEntrada titulo="Esqueci a senha" subtitulo="Mandamos um link para você criar uma senha nova."
+      rodape={<p><LinkTela ir={ir} tela={login}>Voltar para o login</LinkTela></p>}>
+      {feito ? <div className="aviso aviso-sucesso" role="status">{feito}</div> : (<form onSubmit={pedir} noValidate>
           <ErroGeral erro={erro}/>
           <Campo rotulo="E-mail" nome="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} erro={erros.email}/>
           <button type="submit" className="botao-principal publico-botao-largo" disabled={enviando || !email}>{enviando ? "Enviando…" : "Enviar link"}</button>
@@ -30,6 +30,7 @@ export function RedefinirSenha({ apiUrl, ir, token }) {
     const [senha, setSenha] = useState("");
     const [confirmar, setConfirmar] = useState("");
     const [feito, setFeito] = useState(null);
+    const lembrada = telaDeEntradaLembrada();
     const { enviando, erro, erros, setErros, enviar } = useEnvio();
     async function salvar(e) {
         e.preventDefault();
@@ -57,11 +58,7 @@ export function RedefinirSenha({ apiUrl, ir, token }) {
     return (<CartaoEntrada titulo="Criar uma senha nova">
       {feito ? (<>
           <div className="aviso aviso-sucesso" role="status">{feito}</div>
-          <div className="acoes">
-            <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-cliente" })}>Entrar como cliente</button>
-            <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-colaborador" })}>Entrar como colaborador</button>
-            <button type="button" className="botao-principal" onClick={() => ir({ nome: "entrar-empresa" })}>Entrar como empresa</button>
-          </div>
+          {lembrada ? <button type="button" className="botao-principal publico-botao-largo" onClick={() => ir(lembrada)}>Entrar</button> : <EscolhaEntrada ir={ir}/>}
         </>) : (<form onSubmit={salvar} noValidate>
           <ErroGeral erro={erro}/>
           <CampoSenha rotulo="Nova senha" autoComplete="new-password" value={senha} onChange={(e) => setSenha(e.target.value)} erro={erros.senha} dica={DICA_SENHA}/>

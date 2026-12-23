@@ -11,7 +11,7 @@ import { validarSenha } from "../../../compartilhado/acesso.js";
 import { MSG_CNPJ_INVALIDO } from "../../../compartilhado/cnpj.js";
 import { chamarApi } from "../api/cliente";
 import { propsInputCnpj, useCampoCnpj } from "../componentes/cnpj";
-import { AceiteTermos, Campo, CampoSenha, CartaoEntrada, DICA_SENHA, ErroGeral, MSG_SENHAS_DIFERENTES, useEnvio } from "./comum";
+import { AceiteTermos, Campo, CampoSenha, CartaoEntrada, DICA_SENHA, ErroGeral, EscolhaEntrada, MSG_SENHAS_DIFERENTES, useEnvio } from "./comum";
 
 /** Título e subtítulo do cartão conforme o tipo do convite. */
 function textos(convite) {
@@ -107,11 +107,8 @@ export function AceitarConvite({ apiUrl, ir, token, aoResultado }) {
     if (erroConvite) {
         return (<CartaoEntrada titulo="Convite indisponível">
           <div className="aviso aviso-erro" role="alert">{erroConvite.message}</div>
-          <div className="publico-linha-acoes">
-            <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-cliente" })}>Entrar como cliente</button>
-            <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-colaborador" })}>Entrar como colaborador</button>
-            <button type="button" className="botao-secundario" onClick={() => ir({ nome: "entrar-empresa" })}>Entrar como empresa</button>
-          </div>
+          <p>Já tem acesso? Escolha como entrar:</p>
+          <EscolhaEntrada ir={ir}/>
         </CartaoEntrada>);
     }
     if (!convite)
