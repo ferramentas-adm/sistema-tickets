@@ -296,7 +296,7 @@ export function FichaEmpresaCliente({ id }) {
 }
 
 /**
- * "Nova empresa cliente": CNPJ obrigatório e primeiro. Ao completar, mostra os dados da Receita
+ * "Nova empresa cliente": CNPJ obrigatório e primeiro; o e-mail do contato também é obrigatório. Ao completar, mostra os dados da Receita
  * (preenchidos sozinhos, só leitura). O nome de usuário é opcional: em branco, a API usa a razão
  * social (que aparece como exemplo no campo). Receita fora do ar: o nome passa a ser obrigatório.
  */
@@ -317,8 +317,13 @@ export function NovaEmpresaCliente({ aoCriar, aoCancelar }) {
             setErros({ cnpj: cnpj.texto ? "CNPJ inválido. Confira os números." : "Informe o CNPJ da empresa cliente." });
             return;
         }
-        if (fora && nome.trim().length < 2) {
-            setErros({ nome: MSG_NOME_FORA });
+        const locais = {};
+        if (fora && nome.trim().length < 2)
+            locais.nome = MSG_NOME_FORA;
+        if (!resp.responsavel_email.trim())
+            locais.responsavel_email = "Informe o e-mail do contato do cliente.";
+        if (Object.keys(locais).length) {
+            setErros(locais);
             return;
         }
         setOcupado(true);
@@ -355,11 +360,11 @@ export function NovaEmpresaCliente({ aoCriar, aoCancelar }) {
         erro={erros.cnpj ?? (cnpj.estado === "invalido" ? cnpj.erro : undefined)}/>
       <ConsultaInterna campo={cnpj} textoFora="Não conseguimos consultar a Receita agora. Informe o nome de usuário para cadastrar assim mesmo: os dados vêm depois."/>
       <CampoNomeUsuario nome="nova-nome" value={nome} onChange={(e) => setNome(e.target.value)} erro={erros.nome} obrigatorio={fora} razaoSocial={cnpj.resumo?.razao_social}/>
-      <p className="ficha-subtitulo">Contato do cliente (opcional)</p>
+      <p className="ficha-subtitulo">Contato do cliente</p>
       <div className="ficha-form">
-        <CampoFicha rotulo="Nome" nome="nova-resp-nome" value={resp.responsavel_nome} onChange={mudaResp("responsavel_nome")} erro={erros.responsavel_nome}/>
-        <CampoFicha rotulo="E-mail" nome="nova-resp-email" type="email" value={resp.responsavel_email} onChange={mudaResp("responsavel_email")} erro={erros.responsavel_email}/>
-        <CampoFicha rotulo="Telefone" nome="nova-resp-tel" type="tel" placeholder="(11) 90000-0000" value={resp.responsavel_telefone} onChange={mudaResp("responsavel_telefone")} erro={erros.responsavel_telefone}/>
+        <CampoFicha rotulo="Nome (opcional)" nome="nova-resp-nome" value={resp.responsavel_nome} onChange={mudaResp("responsavel_nome")} erro={erros.responsavel_nome}/>
+        <CampoFicha rotulo="E-mail (obrigatório)" nome="nova-resp-email" type="email" required value={resp.responsavel_email} onChange={mudaResp("responsavel_email")} erro={erros.responsavel_email}/>
+        <CampoFicha rotulo="Telefone (opcional)" nome="nova-resp-tel" type="tel" placeholder="(11) 90000-0000" value={resp.responsavel_telefone} onChange={mudaResp("responsavel_telefone")} erro={erros.responsavel_telefone}/>
       </div>
       <div className="acoes">
         <button type="submit" className="botao-principal" disabled={ocupado || !cnpj.normalizado || cnpj.estado === "consultando"}>{ocupado ? "Salvando…" : "Salvar empresa cliente"}</button>

@@ -227,6 +227,35 @@ export async function lerIdentidade(token) {
     }
 }
 
+// ---------------------------------------------------------------- link de documento
+
+// Link de download (GET /documentos/:id/arquivo): curto, só de um documento e de uma conta. Emissor
+// próprio: não serve como sessão, e a sessão não serve como link.
+const EMISSOR_DOCUMENTO = "tickets-api:documento";
+
+export async function emitirLinkDocumento(contaId, documentoId, segundos) {
+    return await new SignJWT({ conta: contaId })
+        .setProtectedHeader({ alg: "HS256" })
+        .setSubject(documentoId)
+        .setIssuer(EMISSOR_DOCUMENTO)
+        .setIssuedAt()
+        .setExpirationTime(`${segundos}s`)
+        .sign(segredoSessao());
+}
+
+/** Conta do link; token vencido, de outro documento ou de outro tipo: 401. */
+export async function lerLinkDocumento(token, documentoId) {
+    try {
+        const { payload } = await jwtVerify(token ?? "", segredoSessao(), { algorithms: ["HS256"], issuer: EMISSOR_DOCUMENTO, subject: documentoId });
+        return String(payload.conta);
+    }
+    catch (e) {
+        if (e instanceof ErroApi)
+            throw e;
+        throw naoAutenticado("Este link expirou. Baixe o documento de novo.");
+    }
+}
+
 // ---------------------------------------------------------------- painel da plataforma
 
 // Sessão do gestor do produto (decisão 0018): emissor próprio, sem conta. autenticar() recusa

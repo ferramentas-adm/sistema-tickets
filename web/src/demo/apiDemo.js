@@ -1003,6 +1003,9 @@ function rotearCnpj(u, metodo, partes, c) {
         exigirPerm("clientes.editar");
         const n = cnpjDoCorpo(c);
         const nomeDigitado = typeof c.nome === "string" && c.nome.trim().length >= 2 ? c.nome.trim().slice(0, 300) : null;
+        const responsavel = responsavelDoCorpo(c);
+        if (!responsavel.responsavel_email)
+            throw invalido("responsavel_email", "Informe o e-mail do contato do cliente.");
         const dados = consultaFalsa(n);
         const nome = nomeDigitado ?? dados?.razao_social ?? dados?.nome_fantasia;
         if (!nome)
@@ -1010,7 +1013,7 @@ function rotearCnpj(u, metodo, partes, c) {
         exigirRegular(dados);
         if (repetido(n))
             throw erro(409, "cnpj_ja_cadastrado", "Já existe uma empresa cliente com este CNPJ nesta conta.", "cnpj");
-        const emp = { id: id(), id_externo: `local:${id()}`, nome, ativa: true, cnpj: n, cnpj_origem: "administrador", dados_receita_em: null, ...responsavelDoCorpo(c) };
+        const emp = { id: id(), id_externo: `local:${id()}`, nome, ativa: true, cnpj: n, cnpj_origem: "administrador", dados_receita_em: null, ...responsavel };
         if (dados)
             gravarReceita(emp, dados);
         estado.empresas.push(emp);

@@ -195,7 +195,7 @@ export async function transferirDono(c, corpo) {
 // ---------------------------------------------------------------- empresa cliente
 
 /**
- * POST /empresas-clientes/nova { cnpj, nome?, responsavel_* } — cadastra uma empresa cliente (sem plataforma de origem).
+ * POST /empresas-clientes/nova { cnpj, responsavel_email, nome?, responsavel_nome?, responsavel_telefone? } — cadastra uma empresa cliente (sem plataforma de origem).
  * O CNPJ é obrigatório: a Receita preenche a razão social, que vira o nome (editável). Com a Receita fora
  * do ar, o nome digitado é obrigatório e a rotina de preenchimento completa os dados depois.
  */
@@ -204,6 +204,8 @@ export async function criarEmpresaCliente(c, corpo) {
     const cnpj = cnpjDoCorpo(corpo);
     const nomeDigitado = texto(corpo, "nome", { min: 2, max: 300 });
     const responsavel = responsavelDoCorpo(corpo);
+    if (!responsavel.responsavel_email)
+        throw invalido("responsavel_email", "Informe o e-mail do contato do cliente.");
     const receita = await consultarOuNulo(cnpj);
     const nome = nomeDigitado ?? receita?.dados.razao_social ?? receita?.dados.nome_fantasia;
     if (!nome)

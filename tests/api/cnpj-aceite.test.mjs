@@ -68,7 +68,7 @@ test("convite só com e-mail: o link pede o CNPJ, e o aceite cria a empresa com 
 
 test("CNPJ que a conta já tem: não vincula, avisa o Operador uma vez e o convite continua valendo", pular, async () => {
   const n = cnpj(`${RAIZ}03` + "0001");
-  const e = await api("POST", "/empresas-clientes/nova", g.operador, { cnpj: n });
+  const e = await api("POST", "/empresas-clientes/nova", g.operador, { cnpj: n, responsavel_email: "contato@exemplo.com" });
   assert.equal(e.status, 201, JSON.stringify(e.corpo));
   const v = await convidar("repetido");
   for (let i = 0; i < 2; i++) {
@@ -109,7 +109,7 @@ test("conta que bloqueia CNPJ irregular recusa no aceite; sem o bloqueio, entra 
 
 test("convite pela empresa continua como antes: não pede CNPJ e ignora o que vier", pular, async () => {
   const n = cnpj(`${RAIZ}04` + "0001");
-  const e = (await api("POST", "/empresas-clientes/nova", g.operador, { cnpj: n, nome: "Pela Empresa" })).corpo;
+  const e = (await api("POST", "/empresas-clientes/nova", g.operador, { cnpj: n, nome: "Pela Empresa", responsavel_email: "contato@exemplo.com" })).corpo;
   const v = await convidar("com-empresa", { empresa_cliente_id: e.id, nome: "Dora" });
   const c = await consultar(v.token);
   assert.deepEqual([c.corpo.pede_cnpj, c.corpo.empresa], [false, "Pela Empresa"]);

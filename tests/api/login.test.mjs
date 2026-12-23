@@ -148,7 +148,7 @@ test("fluxo completo: gestor do produto cadastra a empresa, Dono, equipe e clien
   assert.equal((await api("POST", `/equipe/${donaU.id}/desvincular`, dona)).corpo.erro.codigo, "dono_protegido");
 
   // 7. Cliente final: empresa cliente, convite por e-mail, aceite e sessão de cliente.
-  const emp = await api("POST", "/empresas-clientes/nova", dona, { cnpj: cnpj(`5${R}50001`), nome: `Padaria ${sufixo}` });
+  const emp = await api("POST", "/empresas-clientes/nova", dona, { cnpj: cnpj(`5${R}50001`), nome: `Padaria ${sufixo}`, responsavel_email: "contato@exemplo.com" });
   assert.equal(emp.status, 201, JSON.stringify(emp.corpo));
   const clienteEmail = `cliente-${sufixo}@exemplo.com`;
   const cc = await api("POST", "/convites-clientes", dona, { empresa_cliente_id: emp.corpo.id, email: clienteEmail, nome: "Cliente Teste" });
@@ -177,7 +177,7 @@ test("fluxo completo: gestor do produto cadastra a empresa, Dono, equipe e clien
   assert.equal(ja.status, 409);
 
   // Cliente pode ter várias empresas: a segunda conta convida o mesmo e-mail, e ele aceita com a senha.
-  const emp2 = await api("POST", "/empresas-clientes/nova", outra.dono, { cnpj: cnpj(`5${R}50002`), nome: `Mercado ${sufixo}` });
+  const emp2 = await api("POST", "/empresas-clientes/nova", outra.dono, { cnpj: cnpj(`5${R}50002`), nome: `Mercado ${sufixo}`, responsavel_email: "contato@exemplo.com" });
   const cc3 = await api("POST", "/convites-clientes", outra.dono, { empresa_cliente_id: emp2.corpo.id, email: clienteEmail });
   const tokenCliente2 = tokenDoLink(cc3.corpo.link);
   assert.equal((await apiDeOutroIp("POST", "/auth/convite/consultar", { token: tokenCliente2 })).corpo.tem_login, true);

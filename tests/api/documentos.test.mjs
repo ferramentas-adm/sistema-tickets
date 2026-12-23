@@ -71,7 +71,7 @@ test("Meus documentos: modelo, envio, isolamento, lixeira, apagar de vez e event
   const { conta, dono } = await empresaNova(op.token, cnpj(`7${R}70001`));
 
   // 1. Empresa antiga (antes do modelo) e o modelo.
-  const antiga = await api("POST", "/empresas-clientes/nova", dono, { cnpj: cnpj(`7${R}70002`), nome: `Antiga ${sufixo}` });
+  const antiga = await api("POST", "/empresas-clientes/nova", dono, { cnpj: cnpj(`7${R}70002`), nome: `Antiga ${sufixo}`, responsavel_email: "contato@exemplo.com" });
   assert.equal(antiga.status, 201, JSON.stringify(antiga.corpo));
   const contratos = await api("POST", "/documentos/modelo/pastas", dono, { nome: "Contratos" });
   assert.equal(contratos.status, 201, JSON.stringify(contratos.corpo));
@@ -79,7 +79,7 @@ test("Meus documentos: modelo, envio, isolamento, lixeira, apagar de vez e event
   const assinados = await api("POST", "/documentos/modelo/pastas", dono, { nome: "Assinados", pai_id: contratos.corpo.id });
   assert.equal(assinados.status, 201, JSON.stringify(assinados.corpo));
   assert.equal((await api("POST", "/documentos/modelo/pastas", dono, { nome: "contratos" })).corpo.erro.codigo, "nome_em_uso");
-  const nova = await api("POST", "/empresas-clientes/nova", dono, { cnpj: cnpj(`7${R}70003`), nome: `Nova ${sufixo}` });
+  const nova = await api("POST", "/empresas-clientes/nova", dono, { cnpj: cnpj(`7${R}70003`), nome: `Nova ${sufixo}`, responsavel_email: "contato@exemplo.com" });
   assert.equal(nova.status, 201, JSON.stringify(nova.corpo));
   const modelo = await api("GET", "/documentos/modelo", dono);
   assert.equal(modelo.status, 200, JSON.stringify(modelo.corpo));
@@ -113,7 +113,17 @@ test("Meus documentos: modelo, envio, isolamento, lixeira, apagar de vez e event
   assert.equal(doc.enviado_por.id, cliA.id);
   const link = await api("GET", `/documentos/${doc.id}/link`, cliA.token);
   assert.equal(link.status, 200, JSON.stringify(link.corpo));
-  assert.equal(await (await fetch(link.corpo.url)).text(), "contrato assinado");
+  // O arquivo sai do banco igual ao enviado, só como download, e o link vale só para este documento.
+  const baixado = await fetch(link.corpo.url);
+  assert.equal(baixado.status, 200);
+  assert.match(baixado.headers.get("content-disposition"), /^attachment; filename\*=UTF-8''contrato\.txt$/);
+  assert.equal(baixado.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(await baixado.text(), "contrato assinado");
+  const token = new URL(link.corpo.url).searchParams.get("token");
+  assert.equal((await api("GET", `/documentos/${UUID_QUALQUER}/arquivo?token=${token}`)).status, 401, "token de outro documento");
+  assert.equal((await api("GET", `/documentos/${doc.id}/arquivo`)).status, 401, "sem token");
+  assert.equal((await api("GET", `/documentos/${doc.id}/arquivo?token=${cliA.token}`)).status, 401, "sessão não serve como link");
+  assert.equal((await api("GET", "/me", token)).status, 401, "link não serve como sessão");
   const depois = await api("GET", "/meus-documentos", cliA.token);
   const contratosDepois = acharPasta(depois.corpo.pastas, "Contratos");
   assert.equal(contratosDepois.arquivos, 1, "contagem recursiva");
@@ -221,6 +231,7 @@ test("Meus documentos: modelo, envio, isolamento, lixeira, apagar de vez e event
   const apagou = await api("DELETE", `/documentos/${doc.id}`, dono);
   assert.equal(apagou.status, 200, JSON.stringify(apagou.corpo));
   assert.equal((await api("GET", `/documentos/${doc.id}/link`, dono)).status, 404);
+  assert.equal((await api("GET", `/documentos/${doc.id}/arquivo?token=${token}`)).status, 404, "o arquivo sai do banco junto com o documento");
   assert.equal((await api("DELETE", `/pastas-documentos/${extra.corpo.id}`, colab.token)).status, 403);
   const apagouPasta = await api("DELETE", `/pastas-documentos/${extra.corpo.id}`, dono);
   assert.equal(apagouPasta.status, 200, JSON.stringify(apagouPasta.corpo));

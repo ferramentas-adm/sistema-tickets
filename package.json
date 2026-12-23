@@ -22,6 +22,7 @@
     "web:build": "npm --prefix web run build",
     "web:sso": "node scripts/sso-local.mjs",
     "local:connect": "node scripts/silva-connect-local.mjs",
+    "docs:comprimir": "node --env-file=servidor/.env scripts/comprimir-documentos.mjs",
     "homolog:link": "node scripts/homolog.mjs link",
     "homolog:migrations": "node scripts/homolog.mjs migrations"
   },

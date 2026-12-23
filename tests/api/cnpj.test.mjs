@@ -75,12 +75,14 @@ test("fluxo completo do CNPJ", { skip: !comPlataforma && "sem Supabase ou sem TE
   assert.equal((await api("POST", "/cnpj/consultar", dono, { cnpj: MATRIZ })).status, 200);
 
   // 3. Empresas clientes: matriz e filial separadas; a Receita preenche a razão social.
-  const m = await api("POST", "/empresas-clientes/nova", dono, { cnpj: MATRIZ });
+  const semEmail = await api("POST", "/empresas-clientes/nova", dono, { cnpj: MATRIZ });
+  assert.deepEqual([semEmail.status, semEmail.corpo.erro.campo], [400, "responsavel_email"]);
+  const m = await api("POST", "/empresas-clientes/nova", dono, { cnpj: MATRIZ, responsavel_email: "contato@exemplo.com" });
   assert.equal(m.status, 201, JSON.stringify(m.corpo));
   assert.match(m.corpo.nome, /EMPRESA EXEMPLO/);
-  const f = await api("POST", "/empresas-clientes/nova", dono, { cnpj: FILIAL, nome: "Filial Dois" });
+  const f = await api("POST", "/empresas-clientes/nova", dono, { cnpj: FILIAL, nome: "Filial Dois", responsavel_email: "contato@exemplo.com" });
   assert.equal(f.corpo.nome, "Filial Dois");
-  const dup = await api("POST", "/empresas-clientes/nova", dono, { cnpj: MATRIZ });
+  const dup = await api("POST", "/empresas-clientes/nova", dono, { cnpj: MATRIZ, responsavel_email: "contato@exemplo.com" });
   assert.equal(dup.status, 409);
   assert.equal(dup.corpo.erro.codigo, "cnpj_ja_cadastrado");
   const ficha = await api("GET", `/empresas-clientes/${m.corpo.id}`, dono);
@@ -93,14 +95,14 @@ test("fluxo completo do CNPJ", { skip: !comPlataforma && "sem Supabase ou sem TE
   assert.equal(atualizada.status, 200, JSON.stringify(atualizada.corpo));
 
   // 4. CNPJ irregular: cadastra e convida (só aviso).
-  const b = await api("POST", "/empresas-clientes/nova", dono, { cnpj: BAIXADA });
+  const b = await api("POST", "/empresas-clientes/nova", dono, { cnpj: BAIXADA, responsavel_email: "contato@exemplo.com" });
   assert.equal(b.corpo.situacao, "irregular");
   const conv = await api("POST", "/convites-clientes", dono, { empresa_cliente_id: b.corpo.id, email: `rui-${sufixo}@exemplo.com` });
   assert.equal(conv.status, 201, JSON.stringify(conv.corpo));
 
   // 5. Bloqueio ligado: não cria empresa irregular nem convida para ela.
   assert.equal((await api("PUT", "/configuracoes", dono, { bloquear_cnpj_irregular: true })).corpo.bloquear_cnpj_irregular, true);
-  const bloqueada = await api("POST", "/empresas-clientes/nova", dono, { cnpj: BAIXADA_2 });
+  const bloqueada = await api("POST", "/empresas-clientes/nova", dono, { cnpj: BAIXADA_2, responsavel_email: "contato@exemplo.com" });
   assert.equal(bloqueada.status, 409);
   assert.equal(bloqueada.corpo.erro.codigo, "cnpj_irregular");
   const semConvite = await api("POST", "/convites-clientes", dono, { empresa_cliente_id: b.corpo.id, email: `rui2-${sufixo}@exemplo.com` });

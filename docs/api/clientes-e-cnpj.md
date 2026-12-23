@@ -41,13 +41,13 @@ Cadastro com CNPJ, Etapa 1 (desenho em `docs/designs/cadastro-cnpj.md`, decisão
 ### POST /empresas-clientes/nova
 
 - Perfis: permissão `clientes.editar` (e token da conta). Substitui o antigo `POST /codigos-clientes/empresas`.
-- Corpo: `cnpj` (obrigatório) e, opcionais, `nome` (2 a 300 caracteres) e o contato do responsável (`responsavel_nome`, `responsavel_email`, `responsavel_telefone`).
-- Requisição: `curl -X POST $BASE/empresas-clientes/nova -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "cnpj": "11222333000181", "nome": "Padaria Exemplo" }'`
+- Corpo: `cnpj` e `responsavel_email` (obrigatórios; o e-mail do contato, desde 23/12/2026) e, opcionais, `nome` (2 a 300 caracteres), `responsavel_nome` e `responsavel_telefone`.
+- Requisição: `curl -X POST $BASE/empresas-clientes/nova -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "cnpj": "11222333000181", "nome": "Padaria Exemplo", "responsavel_email": "contato@exemplo.com" }'`
 - Resposta `201`: `{ "id": "…", "nome": "Padaria Exemplo", "ativa": true, "cnpj": "11222333000181", "situacao": "regular", "dados_receita": true }`. Cria uma empresa cliente sem plataforma de origem (`id_externo` no formato `local:<uuid>`), com `cnpj_origem = administrador`.
 - Como preenche: consulta a Receita (com cache) e grava os dados da lista fixa. Sem `nome`, o nome da empresa vira a razão social (ou o nome fantasia). Com `nome`, vale o que foi digitado e a razão social fica em `razao_social`. `dados_receita` é `false` quando a Receita estava fora do ar e a empresa foi criada só com o CNPJ e o nome digitado; a rotina de preenchimento completa depois.
 - Com a Receita fora do ar e sem `nome`: `502 servico_cnpj` no campo `nome` ("Informe o nome de usuário para cadastrar assim mesmo.").
 - Bloqueio: com `bloquear_cnpj_irregular` ligado em `PUT /configuracoes`, CNPJ irregular na Receita dá `409 cnpj_irregular` e a empresa não é criada. Com o bloqueio desligado (padrão), a empresa é criada e `situacao` vem `irregular`.
-- Erros: `400 validacao` (`cnpj` ausente, `nome`, `responsavel_*`), `400 cnpj_invalido`, `403 sem_permissao`, `409 cnpj_ja_cadastrado` (já existe empresa cliente com esse CNPJ nesta conta), `409 cnpj_irregular`, `502 servico_cnpj`.
+- Erros: `400 validacao` (`cnpj` ou `responsavel_email` ausente, `nome`, `responsavel_*`), `400 cnpj_invalido`, `403 sem_permissao`, `409 cnpj_ja_cadastrado` (já existe empresa cliente com esse CNPJ nesta conta), `409 cnpj_irregular`, `502 servico_cnpj`.
 
 ## Dados da empresa e CNPJ
 
