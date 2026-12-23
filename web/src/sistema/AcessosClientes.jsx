@@ -1,5 +1,5 @@
 // Acessos de clientes (Administração) e o convite do cliente, usado também na aba Clientes e na ficha dela.
-import { Check, Copy, Plus, Send } from "lucide-react";
+import { Check, Copy, Send } from "lucide-react";
 import { useState } from "react";
 import { podeGerirClientes } from "../../../compartilhado/acesso.js";
 import { classificarSituacao } from "../../../compartilhado/cnpj.js";
@@ -8,7 +8,7 @@ import { EtiquetaIrregular, formatarCnpj, NomeEmpresa } from "../componentes/cnp
 import { Aviso, Carregando, MensagemErro } from "../componentes/comuns";
 import { useCarregar, useSuporte } from "../contexto";
 import { dataHora, relativo } from "../util/formato";
-import { CampoFicha, NovaEmpresaCliente } from "./FichaEmpresa";
+import { CampoFicha } from "./FichaEmpresa";
 
 /** CNPJ formatado e a etiqueta "Irregular na Receita". */
 function CelulaCnpj({ cnpj, situacao }) {
@@ -100,7 +100,6 @@ export function AcessosClientes() {
     // A demonstração também tem os convites (API em memória, web/src/demo/apiDemo.js).
     const real = (!!me.demonstracao || !!me.modulos?.includes("acesso")) && podeGerirClientes(me.papel);
     const lista = useCarregar(() => (real ? acessosClientesApi.listar(api) : Promise.resolve({ empresas: [], convites: [] })), [real]);
-    const [nova, setNova] = useState(false);
     const [novo, setNovo] = useState(null);
     const [criado, setCriado] = useState(null);
     const [ok, setOk] = useState(null);
@@ -123,7 +122,6 @@ export function AcessosClientes() {
     function abrirConvite(empresaId) {
         setOk(null);
         setCriado(null);
-        setNova(false);
         setNovo({ empresaId });
     }
 
@@ -131,20 +129,16 @@ export function AcessosClientes() {
         return (<div><div className="secao-topo"><div><h2>Acessos de clientes</h2></div></div>
           <p className="aviso aviso-info">{!me.demonstracao && !me.modulos?.includes("acesso")
             ? "O convite de clientes funciona com o login próprio, que esta API ainda não oferece."
-            : "Só o Operador da conta convida clientes e cadastra empresas clientes."}</p></div>);
+            : "Só o Operador da conta convida clientes."}</p></div>);
     }
     return (<div className="acessos-clientes">
       <div className="secao-topo">
         <div><h2>Acessos de clientes</h2><p className="discreto">O cliente entra por convite: ele recebe um link por e-mail, válido por 7 dias, cria a senha e entra vendo só os chamados dele.</p></div>
-        {!novo && !nova && <span className="acoes" style={{ marginTop: 0 }}>
-          {pode("clientes.editar") && <button type="button" className="botao-secundario" onClick={() => { setOk(null); setNovo(null); setNova(true); }}><Plus size={16} strokeWidth={1.5} aria-hidden="true"/> Nova empresa cliente</button>}
-          <button type="button" className="botao-principal" onClick={() => abrirConvite()}><Send size={16} strokeWidth={1.5} aria-hidden="true"/> Convidar cliente</button>
-        </span>}
+        {!novo && <button type="button" className="botao-principal" onClick={() => abrirConvite()}><Send size={16} strokeWidth={1.5} aria-hidden="true"/> Convidar cliente</button>}
       </div>
       <MensagemErro erro={erro ?? lista.erro}/>
       <Aviso tipo="sucesso" texto={ok}/>
       <ConviteCriado convite={criado}/>
-      {nova && <NovaEmpresaCliente aoCancelar={() => setNova(false)} aoCriar={(r) => { setNova(false); setOk(`${r.nome} cadastrada. Agora convide os clientes dela.`); lista.recarregar(); }}/>}
       {novo && <FormConvite key={novo.empresaId ?? "novo"} empresas={ativas} empresaInicial={novo.empresaId} aoCancelar={() => setNovo(null)}
           aoCriar={(v) => { setNovo(null); setCriado(v); lista.recarregar(); }}/>}
       {lista.carregando && !lista.dados && <Carregando />}
@@ -165,7 +159,7 @@ export function AcessosClientes() {
                   <td>{x.ativa && <button type="button" className="botao-link" onClick={() => abrirConvite(x.id)}>Convidar cliente</button>}</td>
                 </tr>);
             })}
-              {empresas.length === 0 && <tr><td colSpan={5} className="discreto">Nenhuma empresa cliente. Cadastre a primeira em "Nova empresa cliente".</td></tr>}
+              {empresas.length === 0 && <tr><td colSpan={5} className="discreto">Nenhuma empresa cliente ainda. Use "Convidar cliente": a empresa é criada quando a pessoa aceita o convite e informa o CNPJ.</td></tr>}
             </tbody>
           </table>
         </div>
