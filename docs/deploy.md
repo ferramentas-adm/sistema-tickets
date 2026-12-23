@@ -28,7 +28,7 @@ Risque o item quando ele for resolvido.
 - [x] Variáveis preenchidas no Cloudflare (22/12/2026).
 - [x] Webhook `email.received` cadastrado no Resend (informado pelo usuário em 22/12/2026).
 - [x] Migration `20261228000100_convite_devolvido.sql` aplicada no clivdesk-producao, e `email.bounced` e `email.suppressed` marcados no webhook do Resend (informado pelo usuário em 23/12/2026).
-- [ ] Aplicar a mesma migration na homologação (ainda não foi): o código novo precisa dela.
+- [x] Mesma migration aplicada na homologação (conferido em 23/12/2026).
 - [ ] Testar o aviso de convite com uma devolução real do Resend (ainda não testado).
 - [ ] Conferir se a URL do webhook é a do servidor publicado (`https://<endereço>/api/v1/webhooks/email`). Endereço `trycloudflare.com` é do túnel de teste e muda a cada vez.
 - [ ] Testar de ponta a ponta com e-mail real: convite, abertura por e-mail, resposta por e-mail, nova senha e cliente top do Helum.

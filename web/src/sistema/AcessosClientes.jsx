@@ -1,13 +1,13 @@
 // Acessos de clientes (aba Acessos) e o convite do cliente, usado também na aba Clientes e na ficha dela.
 import { Check, Copy, Send } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { podeGerirClientes } from "../../../compartilhado/acesso.js";
 import { classificarSituacao } from "../../../compartilhado/cnpj.js";
 import { MOTIVOS_DEVOLUCAO } from "../../../compartilhado/emailDevolvido.js";
 import { acessosClientesApi } from "../api/cliente";
 import { EtiquetaIrregular, formatarCnpj, NomeEmpresa } from "../componentes/cnpj";
 import { Aviso, Carregando, MensagemErro } from "../componentes/comuns";
-import { useCarregar, useSuporte } from "../contexto";
+import { useAtualizacaoAutomatica, useCarregar, useSuporte } from "../contexto";
 import { dataHora, relativo } from "../util/formato";
 import { CampoFicha } from "./FichaEmpresa";
 
@@ -79,16 +79,6 @@ export function EmailVoltou({ motivo }) {
     return <span className="email-voltou"><span className="etiqueta sla-vencido">E-mail voltou</span><small>{MOTIVOS_DEVOLUCAO[motivo]}</small></span>;
 }
 
-/** O aviso de que o e-mail voltou chega segundos depois do envio: recarrega a lista uma vez para ele aparecer. */
-export function useConferirEnvio(convite, recarregar) {
-    useEffect(() => {
-        if (!convite?.email_enviado)
-            return;
-        const t = setTimeout(recarregar, 20_000);
-        return () => clearTimeout(t);
-    }, [convite]); // eslint-disable-line react-hooks/exhaustive-deps
-}
-
 /** Depois do convite: diz se o e-mail saiu e deixa copiar o link. */
 export function ConviteCriado({ convite }) {
     const [copiado, setCopiado] = useState(null);
@@ -122,7 +112,7 @@ export function AcessosClientes() {
     const [criado, setCriado] = useState(null);
     const [ok, setOk] = useState(null);
     const [erro, setErro] = useState(null);
-    useConferirEnvio(criado, lista.recarregar);
+    useAtualizacaoAutomatica(lista.atualizar);
     const empresas = lista.dados?.empresas ?? [];
     const ativas = empresas.filter((x) => x.ativa);
     const convites = lista.dados?.convites ?? [];

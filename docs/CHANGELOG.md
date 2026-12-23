@@ -2,10 +2,14 @@
 
 ## [Não publicado]
 
+- Acessos e Clientes se atualizam sozinhos (23/12/2026, a pedido do usuário). Só tela; API e banco iguais.
+  - As listas de Equipe, Acessos de clientes e Clientes buscam de novo a cada 10 segundos: convite aceito ou e-mail que voltou aparece sem recarregar a página. Com a aba do navegador escondida não há pedido, e ao voltar para ela a lista atualiza na hora.
+  - A busca é silenciosa: não mostra o carregamento, não mexe no que está sendo digitado e, se falhar, mantém a lista que já estava na tela (`atualizar` e `useAtualizacaoAutomatica`, em `web/src/contexto.jsx`).
+
 - Convite com e-mail errado (23/12/2026, a pedido do usuário). Prévia em `docs/designs/previas/convite-voltou.html`.
   - Antes do envio: convites de cliente, de equipe e do Operador recusam (`400 validacao`, no campo do e-mail) domínio que não existe ou não recebe e-mail, e sugerem a correção dos erros comuns (`gmial.com`, `hotmial.com`), que são domínios de terceiros e receberiam o link. A consulta usa o DNS sobre HTTPS do Cloudflare e manda só o domínio; fora do ar, não impede o convite (`servidor/dominioEmail.js`).
   - Depois do envio: o webhook `POST /webhooks/email` aceita `email.bounced` e `email.suppressed` do Resend e marca o convite. Acessos, Clientes e a ficha mostram "E-mail voltou", com o motivo. Devolução temporária não conta, a não ser caixa cheia. O convite do Operador, feito no painel da plataforma, ainda não mostra a devolução.
-  - Banco: migration `20261228000100_convite_devolvido.sql` (duas colunas em `convites_equipe` e a função `registrar_convite_devolvido`). Aplicada no clivdesk-producao (informado pelo usuário em 23/12/2026). Não aplicada na homologação, que precisa dela antes de rodar o código novo.
+  - Banco: migration `20261228000100_convite_devolvido.sql` (duas colunas em `convites_equipe` e a função `registrar_convite_devolvido`). Aplicada na homologação (conferido) e no clivdesk-producao (informado pelo usuário em 23/12/2026).
   - Resend: `email.bounced` e `email.suppressed` marcados no webhook que já existe (informado pelo usuário em 23/12/2026). Ainda não testado com devolução real.
   - Decisão: `docs/decisoes/0030-conferencia-do-email-do-convite.md` (serviço externo novo: DNS do Cloudflare).
 

@@ -2,7 +2,7 @@
 
 Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261228000100`).
 
-> A migration `20261228000100_convite_devolvido.sql` (23/12/2026) acrescenta `email_devolvido_em` e `email_devolvido_motivo` a `convites_equipe` e cria a função `registrar_convite_devolvido`. Aplicada no clivdesk-producao (informado pelo usuário em 23/12/2026). Não aplicada na homologação.
+> A migration `20261228000100_convite_devolvido.sql` (23/12/2026) acrescenta `email_devolvido_em` e `email_devolvido_motivo` a `convites_equipe` e cria a função `registrar_convite_devolvido`. Aplicada na homologação (conferido) e no clivdesk-producao (informado pelo usuário em 23/12/2026).
 
 > As migrations `20261227000100_prioridade_critica.sql` e `20261227000200_abertura_por_email_e_helum.sql` (decisão `docs/decisoes/0028-abertura-de-chamado-por-email-e-helum.md`, pedido do usuário em 20/12/2026) acrescentam a prioridade `critica` ao enum `prioridade_ticket` (sozinha na primeira, porque o Postgres não deixa usar valor novo de enum na transação que o cria), a tabela `enderecos_abertura`, colunas de prioridade em `categorias`, de cliente top em `empresas_clientes` e `configuracoes_conta`, de e-mail de origem em `tickets` e de mensagem, conversa e aviso em `email_envios`, seis funções e dois jobs do `pg_cron`. Detalhes em `docs/modelo-de-dados/chamados.md`, `contas-e-configuracao.md` e `funcoes-e-storage.md`. **Aplicadas na homologação em 21/12/2026** (`supabase db push`), por ordem do usuário. `enderecos_abertura` tem `conta_id`, RLS e `isolamento_conta`; nenhuma tabela sem `conta_id`.
 

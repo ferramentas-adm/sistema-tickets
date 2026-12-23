@@ -7,10 +7,10 @@ import { PERMS_ADMINISTRACAO, PERMS_SO_OPERADOR } from "../../../compartilhado/p
 import { PERMISSOES } from "../api/tiposSistema";
 import { Aviso, Cabecalho, Carregando, MensagemErro } from "../componentes/comuns";
 import { MenuPopover } from "../componentes/MenuPopover";
-import { useCarregar, useSuporte } from "../contexto";
+import { useAtualizacaoAutomatica, useCarregar, useSuporte } from "../contexto";
 import { Configuracoes } from "../telas/operador/Configuracoes";
 import { dataHora, relativo } from "../util/formato";
-import { EmailVoltou, useConferirEnvio } from "./AcessosClientes";
+import { EmailVoltou } from "./AcessosClientes";
 import { AssuntosContato } from "./AssuntosContato";
 import { EquipeChat } from "./Chat";
 import { Distribuicao } from "./Distribuicao";
@@ -87,7 +87,7 @@ function NovoUsuario({ cargos, aoMudar, aoCriarSso }) {
     const [copiado, setCopiado] = useState(false);
     const [enviando, setEnviando] = useState(false);
     const { rodar, feedback } = useAcao(() => { lista.recarregar(); aoMudar?.(); });
-    useConferirEnvio(criado, lista.recarregar);
+    useAtualizacaoAutomatica(lista.atualizar);
     const podeConvidar = !!lista.dados?.papeis_convidaveis.length;
     const pendentes = (lista.dados?.dados ?? []).filter((c) => c.situacao === "pendente");
     const cargosDo = (tipo) => cargos.filter((g) => g[tipo.atende]);
@@ -183,6 +183,7 @@ export function Equipe() {
         }, "Papel de Operador transferido.");
     }
     const lista = useCarregar(() => api.get("/admin/equipe"), []);
+    useAtualizacaoAutomatica(lista.atualizar);
     const filas = useCarregar(() => api.get("/filas"), []);
     // Cargos: o que cada pessoa responde. Só o Operador muda (decisão 0021).
     const cargos = useCarregar(() => api.get("/cargos").catch(() => ({ dados: [] })), []).dados?.dados ?? [];
