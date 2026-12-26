@@ -236,7 +236,7 @@ Desde 17/12/2026. Muda o prazo do chamado para uma data maior, guardando o prazo
 - Requisição: `curl -X POST $BASE/tickets/6f1c0a52-0000-4000-8000-000000000001/anexos -H "Authorization: Bearer $TOKEN" -F "arquivo=@captura.png"`
 - Resposta `201`: `{ "dados": [{ "id": "…", "nome_arquivo": "captura.png", "tamanho_bytes": 20480, "tipo_mime": "image/png", "criado_em": "…" }] }`
 - O anexo fica solto até ser ligado a uma mensagem com `anexo_ids` em `POST /tickets/{id}/mensagens`. Só quem enviou liga o anexo.
-- Erros: `400 validacao` (sem arquivo, mais de 10, tipo não aceito, conteúdo que não confere com o tipo), `404`, `409 transicao_invalida` (chamado fechado), `413 anexo_grande_demais`, `502 erro_storage`.
+- Erros: `400 validacao` (sem arquivo, mais de 10, tipo não aceito, conteúdo que não confere com o tipo), `404`, `409 transicao_invalida` (chamado fechado), `413 anexo_grande_demais` (arquivo acima do limite), `413 muito_grande` (envio inteiro acima do aceito), `429 limite_requisicoes` (muitos arquivos sendo enviados agora), `502 erro_storage`.
 
 > Divergência do planejado: o escopo previa o arquivo junto da mensagem. O envio é separado e depois ligado por `anexo_ids`.
 

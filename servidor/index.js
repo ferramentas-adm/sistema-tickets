@@ -51,6 +51,7 @@ rota("POST", "/auth/convite/aceitar", async ({ req }) => acesso.aceitarConvite(a
 rota("GET", "/auth/vinculos", ({ c }) => acesso.meusVinculos(c));
 rota("POST", "/auth/trocar-empresa", async ({ c, req }) => acesso.trocarEmpresa(c, await lerJson(req), req));
 rota("POST", "/auth/renovar", ({ c }) => acesso.renovar(c));
+rota("POST", "/auth/sair", ({ c }) => acesso.sair(c));
 // Interna: chamada pelo pg_cron com o segredo do cron (ver rotas/emails.ts).
 rota("POST", "/interno/emails", ({ req }) => processarEmails(req), true);
 // Resposta por e-mail (rotas/email-entrada.js): webhook do provedor, conferido pela assinatura.
@@ -64,6 +65,7 @@ rota("POST", "/interno/helum/sincronizar", ({ req }) => sincronizarHelum(req), t
 // Painel da plataforma (rotas/plataforma.js): sessão do gestor do produto, sem conta, conferida dentro de cada rota.
 rota("GET", "/plataforma/sessao", ({ req }) => plataforma.sessao(req), true);
 rota("POST", "/plataforma/renovar", ({ req }) => plataforma.renovar(req), true);
+rota("POST", "/plataforma/sair", ({ req }) => plataforma.sair(req), true);
 rota("GET", "/plataforma/contas", ({ req }) => plataforma.listarContas(req), true);
 rota("GET", "/plataforma/contas/:id", ({ req, p }) => plataforma.fichaConta(req, p.id), true);
 rota("POST", "/plataforma/contas", async ({ req }) => plataforma.criarConta(req, await lerJson(req)), true);
@@ -283,26 +285,48 @@ function parametrosValidos(params) {
 const LIMITE_JSON = 2 * 1024 * 1024;
 const corpoGrande = () => new ErroApi(413, "muito_grande", "O pedido passa do tamanho aceito.");
 
+// Os arquivos passam inteiros pela memória: este é o máximo que todos os envios em andamento ocupam juntos.
+const MEMORIA_ENVIOS = (Number(process.env.TICKETS_MEMORIA_ENVIOS_MB) || 250) * 1024 * 1024;
+const enviosDemais = () => new ErroApi(429, "limite_requisicoes", "Muitos arquivos sendo enviados agora. Tente de novo em instantes.", undefined, { "Retry-After": "10" });
+let emEnvio = 0;
+
 /** Envio de arquivos de quem está logado: os anexos que a conta aceita num envio. O resto: 2 MB. */
 async function limiteDoCorpo(req, c) {
     if (!c || !/^multipart\/form-data/i.test(req.headers["content-type"] ?? ""))
         return LIMITE_JSON;
-    return await comConta(c.contaId, (tx) => limiteDaConta(tx, c.contaId)) * MAX_POR_ENVIO + LIMITE_JSON;
+    return Math.min(MEMORIA_ENVIOS, await comConta(c.contaId, (tx) => limiteDaConta(tx, c.contaId)) * MAX_POR_ENVIO + LIMITE_JSON);
 }
 
-/** O corpo do pedido, que para de ser lido quando passa de medida.limite (pedido sem Content-Length também). */
+/** O corpo do pedido, que para de ser lido quando passa de medida.limite (pedido sem Content-Length também) ou da memória dos envios. */
 function corpoMedido(req, medida) {
     let lidos = 0;
-    return req.pipe(new Transform({
+    const medido = new Transform({
         transform(parte, _codificacao, pronto) {
+            if (medida.fim)
+                return pronto();
             lidos += parte.length;
-            if (lidos > medida.limite) {
-                medida.passou = true;
-                return pronto(corpoGrande());
+            if (lidos > medida.limite)
+                medida.recusa = corpoGrande();
+            else if (medida.limite > LIMITE_JSON) { // envio de arquivos
+                if (emEnvio + parte.length > MEMORIA_ENVIOS)
+                    medida.recusa = enviosDemais();
+                else {
+                    emEnvio += parte.length;
+                    medida.ocupado += parte.length;
+                }
             }
+            if (medida.recusa)
+                return pronto(medida.recusa);
             pronto(null, parte);
         },
-    }));
+    });
+    // O pipe não avisa quando a conexão cai: sem isto, o envio cancelado no meio ficaria na memória para sempre.
+    req.once("close", () => {
+        if (!req.complete)
+            medido.destroy(new Error("envio interrompido"));
+    });
+    medido.on("error", () => { }); // quem lê o corpo já recebe o erro
+    return req.pipe(medido);
 }
 
 /** Converte o pedido do Express num Request da web, sem ler o corpo antes da hora. */
@@ -352,7 +376,7 @@ export function criarRoteadorApi() {
         roteador[r.metodo.toLowerCase()](caminho, async (req, res, next) => {
             if (!parametrosValidos(req.params))
                 return next(); // tenta a próxima rota; se nenhuma servir, cai no 404
-            const medida = { limite: LIMITE_JSON, passou: false };
+            const medida = { limite: LIMITE_JSON, ocupado: 0, recusa: null, fim: false };
             try {
                 const webReq = requestDaWeb(req, medida);
                 const url = new URL(webReq.url);
@@ -369,12 +393,17 @@ export function criarRoteadorApi() {
                 return await enviar(res, respostaJson(resultado));
             }
             catch (erro) {
-                if (!medida.passou && !(erro instanceof ErroApi && erro.status === 413))
+                const recusa = medida.recusa ?? (erro instanceof ErroApi && erro.status === 413 ? erro : null);
+                if (!recusa)
                     return responderErro(res, erro);
-                // Joga fora o resto do corpo sem guardar: quem enviou recebe o 413 em vez de uma conexão cortada.
+                // Joga fora o resto do corpo sem guardar: quem enviou recebe a resposta em vez de uma conexão cortada.
                 req.unpipe();
                 req.resume();
-                return responderErro(res, corpoGrande());
+                return responderErro(res, recusa);
+            }
+            finally {
+                medida.fim = true;
+                emEnvio -= medida.ocupado;
             }
         });
     }

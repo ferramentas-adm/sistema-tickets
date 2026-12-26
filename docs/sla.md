@@ -133,7 +133,7 @@ Passos de cada execução:
    - O dia útil usa o calendário da política do chamado. A hora local é mantida.
 4. **Resolvido.** Chamados em "Resolvido" com `resolvido_em` mais `dias_reabertura` dias corridos (padrão 7) vencidos vão para "Fechado" com `motivo_fechamento = prazo_reabertura_expirado`. O job grava o evento `status` e avisa o cliente do chamado (`fechado_automaticamente`). Nada reabre (decisão 0027): o nome `dias_reabertura` ficou, mas é só o prazo para fechar sem confirmação.
 
-**Quem é avisado nos passos 3 e 4** (migration `20261229000100_prazo_avisa_o_cliente.sql`, ainda não aplicada na homologação nem na produção): o cliente que abriu o chamado; se foi a equipe que abriu, todos os clientes ativos da empresa; se foi a API, sem pessoa, ninguém. É a mesma regra dos outros avisos ao cliente (`notificarCliente`). Antes da migration, o aviso do chamado aberto pela equipe vai para a pessoa da equipe.
+**Quem é avisado nos passos 3 e 4** (migration `20261229000100_prazo_avisa_o_cliente.sql`, aplicada na homologação, conferido em 23/12/2026; na produção, falta confirmar): o cliente que abriu o chamado; se foi a equipe que abriu, todos os clientes ativos da empresa; se foi a API, sem pessoa, ninguém. É a mesma regra dos outros avisos ao cliente (`notificarCliente`). Antes da migration, o aviso do chamado aberto pela equipe vai para a pessoa da equipe.
 
 Os passos 3 e 4 só rodam para a conta com "Encerrar chamados parados automaticamente" ligado (`inativos.ativo`, padrão ligado; `PUT /admin/inativos`). Desligado, o job não lembra nem fecha. Desde a migration `20261225000100_politicas_de_chamados.sql`, aplicada na homologação em 18/12/2026.
 

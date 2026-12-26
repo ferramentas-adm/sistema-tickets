@@ -2,6 +2,17 @@
 
 ## [Não publicado]
 
+- Sessão que termina no servidor e limites novos (26/12/2026).
+  - `POST /auth/sair` e `POST /plataforma/sair`: o token e os renovados dele param de valer. Outros aparelhos continuam. O botão Sair da tela chama a rota.
+  - Trocar a senha (`/auth/redefinir-senha`) encerra todas as sessões da pessoa. O token da tela "escolha a empresa" emitido antes da troca também para de valer.
+  - A sessão se renova ou troca de empresa só até 12 horas depois do login. Depois, `401 nao_autenticado`.
+  - Banco: migration `20261230000100_encerrar_sessoes.sql` (colunas `sessoes_desde` e `sessoes_encerradas` em `usuarios` e `gestores_produto`, e três funções), **ainda não aplicada** na homologação nem na produção. Sem ela o login segue igual, mas o Sair e a troca de senha não encerram a sessão no servidor (log `migration_pendente`).
+  - Login: 20 senhas erradas em 15 minutos para o mesmo e-mail, de qualquer IP, dão `429 limite_tentativas`. Senha certa zera. Vale também no aceite de convite de quem já tem login. Efeito conhecido: alguém pode travar o login de um e-mail por 15 minutos errando a senha de propósito.
+  - Envio de arquivos: os envios em andamento, somados, ocupam no máximo 250 MB de memória (`TICKETS_MEMORIA_ENVIOS_MB`, opcional). Acima disso, `429 limite_requisicoes`.
+  - Conserto (do limite de tamanho abaixo): o envio cancelado no meio ficava preso na memória, e o arquivo acima do limite respondia `muito_grande` em vez de `anexo_grande_demais`.
+  - Testes: `e2e/seguranca.spec.js` passou a ter 36 testes (5 novos); pgTAP, 356.
+  - Decisão: `docs/decisoes/0031-sessao-encerrada-no-servidor.md`.
+
 - Teste de invasão e endurecimento (25/12/2026, a pedido do usuário). Só servidor; nenhuma tabela muda.
   - `e2e/seguranca.spec.js`: 31 testes que tentam invadir o sistema de teste (token falso, dados de outra empresa e de outra conta, nota interna, código em texto, comando de banco, arquivo perigoso, força bruta, webhook e resposta por e-mail falsos). Rodam com `npm run test:e2e`.
   - Conserto: pedido sem limite de tamanho. Um corpo gigante, até de quem não tem login, enchia a memória e podia derrubar o servidor. Agora o corpo JSON aceita até 2 MB e o envio de arquivos até o que a conta permite num envio; acima disso, `413 muito_grande` (`servidor/index.js`).
@@ -10,7 +21,7 @@
 
 - Testes de tela com Playwright e dois consertos (23/12/2026, a pedido do usuário).
   - `npm run test:e2e`: 108 testes na pasta `e2e/`, com banco temporário, que cobrem todos os e-mails dos chamados, as funcionalidades de cada papel e todas as telas no computador e no celular. `npm run test:db:local`: os testes pgTAP sem Docker. Detalhes em `docs/como-rodar.md`.
-  - Conserto: no chamado aberto pela equipe, o lembrete "aguardando a sua resposta" e o aviso de encerramento automático iam para a pessoa da equipe. Agora vão para os clientes da empresa. Migration `20261229000100_prazo_avisa_o_cliente.sql` (só funções, nenhuma tabela muda), **ainda não aplicada** na homologação nem na produção.
+  - Conserto: no chamado aberto pela equipe, o lembrete "aguardando a sua resposta" e o aviso de encerramento automático iam para a pessoa da equipe. Agora vão para os clientes da empresa. Migration `20261229000100_prazo_avisa_o_cliente.sql` (só funções, nenhuma tabela muda), aplicada na homologação (conferido em 23/12/2026). Na produção, falta confirmar.
   - Conserto: em Configurações, as tabelas de Categorias, Prazos (SLA) e Filas e membros, e a tela Equipe e pausas passavam da largura do celular. Agora a tabela rola dentro do cartão, e "Editar" e "Salvar" ficam sempre à vista.
 
 - Sair do ClivDesk leva à página inicial, com uma transição suave (23/12/2026, a pedido do usuário). Só tela. Detalhes em `docs/telas/publicas-e-plataforma.md`.

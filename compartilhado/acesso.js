@@ -229,6 +229,10 @@ export function criarLimitador({ limite, janelaMs, maxChaves = 50_000 }) {
                 return { ok: false, esperaSeg: Math.max(1, Math.ceil((c.fim - agora) / 1000)) };
             return { ok: true };
         },
+        /** Zera uma chave (ex.: a senha estava certa). */
+        esquecer(chave) {
+            contagens.delete(chave);
+        },
         limpar() {
             contagens.clear();
         },

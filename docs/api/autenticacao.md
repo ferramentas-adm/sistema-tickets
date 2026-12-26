@@ -7,7 +7,7 @@ Parte de `docs/api.md` (índice e convenções gerais).
 Toda rota exige o cabeçalho `Authorization: Bearer <token>`, menos `GET /saude`, `POST /auth/sso`, `POST /interno/emails` e `POST /interno/cnpj/revalidar` (as duas rotas internas têm segredo próprio), as rotas públicas do login próprio (`POST /auth/login`, `escolher`, `esqueci-senha`, `redefinir-senha` e `convite/*`) e as rotas do painel da plataforma e `POST /cnpj/consultar`, que conferem a própria sessão dentro da rota (seção "Painel da plataforma"). Não há cadastro público: nenhuma rota cria empresa ou pessoa sem convite ou sem a sessão do painel. Há três tipos de token. A API decide pelo formato: três partes separadas por ponto é sessão (de usuário ou da plataforma); qualquer outro valor é token da conta.
 
 1. **Token da conta (perfil "sistema").** Servidor a servidor. A conta guarda só o hash SHA-256 do token. Cria e atualiza empresas e usuários, e tem acesso de Operador (perfil `gestor`). Não tem usuário: não recebe notificações e, ao abrir chamado, o autor fica vazio e a origem é `api`.
-2. **Sessão de usuário.** Há dois caminhos para obtê-la. **SSO:** o usuário faz login na plataforma de origem, a plataforma gera um JWT SSO e a tela troca por um token de sessão em `POST /auth/sso`. **Login próprio** (desde 12/12/2026): o usuário entra com e-mail e senha no Supabase Auth, pelas rotas `/auth/login` e vizinhas (seção "Login autônomo e equipe"), e a API devolve a mesma sessão. A sessão dura 60 minutos (o login próprio pode renová-la em `POST /auth/renovar`), é assinada com `TICKETS_SESSAO_SEGREDO` e traz a conta e o usuário. A cada chamada a API confere se o usuário e a conta continuam ativos.
+2. **Sessão de usuário.** Há dois caminhos para obtê-la. **SSO:** o usuário faz login na plataforma de origem, a plataforma gera um JWT SSO e a tela troca por um token de sessão em `POST /auth/sso`. **Login próprio** (desde 12/12/2026): o usuário entra com e-mail e senha no Supabase Auth, pelas rotas `/auth/login` e vizinhas (seção "Login autônomo e equipe"), e a API devolve a mesma sessão. A sessão dura 60 minutos (o login próprio pode renová-la em `POST /auth/renovar`), é assinada com `TICKETS_SESSAO_SEGREDO` e traz a conta e o usuário. A cada chamada a API confere se o usuário e a conta continuam ativos e se a sessão não foi encerrada (Sair ou troca de senha). A renovação só funciona até 12 horas depois do login.
 3. **Sessão da plataforma** (desde 13/12/2026). Do gestor do produto, no painel da plataforma. JWT HS256 de 60 minutos com emissor `tickets-api:plataforma` e `plataforma: true`, **sem conta**. Só abre as rotas `/plataforma/*` e `POST /cnpj/consultar`. As demais rotas a recusam (`401`), e a sessão de usuário não abre as rotas da plataforma. A cada chamada a API confere se o gestor continua ativo.
 
 A conta (`conta_id`) vem sempre do token, nunca do corpo. Dado de outra conta não aparece: responde 404. A sessão da plataforma é a única que não tem conta.
@@ -68,8 +68,9 @@ Como funciona, em resumo:
 1. **Não há cadastro público.** A hierarquia é: gestor do produto (Grupo Silva, painel da plataforma) cadastra a empresa assinante e convida o **Operador** (papel `Dono` no banco e na API); o Operador convida a equipe e os clientes finais por e-mail. O cadastro aberto do Supabase Auth está desligado (`enable_signup = false` no local; na nuvem, desligue "Allow new users to sign up"). As identidades nascem só pelo aceite de convite (chave de serviço) e pelo script `scripts/criar-gestor.mjs`.
 2. A identidade (e-mail e senha) fica no Supabase Auth. Só o servidor fala com ele.
 3. `POST /auth/login` confere a identidade e devolve **a mesma sessão do SSO** (`token_sessao`, 60 minutos). Com duas ou mais empresas do tipo pedido, devolve antes um **token de identidade** (30 minutos), que só serve em `/auth/escolher`. O token de identidade não é aceito como sessão nas outras rotas. O gestor do produto recebe outra sessão, sem conta (seção "Painel da plataforma").
-4. As rotas `/auth/*` abaixo, menos `vinculos`, `trocar-empresa` e `renovar`, são **públicas**: não pedem `Authorization` e não contam no limite de requisições da conta.
+4. As rotas `/auth/*` abaixo, menos `vinculos`, `trocar-empresa`, `renovar` e `sair`, são **públicas**: não pedem `Authorization` e não contam no limite de requisições da conta.
 5. Os limites por IP (login 20 em 5 minutos, "esqueci a senha" 5 por hora, convite 20 em 15 minutos) respondem `429 limite_tentativas` com `Retry-After`. O contador fica na memória do servidor.
+6. Há também um limite por e-mail: 20 senhas erradas em 15 minutos para o mesmo e-mail, de qualquer IP, dão `429 limite_tentativas`. Senha certa zera. Vale no login e no aceite de convite de quem já tem login. Efeito conhecido: alguém pode travar o login de um e-mail por 15 minutos errando a senha de propósito.
 
 O objeto **sessão** que as rotas devolvem:
 
@@ -92,7 +93,7 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
 
 ### POST /auth/login
 
-- Perfis: público. Limite: 20 por 5 minutos por IP.
+- Perfis: público. Limite: 20 por 5 minutos por IP e 20 senhas erradas por 15 minutos por e-mail.
 - Corpo: `tipo` (`empresa` ou `cliente`), `email` e `senha`.
 - Requisição:
   ```
@@ -133,6 +134,7 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
 - Corpo: `token_recuperacao` (o `access_token` do link do e-mail) e `senha` (8 a 72 bytes, com letra, número e um caractere especial).
 - Requisição: `curl -X POST $BASE/auth/redefinir-senha -H "Content-Type: application/json" -d '{ "token_recuperacao": "<token-do-link>", "senha": "nova-senha-123!" }'`
 - Resposta `200`: `{ "mensagem": "Senha alterada. Entre com a nova senha." }`
+- Efeito: encerra todas as sessões abertas da pessoa, em todas as empresas e aparelhos. Precisa da migration `20261230000100`.
 - Erros: `400 validacao` (`token_recuperacao`, `senha`), `401 nao_autenticado` (link vencido ou já usado), `429 limite_tentativas`, `500 configuracao_ausente`, `502 servico_autenticacao`.
 
 ### POST /auth/convite/consultar
@@ -152,7 +154,7 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
 
 ### POST /auth/convite/aceitar
 
-- Perfis: público. Limite: 20 por 15 minutos por IP.
+- Perfis: público. Limite: 20 por 15 minutos por IP. Quem já tem login conta também no limite de senhas erradas por e-mail.
 - Corpo: `token`, `senha` e, para quem **ainda não tem login**, `criar_conta: true`, `nome` (obrigatório se o convite não trouxe o nome) e `aceite_termos: true`. Quem já tem login manda só `token` e `senha`. A senha nova (`criar_conta`) exige letra, número e um caractere especial.
 - Corpo extra, só no convite de cliente **sem empresa** (`pede_cnpj: true`). Nos outros convites estes campos são ignorados:
   - `cnpj` (obrigatório): numérico ou alfanumérico, com ou sem máscara.
@@ -194,15 +196,24 @@ O objeto **vínculo** (item de `vinculos` e de `GET /auth/vinculos`):
 - Corpo: `usuario_id` (de um item de `GET /auth/vinculos`).
 - Requisição: `curl -X POST $BASE/auth/trocar-empresa -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "usuario_id": "6f1c0a52-0000-4000-8000-000000000001" }'`
 - Resposta `200`: `{ "resultado": "sessao", "sessao": { … } }`. A tela guarda a nova sessão e recarrega.
-- Efeito: grava `Troca de empresa` em `log_acessos`.
-- Erros: `400 validacao` (`usuario_id`), `401`, `403 sem_permissao` (acesso sem login próprio), `403 usuario_inativo`, `404 nao_encontrado`.
+- Efeito: grava `Troca de empresa` em `log_acessos`. A nova sessão mantém o id e a hora do login da anterior.
+- Erros: `400 validacao` (`usuario_id`), `401` (também quando passaram 12 horas do login), `403 sem_permissao` (acesso sem login próprio), `403 usuario_inativo`, `404 nao_encontrado`.
 
 ### POST /auth/renovar
 
 - Perfis: qualquer usuário com sessão (não serve para o token da conta nem para a sessão da plataforma, que tem `POST /plataforma/renovar`).
 - Corpo: nenhum.
 - Requisição: `curl -X POST $BASE/auth/renovar -H "Authorization: Bearer $TOKEN"`
-- Resposta `200`: a sessão nova, **sem** `resultado` nem `conta`: `{ "token_sessao": "…", "expira_em": "…", "usuario": { … } }`. Vale mais 60 minutos. A tela chama quando faltam menos de 10 minutos.
-- Erros: `401` (sessão vencida ou usuário desativado), `403 sem_permissao` (token da conta).
+- Resposta `200`: a sessão nova, **sem** `resultado` nem `conta`: `{ "token_sessao": "…", "expira_em": "…", "usuario": { … } }`. Vale mais 60 minutos. A tela chama quando faltam menos de 10 minutos. Só funciona até 12 horas depois do login.
+- Erros: `401 nao_autenticado` (sessão vencida ou encerrada, usuário desativado ou 12 horas depois do login), `403 sem_permissao` (token da conta).
+
+### POST /auth/sair
+
+- Perfis: qualquer usuário com sessão (a sessão da plataforma usa `POST /plataforma/sair`).
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/auth/sair -H "Authorization: Bearer $TOKEN"`
+- Resposta `200`: `{ "ok": true }`
+- Efeito: este token e os renovados dele param de valer. Outros aparelhos continuam. Sem a migration `20261230000100`, a rota responde `ok`, mas o token segue valendo até vencer.
+- Erros: `401 nao_autenticado`, `403 sem_permissao` (token da conta).
 
 > Divergência do planejado: o memo não previa `renovar`, `vinculos` nem `trocar-empresa` como rotas separadas. Elas existem para o seletor de empresa e para a sessão não cair no meio do uso.

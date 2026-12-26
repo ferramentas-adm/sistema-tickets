@@ -98,6 +98,8 @@ Quem usa o painel da plataforma: os gestores do produto (Grupo Silva), que cadas
 | nome | text | Obrigatório |
 | ativo | boolean | Padrão `true`. Gestor desativado não entra no painel |
 | criado_em, atualizado_em | timestamptz | Gatilho `definir_atualizado_em` |
+| sessoes_desde | timestamptz | Sessões emitidas antes disto não valem mais (troca de senha). Opcional. Migration `20261230000100_encerrar_sessoes.sql`, ainda não aplicada |
+| sessoes_encerradas | uuid[] | Ids das últimas 50 sessões encerradas pelo Sair. Padrão `{}`. Mesma migration. A API lê só por `tickets.sessoes_do_gestor` |
 
 - RLS ligada, **sem política e sem nenhum grant** para `tickets_api` (`revoke all`): a API não lê nem grava direto. O acesso é só pelas funções `security definer` `gestor_produto`, `plataforma_contas` e `plataforma_criar_conta` (seção "Funções de apoio à API").
 - A API não tem rota para criar gestor. Quem cria é o script `scripts/criar-gestor.mjs`, que cria a identidade no Supabase Auth e grava a linha aqui.

@@ -33,8 +33,12 @@ Risque o item quando ele for resolvido.
 - [ ] Conferir se a URL do webhook é a do servidor publicado (`https://<endereço>/api/v1/webhooks/email`). Endereço `trycloudflare.com` é do túnel de teste e muda a cada vez.
 - [ ] Testar de ponta a ponta com e-mail real: convite, abertura por e-mail, resposta por e-mail, nova senha e cliente top do Helum.
 
+- [x] Migration `20261229000100_prazo_avisa_o_cliente.sql` aplicada na homologação (conferido em 23/12/2026).
+- [ ] Aplicar a migration `20261230000100_encerrar_sessoes.sql` (homologação e produção).
+
 ### Produção
 
+- [ ] Confirmar se a migration `20261229000100_prazo_avisa_o_cliente.sql` está aplicada.
 - [x] Criar o projeto Supabase de produção em São Paulo e aplicar todas as migrations: `clivdesk-producao`, com 31 migrations (22/12/2026).
 - [ ] Gerar segredos novos. Nenhum segredo da homologação é reaproveitado. Ainda falta: Resend e Helum são compartilhados com a homologação.
 - [ ] Repetir os itens da homologação acima no projeto novo.
@@ -98,6 +102,7 @@ A descrição de cada uma está em `servidor/.env.example`. Para publicar, confi
 | `TICKETS_URL_TELAS` | Endereço público, com `https://`. Com `localhost`, os links dos e-mails saem quebrados |
 | `TICKETS_PROXY_CONFIAVEL` | `1` quando há um proxy na frente (Render, Railway, Nginx). Sem ela, o limite por IP bloqueia todos juntos e o link de baixar documento sai com `http://` |
 | `TICKETS_SESSAO_SEGREDO` | Novo, com 32 caracteres ou mais. Trocá-lo depois derruba as sessões e invalida o endereço de resposta dos e-mails já enviados |
+| `TICKETS_MEMORIA_ENVIOS_MB` | Opcional. Padrão 250. O `cloudflare/worker.js` não a repassa hoje |
 | `TICKETS_CRON_SEGREDO` | Novo, com 32 caracteres ou mais, igual ao do Vault |
 | `SUPABASE_DB_URL` | A do "Session pooler", se a hospedagem não tiver IPv6 |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | As do projeto do ambiente |

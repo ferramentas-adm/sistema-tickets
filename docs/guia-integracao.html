@@ -165,7 +165,7 @@ Navegador do usuário ──POST /auth/sso (JWT SSO)──▶ devolve token de s
   -H "Authorization: Bearer $TOKEN_CONTA"</code></pre>
 
 <h3>3.2 SSO dos usuários (JWT)</h3>
-<p>O usuário faz login na <b>sua</b> plataforma. O seu <b>servidor</b> gera um JWT assinado com o segredo SSO, e o navegador troca esse JWT por uma sessão em <code>POST /auth/sso</code>. A sessão vale <b>60 minutos</b>; depois, gere outro JWT SSO e troque de novo (o componente pronto faz isso sozinho).</p>
+<p>O usuário faz login na <b>sua</b> plataforma. O seu <b>servidor</b> gera um JWT assinado com o segredo SSO, e o navegador troca esse JWT por uma sessão em <code>POST /auth/sso</code>. A sessão vale <b>60 minutos</b>; depois, gere outro JWT SSO e troque de novo (o componente pronto faz isso sozinho). <code>POST /auth/sair</code> (sem corpo, devolve <code>{ "ok": true }</code>) encerra a sessão no servidor: o token e os renovados dele param de valer. <code>POST /auth/renovar</code> e <code>POST /auth/trocar-empresa</code> só funcionam até 12 horas depois do login; depois, <code>401 nao_autenticado</code>.</p>
 <table>
   <tr><th style="width:22%">Claim</th><th style="width:14%">Obrigatória</th><th>Descrição</th></tr>
   <tr><td><code>iss</code></td><td>Sim</td><td>Slug da conta (ex.: <code>grupo-silva</code>)</td></tr>
@@ -553,7 +553,7 @@ curl "$BASE/tickets?cliente_id_externo=u-100&amp;situacao=abertos" -H "Authoriza
 # depois, ligue à mensagem:
 curl -X POST $BASE/tickets/&lt;id&gt;/mensagens -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{ "corpo": "Segue o print.", "anexo_ids": ["&lt;id-do-anexo&gt;"] }'</code></pre>
-<p><b>Erros:</b> <code>400 validacao</code> (tipo não aceito), <code>413 anexo_grande_demais</code>, <code>502 erro_storage</code>.</p></div>
+<p><b>Erros:</b> <code>400 validacao</code> (tipo não aceito), <code>413 anexo_grande_demais</code>, <code>413 muito_grande</code> (envio inteiro acima do aceito), <code>429 limite_requisicoes</code> (muitos arquivos sendo enviados agora), <code>502 erro_storage</code>.</p></div>
 
 <div class="rota"><h4><span class="m GET">GET</span>/anexos/{id}</h4>
 <p class="q"><b>Quem:</b> quem vê o chamado (o cliente não acessa anexos de nota interna).</p>
@@ -1005,7 +1005,7 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td>409</td><td><code>cnpj_irregular</code></td><td>Com o bloqueio de CNPJ irregular ligado (<code>bloquear_cnpj_irregular</code>): criar ou editar empresa cliente, convidar cliente de uma empresa cliente ou aceitar convite de cliente sem empresa, para CNPJ baixado, inapto, suspenso ou nulo na Receita</td><td>Desligar o bloqueio ou regularizar o CNPJ</td></tr>
   <tr><td>502</td><td><code>servico_cnpj</code></td><td>A consulta à Receita (BrasilAPI) falhou ou passou de 3 segundos. No aceite de convite de cliente sem empresa, vem com <code>campo: "empresa_nome"</code></td><td>Preencher à mão ou tentar de novo em alguns minutos</td></tr>
   <tr><td>400</td><td><code>convite_invalido</code></td><td>Login autônomo: link de convite inválido, já usado ou revogado</td><td>Pedir um novo convite</td></tr>
-  <tr><td>401</td><td><code>nao_autenticado</code></td><td>Token ausente, inválido ou expirado</td><td>Refazer o SSO e repetir</td></tr>
+  <tr><td>401</td><td><code>nao_autenticado</code></td><td>Token ausente, inválido ou expirado; sessão encerrada (Sair ou troca de senha) ou renovação 12 horas depois do login</td><td>Refazer o SSO e repetir</td></tr>
   <tr><td>401</td><td><code>credenciais_invalidas</code></td><td>Login autônomo: e-mail ou senha incorretos</td><td>Mostrar a mensagem; oferecer "Esqueci a senha"</td></tr>
   <tr><td>403</td><td><code>sem_permissao</code></td><td>Perfil ou papel sem permissão</td><td>Esconder a ação</td></tr>
   <tr><td>403</td><td><code>usuario_inativo</code></td><td>Usuário desativado</td><td>Avisar o usuário</td></tr>
@@ -1033,8 +1033,8 @@ Artigo:  { "id": "…", "codigo": "C-01", "titulo": "Como funciona a contrataç�
   <tr><td>409</td><td><code>distribuicao_desativada</code></td><td>Pediu "Distribuir agora" com a distribuição automática desligada e sem ninguém com cargo de chamados (Encarregado) em nenhuma carteira de clientes</td><td>Ligar a distribuição em Administração › Distribuição ou pôr alguém com cargo de chamados na carteira dos clientes</td></tr>
   <tr><td>410</td><td><code>convite_expirado</code></td><td>Link de convite com mais de 7 dias</td><td>Pedir um novo convite</td></tr>
   <tr><td>413</td><td><code>anexo_grande_demais</code> / <code>muito_grande</code></td><td>Arquivo, exportação ou corpo do pedido acima do limite (corpo JSON: 2 MB)</td><td>Reduzir o tamanho</td></tr>
-  <tr><td>429</td><td><code>limite_requisicoes</code></td><td>Passou o limite por minuto</td><td>Esperar <code>Retry-After</code></td></tr>
-  <tr><td>429</td><td><code>limite_tentativas</code></td><td>Login autônomo: muitas tentativas de login, convite ou senha vindas do mesmo IP, ou muitas consultas de CNPJ</td><td>Esperar <code>Retry-After</code></td></tr>
+  <tr><td>429</td><td><code>limite_requisicoes</code></td><td>Passou o limite por minuto, ou há muitos arquivos sendo enviados agora</td><td>Esperar <code>Retry-After</code></td></tr>
+  <tr><td>429</td><td><code>limite_tentativas</code></td><td>Login autônomo: muitas tentativas de login, convite ou senha vindas do mesmo IP; 20 senhas erradas em 15 minutos para o mesmo e-mail; ou muitas consultas de CNPJ</td><td>Esperar <code>Retry-After</code></td></tr>
   <tr><td>500</td><td><code>configuracao_ausente</code></td><td>Falta uma configuração do servidor (segredo de sessão ou armazenamento)</td><td>Avisar o suporte; não adianta repetir</td></tr>
   <tr><td>500</td><td><code>erro_interno</code></td><td>Erro não tratado</td><td>Repetir depois; avisar o suporte</td></tr>
   <tr><td>502</td><td><code>erro_storage</code></td><td>Falha no armazenamento de anexos</td><td>Repetir o envio</td></tr>

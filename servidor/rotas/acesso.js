@@ -13,7 +13,10 @@ import {
 } from "../../compartilhado/acesso.js";
 import { classificarSituacao, NOTIF_CLIENTE_ACEITOU, NOTIF_CLIENTE_ACEITOU_SEM_PM, NOTIF_CLIENTE_CNPJ_REPETIDO, NOTIF_CNPJ_IRREGULAR } from "../../compartilhado/cnpj.js";
 import { ErroApi, invalido, naoEncontrado, semPermissao } from "../../compartilhado/http.js";
-import { emitirIdentidade, emitirSessao, emitirSessaoPlataforma, lerIdentidade, sha256Hex } from "../auth.js";
+import {
+    emitirIdentidade, emitirSessao, emitirSessaoPlataforma, encerrarSessao, encerrarSessoesDaIdentidade, lerIdentidade, sessaoEncerrada,
+    sessaoRenovavel, sha256Hex,
+} from "../auth.js";
 import { cnpjDoCorpo, consultarOuNulo } from "../cnpj.js";
 import { comConta, semConta } from "../db.js";
 import { bloqueioLigado, gravarReceita, notificarDono, telefoneDoCorpo, zerarLimitesCnpj } from "./cnpj.js";
@@ -21,10 +24,12 @@ import { criarIdentidadeConfirmada, definirSenha, entrarComSenha, recuperarSenha
 import { mandarBoasVindas, prepararBoasVindas } from "../pmDaEmpresa.js";
 import { email as emailValido, texto, umDe, uuid } from "../util.js";
 
-// ---------------------------------------------------------------- limites por IP
+// ---------------------------------------------------------------- limites por IP e por e-mail
 // Na memória deste processo (ver criarLimitador): com várias instâncias, cada uma conta separado.
 const LIMITES = {
     login: criarLimitador({ limite: 20, janelaMs: 5 * 60_000 }),
+    // Senhas erradas para o mesmo e-mail, de qualquer endereço: barra o ataque que troca de IP. Acertar a senha zera.
+    email: criarLimitador({ limite: 20, janelaMs: 15 * 60_000 }),
     senha: criarLimitador({ limite: 5, janelaMs: 60 * 60_000 }),
     convite: criarLimitador({ limite: 20, janelaMs: 15 * 60_000 }),
 };
@@ -34,10 +39,18 @@ export function ipDe(req) {
     return req?.headers.get("x-ip-cliente") || "desconhecido";
 }
 
-function limitar(qual, req) {
-    const r = LIMITES[qual].consumir(`${qual}:${ipDe(req)}`);
+function limitar(qual, req, chave = ipDe(req)) {
+    const r = LIMITES[qual].consumir(`${qual}:${chave}`);
     if (!r.ok)
         throw new ErroApi(429, "limite_tentativas", "Muitas tentativas. Espere alguns minutos e tente de novo.", undefined, { "Retry-After": String(r.esperaSeg) });
+}
+
+/** Confere a senha contando a tentativa antes, para que muitos pedidos ao mesmo tempo não passem do limite. */
+async function conferirSenha(email, senha, req) {
+    limitar("email", req, email);
+    const id = await entrarComSenha(email, senha);
+    LIMITES.email.esquecer(`email:${email}`);
+    return id;
 }
 
 /** Só para os testes de integração: zera os contadores. */
@@ -80,7 +93,7 @@ function saidaVinculo(v) {
 }
 
 /** Emite a sessão de um vínculo da identidade e registra a entrada em log_acessos. */
-async function sessaoDoVinculo(authId, vinculo, req, acao) {
+async function sessaoDoVinculo(authId, vinculo, req, acao, anterior) {
     const [u] = await comConta(vinculo.conta_id, (tx) => tx `
     update tickets.usuarios set ultimo_acesso_em = now()
     where id = ${vinculo.usuario_id} and auth_id = ${authId} and ativo
@@ -90,7 +103,7 @@ async function sessaoDoVinculo(authId, vinculo, req, acao) {
         throw new ErroApi(403, "usuario_inativo", "Seu acesso a esta empresa foi desativado.");
     }
     await registrar(req, vinculo.conta_id, u.id, u.nome, u.perfil, acao, true);
-    const sessao = await emitirSessao(vinculo.conta_id, u);
+    const sessao = await emitirSessao(vinculo.conta_id, u, anterior);
     return { ...sessao, conta: { id: vinculo.conta_id, nome: vinculo.conta_nome } };
 }
 
@@ -137,7 +150,7 @@ export async function login(corpo, req) {
     const tipo = umDe(corpo, "tipo", ["empresa", "cliente"], true);
     const email = emailValido(corpo.email);
     const senha = senhaInformada(corpo);
-    const id = identidadeDoLogin(await entrarComSenha(email, senha));
+    const id = identidadeDoLogin(await conferirSenha(email, senha, req));
     return await concluirLogin(id, tipo, req);
 }
 
@@ -148,6 +161,10 @@ export async function escolher(corpo, req) {
     const v = (await listarVinculos(id.authId)).find((x) => x.usuario_id === usuarioId);
     if (!v)
         throw naoEncontrado("Empresa não encontrada para este login.");
+    // A senha mudou depois que a pessoa abriu a tela de escolha: entra de novo.
+    const [u] = await comConta(v.conta_id, (tx) => tx `select to_jsonb(u) ->> 'sessoes_desde' as sessoes_desde from tickets.usuarios u where u.id = ${usuarioId}`);
+    if (sessaoEncerrada({ id: null, emitida: id.emitida }, u?.sessoes_desde))
+        throw new ErroApi(401, "nao_autenticado", "Entre de novo para continuar.");
     return { resultado: "sessao", sessao: await sessaoDoVinculo(id.authId, v, req, "Login") };
 }
 
@@ -159,14 +176,15 @@ export async function esqueciSenha(corpo, req) {
     return { mensagem: "Se este e-mail tiver cadastro, enviamos um link para criar uma nova senha." };
 }
 
-/** POST /auth/redefinir-senha { token_recuperacao, senha } — token que veio no link do e-mail. */
+/** POST /auth/redefinir-senha { token_recuperacao, senha } — token que veio no link do e-mail. Encerra as sessões abertas da pessoa. */
 export async function redefinirSenha(corpo, req) {
     limitar("senha", req);
     const token = texto(corpo, "token_recuperacao", { obrigatorio: true, max: 8000 });
     const s = validarSenha(corpo.senha);
     if (!s.ok)
         throw invalido("senha", s.motivo);
-    await definirSenha(token, corpo.senha);
+    const { authId } = await definirSenha(token, corpo.senha);
+    await encerrarSessoesDaIdentidade(authId);
     return { mensagem: "Senha alterada. Entre com a nova senha." };
 }
 
@@ -308,7 +326,7 @@ export async function aceitarConvite(corpo, req) {
         id = { ...(await criarIdentidadeConfirmada(v.email, senha, { nome, cadastro: "convite", termos_aceitos_em: termos })), termos };
     }
     else {
-        id = identidadeDoLogin(await entrarComSenha(v.email, senha));
+        id = identidadeDoLogin(await conferirSenha(v.email, senha, req));
     }
     if (id.email !== v.email)
         throw new ErroApi(403, "email_diferente", "Este convite foi enviado para outro e-mail.");
@@ -400,14 +418,22 @@ export async function trocarEmpresa(c, corpo, req) {
     const v = (await listarVinculos(authId)).find((x) => x.usuario_id === usuarioId);
     if (!v)
         throw naoEncontrado("Empresa não encontrada para este login.");
-    return { resultado: "sessao", sessao: await sessaoDoVinculo(authId, v, req, "Troca de empresa") };
+    return { resultado: "sessao", sessao: await sessaoDoVinculo(authId, v, req, "Troca de empresa", sessaoRenovavel(c.sessao)) };
 }
 
-/** POST /auth/renovar — nova sessão de 60 min para quem ainda tem uma válida (o usuário segue ativo). */
+/** POST /auth/renovar — nova sessão de 60 min para quem ainda tem uma válida (o usuário segue ativo), até 12 horas depois do login. */
 export async function renovar(c) {
     if (!c.usuario)
         throw semPermissao("Só para sessões de usuário.");
     return await emitirSessao(c.contaId, {
         id: c.usuario.id, nome: c.usuario.nome, email: c.usuario.email, perfil: c.usuario.perfil, empresa_cliente_id: c.usuario.empresaClienteId,
-    });
+    }, sessaoRenovavel(c.sessao));
+}
+
+/** POST /auth/sair — encerra esta sessão no servidor: o token para de valer mesmo se alguém o copiou. */
+export async function sair(c) {
+    if (!c.usuario)
+        throw semPermissao("Só para sessões de usuário.");
+    await encerrarSessao(c.usuario.id, c.sessao);
+    return { ok: true };
 }

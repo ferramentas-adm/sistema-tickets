@@ -14,7 +14,7 @@ import express from "express";
 import postgres from "postgres";
 import { abrirNuvem } from "./nuvem.mjs";
 import { abrirPorta } from "./umPorVez.mjs";
-import { DOMINIO_ENTRADA, PORTA_API, PORTA_BANCO, PORTA_CAIXA, SEGREDO_CRON, SEGREDO_WEBHOOK, URL_BANCO, URL_CAIXA, URL_SITE } from "./ambiente.mjs";
+import { DOMINIO_ENTRADA, PORTA_API, PORTA_BANCO, PORTA_CAIXA, SEGREDO_CRON, SEGREDO_SESSAO, SEGREDO_WEBHOOK, URL_BANCO, URL_CAIXA, URL_SITE } from "./ambiente.mjs";
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
 const telas = join(raiz, "web", "dist");
@@ -77,9 +77,9 @@ abrirNuvem({
 // ---------------------------------------------------------------- servidor
 
 Object.assign(process.env, {
-  TICKETS_DB_URL: URL_BANCO, TICKETS_CRON_SEGREDO: SEGREDO_CRON, TICKETS_SESSAO_SEGREDO: "sessao_local_teste_0123456789abcdef0123456789",
+  TICKETS_DB_URL: URL_BANCO, TICKETS_CRON_SEGREDO: SEGREDO_CRON, TICKETS_SESSAO_SEGREDO: SEGREDO_SESSAO,
   TICKETS_URL_TELAS: URL_SITE, SUPABASE_URL: URL_CAIXA, SUPABASE_SERVICE_ROLE_KEY: "sb_secret_teste", SUPABASE_ANON_KEY: "sb_publishable_teste",
-  CNPJ_PROVEDOR: "falso", TICKETS_PROXY_CONFIAVEL: "1",
+  CNPJ_PROVEDOR: "falso", TICKETS_PROXY_CONFIAVEL: "1", TICKETS_MEMORIA_ENVIOS_MB: "30",
   HELUM_API_URL: "http://127.0.0.1:47999", HELUM_API_CHAVE: "chave_helum_teste", // o Helum falso de tests/api/abertura-email.test.mjs
   EMAIL_PROVEDOR: "mailpit", EMAIL_MAILPIT_URL: URL_CAIXA, EMAIL_REMETENTE: "suporte@clivdesk.example",
   EMAIL_ENTRADA_PROVEDOR: "falso", EMAIL_ENTRADA_DOMINIO: DOMINIO_ENTRADA, EMAIL_WEBHOOK_SEGREDO: SEGREDO_WEBHOOK,

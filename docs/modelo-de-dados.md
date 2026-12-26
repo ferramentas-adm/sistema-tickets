@@ -1,6 +1,8 @@
 # Modelo de dados
 
-Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261228000100`).
+Banco: PostgreSQL (Supabase), schema `tickets`. Migrations em `supabase/migrations/` (de `20261130000100` a `20261230000100`).
+
+> A migration `20261230000100_encerrar_sessoes.sql` (26/12/2026) acrescenta `sessoes_desde` e `sessoes_encerradas` a `usuarios` e `gestores_produto` e cria as funções `encerrar_sessao`, `encerrar_sessoes_da_identidade` e `sessoes_do_gestor`. Nenhuma tabela nova. **Ainda não aplicada** na homologação nem na produção. Teste pgTAP: `supabase/tests/database/20_encerrar_sessoes.test.sql`.
 
 > A migration `20261228000100_convite_devolvido.sql` (23/12/2026) acrescenta `email_devolvido_em` e `email_devolvido_motivo` a `convites_equipe` e cria a função `registrar_convite_devolvido`. Aplicada na homologação (conferido) e no clivdesk-producao (informado pelo usuário em 23/12/2026).
 

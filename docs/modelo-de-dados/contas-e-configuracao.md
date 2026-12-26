@@ -136,6 +136,8 @@ Usuários por referência. O login vem da plataforma de origem (SSO) ou do login
 | telefone | text | Telefone ou WhatsApp que o cliente informou ao aceitar o convite (check: até 40 caracteres). Opcional. Gravado só quando a empresa nasce no aceite. A anonimização limpa |
 | cargo_na_empresa | text | Cargo da pessoa na empresa cliente, em texto livre (check: até 120 caracteres). **Não é** o cargo da equipe (`cargos`). Opcional, gravado como `telefone`. A anonimização limpa |
 | cnpj_informado | text | CNPJ que o cliente final informou ao entrar com o código (normalizado). **Não é mais gravado** desde o fim do código de cliente (decisão 0018); fica só nos dados antigos. Opcional |
+| sessoes_desde | timestamptz | Sessões emitidas antes disto não valem mais (troca de senha). Opcional. Migration `20261230000100`, ainda não aplicada |
+| sessoes_encerradas | uuid[] | Ids das últimas 50 sessões encerradas pelo Sair. Padrão `{}`. Mesma migration |
 
 Únicos: `(conta_id, id_externo)`, `(conta_id, id)`.
 Índices: `usuarios_empresa_idx (conta_id, empresa_cliente_id)`, `usuarios_auth_idx (auth_id)` (onde `auth_id` não é nulo) e o único parcial `usuarios_um_vinculo_equipe (auth_id)` onde `auth_id` não é nulo, `ativo` e `perfil <> 'cliente'`: **no máximo um vínculo de equipe ativo por pessoa no sistema todo**. O cliente pode ter vários vínculos. Para a pessoa entrar na equipe de outra empresa, o vínculo atual precisa ficar `ativo = false` (`POST /equipe/{id}/desvincular`). Quem viola a regra recebe `23505`, traduzido em `409 equipe_em_outra_empresa`.

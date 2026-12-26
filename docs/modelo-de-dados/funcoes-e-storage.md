@@ -114,12 +114,22 @@ Jobs do `pg_cron` da mesma migration: `tickets-sincronizar-helum` (a cada 15 min
 
 > Atenção: `definir_email_token` grava o token que a API calcula, e a função não valida o formato nem que o token é o do chamado. Quem chama é só o servidor.
 
-Funções dos avisos de prazo (migration `20261229000100_prazo_avisa_o_cliente.sql`, **ainda não aplicada** na homologação nem na produção). Nenhuma tabela muda.
+Funções dos avisos de prazo (migration `20261229000100_prazo_avisa_o_cliente.sql`, aplicada na homologação, conferido em 23/12/2026; na produção, falta confirmar). Nenhuma tabela muda.
 
 | Função | Quem executa | O que faz |
 | --- | --- | --- |
 | `tickets.notificar_cliente(p_ticket uuid, p_tipo text)` | Só a rotina de prazos (`revoke` de `tickets_api` e de `public`) | Grava a notificação para o cliente que abriu o chamado. Se foi a equipe que abriu, grava para todos os clientes ativos da empresa. Chamado sem pessoa não avisa ninguém |
 | `tickets.processar_sla(p_agora)` | Mesma de antes | Recriada: o lembrete (`lembrete_resposta`) e o encerramento automático (`fechado_automaticamente`) usam `notificar_cliente`, e não avisam mais quem abriu. Detalhes em `docs/sla.md` |
+
+Funções da sessão (migration `20261230000100_encerrar_sessoes.sql`, **ainda não aplicada** na homologação nem na produção). Todas `security definer`, com `revoke` de `public` e `grant` para `tickets_api`.
+
+| Função | Quem executa | O que faz |
+| --- | --- | --- |
+| `tickets.encerrar_sessao(p_pessoa uuid, p_sessao uuid)` | `tickets_api` | Sair: guarda o id da sessão em `sessoes_encerradas` de todos os vínculos da pessoa (mesmo `auth_id`) ou do gestor do produto. Mantém os 50 ids mais novos |
+| `tickets.encerrar_sessoes_da_identidade(p_auth uuid)` | `tickets_api` | Troca de senha: põe `sessoes_desde = now()` em `usuarios` e `gestores_produto` com esse `auth_id` |
+| `tickets.sessoes_do_gestor(p_id uuid)` | `tickets_api` | Devolve `sessoes_desde` e `sessoes_encerradas` do gestor do produto |
+
+> Atenção: as três funções não filtram por `conta_id`. É de propósito: a sessão é da pessoa e vale em todas as empresas dela.
 
 ## Storage
 

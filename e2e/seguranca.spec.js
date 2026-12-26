@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 import http from "node:http";
 import { readFileSync } from "node:fs";
-import { SEGREDO_CRON, SEGREDO_WEBHOOK, URL_SITE } from "./ambiente.mjs";
+import { SEGREDO_CRON, SEGREDO_SESSAO, SEGREDO_WEBHOOK, URL_SITE } from "./ambiente.mjs";
 import { api, CONTA_ID, darCargos, emailsDe, entrarNaTela, expect, ok, pessoa, soEstaEquipe, sql, test, TOKEN_CONTA } from "./apoio.mjs";
 import { SEGREDO_SSO, SEGREDO_SSO_OUTRA_CONTA, SLUG_CONTA, SLUG_OUTRA_CONTA, TOKEN_OUTRA_CONTA } from "../tests/api/_comum.mjs";
 
@@ -551,6 +551,113 @@ test.describe("Colaborador e outra conta", () => {
 });
 
 // ================================================================ ataques ao jeito de o sistema funcionar
+
+test.describe("Sessão roubada, senha e memória", () => {
+  const SENHA = "Senha-teste-123!", NOVA = "Outra-senha-456!";
+  const deOutroIp = () => ({ "Content-Type": "application/json", "X-Forwarded-For": `198.51.${crypto.randomInt(250)}.${crypto.randomInt(250)}` });
+  const publico = (caminho, corpo) => fetch(`${API}${caminho}`, { method: "POST", headers: deOutroIp(), body: JSON.stringify(corpo) });
+  const entrar = async (email, senha = SENHA) => (await (await publico("/auth/login", { tipo: "cliente", email, senha })).json()).sessao;
+  const status = async (token) => (await api("GET", "/me", token)).status;
+  /** Cliente com login próprio (convite aceito), que já está com uma sessão aberta. */
+  async function clienteComLogin(nome) {
+    const email = `sg-${nome}-${rodada}@exemplo.com`;
+    const c = await ok(api("POST", "/convites-clientes", g.op.token, { nome: "Cliente com login", email, empresa_cliente_id: g.empresaA }), 201);
+    const r = await publico("/auth/convite/aceitar", { token: new URL(c.link).searchParams.get("convite"), senha: SENHA, criar_conta: true, nome: "Cliente com login", aceite_termos: true });
+    expect(r.status).toBe(200);
+    return { email, token: (await r.json()).sessao.token_sessao };
+  }
+
+  test("token copiado para de valer quando a pessoa sai; o outro aparelho dela continua", async ({ page }) => {
+    const c = await clienteComLogin("sai");
+    const celular = await entrar(c.email);
+    const renovado = await ok(api("POST", "/auth/renovar", c.token));
+    expect((await api("POST", "/auth/sair", c.token)).status).toBe(200);
+    expect(await status(c.token)).toBe(401);
+    expect(await status(renovado.token_sessao), "o token renovado antes do Sair também cai").toBe(401);
+    expect((await api("POST", "/auth/renovar", renovado.token_sessao)).status).toBe(401);
+    expect(await status(celular.token_sessao)).toBe(200);
+    // pelo botão da tela
+    await page.setExtraHTTPHeaders({ "X-Forwarded-For": "198.51.100.7" });
+    await page.goto("/entrar");
+    await page.getByLabel("E-mail").fill(c.email);
+    await page.getByLabel("Senha", { exact: true }).fill(SENHA);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await expect(page.getByRole("complementary", { name: "Menu principal" })).toBeVisible();
+    const copiado = await page.evaluate(() => Object.values(sessionStorage).map((v) => { try { return JSON.parse(v).token_sessao; } catch { return null; } }).find(Boolean));
+    expect(await status(copiado)).toBe(200);
+    await page.getByRole("button", { name: "Sair", exact: true }).first().click();
+    await expect(page.locator("main#top")).toBeVisible();
+    await expect.poll(() => status(copiado)).toBe(401);
+  });
+
+  test("trocar a senha derruba quem já estava dentro, em todos os aparelhos", async () => {
+    const c = await clienteComLogin("troca");
+    const invasor = await entrar(c.email);
+    // o token da tela "escolha a empresa", que o invasor guardou para usar depois
+    const [u] = await sql`select id, auth_id from tickets.usuarios where email = ${c.email}`;
+    const escolha = (iat) => jwt({ email: c.email, nome: "", sub: u.auth_id, iss: "tickets-api:identidade", iat, exp: daqui(900) }, SEGREDO_SESSAO);
+    const guardado = escolha(daqui(0));
+    expect((await publico("/auth/escolher", { token_identidade: guardado, usuario_id: u.id })).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 1100)); // o token guarda a hora em segundos
+    const [e] = await emailsDe(async () => { expect((await publico("/auth/esqueci-senha", { email: c.email })).status).toBe(200); });
+    const token = new URLSearchParams(e.texto.match(/#(\S+)/)[1]).get("access_token");
+    expect((await publico("/auth/redefinir-senha", { token_recuperacao: token, senha: NOVA })).status).toBe(200);
+    for (const t of [c.token, invasor.token_sessao]) {
+      expect(await status(t)).toBe(401);
+      expect((await api("POST", "/auth/renovar", t)).status).toBe(401);
+    }
+    expect((await publico("/auth/escolher", { token_identidade: guardado, usuario_id: u.id })).status).toBe(401);
+    expect((await publico("/auth/escolher", { token_identidade: escolha(daqui(1)), usuario_id: u.id })).status).toBe(200);
+    expect(await status((await entrar(c.email, NOVA)).token_sessao)).toBe(200);
+  });
+
+  test("sessão não se renova para sempre: depois de 12 horas pede a senha", async () => {
+    const { conta, perfil } = JSON.parse(Buffer.from(g.a1.token.split(".")[1], "base64url"));
+    const comInicio = (h) => jwt({ conta, perfil, sid: crypto.randomUUID(), inicio: daqui(-h * 3600), sub: g.a1.id, iss: "tickets-api", iat: daqui(-60), exp: daqui(600) }, SEGREDO_SESSAO);
+    const recente = await ok(api("POST", "/auth/renovar", comInicio(11)));
+    expect(JSON.parse(Buffer.from(recente.token_sessao.split(".")[1], "base64url")).inicio, "renovar não recomeça a contagem").toBeLessThan(daqui(-10 * 3600));
+    expect((await api("POST", "/auth/renovar", comInicio(13))).status).toBe(401);
+  });
+
+  test("força bruta trocando de endereço: o e-mail é protegido depois de 20 senhas erradas", async () => {
+    const c = await clienteComLogin("alvo");
+    const respostas = await Promise.all(Array.from({ length: 30 }, (_, i) => publico("/auth/login", { tipo: "cliente", email: c.email, senha: `errada-${i}` })));
+    expect(respostas.filter((r) => r.status === 401)).toHaveLength(20);
+    expect(respostas.filter((r) => r.status === 429)).toHaveLength(10);
+    // quem já estava dentro não é afetado, e os outros e-mails entram normalmente
+    expect(await status(c.token)).toBe(200);
+    const outro = await clienteComLogin("vizinho");
+    expect(await status((await entrar(outro.email)).token_sessao)).toBe(200);
+  });
+
+  test("muitos envios de arquivo ao mesmo tempo não enchem a memória do servidor", async () => {
+    // O sistema de teste aceita 30 MB somados (TICKETS_MEMORIA_ENVIOS_MB). O primeiro envio fica parado no meio, com 18 MB.
+    const MB = 1024 * 1024, png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    const inicio = Buffer.concat([Buffer.from('--corte\r\nContent-Disposition: form-data; name="arquivo"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n'), png]);
+    const u = new URL(`${API}/tickets/${g.tA1.id}/anexos`);
+    let parado;
+    const fimDoParado = new Promise((feito, falhou) => {
+      parado = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: "POST", headers: { Authorization: `Bearer ${g.a1.token}`, "Content-Type": "multipart/form-data; boundary=corte" } }, (r) => { r.resume().on("end", () => feito(r.statusCode)); });
+      parado.on("error", falhou);
+    });
+    await new Promise((r) => parado.write(Buffer.concat([inicio, Buffer.alloc(18 * MB)]), r));
+    const enviar = () => api("POST", `/tickets/${g.tA1.id}/anexos`, g.a1.token, arquivo("b.png", "image/png", Buffer.concat([png, Buffer.alloc(14 * MB)])));
+    await expect.poll(async () => (await enviar()).status).toBe(429);
+    expect(await status(g.a1.token), "o resto do sistema continua").toBe(200);
+    parado.end("\r\n--corte--\r\n");
+    expect(await fimDoParado).toBe(201);
+    expect((await enviar()).status, "a memória foi devolvida").toBe(201);
+    // envio cancelado no meio também devolve a memória
+    for (let i = 0; i < 2; i++) {
+      const cancelado = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: "POST", headers: { Authorization: `Bearer ${g.a1.token}`, "Content-Type": "multipart/form-data; boundary=corte" } });
+      cancelado.on("error", () => {});
+      await new Promise((r) => cancelado.write(Buffer.concat([inicio, Buffer.alloc(18 * MB)]), r));
+      await expect.poll(async () => (await enviar()).status).toBe(429);
+      cancelado.destroy();
+      await expect.poll(async () => (await enviar()).status, "o cancelado devolveu a memória").toBe(201);
+    }
+  });
+});
 
 test.describe("Ataques específicos", () => {
   test("painel da plataforma e consulta de CNPJ não aceitam sessão comum nem token inventado", async () => {

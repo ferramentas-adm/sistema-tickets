@@ -44,7 +44,16 @@ O painel é do **gestor do produto** (hoje, o Grupo Silva). Ele cadastra as empr
 - Perfis: sessão da plataforma.
 - Corpo: nenhum.
 - Requisição: `curl -X POST $BASE/plataforma/renovar -H "Authorization: Bearer $TOKEN_PLATAFORMA"`
-- Resposta `200`: `{ "token_sessao": "…", "expira_em": "…", "plataforma": true, "usuario": { "id": "…", "nome": "Gestor Exemplo", "email": "gestor@exemplo.com", "perfil": "plataforma", "empresa_cliente_id": null } }`. Vale mais 60 minutos.
+- Resposta `200`: `{ "token_sessao": "…", "expira_em": "…", "plataforma": true, "usuario": { "id": "…", "nome": "Gestor Exemplo", "email": "gestor@exemplo.com", "perfil": "plataforma", "empresa_cliente_id": null } }`. Vale mais 60 minutos. Só funciona até 12 horas depois do login.
+- Erros: `401 nao_autenticado` (também sessão encerrada ou 12 horas depois do login).
+
+### POST /plataforma/sair
+
+- Perfis: sessão da plataforma.
+- Corpo: nenhum.
+- Requisição: `curl -X POST $BASE/plataforma/sair -H "Authorization: Bearer $TOKEN_PLATAFORMA"`
+- Resposta `200`: `{ "ok": true }`
+- Efeito: este token e os renovados dele param de valer. Precisa da migration `20261230000100`.
 - Erros: `401 nao_autenticado`.
 
 ### GET /plataforma/contas

@@ -127,6 +127,8 @@ test("limitador: permite até o limite na janela e libera depois", () => {
     assert.equal(r.ok, false);
     assert.equal(r.esperaSeg, 60);
     assert.equal(l.consumir("ip2", 1000).ok, true, "outro IP tem contagem própria");
+    l.esquecer("ip1");
+    assert.equal(l.consumir("ip1", 1000).ok, true, "esquecer zera a contagem");
     assert.equal(l.consumir("ip1", 61_001).ok, true, "nova janela");
 });
 

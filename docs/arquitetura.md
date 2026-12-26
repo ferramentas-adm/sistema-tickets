@@ -81,9 +81,9 @@ servidor/                 API: servidor Node + Express (JavaScript, ESM)
   rotas/chat.js           Chat ao vivo (cliente e time) e chatbots
   rotas/indicadores.js    Início, painel, relatórios, personalizados e exportação
   rotas/conhecimento.js   Base de conhecimento (FAQ): produtos, produtos da empresa e artigos
-  rotas/acesso.js         Login autônomo, parte pública e de sessão: /auth/login, /auth/escolher, convite (consultar e aceitar), senha, vínculos e renovar
+  rotas/acesso.js         Login autônomo, parte pública e de sessão: /auth/login, /auth/escolher, convite (consultar e aceitar), senha, vínculos, renovar e sair
   rotas/equipe-acesso.js  Login autônomo, lado da empresa: convites de equipe, desvincular, transferir Dono, empresa cliente nova e convites de clientes
-  rotas/plataforma.js     Painel da plataforma (gestor do produto): sessão, renovar, lista de empresas assinantes, cadastro de empresa e convite do Operador
+  rotas/plataforma.js     Painel da plataforma (gestor do produto): sessão, renovar, sair, lista de empresas assinantes, cadastro de empresa e convite do Operador
   rotas/cnpj.js           CNPJ: consulta do resumo (exige sessão), fichas e edição da empresa cliente e da conta, "Atualizar da Receita", avisos de CNPJ e rotina de preenchimento (POST /interno/cnpj/revalidar)
   compactar.js            Compressão sem perda (brotli) e SHA-256 dos documentos; usada pela API e por scripts/comprimir-documentos.mjs
   cabecalhos.js           Cabeçalhos de segurança das telas publicadas (CSP, X-Frame-Options, HSTS em HTTPS)
@@ -212,6 +212,8 @@ Não há `verify_jwt` do Supabase: a autenticação é da própria API (`servido
 
 A sessão de usuário é a mesma nos dois últimos casos: JWT HS256 de 60 minutos assinado com `TICKETS_SESSAO_SEGREDO`, com a conta e o usuário. `autenticar` não distingue a origem.
 
+O token leva `sid` (id da sessão) e `inicio` (hora do login). Vale para as sessões de usuário e da plataforma. O Sair encerra o `sid`; a troca de senha encerra tudo o que foi emitido antes. A renovação e a troca de empresa param 12 horas depois do `inicio` (decisão 0031). Sem a migration `20261230000100`, o servidor funciona, mas não encerra sessões (log `migration_pendente`).
+
 Há ainda a **sessão da plataforma** (decisão 0018): JWT HS256 de 60 minutos, emissor `tickets-api:plataforma`, sem conta, para o gestor do produto. `autenticar` a recusa (emissor diferente) e `autenticarPlataforma` só aceita ela e confere de novo que o gestor está ativo (`tickets.gestor_produto`). As rotas `/plataforma/*` e `POST /cnpj/consultar` ficam como "públicas" na lista de rotas e conferem a sessão dentro de cada rota.
 
 ### Variáveis de ambiente do servidor
@@ -245,6 +247,7 @@ Ficam em `servidor/.env` (modelo `servidor/.env.example`; o `.env` nunca vai par
 | `EMAIL_WEBHOOK_SEGREDO` | Segredo de assinatura do webhook (`whsec_...`), mostrado pelo provedor. Sem ele toda chamada ao webhook responde `401` |
 | `EMAIL_MAILPIT_URL` | Endereço do Mailpit (só `mailpit`). Padrão `http://inbucket:8025`. Não está no `.env.example` |
 | `TICKETS_PROXY_CONFIAVEL` | Proxy reverso na frente do servidor: número de saltos (ex.: `1`) ou `loopback`. Vazio = nenhum: o IP do cliente é o da conexão. Sem isso atrás de um proxy, todos aparecem com o IP dele e o limite de tentativas do login pega todos juntos |
+| `TICKETS_MEMORIA_ENVIOS_MB` | Opcional. Memória máxima, em MB, de todos os envios de arquivos em andamento. Padrão 250. O `cloudflare/worker.js` não a repassa hoje: em produção vale o padrão |
 
 ### Login autônomo
 
@@ -267,6 +270,7 @@ telas ──► API (servidor/rotas/acesso.js) ──► Supabase Auth (só o se
 - **Troca de empresa.** `GET /auth/vinculos` e `POST /auth/trocar-empresa`. Só para sessões do login próprio.
 - **Hierarquia.** Só dois papéis na equipe (decisão 0022, 18/12/2026): Dono, o Operador (nível 2), e o Colaborador, que é o papel `Atendente` (nível 1). O token da conta fica acima de todos (3). Os papéis Administrador (decisão 0018), Gestor, Supervisor e os criados pela conta foram removidos; só o Dono convida (sempre Colaborador), desvincula, cuida dos acessos de clientes e da ficha da conta. O banco só aceita esses dois nomes (`papeis_operador_ou_colaborador`) e não deixa o Colaborador ter chave `admin.*` (`papeis_gestao_so_do_operador`). Regras em `compartilhado/acesso.js`. Detalhes em `docs/permissoes.md`.
 - **Limite de tentativas por IP** (`criarLimitador`, janela fixa, na memória do processo): login 20 em 5 minutos, "esqueci a senha" 5 por hora e convite 20 em 15 minutos. A consulta de CNPJ tem limite próprio (30 em 15 minutos por gestor ou por conta). Passou do limite: `429 limite_tentativas` com `Retry-After`. Com mais de uma instância do servidor, cada uma conta separado.
+- **Limite por e-mail.** 20 senhas erradas em 15 minutos para o mesmo e-mail, de qualquer IP; senha certa zera. Também fica na memória do processo.
 - **Log.** Cada entrada em uma empresa, com sucesso ou recusada por usuário desativado, entra em `log_acessos` (`tickets.registrar_acesso`) com IP e dispositivo. A entrada do gestor do produto não tem conta e não entra nesse log.
 - **Funções que rodam antes de saber a conta** (`security definer`, só para `tickets_api`): `vinculos_da_identidade`, `equipe_em_outra_conta`, `convite_por_hash`, `identidade_existe`, `gestor_produto`, `plataforma_contas` e `plataforma_criar_conta`. (`criar_conta_autonoma` e `codigo_cliente_por_hash` foram apagadas.) São exceção deliberada à regra de filtrar por `conta_id`.
 

@@ -73,7 +73,7 @@ Parte das ações depende também das **permissões do papel** (seção "Papéis
 | Ver a ficha da conta (`GET /conta`) e editar nome, nicho, contato do responsável e CNPJ (`PATCH /conta`) | Não | Não | Sim | Sim |
 | Ligar o bloqueio de CNPJ irregular e mostrar a prorrogação ao cliente (`PUT /configuracoes`, `bloquear_cnpj_irregular` e `prorrogacao_visivel_cliente`) | Não | Não | Sim | Sim |
 | Receber os avisos de CNPJ do sininho (`cnpj_irregular_cliente`; `cnpj_informado_cliente` só em notificações antigas) | Não | Não | Sim | Não tem |
-| Trocar de empresa (`/auth/vinculos`, `/auth/trocar-empresa`) e renovar a sessão | Sim, só com login próprio | Sim, só com login próprio | Sim, só com login próprio | Não |
+| Trocar de empresa (`/auth/vinculos`, `/auth/trocar-empresa`), renovar e sair (`/auth/sair`) | Sim, só com login próprio | Sim, só com login próprio | Sim, só com login próprio | Não |
 | Notificações | Próprias | Próprias | Próprias | Não tem |
 | Listar categorias | Sim | Sim | Sim (e inativas) | Sim (e inativas) |
 

@@ -40,6 +40,13 @@ function sessaoGuardada(s, plataforma = !!s.plataforma) {
     return { token_sessao: s.token_sessao, expira_em: s.expira_em, ...(plataforma ? { plataforma: true } : {}) };
 }
 
+/** Avisa o servidor que a pessoa saiu: o token para de valer. Se o aviso falhar, ele vence sozinho em até 60 minutos. */
+function encerrarNoServidor() {
+    const s = lerSessao();
+    if (s)
+        fetch(`${API}${s.plataforma ? "/plataforma" : "/auth"}/sair`, { method: "POST", keepalive: true, headers: { Authorization: `Bearer ${s.token_sessao}` } }).catch(() => { });
+}
+
 function lerSso() {
     const daUrl = new URLSearchParams(location.search).get("sso");
     if (daUrl) {
@@ -135,6 +142,8 @@ function App() {
         if (saiu.current)
             return;
         saiu.current = true;
+        if (motivo !== "expirou")
+            encerrarNoServidor();
         guardar(CHAVE_SESSAO, null);
         if (motivo === "expirou") {
             // volta para o login usado por último (o navegador preenche o que guardou); sem ele, para a landing

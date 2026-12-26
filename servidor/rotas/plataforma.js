@@ -9,7 +9,7 @@ import {
 import { classificarSituacao } from "../../compartilhado/cnpj.js";
 import { conviteOperador } from "../../compartilhado/emailConvite.js";
 import { ErroApi, invalido, naoEncontrado } from "../../compartilhado/http.js";
-import { autenticarPlataforma, emitirSessaoPlataforma, sha256Hex } from "../auth.js";
+import { autenticarPlataforma, emitirSessaoPlataforma, encerrarSessao, sessaoRenovavel, sha256Hex } from "../auth.js";
 import { consultar } from "../cnpj.js";
 import { semConta } from "../db.js";
 import { exigirDominioDeEmail } from "../dominioEmail.js";
@@ -27,9 +27,17 @@ export async function sessao(req) {
     return { gestor: { id: op.id, nome: op.nome, email: op.email } };
 }
 
-/** POST /plataforma/renovar — nova sessão de 60 min para o gestor do produto que ainda tem uma válida. */
+/** POST /plataforma/renovar — nova sessão de 60 min para o gestor do produto que ainda tem uma válida, até 12 horas depois do login. */
 export async function renovar(req) {
-    return await emitirSessaoPlataforma(await autenticarPlataforma(req));
+    const op = await autenticarPlataforma(req);
+    return await emitirSessaoPlataforma(op, sessaoRenovavel(op.sessao));
+}
+
+/** POST /plataforma/sair — encerra esta sessão no servidor. */
+export async function sair(req) {
+    const op = await autenticarPlataforma(req);
+    await encerrarSessao(op.id, op.sessao);
+    return { ok: true };
 }
 
 /** GET /plataforma/contas — empresas assinantes, com o Dono ou o convite pendente dele. */

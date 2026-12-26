@@ -104,14 +104,19 @@ Todo e-mail recebido pela API passa por `validarEmail` (`compartilhado/email.js`
 | 409 | `fora_da_lixeira` | Meus documentos: restaurar ou apagar de vez um item que não está na lixeira |
 | 409 | `distribuicao_desativada` | `POST /admin/distribuicao/executar` com a distribuição automática desligada e sem ninguém que responde chamados (cargo Encarregado) em alguma carteira de clientes |
 | 410 | `convite_expirado` | Link de convite com mais de 7 dias |
-| 429 | `limite_requisicoes` | Conta passou do limite de requisições por minuto. Vem com `Retry-After` |
-| 429 | `limite_tentativas` | Login próprio: muitas tentativas de login, senha ou convite vindas do mesmo IP. Também: consulta de CNPJ (30 a cada 15 minutos por sessão do painel ou por conta) e "Atualizar da Receita" (5 por hora por conta). Vem com `Retry-After` |
+| 429 | `limite_requisicoes` | Conta passou do limite de requisições por minuto, ou há muitos arquivos sendo enviados agora. Vem com `Retry-After` |
+| 429 | `limite_tentativas` | Login próprio: muitas tentativas de login, senha ou convite vindas do mesmo IP, ou 20 senhas erradas em 15 minutos para o mesmo e-mail. Também: consulta de CNPJ (30 a cada 15 minutos por sessão do painel ou por conta) e "Atualizar da Receita" (5 por hora por conta). Vem com `Retry-After` |
 | 413 | `anexo_grande_demais` | Arquivo acima do limite da conta (anexo de chamado e documento) |
+| 413 | `muito_grande` | Corpo do pedido (JSON até 2 MB), envio de arquivos ou exportação acima do limite |
 | 500 | `erro_interno` | Erro não tratado (o log não guarda corpo nem cabeçalhos) |
 | 500 | `configuracao_ausente` | Falta variável de ambiente (ex.: `TICKETS_SESSAO_SEGREDO`, `SUPABASE_URL` ou as chaves do Supabase) |
 | 502 | `erro_storage` | Falha no armazenamento de anexos e de documentos |
 | 502 | `servico_autenticacao` | Login próprio: o Supabase Auth não respondeu ou recusou o pedido |
 | 502 | `servico_cnpj` | A consulta à Receita (BrasilAPI) falhou ou passou de 3 segundos. As telas liberam o preenchimento à mão. No aceite de convite de cliente sem empresa, vem com `campo: "empresa_nome"` e a tela pede o nome da empresa |
+
+### Limite de envio de arquivos
+
+Os arquivos passam pela memória do servidor. Todos os envios em andamento, somados, ocupam no máximo 250 MB (`TICKETS_MEMORIA_ENVIOS_MB`). Acima disso: `429 limite_requisicoes`, "Muitos arquivos sendo enviados agora", com `Retry-After`. Um envio sozinho também não passa desse valor (`413 muito_grande`).
 
 ### Limite de requisições
 

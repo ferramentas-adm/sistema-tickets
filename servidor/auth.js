@@ -13,6 +13,8 @@ import { email as emailValido, PERFIS, texto } from "./util.js";
 
 const EMISSOR = "tickets-api";
 const DURACAO_SESSAO_MIN = 60;
+// A sessão se renova enquanto a tela está aberta, mas não para sempre: depois disso, pede a senha de novo.
+const VIDA_MAXIMA_SESSAO_H = 12;
 
 const naoAutenticado = (mensagem = "Token ausente ou inválido.") => new ErroApi(401, "nao_autenticado", mensagem);
 
@@ -25,6 +27,49 @@ function segredoSessao() {
         throw new ErroApi(500, "configuracao_ausente", "Segredo de sessão da API não configurado.");
     }
     return new TextEncoder().encode(s);
+}
+
+const agoraSeg = () => Math.floor(Date.now() / 1000);
+
+/** O que passa de uma sessão para a renovada: o id (para o Sair valer em todas) e quando a pessoa digitou a senha. */
+const sessaoDoToken = (payload) => ({ id: payload.sid ?? null, inicio: payload.inicio ?? payload.iat, emitida: payload.iat });
+
+/** Encerrada pelo Sair, ou anterior à última troca de senha. */
+export function sessaoEncerrada(sessao, desde, encerradas) {
+    return (!!sessao.id && (encerradas ?? []).includes(sessao.id))
+        || (!!desde && sessao.emitida < Math.floor(new Date(desde).getTime() / 1000));
+}
+
+/** Sessão que ainda pode ser renovada; passou da vida máxima: 401 (a tela volta para o login). */
+export function sessaoRenovavel(sessao) {
+    if (agoraSeg() - sessao.inicio > VIDA_MAXIMA_SESSAO_H * 3600)
+        throw naoAutenticado("Sua sessão terminou. Entre de novo.");
+    return sessao;
+}
+
+// A migration 20261230000100 pode chegar ao banco depois do servidor: sem ela, o login segue como antes.
+const SEM_MIGRATION = new Set(["42883", "42703"]); // função ou coluna que não existe
+async function seExistir(consulta) {
+    try {
+        return await semConta(consulta);
+    }
+    catch (e) {
+        if (!SEM_MIGRATION.has(e?.code))
+            throw e;
+        console.error("migration_pendente", "20261230000100_encerrar_sessoes.sql");
+        return [];
+    }
+}
+
+/** Sair: o token desta sessão (e os renovados dela) para de valer. Outros aparelhos continuam. */
+export async function encerrarSessao(pessoaId, sessao) {
+    if (sessao?.id)
+        await seExistir((tx) => tx `select tickets.encerrar_sessao(${pessoaId}, ${sessao.id})`);
+}
+
+/** Senha trocada: todas as sessões abertas da pessoa param de valer, em todas as empresas e aparelhos. */
+export async function encerrarSessoesDaIdentidade(authId) {
+    await seExistir((tx) => tx `select tickets.encerrar_sessoes_da_identidade(${authId})`);
 }
 
 export async function sha256Hex(valor) {
@@ -59,17 +104,22 @@ export async function autenticar(req) {
              exists (select 1 from tickets.usuario_cargos uc join tickets.cargos g on g.id = uc.cargo_id
                      where uc.usuario_id = u.id and g.ativo and g.atende_contatos) as atende_contatos,
              tickets.responde_chamados(u.id) as atende_chamados,
+             to_jsonb(u) ->> 'sessoes_desde' as sessoes_desde, to_jsonb(u) -> 'sessoes_encerradas' as sessoes_encerradas,
              tickets.consumir_requisicao(u.conta_id) as espera
       from tickets.usuarios u join tickets.contas c on c.id = u.conta_id
       left join tickets.papeis p on p.id = u.papel_id
       where u.id = ${usuarioId} and u.ativo and c.ativa`);
         if (!u)
             throw naoAutenticado("Usuário inativo ou inexistente.");
+        const sessao = sessaoDoToken(payload);
+        if (sessaoEncerrada(sessao, u.sessoes_desde, u.sessoes_encerradas))
+            throw naoAutenticado("Sua sessão terminou. Entre de novo.");
         if (u.espera !== null)
             throw limiteExcedido(u.espera);
         return {
             contaId,
             sistema: false,
+            sessao,
             usuario: {
                 id: u.id, perfil: u.perfil, empresaClienteId: u.empresa_cliente_id, nome: u.nome, email: u.email,
                 papel: u.perfil === "cliente" ? null : (u.papel ?? null),
@@ -171,13 +221,16 @@ export async function trocarSso(corpo, req) {
     return await emitirSessao(conta.conta_id, usuario);
 }
 
+const continuar = (anterior) => ({ sid: anterior?.id ?? crypto.randomUUID(), inicio: anterior?.inicio ?? agoraSeg() });
+
 /**
  * Token de sessão da API (JWT HS256, 60 min): sub = usuarios.id, conta, perfil.
  * Usado pelo SSO e pelo login autônomo (rotas/acesso.js); autenticar() aceita os dois igual.
+ * `anterior`: a sessão que está sendo renovada ou trocada de empresa (sem ela, começa uma nova).
  */
-export async function emitirSessao(contaId, usuario) {
+export async function emitirSessao(contaId, usuario, anterior) {
     const expiraEm = new Date(Date.now() + DURACAO_SESSAO_MIN * 60_000);
-    const tokenSessao = await new SignJWT({ conta: contaId, perfil: usuario.perfil })
+    const tokenSessao = await new SignJWT({ conta: contaId, perfil: usuario.perfil, ...continuar(anterior) })
         .setProtectedHeader({ alg: "HS256" })
         .setSubject(usuario.id)
         .setIssuer(EMISSOR)
@@ -218,7 +271,7 @@ export async function lerIdentidade(token) {
         throw naoAutenticado("Entre de novo para continuar.");
     try {
         const { payload } = await jwtVerify(token, segredoSessao(), { algorithms: ["HS256"], issuer: EMISSOR_IDENTIDADE });
-        return { authId: String(payload.sub), email: String(payload.email ?? ""), nome: String(payload.nome ?? ""), termos: payload.termos ?? null };
+        return { authId: String(payload.sub), emitida: payload.iat, email: String(payload.email ?? ""), nome: String(payload.nome ?? ""), termos: payload.termos ?? null };
     }
     catch (e) {
         if (e instanceof ErroApi)
@@ -262,9 +315,9 @@ export async function lerLinkDocumento(token, documentoId) {
 // este token (o emissor é outro) e as rotas /plataforma só aceitam ele (autenticarPlataforma).
 const EMISSOR_PLATAFORMA = "tickets-api:plataforma";
 
-export async function emitirSessaoPlataforma(gestor) {
+export async function emitirSessaoPlataforma(gestor, anterior) {
     const expiraEm = new Date(Date.now() + DURACAO_SESSAO_MIN * 60_000);
-    const tokenSessao = await new SignJWT({ plataforma: true })
+    const tokenSessao = await new SignJWT({ plataforma: true, ...continuar(anterior) })
         .setProtectedHeader({ alg: "HS256" })
         .setSubject(gestor.id)
         .setIssuer(EMISSOR_PLATAFORMA)
@@ -279,7 +332,7 @@ export async function emitirSessaoPlataforma(gestor) {
     };
 }
 
-/** Confere a sessão da plataforma e devolve o gestor do produto ativo ({ id, auth_id, email, nome }). */
+/** Confere a sessão da plataforma e devolve o gestor do produto ativo ({ id, auth_id, email, nome, sessao }). */
 export async function autenticarPlataforma(req) {
     const m = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "");
     if (!m || m[1].split(".").length !== 3)
@@ -296,6 +349,10 @@ export async function autenticarPlataforma(req) {
     const [o] = await semConta((tx) => tx `select * from tickets.gestor_produto(null, ${String(payload.sub ?? "")}::uuid)`);
     if (!o)
         throw naoAutenticado("Gestor do produto inativo ou inexistente.");
-    return o;
+    const sessao = sessaoDoToken(payload);
+    const [s] = await seExistir((tx) => tx `select * from tickets.sessoes_do_gestor(${o.id})`);
+    if (s && sessaoEncerrada(sessao, s.sessoes_desde, s.sessoes_encerradas))
+        throw naoAutenticado("Sua sessão terminou. Entre de novo.");
+    return { ...o, sessao };
 }
 
