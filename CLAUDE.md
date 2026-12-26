@@ -44,7 +44,8 @@ npm run dev            # API em :3000, banco da homologação
 npm run web:dev        # telas em :5173
 npm run test:unit      # sem banco
 npm run test:api       # exige API e banco no ar
-npm run test:db        # pgTAP
+npm run test:db:local  # pgTAP sem Docker (test:db usa o Docker)
+npm run test:e2e       # telas e e-mails no Playwright, com banco temporário (cerca de 5 min)
 npm run docs:comprimir # documentos do Storage para o banco (-- --simular só conta)
 npm --prefix web run build        # ou build:demo (HTML único), build:lib
 ```

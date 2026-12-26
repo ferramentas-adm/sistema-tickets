@@ -55,8 +55,10 @@ O job `processar_sla` roda a cada minuto. Veja `docs/sla.md`.
 | Aguardando cliente | Fechado | Passam `dias_encerramento_auto` dias úteis (padrão 5) desde que o SLA pausou | `sem_resposta_cliente` |
 | Resolvido | Fechado | Passam `dias_reabertura` dias corridos (padrão 7) desde `resolvido_em` sem confirmação do cliente. O nome da coluna e do motivo ficaram, mas não reabre nada: é o prazo de "Encerrar Resolvido sem confirmação" | `prazo_reabertura_expirado` |
 
-Nas duas, o job grava `fechado_em`, o evento `status` e notifica quem abriu o chamado (`fechado_automaticamente`). No primeiro caso, também grava uma mensagem de sistema.
+Nas duas, o job grava `fechado_em`, o evento `status` e avisa o cliente do chamado (`fechado_automaticamente`). No primeiro caso, também grava uma mensagem de sistema.
 
 Antes de fechar, o chamado em "Aguardando cliente" recebe um lembrete (`lembrete_resposta`) na metade do prazo.
+
+O lembrete e o aviso de encerramento vão para o cliente que abriu o chamado. Se foi a equipe que abriu, vão para todos os clientes ativos da empresa. Chamado aberto pela API sem pessoa não avisa ninguém (migration `20261229000100_prazo_avisa_o_cliente.sql`, ainda não aplicada na homologação nem na produção; detalhes em `docs/sla.md`).
 
 Com a política "Encerrar chamados parados automaticamente" (`inativos.ativo`, em `PUT /admin/inativos`) desligada, o job não lembra nem fecha nenhum dos dois casos. Desde 18/12/2026 (migration `20261225000100_politicas_de_chamados.sql`).

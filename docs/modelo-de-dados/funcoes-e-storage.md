@@ -114,6 +114,13 @@ Jobs do `pg_cron` da mesma migration: `tickets-sincronizar-helum` (a cada 15 min
 
 > Atenção: `definir_email_token` grava o token que a API calcula, e a função não valida o formato nem que o token é o do chamado. Quem chama é só o servidor.
 
+Funções dos avisos de prazo (migration `20261229000100_prazo_avisa_o_cliente.sql`, **ainda não aplicada** na homologação nem na produção). Nenhuma tabela muda.
+
+| Função | Quem executa | O que faz |
+| --- | --- | --- |
+| `tickets.notificar_cliente(p_ticket uuid, p_tipo text)` | Só a rotina de prazos (`revoke` de `tickets_api` e de `public`) | Grava a notificação para o cliente que abriu o chamado. Se foi a equipe que abriu, grava para todos os clientes ativos da empresa. Chamado sem pessoa não avisa ninguém |
+| `tickets.processar_sla(p_agora)` | Mesma de antes | Recriada: o lembrete (`lembrete_resposta`) e o encerramento automático (`fechado_automaticamente`) usam `notificar_cliente`, e não avisam mais quem abriu. Detalhes em `docs/sla.md` |
+
 ## Storage
 
 Bucket `ticket-anexos`, criado pela mesma migration. É privado (`public = false`), com limite de 50 MB por arquivo e sem políticas de acesso. Só a API grava, com a chave de serviço, no caminho `<conta_id>/<ticket_id>/<uuid>-<nome>` (guardado em `ticket_anexos.chave_storage`). Anexo que chega por e-mail usa o caminho `<conta_id>/<ticket_id>/email-<id em emails_recebidos>-<posição>-<nome>`, e repetir o processamento do mesmo e-mail sobrescreve o objeto em vez de duplicar. O download é por URL assinada de 5 minutos.

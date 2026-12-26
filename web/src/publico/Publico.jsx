@@ -49,9 +49,10 @@ const novaChave = () => Math.random().toString(36).slice(2);
  * @param aoEntrar   recebe a sessão emitida pela API ({ token_sessao, expira_em, usuario, conta } ou,
  *                   para o operador da plataforma, { token_sessao, expira_em, plataforma: true, usuario })
  * @param aoVoltar   volta para o sistema (quando já há sessão)
+ * @param aoLandingPronta  chamado quando a landing já pode aparecer (CSS carregado)
  * @param rodape     conteúdo extra no rodapé (ex.: atalho do SSO no ambiente local)
  */
-export function Publico({ apiUrl, inicial, aoEntrar, aoVoltar, rodape }) {
+export function Publico({ apiUrl, inicial, aoEntrar, aoVoltar, aoLandingPronta, rodape }) {
     const [tela, setTela] = useState(() => inicial ?? { nome: "landing" });
     const [aviso, setAviso] = useState(null);
     // As telas visitadas, pela chave guardada em history.state.
@@ -125,7 +126,7 @@ export function Publico({ apiUrl, inicial, aoEntrar, aoVoltar, rodape }) {
             case "termos": conteudo = <Termos voltar={voltar}/>; break;
             default:
                 // A landing tem topo e rodapé próprios (Taste Skill: header.nav fixo e footer.closing), sem o topo das outras telas.
-                return <Landing ir={ir} aviso={tela.aviso} aoVoltar={aoVoltar} rodape={rodape}/>;
+                return <Landing ir={ir} aviso={tela.aviso} aoVoltar={aoVoltar} aoPronta={aoLandingPronta} rodape={rodape}/>;
         }
     }
 

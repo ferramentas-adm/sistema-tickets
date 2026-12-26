@@ -160,6 +160,8 @@ Scripts disponíveis:
 | `npm run db:status` | Mostra o estado e as URLs locais |
 | `npm run db:reset` | Recria o banco local, aplica as migrations e o `seed.sql` |
 | `npm run test:db` | Roda os testes do banco (pgTAP) com `supabase test db` (exige Docker) |
+| `npm run test:db:local` | Roda os testes pgTAP num Postgres temporário na memória (PGlite), em cerca de 10 segundos, sem Docker e sem nuvem (`scripts/pgtap-local.mjs`). `-- 19_` roda só os arquivos com esse nome |
+| `npm run test:e2e` | Compila as telas e roda os testes de tela e de e-mail no Playwright (veja "Testes de tela") |
 | `npm run test:db:nuvem` | Roda os mesmos testes pgTAP direto no banco de `SUPABASE_DB_URL` (`servidor/.env`), sem Docker (`scripts/pgtap-nuvem.mjs`). Cada arquivo termina em rollback |
 | `npm run test:unit` | Testes unitários (`tests/unit/*.test.js`, Node). Não precisam de Supabase |
 | `npm run test:api` | Testes de integração da API (`tests/api`). Exigem o servidor no ar e um banco com as migrations |
@@ -250,6 +252,16 @@ O script roda `supabase test db`. Sem Docker, use `npm run test:db:nuvem`: ele l
 `12_quem_responde.test.sql` (14 testes planejados) cobre a migration `20261219000100` (17/12/2026, decisão 0021): os cinco cargos padrão com `atende_contatos` e `atende_chamados`, a função `responde_chamados`, e os gatilhos que recusam responsável e resposta pública de quem não tem cargo de chamados. Nenhuma rodada está registrada aqui. > A confirmar: o resultado. A migration foi aplicada na homologação em 17/12/2026, mas este teste não rodou lá. Desde a migration `20261220000100` o teste confere o cargo Encarregado no lugar do Responsável e que a Auditoria não é mais responsável por chamado nem responde ao cliente (a troca é recusada com o código `23514`).
 
 Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depender do relógio.
+
+### Testes de tela (Playwright)
+
+`npm run test:e2e` compila as telas e roda os testes da pasta `e2e/` no Edge do Windows. O sistema sobe sozinho e some no fim: banco temporário na memória com as migrations e o seed, o servidor Express de verdade, uma caixa de entrada e um Supabase Auth de mentira. Nada toca a homologação nem a produção, e nenhum e-mail sai do computador.
+
+- `emails-dos-chamados.spec.js`: cada acontecimento do chamado que manda (ou não pode mandar) e-mail: quem recebe, assunto, texto, link e aparência.
+- `chamados.spec.js`, `contatos.spec.js`, `gestao.spec.js` e `acesso.spec.js`: as funcionalidades, pelas telas e pela API.
+- `telas.spec.js`: cada papel abre todas as telas do menu, no computador e no celular. Nenhuma pode dar erro nem passar da largura.
+
+Um arquivo só: `npx playwright test gestao` (antes, `npm run web:build` se as telas mudaram). Relatório com as fotos dos e-mails: `npx playwright show-report`. `E2E_FOTOS=<pasta>` guarda uma foto de cada tela. Com mais de 3 GB de memória livre rodam dois sistemas ao mesmo tempo; `E2E_SISTEMAS=1` força um só.
 
 ### Testes unitários
 

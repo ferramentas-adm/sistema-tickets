@@ -31,3 +31,10 @@ web/.taste-skill/
 
 # Rascunho dos planos (superpowers)
 .superpowers/
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/

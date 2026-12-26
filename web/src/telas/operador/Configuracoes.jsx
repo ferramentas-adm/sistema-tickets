@@ -136,7 +136,7 @@ function Categorias() {
       {feedback}
       {!editando && (<>
           <div className="acoes"><button type="button" className="botao-principal" onClick={() => setEditando({ ...CATEGORIA_VAZIA, fila_padrao_id: filas.find((f) => f.nivel === "N1")?.id ?? "" })}>Nova categoria</button></div>
-          <table className="tabela">
+          <div className="tabela-rolagem"><table className="tabela tabela-acao-fixa">
             <thead><tr><th>Ordem</th><th>Nome</th><th>Nível</th><th>Fila</th><th>Campos extras</th><th>Artigos</th><th>Ativa</th><th /></tr></thead>
             <tbody>
               {dados.dados.categorias.map((c) => (<tr key={c.id}>
@@ -146,7 +146,7 @@ function Categorias() {
                   <td><button type="button" className="botao-link" onClick={() => setEditando({ ...c, descricao: c.descricao ?? "" })}>Editar</button></td>
                 </tr>))}
             </tbody>
-          </table>
+          </table></div>
         </>)}
       {editando && (<form onSubmit={salvar}>
           <label className="campo"><span>Nome</span><input value={editando.nome} required onChange={(e) => setEditando({ ...editando, nome: e.target.value })}/></label>
@@ -206,7 +206,7 @@ function Filas() {
         return filas.carregando ? <Carregando /> : <MensagemErro erro={filas.erro} aoTentar={filas.recarregar}/>;
     return (<section className="bloco">
       {feedback}
-      <table className="tabela">
+      <div className="tabela-rolagem"><table className="tabela tabela-acao-fixa">
         <thead><tr><th>Fila</th><th>Nível</th><th>Ativa</th><th /></tr></thead>
         <tbody>
           {filas.dados.dados.map((f) => (<tr key={f.id} className={selecionada === f.id ? "selecionada" : ""}>
@@ -215,7 +215,7 @@ function Filas() {
               <td><button type="button" className="botao-link" onClick={() => setSelecionada(f.id)}>Membros</button></td>
             </tr>))}
         </tbody>
-      </table>
+      </table></div>
       <form className="linha-campos" onSubmit={(e) => { e.preventDefault(); rodar(() => api.post("/filas", nova), "Fila criada.").then((certo) => certo && setNova({ nome: "", nivel: "N1" })); }}>
         <input aria-label="Nome da fila" placeholder="Nova fila" value={nova.nome} required onChange={(e) => setNova({ ...nova, nome: e.target.value })}/>
         <select aria-label="Nível" value={nova.nivel} onChange={(e) => setNova({ ...nova, nivel: e.target.value })}>{NIVEIS.map((n) => <option key={n} value={n}>{NIVEL_TEXTO[n]}</option>)}</select>
@@ -252,7 +252,7 @@ function Politicas() {
     return (<section className="bloco">
       <p className="dica">Prazo de resolução em horas úteis (só conta o horário comercial, sem feriados). Mudanças valem para chamados novos e recalculados.</p>
       {feedback}
-      <table className="tabela">
+      <div className="tabela-rolagem"><table className="tabela tabela-acao-fixa">
         <thead><tr><th>Nível</th><th>Prazo (horas úteis)</th><th>Alerta (%)</th><th>Ativa</th><th /></tr></thead>
         <tbody>
           {pol.dados.dados.map((p) => (<tr key={p.id}>
@@ -266,7 +266,7 @@ function Politicas() {
             }))}>Salvar</button></td>
             </tr>))}
         </tbody>
-      </table>
+      </table></div>
     </section>);
 }
 

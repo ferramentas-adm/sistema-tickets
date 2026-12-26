@@ -14,8 +14,10 @@
     "db:reset": "supabase db reset",
     "test:db": "supabase test db",
     "test:db:nuvem": "node scripts/pgtap-nuvem.mjs",
+    "test:db:local": "node scripts/pgtap-local.mjs",
     "test:unit": "node --test \"tests/unit/*.test.js\"",
     "test:api": "node --test --test-concurrency=1 \"tests/api/*.test.mjs\"",
+    "test:e2e": "npm run web:build && playwright test",
     "test:desempenho": "node tests/desempenho/fila-10mil.mjs",
     "web:install": "npm --prefix web install",
     "web:dev": "npm --prefix web run dev",
@@ -28,6 +30,11 @@
     "homolog:migrations": "node scripts/homolog.mjs migrations"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-pgtap": "^0.1.4",
+    "@electric-sql/pglite-socket": "^0.3.5",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
     "supabase": "^3.4.0"
   },
   "type": "module",

@@ -254,10 +254,10 @@ export function EquipeChat() {
         </section>
         <section className="cartao">
           <h2>Pausas recentes</h2>
-          <table className="tabela">
+          <div className="tabela-rolagem"><table className="tabela">
             <thead><tr><th>Atendente</th><th>Motivo</th><th>Início</th><th className="num">Duração</th></tr></thead>
             <tbody>{pausas.dados?.dados.slice(0, 20).map((p) => (<tr key={p.id}><td>{p.usuario_nome}</td><td>{p.motivo}</td><td>{dataHora(p.inicio, fuso)}</td><td className="num">{p.fim ? `${p.minutos} min` : <span className="etiqueta st-et-pausa">em andamento · {p.minutos} min</span>}</td></tr>))}</tbody>
-          </table>
+          </table></div>
         </section>
       </div>
     </div>);

@@ -124,7 +124,7 @@ supabase/
   config.jsonc            Configuração do Supabase local (JSONC, não config.toml)
   migrations/             Schema tickets: base, contas e pessoas, configuração, chamados, RLS, motor de SLA, jobs do pg_cron, login autônomo, CNPJ, cadastro interno e Meus documentos
   seed.sql                Dados de teste locais (conta Grupo Silva, "Conta de Teste" e configuração)
-  tests/database/         Testes pgTAP (npm run test:db, ou npm run test:db:nuvem sem Docker)
+  tests/database/         Testes pgTAP (npm run test:db, npm run test:db:local ou npm run test:db:nuvem; os dois últimos sem Docker)
 web/                      Telas (React, JavaScript): componente embutível SuporteTickets
   src/SuporteTickets.jsx  Componente raiz (exporta também TelasCliente)
   src/MenuSuporte.jsx     Menu flutuante do cliente (Abrir chamado e Meus chamados; o item Chat ao vivo saiu em 18/12/2026), exportado pela biblioteca
@@ -160,6 +160,8 @@ web/                      Telas (React, JavaScript): componente embutível Supor
   src/demo/               Demonstração sem servidor (API em memória, veja docs/telas.md)
 scripts/dev-local.mjs     Sobe a API apontando para o Supabase local do Docker (npm run dev:local)
 scripts/pgtap-nuvem.mjs   Roda os testes pgTAP direto no banco de SUPABASE_DB_URL, sem Docker (npm run test:db:nuvem)
+scripts/pgtap-local.mjs   Roda os testes pgTAP num Postgres temporário na memória (PGlite), sem Docker e sem nuvem (npm run test:db:local)
+e2e/                      Testes de tela e de e-mail no Playwright (npm run test:e2e, configuração em playwright.config.js)
 scripts/criar-gestor.mjs  Cria (ou reativa) um gestor do produto: identidade no Supabase Auth e linha em tickets.gestores_produto (único jeito de criar um)
 scripts/sso-local.mjs     Link de acesso local às telas pelo SSO (só ambiente local)
 scripts/silva-connect-local.mjs  Simulador local do Silva Connect (só ambiente local; veja docs/como-rodar.md)

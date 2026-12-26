@@ -2,6 +2,13 @@
 
 ## [Não publicado]
 
+- Testes de tela com Playwright e dois consertos (23/12/2026, a pedido do usuário).
+  - `npm run test:e2e`: 108 testes na pasta `e2e/`, com banco temporário, que cobrem todos os e-mails dos chamados, as funcionalidades de cada papel e todas as telas no computador e no celular. `npm run test:db:local`: os testes pgTAP sem Docker. Detalhes em `docs/como-rodar.md`.
+  - Conserto: no chamado aberto pela equipe, o lembrete "aguardando a sua resposta" e o aviso de encerramento automático iam para a pessoa da equipe. Agora vão para os clientes da empresa. Migration `20261229000100_prazo_avisa_o_cliente.sql` (só funções, nenhuma tabela muda), **ainda não aplicada** na homologação nem na produção.
+  - Conserto: em Configurações, as tabelas de Categorias, Prazos (SLA) e Filas e membros, e a tela Equipe e pausas passavam da largura do celular. Agora a tabela rola dentro do cartão, e "Editar" e "Salvar" ficam sempre à vista.
+
+- Sair do ClivDesk leva à página inicial, com uma transição suave (23/12/2026, a pedido do usuário). Só tela. Detalhes em `docs/telas/publicas-e-plataforma.md`.
+
 - Acessos e Clientes se atualizam sozinhos (23/12/2026, a pedido do usuário). Só tela; API e banco iguais.
   - As listas de Equipe, Acessos de clientes e Clientes buscam de novo a cada 10 segundos: convite aceito ou e-mail que voltou aparece sem recarregar a página. Com a aba do navegador escondida não há pedido, e ao voltar para ela a lista atualiza na hora.
   - A busca é silenciosa: não mostra o carregamento, não mexe no que está sendo digitado e, se falhar, mantém a lista que já estava na tela (`atualizar` e `useAtualizacaoAutomatica`, em `web/src/contexto.jsx`).

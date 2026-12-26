@@ -282,6 +282,11 @@
 .suporte .tabela tbody tr[tabindex]:hover, .suporte .tabela tbody tr:focus-visible, .suporte .linha-clicavel:hover td { background: var(--cd-surface-alt); }
 .suporte .tabela tr.selecionada { background: var(--cd-highlight); }
 .suporte .tabela tfoot td { border-top-color: var(--cd-border); }
+/* A última coluna (Editar, Salvar) fica sempre à vista, mesmo quando a tabela rola de lado. */
+.suporte .tabela-acao-fixa th:last-child, .suporte .tabela-acao-fixa td:last-child { position: sticky; right: 0; }
+.suporte .tabela-acao-fixa th, .suporte .tabela-acao-fixa td { padding-inline: 8px; }
+.suporte .tabela-acao-fixa td:last-child { background: var(--cd-surface); }
+.suporte .acoes + .tabela-rolagem { margin-top: 12px; }
 
 /* lista com resumo em cima e colunas que ordenam (telas/time/Fila.jsx): célula com duas linhas, trecho da
    mensagem e marca na primeira coluna do que pede atenção (novo ou vencido) */

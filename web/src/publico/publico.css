@@ -267,3 +267,17 @@
 .publico-grupo { border: 1px solid var(--cd-border); border-radius: 16px; padding: 16px 20px 8px; margin: 8px 0 16px; }
 .publico .publico-grupo legend { padding: 0 8px; margin-left: -8px; font-family: var(--cd-titulo); font-weight: 700; font-size: 12px; line-height: 16px; text-transform: uppercase; letter-spacing: .08em; color: var(--cd-ink-muted); }
 .publico-grupo > p { margin: 0 0 12px; }
+
+/* Espera da landing: cobre a página até o CSS do kit chegar (Landing.jsx). */
+.suporte.landing-espera { position: fixed; inset: 0; z-index: 1000; min-height: 0; margin: 0; padding: 0; display: grid; place-items: center; background: #FFFFFF;
+  pointer-events: none; transition: opacity .28s ease-out; }
+.suporte.landing-espera.saindo { opacity: 0; }
+.landing-espera .cd-logo { animation: landing-espera-logo .15s ease-out; }
+@keyframes landing-espera-logo { from { opacity: 0; } }
+/* Sair do sistema: a tela anterior e a landing se misturam (main.jsx) */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .32s; animation-timing-function: ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .suporte.landing-espera { transition: none; }
+  .landing-espera .cd-logo { animation-duration: 1ms; }
+  ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}

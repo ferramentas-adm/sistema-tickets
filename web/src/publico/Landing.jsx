@@ -19,7 +19,7 @@
 //
 // Três entradas: "Entrar como cliente", "Entrar como colaborador" e "Entrar como empresa". Não há cadastro público
 // (decisão 0018): o Grupo Silva cadastra a empresa e cada pessoa entra pelo convite do e-mail.
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CheckCircle2, Clock, FileText, Lock, Mail, MailCheck, MessageCircle, PauseCircle, Star } from "lucide-react";
 import { Logo } from "../componentes/marca";
 import { LinkTela } from "./comum";
@@ -552,16 +552,50 @@ const Corpo = memo(function Corpo() {
     </>);
 });
 
+const SAIDA_ESPERA_MS = 280; // o mesmo tempo da transição de .landing-espera (publico.css)
+
+/**
+ * Enquanto o CSS do kit não chega, uma espera com o logo cobre a página, no lugar da tela em branco. Depois ela
+ * some aos poucos por cima da landing: a página em si não é animada, porque o hero já tem a entrada dele (m-enter).
+ */
+function useEspera(pronto, aoPronta) {
+    const [espera, setEspera] = useState("visivel");
+    const apareceu = useRef(false);
+    useEffect(() => {
+        const q = requestAnimationFrame(() => { apareceu.current = true; });
+        return () => cancelAnimationFrame(q);
+    }, []);
+    useLayoutEffect(() => {
+        if (!pronto)
+            return undefined;
+        aoPronta?.();
+        // Ao sair do sistema o navegador não pinta nada até a landing ficar pronta (main.jsx): não há espera a desfazer.
+        if (!apareceu.current) {
+            setEspera(null);
+            return undefined;
+        }
+        setEspera("saindo");
+        const t = setTimeout(() => setEspera(null), SAIDA_ESPERA_MS);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pronto]);
+    return espera;
+}
+
 /**
  * @param ir                navega para outra tela pública ({ nome: ... })
  * @param aviso             aviso para mostrar no topo do hero (ex.: sessão encerrada)
  * @param aoVoltar          volta ao sistema (quando já há sessão)
+ * @param aoPronta          chamado quando o CSS chegou e a página já pode aparecer
  * @param rodape            conteúdo extra no rodapé (atalho do SSO no ambiente local)
  */
-export function Landing({ ir, aviso, aoVoltar, rodape }) {
+export function Landing({ ir, aviso, aoVoltar, aoPronta, rodape }) {
     const pronto = useKitTaste();
+    const espera = useEspera(pronto, aoPronta);
 
-    return (<div className="cd-landing" style={pronto ? undefined : { visibility: "hidden" }}>
+    return (<>
+      {espera && <div className={`suporte landing-espera${espera === "saindo" ? " saindo" : ""}`} aria-hidden="true"><Logo/></div>}
+      <div className="cd-landing" style={pronto ? undefined : { visibility: "hidden" }}>
       <header className="nav nav--centre">
         <div className="wrap nav__bar">
           <a className="skip-link" href="#top">Pular para o conteúdo</a>
@@ -671,7 +705,8 @@ export function Landing({ ir, aviso, aoVoltar, rodape }) {
           </div>
         </div>
       </footer>
-    </div>);
+      </div>
+    </>);
 }
 
 /** Termos de uso e política de privacidade: texto ainda em aprovação (pergunta em aberto 6 do memo). */

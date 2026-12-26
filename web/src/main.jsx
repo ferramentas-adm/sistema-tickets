@@ -7,7 +7,8 @@
 //
 // SSO (segundo caminho, ambiente local): `npm run web:sso -- cliente` (ou atendente) imprime
 // um link com ?sso=<jwt>; o simulador do Silva Connect (`npm run local:connect`) também abre por aqui.
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { API } from "./api/endereco";
 import { PainelPlataforma } from "./painel/PainelPlataforma";
@@ -17,6 +18,8 @@ import { SuporteTickets } from "./SuporteTickets";
 
 const CHAVE_SSO = "suporte-dev-sso";
 const CHAVE_SESSAO = "suporte-sessao";
+// Ao sair, o tempo máximo com a tela do sistema parada à espera da landing; depois disso entra a espera com o logo.
+const ESPERA_LANDING_MS = 700;
 // Link direto para um chamado: http://localhost:5173/?chamado=<id>
 const CHAMADO = new URLSearchParams(location.search).get("chamado");
 // Lida uma vez ao carregar (telaDaUrl tira os tokens da barra de endereço; o StrictMode chama inicializadores duas vezes).
@@ -92,6 +95,9 @@ function App() {
         const tela = TELA_DA_URL ?? (sessao ? null : telaDeEntradaLembrada());
         return tela ? { inicial: tela } : null;
     });
+    // Já saiu: uma resposta 401 atrasada da tela anterior não troca a landing pelo login.
+    const saiu = useRef(false);
+    const landingPronta = useRef(null);
     // Dentro do sistema o endereço é "/": o caminho do login não fica na barra, nem ao usar o Voltar do navegador.
     const noSistema = !!sso || (!!sessao && !publico);
     useEffect(() => {
@@ -120,22 +126,51 @@ function App() {
     function entrar(s) {
         const guardada = sessaoGuardada(s);
         guardar(CHAVE_SESSAO, guardada);
+        saiu.current = false;
         setSessao(guardada);
         setPublico(null);
         setChave((k) => k + 1);
     }
     function sair(motivo) {
+        if (saiu.current)
+            return;
+        saiu.current = true;
         guardar(CHAVE_SESSAO, null);
-        setSessao(null);
-        // volta para o login usado por último (o navegador preenche o que guardou); sem ele, para a landing
-        const tela = telaDeEntradaLembrada() ?? { nome: "landing" };
-        setPublico({ inicial: motivo === "expirou" ? { ...tela, aviso: "Sua sessão terminou. Entre de novo.", avisoTipo: "info" } : tela });
+        if (motivo === "expirou") {
+            // volta para o login usado por último (o navegador preenche o que guardou); sem ele, para a landing
+            const tela = telaDeEntradaLembrada() ?? { nome: "landing" };
+            setSessao(null);
+            setPublico({ inicial: { ...tela, aviso: "Sua sessão terminou. Entre de novo.", avisoTipo: "info" } });
+            return;
+        }
+        const abrirLanding = () => {
+            flushSync(() => {
+                setSessao(null);
+                setPublico({ inicial: { nome: "landing" } });
+            });
+            window.scrollTo(0, 0);
+        };
+        if (!document.startViewTransition) {
+            abrirLanding();
+            return;
+        }
+        // A tela do sistema fica parada até o CSS da landing chegar, e as duas se misturam (tempos em publico.css).
+        const transicao = document.startViewTransition(() => {
+            const pronta = new Promise((ok) => {
+                landingPronta.current = ok;
+                setTimeout(ok, ESPERA_LANDING_MS);
+            });
+            abrirLanding();
+            return pronta;
+        });
+        transicao.ready.catch(() => { /* sem animação (aba escondida, por exemplo): a landing abre do mesmo jeito */ });
     }
 
     if (!sessao || publico) {
         return (<>
           <Publico key={JSON.stringify(publico?.inicial ?? null)} apiUrl={API} inicial={publico?.inicial ?? null}
             aoEntrar={entrar} aoVoltar={sessao ? () => setPublico(null) : undefined}
+            aoLandingPronta={() => landingPronta.current?.()}
             rodape={import.meta.env.DEV ? <button type="button" className="botao-link" onClick={() => setSsoManual(true)}>Ambiente local: entrar com JWT SSO</button> : null}/>
         </>);
     }

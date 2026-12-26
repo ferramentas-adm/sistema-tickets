@@ -316,7 +316,7 @@
   .suporte .sombra-menu { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 55; }
   .suporte .so-movel { display: inline-grid; }
   .suporte .avatar-texto { display: none; }
-  .suporte .grade-2, .suporte .grade-historico, .suporte .admin-layout, .suporte .grade-papeis { grid-template-columns: 1fr; }
+  .suporte .grade-2, .suporte .grade-historico, .suporte .admin-layout, .suporte .grade-papeis { grid-template-columns: minmax(0, 1fr); }
   .suporte .admin-nav { position: static; max-height: none; }
   .suporte .console-chat { grid-template-columns: 1fr; height: auto; }
   .suporte .console-lista { border-right: 0; border-bottom: 1px solid #e3e7ee; max-height: 260px; }
@@ -330,6 +330,8 @@
 @media (max-width: 480px) {
   .suporte .widget-janela { width: calc(100vw - 24px); right: -10px; }
   .suporte .topo { padding: .5rem .7rem; gap: .5rem; }
+  .suporte .lista-equipe li { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .suporte .lista-equipe li > .discreto { grid-column: 2; grid-row: 2; }
 }
 
 /* ---------- chamado: solicitação do cliente no topo ---------- */
