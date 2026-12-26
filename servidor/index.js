@@ -4,14 +4,14 @@
 // A autenticação é da própria API (token da conta, sessão e SSO), em auth.js.
 // Este módulo só monta o app; quem sobe o servidor é servidor/main.js.
 import express from "express";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { cabecalhosCors, ErroApi, erroDoBanco, respostaErro, respostaJson } from "../compartilhado/http.js";
 import { autenticar, trocarSso } from "./auth.js";
 import * as acesso from "./rotas/acesso.js";
 import * as admin from "./rotas/admin.js";
 import * as distribuicao from "./distribuicao.js";
 import * as equipeAcesso from "./rotas/equipe-acesso.js";
-import { enviarAnexos, urlDoAnexo } from "./rotas/anexos.js";
+import { enviarAnexos, limiteDaConta, MAX_POR_ENVIO, urlDoAnexo } from "./rotas/anexos.js";
 import * as cargos from "./rotas/cargos.js";
 import * as chat from "./rotas/chat.js";
 import * as emailEntrada from "./rotas/email-entrada.js";
@@ -28,6 +28,7 @@ import * as lgpd from "./rotas/lgpd.js";
 import * as plataforma from "./rotas/plataforma.js";
 import { saude } from "./rotas/saude.js";
 import * as tickets from "./rotas/tickets.js";
+import { comConta } from "./db.js";
 import { lerJson, UUID } from "./util.js";
 import { sincronizarInterno as sincronizarHelum } from "./helum.js";
 
@@ -278,8 +279,34 @@ function parametrosValidos(params) {
     return true;
 }
 
+// Tamanho do corpo. Sem limite, um pedido gigante (até de quem não tem login) enche a memória e derruba o servidor.
+const LIMITE_JSON = 2 * 1024 * 1024;
+const corpoGrande = () => new ErroApi(413, "muito_grande", "O pedido passa do tamanho aceito.");
+
+/** Envio de arquivos de quem está logado: os anexos que a conta aceita num envio. O resto: 2 MB. */
+async function limiteDoCorpo(req, c) {
+    if (!c || !/^multipart\/form-data/i.test(req.headers["content-type"] ?? ""))
+        return LIMITE_JSON;
+    return await comConta(c.contaId, (tx) => limiteDaConta(tx, c.contaId)) * MAX_POR_ENVIO + LIMITE_JSON;
+}
+
+/** O corpo do pedido, que para de ser lido quando passa de medida.limite (pedido sem Content-Length também). */
+function corpoMedido(req, medida) {
+    let lidos = 0;
+    return req.pipe(new Transform({
+        transform(parte, _codificacao, pronto) {
+            lidos += parte.length;
+            if (lidos > medida.limite) {
+                medida.passou = true;
+                return pronto(corpoGrande());
+            }
+            pronto(null, parte);
+        },
+    }));
+}
+
 /** Converte o pedido do Express num Request da web, sem ler o corpo antes da hora. */
-function requestDaWeb(req) {
+function requestDaWeb(req, medida) {
     const url = new URL(req.originalUrl, `${req.protocol}://${req.get("host") ?? "localhost"}`);
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) {
@@ -293,7 +320,7 @@ function requestDaWeb(req) {
     return new Request(url, {
         method: req.method,
         headers,
-        body: temCorpo ? Readable.toWeb(req) : undefined,
+        body: temCorpo ? Readable.toWeb(corpoMedido(req, medida)) : undefined,
         duplex: temCorpo ? "half" : undefined,
     });
 }
@@ -325,10 +352,14 @@ export function criarRoteadorApi() {
         roteador[r.metodo.toLowerCase()](caminho, async (req, res, next) => {
             if (!parametrosValidos(req.params))
                 return next(); // tenta a próxima rota; se nenhuma servir, cai no 404
+            const medida = { limite: LIMITE_JSON, passou: false };
             try {
-                const webReq = requestDaWeb(req);
+                const webReq = requestDaWeb(req, medida);
                 const url = new URL(webReq.url);
                 const c = r.publica ? null : await autenticar(webReq);
+                medida.limite = await limiteDoCorpo(req, c);
+                if (Number(req.headers["content-length"]) > medida.limite)
+                    throw corpoGrande();
                 const resultado = await r.fn({ req: webReq, url, p: { ...req.params }, c });
                 if (resultado instanceof Response) // arquivo
                     return await enviar(res, resultado);
@@ -338,7 +369,12 @@ export function criarRoteadorApi() {
                 return await enviar(res, respostaJson(resultado));
             }
             catch (erro) {
-                return responderErro(res, erro);
+                if (!medida.passou && !(erro instanceof ErroApi && erro.status === 413))
+                    return responderErro(res, erro);
+                // Joga fora o resto do corpo sem guardar: quem enviou recebe o 413 em vez de uma conexão cortada.
+                req.unpipe();
+                req.resume();
+                return responderErro(res, corpoGrande());
             }
         });
     }
@@ -359,6 +395,11 @@ export function criarApp() {
         res.setHeader("X-Content-Type-Options", "nosniff");
         if (req.method === "OPTIONS")
             return res.status(204).end();
+        next();
+    });
+    // Respostas da API têm dados pessoais: nem o navegador nem um proxy guardam cópia.
+    app.use("/api", (_req, res, next) => {
+        res.setHeader("Cache-Control", "no-store");
         next();
     });
     app.use("/api/v1", criarRoteadorApi());

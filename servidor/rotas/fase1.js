@@ -328,6 +328,9 @@ export async function rotasConfigJson(c, metodo, qual, corpo) {
                 const novo = { ...atual, ...filtrarChaves(corpo, CONTA_PADRAO("")) };
                 if (novo.marca_cor && !/^#[0-9a-fA-F]{6}$/.test(novo.marca_cor))
                     throw invalido("marca_cor", "Use uma cor no formato #RRGGBB.");
+                // O logo vira <img> nas telas de todos: só endereço https (nada de javascript: nem data:).
+                if (novo.marca_logo_url && (typeof novo.marca_logo_url !== "string" || novo.marca_logo_url.length > 500 || !/^https:\/\/\S+$/i.test(novo.marca_logo_url)))
+                    throw invalido("marca_logo_url", "Informe o endereço completo do logo, começando com https://.");
                 // Fuso inválido derrubava o chat e o painel (o banco não sabe converter a hora).
                 if (novo.fuso && !fusoValido(novo.fuso))
                     throw invalido("fuso", "Fuso inválido. Use um fuso como America/Sao_Paulo.");

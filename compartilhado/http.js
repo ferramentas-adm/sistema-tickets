@@ -56,6 +56,7 @@ export function erroDoBanco(erro) {
             return new ErroApi(400, "referencia_invalida", "Referência a um registro que não existe.");
         case "23514":
         case "22P02":
+        case "22021": // caractere que o banco não guarda (byte nulo)
         case "22007":
         case "22008":
         case "23502":

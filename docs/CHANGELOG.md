@@ -2,6 +2,12 @@
 
 ## [Não publicado]
 
+- Teste de invasão e endurecimento (25/12/2026, a pedido do usuário). Só servidor; nenhuma tabela muda.
+  - `e2e/seguranca.spec.js`: 31 testes que tentam invadir o sistema de teste (token falso, dados de outra empresa e de outra conta, nota interna, código em texto, comando de banco, arquivo perigoso, força bruta, webhook e resposta por e-mail falsos). Rodam com `npm run test:e2e`.
+  - Conserto: pedido sem limite de tamanho. Um corpo gigante, até de quem não tem login, enchia a memória e podia derrubar o servidor. Agora o corpo JSON aceita até 2 MB e o envio de arquivos até o que a conta permite num envio; acima disso, `413 muito_grande` (`servidor/index.js`).
+  - Conserto: byte nulo num texto ou numa busca dava `500`. Agora dá `400 validacao`.
+  - Endurecimento: as respostas da API saem com `Cache-Control: no-store`, e o logo da conta só aceita endereço `https://`.
+
 - Testes de tela com Playwright e dois consertos (23/12/2026, a pedido do usuário).
   - `npm run test:e2e`: 108 testes na pasta `e2e/`, com banco temporário, que cobrem todos os e-mails dos chamados, as funcionalidades de cada papel e todas as telas no computador e no celular. `npm run test:db:local`: os testes pgTAP sem Docker. Detalhes em `docs/como-rodar.md`.
   - Conserto: no chamado aberto pela equipe, o lembrete "aguardando a sua resposta" e o aviso de encerramento automático iam para a pessoa da equipe. Agora vão para os clientes da empresa. Migration `20261229000100_prazo_avisa_o_cliente.sql` (só funções, nenhuma tabela muda), **ainda não aplicada** na homologação nem na produção.

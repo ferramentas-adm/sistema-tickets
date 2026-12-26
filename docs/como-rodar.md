@@ -259,6 +259,7 @@ Os testes passam `p_agora` fixo (dezembro de 2026) para o resultado não depende
 
 - `emails-dos-chamados.spec.js`: cada acontecimento do chamado que manda (ou não pode mandar) e-mail: quem recebe, assunto, texto, link e aparência.
 - `chamados.spec.js`, `contatos.spec.js`, `gestao.spec.js` e `acesso.spec.js`: as funcionalidades, pelas telas e pela API.
+- `seguranca.spec.js`: tentativas de invasão. Cada teste é um ataque, e passar quer dizer que o sistema barrou. Só no sistema de teste.
 - `telas.spec.js`: cada papel abre todas as telas do menu, no computador e no celular. Nenhuma pode dar erro nem passar da largura.
 
 Um arquivo só: `npx playwright test gestao` (antes, `npm run web:build` se as telas mudaram). Relatório com as fotos dos e-mails: `npx playwright show-report`. `E2E_FOTOS=<pasta>` guarda uma foto de cada tela. Com mais de 3 GB de memória livre rodam dois sistemas ao mesmo tempo; `E2E_SISTEMAS=1` força um só.
